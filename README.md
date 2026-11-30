@@ -66,7 +66,7 @@ Staff should start with First run and Connected workflows. Administrators should
 | Current owned software license | AGPL-3.0-only |
 | Supported acceptance profile | Signed hosted fresh workflows and backup/restore, plus scoped two-PC verification. |
 
-A hosted fresh exercise observed all three products plus backup and restore. A two-PC check confirmed Townlight Utilities and Townlight Library’s scheduled portal publication, test email, and a verified Records attachment after desktop exit. That check stopped before reopened-desktop checks and Townlight Elections. An upgrade from 1.10.0.1 reached retained data and Townlight Library, but Elections upgrade and final uninstall preservation remain unverified.
+A hosted fresh exercise observed all three products plus backup and restore. A follow-up on two physical Windows PCs passed Utilities, Library publication after desktop exit and readback after reopening, and Elections publication and correction. It also verified backup and restore and read the restored records from the workstation. See the [two-PC acceptance report](release/ACCEPTANCE-Windows-1.11.0.1-two-pc.md). An upgrade from 1.10.0.1 reached retained data and Townlight Library, but Elections upgrade and final uninstall preservation remain unverified.
 
 ### Component versions
 

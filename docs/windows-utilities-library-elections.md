@@ -30,6 +30,6 @@ For recovery, verify the same case IDs, exact article and source revisions, and 
 
 ## Installed verification
 
-A hosted fresh exercise observed all three products plus backup and restore. A two-PC check confirmed Townlight Utilities and Townlight Library’s scheduled portal publication, test email, and a verified Records attachment after desktop exit. That check stopped before reopened-desktop checks and Townlight Elections. An upgrade from 1.10.0.1 reached retained data and Townlight Library, but Elections upgrade and final uninstall preservation remain unverified.
+A hosted fresh exercise observed all three products plus backup and restore. A follow-up on two physical Windows PCs passed Utilities, Library publication after desktop exit and readback after reopening, and Elections publication and correction. It also verified backup and restore and read the restored records from the workstation. See the [two-PC acceptance report](../release/ACCEPTANCE-Windows-1.11.0.1-two-pc.md). An upgrade from 1.10.0.1 reached retained data and Townlight Library, but Elections upgrade and final uninstall preservation remain unverified.
 
 See the [public acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.11.0.1/ACCEPTANCE-Windows-1.11.0.1.md) for installer identity, exact hashes, and the verification boundary. The hosted check uses controlled portal and email fixtures. For a city rollout, validate the configured portal, SMTP, and local recovery process before relying on them.
