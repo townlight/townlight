@@ -4,7 +4,7 @@
 
 Townlight Windows 1.11.0.1 is a signed public beta, desktop build 1.11.0-1, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows. Read the [department workflow guide](../windows-utilities-library-elections.md) and [installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.11.0.1/ACCEPTANCE-Windows-1.11.0.1.md).
 
-For an existing city, make and verify a backup before testing an upgrade. The 1.10.0.1 upgrade exercise confirmed retained data and the Library workflow. Elections after upgrade and final uninstall preservation remain unverified. Use an isolated copy for evaluation.
+For an existing city, make and verify a backup before testing an upgrade. The signed upgrade from 1.10.0.1 verified retained data, Library, and Elections publication and correction. Uninstall preserved the tracked city data and configuration. See the [hosted upgrade and uninstall results](../../release/ACCEPTANCE-Windows-1.11.0.1-hosted-upgrade.md). Use an isolated copy for evaluation.
 
 ## Staff access
 

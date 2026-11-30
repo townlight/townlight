@@ -6,7 +6,7 @@
 - Library hands approved program revisions to Communications and retains their published Records archives.
 - Elections adds separate official approval and same-URL corrections with immutable archive versions.
 
-A hosted fresh exercise observed all three products plus backup and restore. A follow-up on two physical Windows PCs passed Utilities, Library publication after desktop exit and readback after reopening, and Elections publication and correction. It also verified backup and restore and read the restored records from the workstation. See the [two-PC acceptance report](release/ACCEPTANCE-Windows-1.11.0.1-two-pc.md). An upgrade from 1.10.0.1 reached retained data and Townlight Library, but Elections upgrade and final uninstall preservation remain unverified.
+A hosted fresh exercise observed all three products plus backup and restore. A follow-up on two physical Windows PCs passed Utilities, Library publication after desktop exit and readback after reopening, and Elections publication and correction. It also verified backup and restore and read the restored records from the workstation. See the [two-PC acceptance report](release/ACCEPTANCE-Windows-1.11.0.1-two-pc.md). The signed upgrade from 1.10.0.1 retained city records and passed Library and Elections publication. Final uninstall preserved all 3,601 tracked city data and configuration files. See the [hosted upgrade and uninstall results](release/ACCEPTANCE-Windows-1.11.0.1-hosted-upgrade.md).
 
 [Release and corresponding source](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.11.0.1) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.11.0.1/ACCEPTANCE-Windows-1.11.0.1.md)
 
