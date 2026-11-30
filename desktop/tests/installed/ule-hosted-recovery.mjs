@@ -9,6 +9,9 @@ import { downloadRecordsAttachment } from './community-workflows.mjs';
 export async function recoverUleHosted({ getPage, native, save, output }) {
   const config = createUleFixtureConfig();
 
+  const station = (action) =>
+    native('station_action', { action, selectedDirectory: null, meetingId: null });
+
   const page = await getPage();
   await signInUleActor(page, config.actors.administrator);
 
@@ -26,6 +29,13 @@ export async function recoverUleHosted({ getPage, native, save, output }) {
     save,
     stage: 'after-desktop-and-services-restart'
   });
+
+  const stationStatus = await station('status');
+  if (!stationStatus.ready) {
+    await station('setup');
+    const statusAfterSetup = await station('status');
+    assert.equal(statusAfterSetup.ready, true);
+  }
 
   const backup = await native('supervisor_action', { action: 'backup', serviceId: null });
   assert.equal(backup.accepted, true);
@@ -56,6 +66,12 @@ export async function recoverUleHosted({ getPage, native, save, output }) {
     services_restarted: true,
     records_read_back: true
   });
+
+  const stationStatusBeforeStop = await station('status');
+  if (stationStatusBeforeStop.ready) {
+    const stopped = await station('stop');
+    assert.equal(stopped.stopped, true);
+  }
 
   const stop = await native('supervisor_action', { action: 'stop', serviceId: null });
   assert.equal(stop.accepted, true);

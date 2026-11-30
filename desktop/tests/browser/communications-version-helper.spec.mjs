@@ -41,11 +41,14 @@ for (const mode of ['publish', 'correct', 'missing-label', 'wrong-record', 'dupl
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const portalBaseUrl = `http://127.0.0.1:${server.address().port}`;
     const recipient = 'synthetic@example.invalid';
-    const mail = { eml: 'message.eml', recipients: [recipient], received_at: new Date().toISOString(),
-      headers: { 'message-id': ['<fixture@example.invalid>'] } };
-    await writeFile(join(fixtureRoot, 'mail', mail.eml), `To: ${recipient}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${article.body}\r\n${portalBaseUrl}/communications/${id}/\r\n`);
-    await writeFile(join(fixtureRoot, 'mail', 'message.json'), JSON.stringify(mail));
-    if (mode === 'duplicate-mail') await writeFile(join(fixtureRoot, 'mail', 'duplicate.json'), JSON.stringify(mail));
+    async function captureMessage() {
+      const mail = { eml: 'message.eml', recipients: [recipient], received_at: new Date().toISOString(),
+        headers: { 'message-id': ['<fixture@example.invalid>'] } };
+      await writeFile(join(fixtureRoot, 'mail', mail.eml), `To: ${recipient}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${article.body}\r\n${portalBaseUrl}/communications/${id}/\r\n`);
+      await writeFile(join(fixtureRoot, 'mail', 'message.json'), JSON.stringify(mail));
+      if (mode === 'duplicate-mail') await writeFile(join(fixtureRoot, 'mail', 'duplicate.json'), JSON.stringify(mail));
+      return mail;
+    }
     try {
       await page.route('**/version-helper-fixture', route => route.fulfill({
         contentType: 'text/html', body: '<!doctype html><body></body>',
@@ -113,7 +116,7 @@ for (const mode of ['publish', 'correct', 'missing-label', 'wrong-record', 'dupl
         } });
       }
       const operation = deliverApprovedCommunicationVersion({ page: staffPage, publicPage, native, article, portalBaseUrl, action,
-        subscriberEmail: recipient, fixtureRoot, captureMessage: async () => mail,
+        subscriberEmail: recipient, fixtureRoot, captureMessage,
         downloadRecordsAttachment: async request => {
           expect(request.expectedSha256).toBe(digest(archiveBytes));
           return archiveBytes;
