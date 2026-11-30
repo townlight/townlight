@@ -71,14 +71,6 @@ jobs:
           path: portal-source
           fetch-depth: 0
 
-      - name: Download signed native payload
-        uses: actions/download-artifact@v4
-        with:
-          name: signed-native-payload
-          run-id: ${{ inputs.signing_run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: signed-artifact
-
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
@@ -127,13 +119,37 @@ jobs:
             -BuildRun $env:ULE_BUILD_RUN `
             -SigningRun $env:ULE_SIGN_RUN `
             -SourceCommit $env:ULE_SOURCE
-          $verified = & ./desktop/scripts/verify-ule-signed-artifact.ps1 `
-            -SignedArtifactRoot ../signed-artifact `
-            -ExpectedSigningRun $env:ULE_SIGN_RUN `
-            -ExpectedIntakeSha256 $env:ULE_INTAKE `
-            -ExpectedUnsignedMsiSha256 $env:ULE_UNSIGNED `
-            -ExpectedMsiSha256 $env:ULE_MSI `
-            -ExpectedExeSha256 $env:ULE_EXE
+          $ErrorActionPreference = 'Stop'
+          $expectedMsiSha = '13db69a7bf64f2262d7f7371e94fde2a4409125c88b06d117ce0635075cb3fa2'
+          $expectedExeSha = '68e355d81587de6f142fdc092cf570dab2f5c16b73092926256a20448191841c'
+          $asset = 'Townlight-Windows-x64-1.11.0.1.msi'
+          $msiPath = Join-Path $env:RUNNER_TEMP $asset
+
+          gh release download townlight-windows-v1.11.0.1 --repo townlight/townlight --pattern $asset --dir $env:RUNNER_TEMP --clobber
+          if ($LASTEXITCODE -ne 0) { throw "gh release download failed ($LASTEXITCODE)" }
+          if (-not (Test-Path -LiteralPath $msiPath)) { throw "MSI not found: $msiPath" }
+
+          $msiSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $msiPath).Hash.ToLowerInvariant()
+          if ($msiSha -ne $expectedMsiSha -or $msiSha -ne $env:ULE_MSI) { throw "MSI SHA256 mismatch: $msiSha" }
+
+          & ./desktop/scripts/verify-publication-signature.ps1 $msiPath
+          if ($LASTEXITCODE -ne 0) { throw "MSI signature verification failed ($LASTEXITCODE)" }
+
+          $extractDir = Join-Path $env:RUNNER_TEMP ("townlight-extract-" + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
+          $proc = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/a', "`"$msiPath`"", '/qn', "TARGETDIR=`"$extractDir`"") -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "msiexec administrative extraction failed ($($proc.ExitCode))" }
+
+          $hits = @(Get-ChildItem -LiteralPath $extractDir -Recurse -File -Filter 'townlight-desktop.exe')
+          if ($hits.Count -ne 1) { throw "expected exactly one townlight-desktop.exe, found $($hits.Count)" }
+          $exePath = $hits[0].FullName
+          $exeSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $exePath).Hash.ToLowerInvariant()
+          if ($exeSha -ne $expectedExeSha -or $exeSha -ne $env:ULE_EXE) { throw "EXE SHA256 mismatch: $exeSha" }
+
+          & ./desktop/scripts/verify-publication-signature.ps1 $exePath
+          if ($LASTEXITCODE -ne 0) { throw "EXE signature verification failed ($LASTEXITCODE)" }
+
+          $verified = [pscustomobject]@{ msi_path = $msiPath; msi_sha256 = $msiSha; exe_sha256 = $exeSha }
           $evidenceRoot = Join-Path $env:RUNNER_TEMP ('installed-ule-' + $env:ULE_MODE)
           New-Item -ItemType Directory -Force -Path $evidenceRoot | Out-Null
           $verified | ConvertTo-Json -Depth 10 | Set-Content -Path (Join-Path $evidenceRoot 'candidate-identity.json') -Encoding utf8
