@@ -53,7 +53,7 @@ Staff should start with First run and Connected workflows. Administrators should
 | Current owned software license | AGPL-3.0-only |
 | Supported acceptance profile | Signed hosted fresh workflows and backup/restore, plus scoped two-PC verification. |
 
-A hosted fresh exercise observed all three products plus backup and restore. A follow-up on two physical Windows PCs passed Utilities, Library publication after desktop exit and readback after reopening, and Elections publication and correction. It also verified backup and restore and read the restored records from the workstation. See the [two-PC acceptance report](release/ACCEPTANCE-Windows-1.11.0.1-two-pc.md). An upgrade from 1.10.0.1 reached retained data and Townlight Library, but Elections upgrade and final uninstall preservation remain unverified.
+A hosted fresh exercise observed all three products plus backup and restore. A follow-up on two physical Windows PCs passed Utilities, Library publication after desktop exit and readback after reopening, and Elections publication and correction. It also verified backup and restore and read the restored records from the workstation. See the [two-PC acceptance report](release/ACCEPTANCE-Windows-1.11.0.1-two-pc.md). The signed upgrade from 1.10.0.1 retained city records and passed Library and Elections publication. Final uninstall preserved all 3,601 tracked city data and configuration files. See the [hosted upgrade and uninstall results](release/ACCEPTANCE-Windows-1.11.0.1-hosted-upgrade.md).
 
 ### Component versions
 
@@ -102,7 +102,7 @@ Run the signed Windows 1.11.0.1 MSI and use an empty database and a new Townligh
 
 ### Existing installation
 
-**Evaluating an upgrade.** For an existing city, make and verify a backup before testing an upgrade. The 1.10.0.1 upgrade exercise confirmed retained data and the Library workflow. Elections after upgrade and final uninstall preservation remain unverified. Use an isolated copy for evaluation.
+**Evaluating an upgrade.** For an existing city, make and verify a backup before testing an upgrade. The signed upgrade from 1.10.0.1 verified retained data, Library, and Elections publication and correction. Uninstall preserved the tracked city data and configuration. See the [hosted upgrade and uninstall results](release/ACCEPTANCE-Windows-1.11.0.1-hosted-upgrade.md). Use an isolated copy for evaluation.
 
 ## Daily workflow
 
