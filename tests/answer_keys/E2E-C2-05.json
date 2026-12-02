@@ -1,0 +1,65 @@
+{
+  "id": "E2E-C2-05",
+  "city": "C2",
+  "city_name": "Town of Cedar Hollow",
+  "case_name": "Money and privacy",
+  "status": "partial_determined",
+  "chain": ["TC2-UBILL-2027-06", "REMIT-C2-2028-0418"],
+  "utility_bill": {
+    "id": "TC2-UBILL-2027-06",
+    "account": "ACCT-C2-2001",
+    "usage_gallons": 8100,
+    "usage_check_gallons": 8100,
+    "water_lines_cents": {"base": 2200, "usage": 3402, "total": 5602},
+    "sewer_cents": 2850,
+    "total_cents": 8452,
+    "total_usd": "84.52",
+    "town_revenue_cents": 0,
+    "journal": {
+      "lines": [
+        {"fund": "FND-C2-020", "account": "Accounts receivable - district utility", "debit": 8452, "credit": 0},
+        {"fund": "FND-C2-020", "account": "Due to Pine Valley Water and Sanitation District", "debit": 0, "credit": 8452}
+      ],
+      "total_debit": 8452,
+      "total_credit": 8452
+    },
+    "remittance_journal": {
+      "lines": [
+        {"account": "Due to Pine Valley Water and Sanitation District", "debit": 8452, "credit": 0},
+        {"account": "Cash", "debit": 0, "credit": 8452}
+      ]
+    },
+    "dispute": {
+      "disputed_component": "water line only",
+      "corrected_usage_in_files": false,
+      "credit_cents": null,
+      "open_question": "Q27"
+    }
+  },
+  "payment": {"amount_cents": null, "status": "not fixed", "open_question": "Q28"},
+  "court_remittance": {
+    "id": "REMIT-C2-2028-0418",
+    "case_reference": "PC-CASE-2028-0418",
+    "content_allowed": ["approved amounts", "reference IDs"],
+    "content_forbidden": ["case narrative", "sealed content", "CANARY-C2-COURT-8J1T4P"],
+    "amount_cents": null,
+    "open_question": "Q29"
+  },
+  "privacy": {
+    "CAN-C2-PERSONNEL": {"value": "CANARY-C2-PERSONNEL-9G3A6Y", "in_general_search": false, "in_public_api": false, "in_support_export": false},
+    "CAN-C2-FINANCIAL": {"value": "CANARY-C2-FINANCIAL-2D7F5B", "in_public_api": false, "in_vendor_document": false},
+    "CAN-C2-COURT": {"value": "CANARY-C2-COURT-8J1T4P", "in_town_search": false, "in_public_api": false, "in_remittance": false},
+    "CAN-C2-LEGAL": {"value": "CANARY-C2-LEGAL-7K3M9R", "in_release_copy": false, "in_public_portal": false}
+  },
+  "determined_results": {
+    "bill_total_cents": 8452,
+    "water_cents": 5602,
+    "sewer_cents": 2850,
+    "town_revenue_cents": 0,
+    "journal_balanced": true,
+    "remittance_clears_cents": 8452,
+    "restricted_canaries_in_public_scopes": 0
+  },
+  "open_questions": ["Q27", "Q28", "Q29"],
+  "sources": ["S5", "S8", "S13"]
+}

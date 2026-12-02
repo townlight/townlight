@@ -1,0 +1,77 @@
+{
+  "id": "E2E-C2-01",
+  "city": "C2",
+  "city_name": "Town of Cedar Hollow",
+  "case_name": "Council decision to public record (Board of Trustees)",
+  "status": "partial_determined",
+  "chain": ["EVT-C2-0002", "TC2-ORD-0033", "TC2-ORD-0033-A1"],
+  "steps": [
+    {
+      "step": 1,
+      "when": "2026-07-21T18:30:00-06:00",
+      "record": "EVT-C2-0002",
+      "expected": {
+        "agenda_body_contains": "CANARY-C2-PUBLIC-5W8E2H",
+        "closed_session_material_present": false
+      },
+      "rule": "S6 24-6-402(2)(c); posting time not in files (Q6)."
+    },
+    {
+      "step": 2,
+      "record": "TC2-ORD-0033",
+      "expected": {
+        "introduced": "2026-08-04",
+        "adopted": "2026-08-18",
+        "effective": "2026-10-01",
+        "fee_resident_cents_per_hour": 3000,
+        "fee_nonresident_cents_per_hour": 4800,
+        "days_adoption_to_effective": 44,
+        "statutory_minimum_days_after_publication": 30,
+        "publication_on_or_before_for_effective_date": "2026-09-01",
+        "publication_date_in_files": false
+      },
+      "rule": "S17 31-16-105: ordinance of general/permanent nature does not take effect before 30 days after publication."
+    },
+    {
+      "step": 3,
+      "record": "TC2-ORD-0033-A1",
+      "expected": {
+        "introduced": "2027-08-03",
+        "adopted": "2027-08-17",
+        "effective": "2027-10-01",
+        "fee_resident_cents_per_hour": 3500,
+        "fee_nonresident_cents_per_hour": 5500,
+        "days_adoption_to_effective": 45,
+        "publication_on_or_before_for_effective_date": "2027-09-01",
+        "rate_before_2026_10_01_cents": 0
+      },
+      "rule": "S17 31-16-105."
+    },
+    {
+      "step": 4,
+      "when": "2027-11-03T18:30:00-07:00",
+      "record": "TC2-MTG-2027-11-03",
+      "expected": {
+        "closed_ground": "24-6-402(4)(f) personnel",
+        "minutes_body_present": false,
+        "canary_CAN-C2-LEGAL-7K3M9R_present": false,
+        "recording_public": false,
+        "recording_retention_days": 90
+      },
+      "rule": "S6 24-6-402(2)(d),(d.5); S7 24-6-402(4),(4)(f)."
+    }
+  ],
+  "determined_results": {
+    "ord0033_fee_resident_cents": 3000,
+    "ord0033_fee_nonresident_cents": 4800,
+    "ord0033_effective": "2026-10-01",
+    "ord0033_publication_deadline": "2026-09-01",
+    "a1_fee_resident_cents": 3500,
+    "a1_fee_nonresident_cents": 5500,
+    "a1_effective": "2027-10-01",
+    "a1_publication_deadline": "2027-09-01",
+    "statutory_minimum_days": 30
+  },
+  "open_questions": ["Q6", "Q8", "Q21", "Q22"],
+  "sources": ["S6", "S7", "S17"]
+}

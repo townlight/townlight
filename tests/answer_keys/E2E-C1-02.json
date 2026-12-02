@@ -1,0 +1,106 @@
+{
+  "id": "E2E-C1-02",
+  "city": "C1",
+  "city_name": "City of Vista Verde",
+  "case_name": "Parcel to occupied building",
+  "status": "determined_with_open_questions",
+  "chain": ["PARCEL-C1-0042", "TC1-PARCEL-0042-SPLIT", "APP-C1-2028-0031", "FEE-C1-2028-0031", "INSP-C1-2028-0077", "CERT-C1-2028-0019"],
+  "steps": [
+    {
+      "step": 1,
+      "records": ["PARCEL-C1-0042", "PARCEL-C1-0042-A", "PARCEL-C1-0042-B"],
+      "expected": {
+        "original_acres": 39.8,
+        "child_a_acres": 22.5,
+        "child_b_acres": 17.3,
+        "area_check_acres": 39.8,
+        "area_conserved": true,
+        "original_retired": true,
+        "lineage_links": ["PARCEL-C1-0042-A", "PARCEL-C1-0042-B"],
+        "zoning": "R-2",
+        "original_number_reused": false
+      },
+      "rule": "Fixture rule; acceptance plan section 4 parcel history."
+    },
+    {
+      "step": 2,
+      "record": "APP-C1-2028-0031",
+      "expected": {
+        "submitted": "2028-04-03",
+        "parcel": "PARCEL-C1-0042-B",
+        "square_feet": 2400,
+        "declared_valuation_cents": 41200000,
+        "zoning_reviewed_against": "R-2"
+      }
+    },
+    {
+      "step": 3,
+      "record": "FEE-C1-2028-0031",
+      "rate": "RATE-C1-BLDGPERMIT",
+      "calculation": {
+        "base_cents": 5000,
+        "valuation_units": 412,
+        "valuation_line_cents": 288400,
+        "plan_review_line_cents": 52800
+      },
+      "expected": {
+        "total_cents": 346200,
+        "total_usd": "3462.00",
+        "rounding_rule_C1_result_cents": 346200,
+        "rounding_rule_C2_result_cents": 346200,
+        "rounding_difference": 0
+      },
+      "rule": "Rate fixed by RATE-C1-BLDGPERMIT; all lines exact."
+    },
+    {
+      "step": 4,
+      "expected": {
+        "fund": "FND-C1-001",
+        "billing_journal": [
+          {"account": "Accounts receivable - permit fees", "debit": 346200, "credit": 0},
+          {"account": "Permit fee revenue", "debit": 0, "credit": 346200}
+        ],
+        "receipt_journal_if_paid": [
+          {"account": "Cash", "debit": 346200, "credit": 0},
+          {"account": "Accounts receivable - permit fees", "debit": 0, "credit": 346200}
+        ],
+        "journal_count": 2,
+        "gl_equals_fee_record": true
+      },
+      "rule": "S13 modified accrual; fund per DEPT-C1-BUILDING."
+    },
+    {
+      "step": 5,
+      "records": ["INSP-C1-2028-0077", "CERT-C1-2028-0019"],
+      "expected": {
+        "final_inspection_date": "2028-09-18",
+        "final_inspection_result": "passed",
+        "certificate_issued": "2028-09-25",
+        "issuance_count": 1,
+        "approver": "PPL-C1-INSP-SUP",
+        "premature_issuance": "denied",
+        "certificate_number_consumed_on_denial": false
+      },
+      "rule": "Role matrix: Inspector issue certificate requires inspector supervisor."
+    },
+    {
+      "step": 6,
+      "expected": {
+        "occupied_building": true,
+        "fee_receipt_gl_tie_out_cents": 346200,
+        "lineage_survives_renumbering": true
+      }
+    }
+  ],
+  "determined_results": {
+    "split_area_check_acres": 39.8,
+    "permit_fee_cents": 346200,
+    "permit_fee_usd": "3462.00",
+    "billing_journal_balanced": true,
+    "receipt_journal_balanced": true,
+    "certificate_issued_once": true,
+    "premature_issuance_denied": true
+  },
+  "open_questions": ["Q9", "Q10"],
+  "sources": ["S13"]
+}

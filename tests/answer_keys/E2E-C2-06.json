@@ -1,0 +1,75 @@
+{
+  "id": "E2E-C2-06",
+  "city": "C2",
+  "city_name": "Town of Cedar Hollow",
+  "case_name": "Disaster and migration",
+  "status": "determined_by_equalities",
+  "chain": ["REL-C2-BASE", "REL-C2-CAND", "HOST-C2-OLD", "HOST-C2-NEW"],
+  "steps": [
+    {
+      "step": 1,
+      "record": "REL-C2-CAND",
+      "expected": {
+        "identity_fields": ["product", "version", "build_id", "source_commit", "installer_sha256", "exe_sha256", "signer", "timestamp", "schema_version", "profile_version", "portal_version"],
+        "signatures_valid": true,
+        "hashes_match_bill_of_materials": true,
+        "registrations_after_upgrade": 1
+      },
+      "open_question": "Q20"
+    },
+    {
+      "step": 2,
+      "host": "HOST-C2-OLD",
+      "expected": {
+        "in_place_upgrade": true,
+        "pre_upgrade_backup_verified": true,
+        "old_records_reopen": true,
+        "unsupported_downgrade": "refused safely",
+        "program_version": "REL-C2-CAND"
+      }
+    },
+    {
+      "step": 3,
+      "host": "HOST-C2-NEW",
+      "expected": {
+        "manifest_equality": {
+          "database": "equal",
+          "attachments": "equal",
+          "configuration": "equal",
+          "keys": "equal",
+          "provider_queues": "equal"
+        },
+        "audit_chain": "verifies to trusted checkpoint",
+        "new_write_succeeds": true,
+        "new_write_persists_after_restart": true,
+        "pass_through_fund": {"liability_equals_receivable": true, "town_revenue_cents": 0},
+        "county_court_records_in_town_backup": false
+      }
+    },
+    {
+      "step": 4,
+      "expected": {
+        "program_files_removed": true,
+        "services_removed": true,
+        "registration_removed": true,
+        "city_data_survives": true,
+        "configuration_survives": true,
+        "data_readable_after_reinstall": true,
+        "pre_upgrade_backup_deleted": false
+      }
+    }
+  ],
+  "determined_results": {
+    "upgrade_target": "REL-C2-CAND",
+    "registrations_after_upgrade": 1,
+    "downgrade_refused": true,
+    "manifests_equal_after_restore": true,
+    "audit_chain_verifies": true,
+    "new_write_after_restore": true,
+    "pass_through_liability_equals_receivable": true,
+    "uninstall_removes_program": true,
+    "uninstall_preserves_city_data": true
+  },
+  "open_questions": ["Q20"],
+  "sources": ["S13"]
+}
