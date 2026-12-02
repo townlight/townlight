@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Publisher-only cache of the public 311 service-request catalogue.
 
 The catalogue contains only public routing labels.  It is never derived from

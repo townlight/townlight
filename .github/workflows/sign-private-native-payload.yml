@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 # Sign only exact prebuilt candidate files (native dependencies, EXE and MSI). No checkout/build/release publication.
 name: Sign private native payload
 on:

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Encrypted server-session vault and create/recovery submission helpers.
 
 Only one session value is used: ``resident_311_vault``.  It always holds a

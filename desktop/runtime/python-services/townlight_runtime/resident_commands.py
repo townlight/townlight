@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Private Windows outbound resident-command pump for Townlight 311.
 
 The pump talks only to the fixed private portal endpoints.  It never accepts a

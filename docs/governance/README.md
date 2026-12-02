@@ -23,5 +23,5 @@ The framework and included field list are adapted from the Agent Governance Card
 by The Agentic State with Center for Civic Futures, under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 See the [official framework](https://center-for-civic-futures.github.io/agent-governance-card/#intro)
-and the record's attribution. Townlight-owned contributions use AGPL-3.0-only;
+and the record's attribution. Townlight-owned contributions use Apache-2.0 for code and CC BY 4.0 for documentation;
 third-party licenses and attribution remain separate.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Build the resident household context from an own-read result."""
 from .parks_catalog import read_catalog
 from .parks_forms import (

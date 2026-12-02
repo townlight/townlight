@@ -63,7 +63,7 @@ Staff should start with First run and Connected workflows. Administrators should
 | Native desktop source version | 1.11.0-1 |
 | Released artifact identity | [SHA-256 checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.11.0.1/SHA256SUMS-Windows-1.11.0.1.txt) and [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.11.0.1/ACCEPTANCE-Windows-1.11.0.1.md) |
 | Corresponding source | [Windows x64 beta release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.11.0.1) |
-| Current owned software license | AGPL-3.0-only |
+| Current owned software license | Apache-2.0 (code); CC BY 4.0 (documents) |
 | Supported acceptance profile | Signed hosted fresh workflows and backup/restore, plus scoped two-PC verification. |
 
 A hosted fresh exercise observed all three products plus backup and restore. A follow-up on two physical Windows PCs passed Utilities, Library publication after desktop exit and readback after reopening, and Elections publication and correction. It also verified backup and restore and read the restored records from the workstation. See release/ACCEPTANCE-Windows-1.11.0.1-two-pc.md. The signed upgrade from 1.10.0.1 retained city records and passed Library and Elections publication. Final uninstall preserved all 3,601 tracked city data and configuration files. See release/ACCEPTANCE-Windows-1.11.0.1-hosted-upgrade.md.
@@ -419,9 +419,9 @@ These terms describe the Townlight Beta 1 software and this documentation packag
 
 ### Software license and rights
 
-Current Townlight-owned distributions identified in this candidate use **AGPL-3.0-only**. The full license is supplied with this documentation and with the source companion. The license governs rights to run, copy, modify and convey the covered software; these operational terms do not add restrictions to those rights. Historical grants and dependency licenses retain their own terms. CivicCast remains a separate product and is not relicensed by this documentation work.
+Current Townlight-owned distributions identified in this candidate are licensed **Apache-2.0** for code and **CC BY 4.0** for documents. The full license is supplied with this documentation and with the source companion. The license governs rights to use, copy, modify and convey the covered software; these operational terms do not add restrictions to those rights. Historical grants and dependency licenses retain their own terms. CivicCast remains a separate product and is not relicensed by this documentation work.
 
-When conveying covered software, retain applicable notices and provide the corresponding source and installation/build information required by the license. For a modified version supporting remote network interaction, follow section 13’s source-offer requirement. The companion archive identifies the source for this candidate; a link to a different public branch is not a substitute for the matching source. Read the supplied license for the complete conditions. See the [GNU license reference](https://www.gnu.org/licenses/agpl-3.0.html) and [GNU licensing FAQ](https://www.gnu.org/licenses/gpl-faq.en.html).
+When conveying covered software, retain applicable notices and provide the corresponding license and source information. The companion archive identifies the source for this candidate; a link to a different public branch is not a substitute for the matching source. Read the supplied license for the complete conditions. See the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/).
 
 ### Data ownership and access
 
@@ -441,7 +441,7 @@ Windows 1.8.0.1 was tested for fresh installation and in-place upgrade from 1.7.
 
 ### Warranty and liability
 
-The covered software’s warranty and liability conditions are those in sections 15–17 of the supplied AGPL and any applicable separate written undertaking. This documentation creates no additional warranty or limitation beyond those terms. Third-party software is subject to its retained license notices. Nothing here removes rights that applicable law makes nonwaivable.
+The covered software’s warranty and liability conditions are those in sections 7 and 8 of the supplied Apache License 2.0 and any applicable separate written undertaking. This documentation creates no additional warranty or limitation beyond those terms. Third-party software is subject to its retained license notices. Nothing here removes rights that applicable law makes nonwaivable.
 
 ### Support and incident reporting
 
@@ -449,7 +449,7 @@ Use the project’s existing SUPPORT and SECURITY guidance for its matching repo
 
 ### Ending a beta exercise and document changes
 
-When an organization ends testing, it controls retention/export and removes access according to its policy. Uninstall may retain data; back up and inspect the selected removal options. Ending an exercise does not revoke rights already granted by AGPL. Later software/documentation versions must identify their changed candidate and scope; historical receipts retain their original identities. These terms do not claim that a city has accepted a contract merely by reading a manual.
+When an organization ends testing, it controls retention/export and removes access according to its policy. Uninstall may retain data; back up and inspect the selected removal options. Ending an exercise does not revoke rights already granted by the Apache-2.0 license. Later software/documentation versions must identify their changed candidate and scope; historical receipts retain their original identities. These terms do not claim that a city has accepted a contract merely by reading a manual.
 
 ## Glossary
 
@@ -473,7 +473,7 @@ When an organization ends testing, it controls retention/export and removes acce
 ## Alphabetical subject index
 
 - **Accounts and authentication** — [Security and permissions](https://townlight.github.io/manuals/suite.html#security-and-permissions).
-- **AGPL and source** — [Terms of service and license](https://townlight.github.io/manuals/suite.html#terms-of-service-and-license).
+- **License and source** — [Terms of service and license](https://townlight.github.io/manuals/suite.html#terms-of-service-and-license).
 - **API contracts** — [API and integration examples](https://townlight.github.io/manuals/suite.html#api-and-integration-examples).
 - **Architecture** — [Architecture](https://townlight.github.io/manuals/suite.html#architecture).
 - **Backup** — [Backup recovery and maintenance](https://townlight.github.io/manuals/suite.html#backup-recovery-and-maintenance).
@@ -503,7 +503,7 @@ This edition is authored from the immutable corresponding-source companion, the 
 - [All component metadata](https://townlight.github.io/reference/component-metadata.json)
 - [Installed domain OpenAPI](https://townlight.github.io/reference/desktop-domain-openapi.json)
 - [Workflow matrix](https://townlight.github.io/reference/workflow-matrix.json)
-- [Full AGPL text](https://townlight.github.io/reference/AGPL-3.0.txt)
+- [Full Apache-2.0 text](https://www.apache.org/licenses/LICENSE-2.0.txt)
 
 ## Station live and recorded delivery
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """End-to-end checks for communications preparation and durable delivery."""
 import json
 import zipfile

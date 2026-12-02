@@ -115,7 +115,7 @@ def main():
             '<a href="../versions.html">Component versions</a></p><table><thead><tr><th>Product</th><th>Contract</th><th>Inventory</th></tr></thead><tbody>'
             + rows + '</tbody></table><p>AST route declarations alone do not prove mounting or runtime behavior. '
             'The inventory marks source companion assembly as pending until an actual built companion is supplied; it makes no signed-installer claim.</p>'
-            '</main><footer>Townlight · AGPL-3.0-only</footer></body></html>')
+            '</main><footer>Townlight · Code: Apache-2.0 · Documents: CC BY 4.0</footer></body></html>')
     for destination in destinations:
         (destination / 'source-inventory.json').write_text(text, encoding='utf-8')
         (destination / 'index.html').write_text(page, encoding='utf-8')

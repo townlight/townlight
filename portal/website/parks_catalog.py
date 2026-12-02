@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Publisher-only cache of the public parks catalogue.
 
 Only the public bridge projection is accepted and stored here.  Private

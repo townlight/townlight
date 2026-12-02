@@ -64,7 +64,7 @@ def render(source, destination, title, css, prefix):
 <a href="{prefix}/terms.html">Terms and license</a></nav></header>
 <main id="main" class="reading wrap"><p class="edition">Naming, Access and Notice source candidate · 2 November 2026</p>
 <p>Prepared documentation. Build, signing, installed acceptance and publication remain pending.</p>
-{body}</main><footer>Townlight · AGPL-3.0-only · Candidate evidence applies only to its identified artifacts.</footer></body></html>'''
+{body}</main><footer>Townlight · Code: Apache-2.0 · Documents: CC BY 4.0 · Candidate evidence applies only to its identified artifacts.</footer></body></html>'''
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(document, encoding='utf-8', newline='\n')
 

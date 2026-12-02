@@ -159,7 +159,7 @@ Invalid input or missing explicit approval is rejected; authorization failures a
 
 ## Source, license and demonstration data
 
-The synthetic PrimeGov transport is for demonstration and does not contact a real tenant. Townlight-owned portal code is AGPL-3.0-only; vendored CivicCast code retains its Apache-2.0 notices. `/source/` offers allowlisted portal source and the native bridge from a repository checkout. Operators must provide the exact deployed corresponding source, modifications and dependencies as required by their license obligations. See the repository licenses, `portal/UPSTREAM.md`, and the existing [terms and license](../beta-1/terms.html); no city-specific legal terms are supplied here.
+The synthetic PrimeGov transport is for demonstration and does not contact a real tenant. Townlight-owned portal code is Apache-2.0; vendored CivicCast code retains its Apache-2.0 notices. `/source/` offers allowlisted portal source and the native bridge from a repository checkout. Operators must provide the exact deployed corresponding source, modifications and dependencies as required by their license obligations. See the repository licenses, `portal/UPSTREAM.md`, and the existing [terms and license](../beta-1/terms.html); no city-specific legal terms are supplied here.
 
 ## Subject index
 

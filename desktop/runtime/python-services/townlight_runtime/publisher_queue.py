@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Durable Windows outbound queue for staff-approved public artifacts."""
 import hashlib
 import json

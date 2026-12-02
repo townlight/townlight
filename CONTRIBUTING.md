@@ -44,7 +44,7 @@ the most common contributor friction.
 
 ## Attribution
 
-Current first-party documentation is licensed under [AGPL-3.0-only](LICENSE-DOCS). Historical grants and third-party notices continue to apply to their respective materials.
+Current first-party documentation is licensed under [CC BY 4.0](LICENSE-DOCS). Historical grants and third-party notices continue to apply to their respective materials.
 
 ## Code of conduct
 

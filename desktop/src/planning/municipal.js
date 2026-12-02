@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0
 // Native transport supplies the current authenticated actor; no credentials in this view.
 export function createMunicipalView({client, run, report, changed}) {
   let root, active = null, policy = null, kind = 'initiative', fieldId = 0;

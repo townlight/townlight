@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """CSRF-protected public 311 views backed only by the resident session vault."""
 import base64
 import binascii
