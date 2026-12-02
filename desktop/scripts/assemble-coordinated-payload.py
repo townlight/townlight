@@ -270,6 +270,9 @@ def main():
     # The Station wheel carries only the lock; reuse exactly the source tree bound by that lock.
     station_source = args.station_source.resolve()
     media.stage(output, station_source, archive, media_contract, wheel, ffmpeg_archive)
+    notices = SourceFileLoader('stage_third_party_notices',
+                               str(ROOT/'desktop/scripts/stage-third-party-notices.py')).load_module()
+    notices.stage(output, ROOT/'desktop/runtime/THIRD-PARTY-NOTICES.md')
     # FFmpeg is replaced by the newly pinned shared runtime, never claimed as reused.
     reused_native = {name: sha for name, sha in reused_native.items() if not name.startswith("station/bin/")}
     added_native = sorted(path.relative_to(output).as_posix() for path in output.rglob('*')
