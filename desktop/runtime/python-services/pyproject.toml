@@ -9,7 +9,7 @@ description = "Local Windows runtime bridge for Townlight Records desktop servic
 requires-python = ">=3.11"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
-dependencies = ["sqlalchemy>=2.0", "fastapi>=0.135.0", "uvicorn>=0.44.0", "pdfplumber>=0.11.10,<1", "argon2-cffi>=23.1,<26"]
+dependencies = ["sqlalchemy>=2.0", "fastapi>=0.135.0", "uvicorn>=0.44.0", "pdfplumber>=0.11.10,<1", "argon2-cffi>=23.1,<26", "pypdfium2>=4", "pypdf>=7", "reportlab>=4"]
 
 [tool.setuptools.packages.find]
 where = ["."]
@@ -17,6 +17,8 @@ include = ["townlight_runtime*"]
 
 [tool.setuptools.package-data]
 townlight_runtime = [
+    "NotoSansCJKsc-Regular.ttf",
+    "NotoSansCJKsc-OFL.txt",
     "fixtures/*.json",
     "townlight_records_alembic/alembic.ini",
     "townlight_records_alembic/alembic/*.mako",
