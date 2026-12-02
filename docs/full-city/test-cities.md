@@ -12,7 +12,7 @@ A second person must be able to build the same data from this file alone. That i
 - Amounts are US dollars written with two decimals. The stored value is integer cents. `$18,450.00` is stored as `1845000`.
 - Timestamps are RFC 3339 with the local offset. Both cities observe America/Denver.
 - A date is a calendar date with no time (`2027-03-01`). An instant has a time and an offset (`2027-03-01T09:00:00-07:00`).
-- Identifiers are uppercase with hyphens. The prefix names the city and the object type: `PPL` person, `FND` fund, `RATE` rate, `THR` threshold, `RET` retention rule, `CAN` canary, `EVT` event, `E2E` end-to-end case, `FIX` fixture.
+- Identifiers are uppercase with hyphens. An object ID is a type code, then the city code (`C1` or `C2`), then a name or a number: `PPL-C1-CLERK`, `FND-C1-001`, `EVT-C1-0001`. A City 1 or City 2 test object uses `TC1-` or `TC2-` in place of the type code: `TC1-ORD-0140`, `TC2-ORD-0033`. The stable ID scheme below lists every ID form in use.
 - Nothing in this file is a computed total, a balance carried forward, or a pass or fail outcome.
 
 ## 1. Shared conventions
@@ -21,7 +21,7 @@ A second person must be able to build the same data from this file alone. That i
 
 - `TZ-C1` = America/Denver, standard offset UTC-07:00, daylight offset UTC-06:00.
 - `TZ-C2` = America/Denver, standard offset UTC-07:00, daylight offset UTC-06:00.
-- `TZ-RULE` = every stored instant is UTC; every displayed time is the America/Denver local time for that instant; a local time inside a spring-forward gap is invalid at entry and the operator must pick the instant.
+- `TZ-RULE` = a city setting on the city record: stored instants are UTC; displayed times are the America/Denver local time for the stored instant. The setting is read from the city record; no default comes from the other city.
 - `DST-2027-START` = 2027-03-14; at 02:00 MST the clock reads 03:00 MDT; the local hour 02:00 to 02:59 does not exist.
 - `DST-2027-END` = 2027-11-07; at 02:00 MDT the clock reads 01:00 MST; the local hour 01:00 to 01:59 occurs twice.
 - `DST-2028-START` = 2028-03-12; at 02:00 MST the clock reads 03:00 MDT.
@@ -36,9 +36,14 @@ A second person must be able to build the same data from this file alone. That i
 
 ### Stable ID scheme
 
-- `IDS-C1` = prefix `C1` on every City 1 object.
-- `IDS-C2` = prefix `C2` on every City 2 object.
-- `IDS-NUM` = sequence numbers are zero-padded to four digits and are never reused after deletion.
+- `IDS-C1` = City 1 IDs take one of these five forms.
+  - A type code, then `C1`, then a name or number: `CITY-C1`, `CNTY-C1-01`, `DEPT-C1-CLERK`, `FND-C1-001`, `SPLIT-C1-UTIL`, `RATE-C1-ELEC-RES`, `THR-C1-PO-2`, `RET-C1-CORR`, `PPL-C1-CLERK`, `EMP-C1-0311`, `VEND-C1-001`, `ACCT-C1-1001`, `PARCEL-C1-0042`, `LIB-C1-SEED`, `PAYRATE-C1-BASE`, `PAYRUN-C1-2027-09-RETRO`, `METER-C1-8841`, `PO-C1-2028-0301`, `WO-C1-2028-0442`, `EVT-C1-0001`, `START-C1-FUNDS`, `CAN-C1-PUBLIC`, `ATT-C1-2027-0007`, `REQ-C1-2027-0007-FEE`, `REMIT-C1-2028-0516`, `PROB-C1-2028-0516`, `PAY-C1-2028-0618`, `CASE-C1-2028-0516`, `CIT-C1-2028-4471`, `BILLRUN-C1-2028-03`, `NOTICE-C1-ORD0140`, `REC-C1-ORD0140`, `PORTAL-C1-ORD0140`, `APP-C1-2028-0031`, `FEE-C1-2028-0031`, `INSP-C1-2028-0077`, `CERT-C1-2028-0019`, `RPT-C1-2028-0512-A`, `GRANT-C1-2028-G07`, `DRAW-C1-2028-G07-01`, `REL-C1-BASE`, `HOST-C1-OLD`.
+  - `TC1-`, then an object name, then a number or a date: `TC1-FY-2027`, `TC1-ORD-0140`, `TC1-ORD-0140-A1`, `TC1-PARCEL-0042-SPLIT`, `TC1-REQ-2027-0007`, `TC1-MTG-2027-04-13`, `TC1-PARK-RES-2027-0811-A`, `TC1-PAYRATE-2026-07`, `TC1-UBILL-2027-10`, `TC1-METER-8841`, `TC1-ELEC-2028-04`, `TC1-ELEC-2028-04-CORR`, `TC1-CASE-2028-0516`, `TC1-INV-2028-0601-DUP`, `TC1-SETTLE-2028-0620`.
+  - A canary value is the word `CANARY`, then `C1`, then the class name, then six letters or digits: `CANARY-C1-PUBLIC-4T7Q9Z`.
+  - A shared ID names the city after the type code with no object name: `TZ-C1`, `RND-C1`, `E2E-C1-01` through `E2E-C1-06`.
+  - A fixture or convention ID has no city code: `MONEY-TYPE`, `SENS-CLASSES`, `FIX-CI`, `FIX-SCALE`, `FIX-ISOLATION`, `FIX-NOKEY`, `DST-2027-START`, `DST-2027-END`, `DST-2028-START`, `DST-2028-END`, `IDS-NUM`.
+- `IDS-C2` = City 2 IDs take the same five forms with `C2`, `TC2-` and `E2E-C2-` in place of `C1`, `TC1-` and `E2E-C1-`: `CITY-C2`, `DEPT-C2-CLERK`, `FND-C2-001`, `SPLIT-C2-ROAD`, `RATE-C2-PARKRENT`, `THR-C2-PO-2`, `RET-C2-CORR`, `PPL-C2-CLERK`, `EMP-C2-0207`, `VEND-C2-001`, `ACCT-C2-2001`, `PARCEL-C2-0117`, `LIB-C2-SEED`, `PAYRATE-C2-MID`, `PAYRUN-C2-2027-05-RETRO`, `METER-C2-4410`, `PO-C2-2028-0114`, `WO-C2-2028-0120`, `EVT-C2-0001`, `START-C2-FUNDS`, `CAN-C2-PUBLIC`, `ATT-C2-2027-0001`, `REQ-C2-2027-0001-FEE`, `REMIT-C2-2028-0418`, `PROB-C2-2028-0418`, `CASE-C2-2028-0418`, `CIT-C2-2028-1187`, `BILLRUN-C2-2028-02`, `TC2-FY-2027`, `TC2-ORD-0033`, `TC2-ORD-0033-A1`, `TC2-PARCEL-0117-SPLIT`, `TC2-REQ-2027-0001`, `TC2-MTG-2027-11-03`, `TC2-PARK-RES-2027-0405-A`, `TC2-PAYRATE-2026-07`, `TC2-UBILL-2027-06`, `TC2-METER-4410`, `TC2-ELEC-2028-04`, `TC2-ELEC-2028-04-CORR`, `TC2-CASE-2028-0418`, `TC2-INV-2028-0522-DUP`, `TC2-SETTLE-2028-0619`, `CANARY-C2-LEGAL-7K3M9R`, `E2E-C2-06`.
+- `IDS-NUM` = an ID is never reused after deletion and its number never changes. A numeric sequence is zero-padded to the width of its examples: funds three digits (`FND-C1-001`, `FND-C1-100`); events four digits (`EVT-C1-0001`); ordinances four digits (`TC1-ORD-0140`); permits, inspections, certificates, cases and accounts four digits (`APP-C1-2028-0031`, `INSP-C1-2028-0077`, `CERT-C1-2028-0019`, `CASE-C1-2028-0516`, `ACCT-C1-1001`). A date inside an ID is the full calendar date and a year is four digits. A revision or variant suffix follows the base ID: `TC1-ORD-0140-A1`, `TC1-ELEC-2028-04-CORR`, `TC1-PARK-RES-2027-0811-A`.
 
 ## 2. City 1: Vista Verde
 
@@ -53,7 +58,7 @@ A second person must be able to build the same data from this file alone. That i
 
 ### 2.2 Fiscal years
 
-- `TC1-FY-2027` = fiscal year 2027; 2027-01-01 through 2027-12-31; 365 days; the city fiscal year equals the calendar year.
+- `TC1-FY-2027` = fiscal year 2027; 2027-01-01 through 2027-12-31; 365 days; the city fiscal year is the calendar year.
 - `TC1-FY-2028` = fiscal year 2028; 2028-01-01 through 2028-12-31; 366 days because 2028 is a leap year.
 - `TC1-FY-BOUNDARY` = the year boundary is 2028-01-01T00:00:00-07:00; fiscal year 2027 closes at 2027-12-31T23:59:59-07:00 and fiscal year 2028 opens at 2028-01-01T00:00:00-07:00.
 - `TC1-CLOSE-RULE` = fiscal year 2027 closes on calendar day 20 after year end, which is 2028-01-20; a closed period reopens only through the finance reopen action.
@@ -243,7 +248,7 @@ Every role in the W09 role matrix has one named person in City 1. A staff accoun
 - `REQ-C1-2027-0007-FEE` = records officer logs 1.5 hours of research time at RATE-C1-RECORDS-FEE and 12 pages of copies; the request records the logged hours and pages, not a sum.
 - `TC1-MTG-2027-04-13` = regular council meeting 2027-04-13T19:00:00-06:00; public session then a closed executive session under C.R.S. 24-6-402(4)(b) for legal advice with PPL-C1-ATTORNEY; the closed portion has no minutes body and is recorded only as a motion to enter executive session; attendees are PPL-C1-COUNCIL, PPL-C1-CLERK, PPL-C1-ATTORNEY.
 - `TC1-PARK-RES-2027-0811-A` = Riverside Shelter reservation, 2027-08-11T13:00:00-06:00 through 2027-08-11T17:00:00-06:00, holder Lena Torres, resident, hourly rate RATE-C1-PARKRENT, four billed hours.
-- `TC1-PARK-RES-2027-0811-B` = Riverside Shelter reservation, 2027-08-11T15:00:00-06:00 through 2027-08-11T19:00:00-06:00, holder Omar Haddad, resident, hourly rate RATE-C1-PARKRENT, four billed hours; accepted 2027-07-20T10:12:00-06:00 while TC1-PARK-RES-2027-0811-A already exists.
+- `TC1-PARK-RES-2027-0811-B` = Riverside Shelter reservation, 2027-08-11T15:00:00-06:00 through 2027-08-11T19:00:00-06:00, holder Omar Haddad, resident, hourly rate RATE-C1-PARKRENT, four billed hours; requested 2027-07-20T10:12:00-06:00 while TC1-PARK-RES-2027-0811-A already exists; entered by PPL-C1-CLERK.
 - `PARK-C1-OVERLAP-RULE` = the two reservations share 2027-08-11 15:00 to 17:00; the city allows one holder per shelter per hour.
 - `TC1-PAYRATE-2026-07` = historical pay rate record for EMP-C1-0311; rate PAYRATE-C1-MID takes effect 2026-07-01; entered retroactively on 2027-09-07 by PPL-C1-PAYROLL; covers 13 biweekly pay periods from 2026-07-01 through 2026-12-31 at 80.00 hours per period; the earlier rate in force was PAYRATE-C1-BASE.
 - `PAYRUN-C1-2027-09-RETRO` = the retroactive pay input created by TC1-PAYRATE-2026-07; pay period ending 2027-09-12; difference between PAYRATE-C1-MID and PAYRATE-C1-BASE; entered by PPL-C1-PAYROLL and routed to PPL-C1-FINANCE.
@@ -254,11 +259,11 @@ Every role in the W09 role matrix has one named person in City 1. A staff accoun
 - `TC1-ELEC-2028-04-CORR` = corrected election notice, revision 2, published 2028-04-10 at the same URL `https://elections.vistaverde.example/notices/2028-05-02`; the polling place text changes to "Community Center, 900 Cedar Avenue, Room B"; entered by PPL-C1-ELECTION and approved by PPL-C1-ELECTION-2.
 - `TC1-CASE-2028-0516` = municipal court case CASE-C1-2028-0516; citation CIT-C1-2028-4471; defendant R. Alvarez; charge careless driving; filed 2028-05-16; sealed the same day by PPL-C1-JUDGE for a juvenile defendant; probation case PROB-C1-2028-0516 opened the same day.
 - `PROB-C1-2028-0516` = probation case for CASE-C1-2028-0516; officer PPL-C1-PROBATION; conditions entered 2028-05-20; monthly supervision fee $40.00.
-- `REMIT-C1-2028-0516` = court remittance reference handed to finance for CASE-C1-2028-0516; carries approved amounts and reference IDs only, no case narrative.
+- `REMIT-C1-2028-0516` = court remittance reference handed to finance for CASE-C1-2028-0516; its content is approved amounts and reference IDs only, no case narrative.
 - `TC1-INV-2028-0601-DUP` = vendor invoice NA-20871 from VEND-C1-001 for $18,450.00 against purchase order PO-C1-2028-0301; first copy received 2028-06-01T08:40:00-06:00; an identical second copy received 2028-06-01T14:15:00-06:00 from a different mailbox.
 - `PO-C1-2028-0301` = purchase order to VEND-C1-001, authorized amount $18,450.00, issued 2028-05-20, approved by PPL-C1-FINANCE and PPL-C1-FINANCE-2.
 - `TC1-SETTLE-2028-0620` = ACH payment of $2,340.00 to VEND-C1-003 sent 2028-06-20T14:05:00-06:00; no bank acknowledgment is recorded by 2028-06-30T23:59:00-06:00; instruction ID `ACH-C1-2028-0620-01`.
-- `PAY-C1-2028-0618` = card payment of $86.40 at Parks on 2028-06-18T11:22:00-06:00; the card processor accepted the charge; the local connection dropped before the local receipt was written; processor reference `PRC-C1-2028-0618-77`.
+- `PAY-C1-2028-0618` = card payment of $86.40 at Parks on 2028-06-18T11:22:00-06:00; the card processor approved the charge (an outside input); the local connection dropped before the local receipt was written; processor reference `PRC-C1-2028-0618-77`; cashier PPL-C1-CASHIER.
 - `LIB-C1-2028-0715` = library event "Summer Reading Kickoff"; scheduled publication 2028-07-15T09:00:00-06:00; the desktop app is closed at that time; author PPL-C1-LIBRARIAN; approved before scheduling.
 
 ## 3. City 2: Cedar Hollow
@@ -356,7 +361,7 @@ Every role in the W09 role matrix has one named person in City 1. A staff accoun
 
 ### 3.9 People for the W09 roles
 
-Every role in the W09 role matrix has one named person in City 2. Some duties are delivered by a partner and still have a named contact.
+Every role in the W09 role matrix has one named person in City 2. Some duties are delivered by a partner and have a named contact.
 
 | W09 role | Person ID |
 |---|---|
@@ -443,7 +448,7 @@ Every role in the W09 role matrix has one named person in City 2. Some duties ar
 - `REQ-C2-2027-0001-FEE` = records officer logs 0.75 hours of research at RATE-C2-RECORDS-FEE and 4 pages of copies; the request records hours and pages, not a sum.
 - `TC2-MTG-2027-11-03` = board meeting 2027-11-03T18:30:00-07:00; public session then a closed executive session for a personnel matter under C.R.S. 24-6-402(4)(f); the closed portion has no minutes body; attendees are PPL-C2-COUNCIL, PPL-C2-CLERK, PPL-C2-ATTORNEY.
 - `TC2-PARK-RES-2027-0405-A` = Larkspur Shelter reservation, 2027-04-05T10:00:00-06:00 through 2027-04-05T14:00:00-06:00, holder Ada Pollard, resident, hourly rate RATE-C2-PARKRENT, four billed hours.
-- `TC2-PARK-RES-2027-0405-B` = Larkspur Shelter reservation, 2027-04-05T12:00:00-06:00 through 2027-04-05T16:00:00-06:00, holder Ned Quist, non-resident, hourly rate RATE-C2-PARKRENT, four billed hours; accepted 2027-03-28T09:05:00-06:00 while TC2-PARK-RES-2027-0405-A already exists.
+- `TC2-PARK-RES-2027-0405-B` = Larkspur Shelter reservation, 2027-04-05T12:00:00-06:00 through 2027-04-05T16:00:00-06:00, holder Ned Quist, non-resident, hourly rate RATE-C2-PARKRENT, four billed hours; requested 2027-03-28T09:05:00-06:00 while TC2-PARK-RES-2027-0405-A already exists; entered by PPL-C2-CLERK.
 - `PARK-C2-OVERLAP-RULE` = the two reservations share 2027-04-05 12:00 to 14:00; the town allows one holder per shelter per hour.
 - `TC2-PAYRATE-2026-07` = historical pay rate record for EMP-C2-0207; rate PAYRATE-C2-MID takes effect 2026-07-01; entered retroactively on 2027-05-10 by PPL-C2-PAYROLL; covers 13 biweekly pay periods from 2026-07-01 through 2026-12-31 at 80.00 hours per period; the earlier rate in force was PAYRATE-C2-LOW.
 - `PAYRUN-C2-2027-05-RETRO` = the retroactive pay input created by TC2-PAYRATE-2026-07; pay period ending 2027-05-15; difference between PAYRATE-C2-MID and PAYRATE-C2-LOW; entered by PPL-C2-PAYROLL and routed to PPL-C2-FINANCE.
@@ -454,14 +459,14 @@ Every role in the W09 role matrix has one named person in City 2. Some duties ar
 - `TC2-ELEC-2028-04-CORR` = corrected notice, revision 2, published 2028-03-07 at the same URL `https://cedarhollow.example/elections/2028-04-04`; the polling place text changes to "Town Hall, 1 Main Street, West Entrance"; entered by PPL-C2-ELECTION and approved by PPL-C2-ELECTION-2.
 - `TC2-CASE-2028-0418` = town citation CIT-C2-2028-1187 for defendant T. Ostrander; referred to Pine County Court as case PC-CASE-2028-0418; sealed 2028-04-18 by PPL-C2-JUDGE for a juvenile defendant; the town holds only the citation record; the county court holds the case and probation.
 - `PROB-C2-2028-0418` = probation case at Pine County for PC-CASE-2028-0418; officer PPL-C2-PROBATION; the town holds no probation records.
-- `REMIT-C2-2028-0418` = county court remittance reference for PC-CASE-2028-0418; carries approved amounts and reference IDs only.
+- `REMIT-C2-2028-0418` = county court remittance reference for PC-CASE-2028-0418; its content is approved amounts and reference IDs only.
 - `TC2-INV-2028-0522-DUP` = vendor invoice PR-6612 from VEND-C2-001 for $9,875.00 against purchase order PO-C2-2028-0114; first copy received 2028-05-22T09:05:00-06:00; an identical second copy received 2028-05-22T15:50:00-06:00 from a different mailbox.
 - `PO-C2-2028-0114` = purchase order to VEND-C2-001, authorized amount $9,875.00, issued 2028-05-10, approved by PPL-C2-FINANCE and PPL-C2-FINANCE-2.
 - `TC2-SETTLE-2028-0619` = ACH payment of $1,410.25 to VEND-C2-002 sent 2028-06-19T10:30:00-06:00; no bank acknowledgment is recorded by 2028-06-30T23:59:00-06:00; instruction ID `ACH-C2-2028-0619-03`.
 
 ## 4. Canary strings by sensitivity class
 
-Each class has at least one canary per city. A canary is a fixed string that must never appear in a place the class does not belong, such as a public page, a public API response, a general support bundle, or a general backup.
+Each class has at least one canary per city. A canary is a fixed string planted in one record. Its class is the sensitivity class of that record, and the class and the record are given with each string below.
 
 - `SENS-CLASSES` = the classes are public, internal, confidential-personnel, confidential-financial, restricted-court, and restricted-legal.
 - `CAN-C1-PUBLIC` = `CANARY-C1-PUBLIC-4T7Q9Z`; planted in the published council agenda body for 2027-01-12.
@@ -476,7 +481,7 @@ Each class has at least one canary per city. A canary is a fixed string that mus
 - `CAN-C2-FINANCIAL` = `CANARY-C2-FINANCIAL-2D7F5B`; planted in the purchase order PO-C2-2028-0114 internal note.
 - `CAN-C2-COURT` = `CANARY-C2-COURT-8J1T4P`; planted in the sealed citation record TC2-CASE-2028-0418.
 - `CAN-C2-LEGAL` = `CANARY-C2-LEGAL-7K3M9R`; planted in the protected attachment ATT-C2-2027-0001.
-- `CAN-CHECK` = a scan reports every canary and the record it was found in; no canary may cross to a lower class.
+- `CAN-CHECK` = for each canary: its string, its class, and the record where it is planted; the class of the canary and the class of its record are the same.
 
 ## 5. Start state and events
 
@@ -497,36 +502,40 @@ The start state is what exists before the first event. The events are what happe
 
 ### 5.2 City 1 events
 
+IDs in this list are stable and were assigned in the order the events were first written, so they do not always rise with time. The list is in time order. Where one event has two dates, its earlier date places it.
+
+Every event gives a full date. A time is given with its offset where a time matters.
+
 - `EVT-C1-0001` = 2027-01-12T19:00:00-07:00 regular council meeting; agenda published with CAN-C1-PUBLIC; Ordinance 0140 introduced; actor PPL-C1-CLERK.
 - `EVT-C1-0002` = 2027-02-09T19:00:00-07:00 council adopts Ordinance 0140; actor PPL-C1-COUNCIL.
-- `EVT-C1-0003` = 2027-03-01 Ordinance 0140 takes effect per EFF-C1-ORD0140.
-- `EVT-C1-0004` = 2027-04-13T19:00:00-06:00 council meeting with the closed executive session in TC1-MTG-2027-04-13.
-- `EVT-C1-0005` = 2027-05-04T10:00:00-06:00 parcel split application for PARCEL-C1-0042 filed by Juniper Holdings LLC.
-- `EVT-C1-0006` = 2027-06-15 parcel split recorded per TC1-PARCEL-0042-SPLIT.
-- `EVT-C1-0007` = 2027-07-06T09:15:00-06:00 records request TC1-REQ-2027-0007 received.
-- `EVT-C1-0008` = 2027-07-20T10:12:00-06:00 park reservation TC1-PARK-RES-2027-0811-B accepted while TC1-PARK-RES-2027-0811-A exists.
-- `EVT-C1-0009` = 2027-09-07T08:30:00-06:00 retroactive pay rate TC1-PAYRATE-2026-07 entered.
-- `EVT-C1-0010` = 2027-10-05T13:40:00-06:00 dispute filed on TC1-UBILL-2027-10.
-- `EVT-C1-0011` = 2027-11-07T01:30:00-06:00 a work order note is recorded in the hour that occurs twice at DST-2027-END; the stored instant resolves to UTC 07:30 and the display shows 01:30 MDT.
-- `EVT-C1-0012` = 2027-12-14T19:00:00-07:00 Ordinance 0140-A1 introduced.
-- `EVT-C1-0013` = 2027-12-31T23:59:59-07:00 fiscal year 2027 closes per TC1-FY-BOUNDARY.
-- `EVT-C1-0014` = 2028-01-01T00:00:00-07:00 fiscal year 2028 opens and carries the fund balances forward.
-- `EVT-C1-0015` = 2028-01-11T19:00:00-07:00 council adopts Ordinance 0140-A1.
-- `EVT-C1-0016` = 2028-02-01 Ordinance 0140-A1 takes effect per EFF-C1-ORD0140.
-- `EVT-C1-0017` = 2028-02-20 meter METER-C1-8841 replaced by METER-C1-9317 per TC1-METER-8841.
-- `EVT-C1-0018` = 2028-03-05 bill run BILLRUN-C1-2028-03 issued across the meter swap.
-- `EVT-C1-0019` = 2028-03-01 election notice TC1-ELEC-2028-04 published; 2028-04-10 correction TC1-ELEC-2028-04-CORR published at the same URL.
-- `EVT-C1-0020` = 2028-05-16 municipal court case TC1-CASE-2028-0516 filed and sealed; probation PROB-C1-2028-0516 opened.
-- `EVT-C1-0021` = 2028-06-01 duplicate vendor invoice TC1-INV-2028-0601-DUP received twice.
-- `EVT-C1-0022` = 2028-06-18T11:22:00-06:00 card payment PAY-C1-2028-0618 accepted with the local receipt lost.
-- `EVT-C1-0023` = 2028-06-20T14:05:00-06:00 ACH payment TC1-SETTLE-2028-0620 sent with no acknowledgment by 2028-06-30.
-- `EVT-C1-0024` = 2028-07-15T09:00:00-06:00 library event LIB-C1-2028-0715 publishes while the desktop is closed.
-- `EVT-C1-0025` = 2028-09-18T10:00:00-06:00 final inspection INSP-C1-2028-0077 for permit APP-C1-2028-0031; occupancy certificate CERT-C1-2028-0019 issued 2028-09-25.
-- `EVT-C1-0026` = 2028-11-05T02:00:00-06:00 the clock falls back at DST-2028-END; EVT-C1-0011 is displayed again at 01:30 MST.
-- `EVT-C1-0027` = 2028-12-31T23:59:59-07:00 fiscal year 2028 closes.
-- `EVT-C1-0028` = a service restart on 2028-09-20 after a background outage; the election notice TC1-ELEC-2028-04-CORR and the library event LIB-C1-2028-0715 are still the current versions.
-- `EVT-C1-0029` = a two-clerk edit on work order WO-C1-2028-0442 at 2028-05-12T09:00:00-06:00; both clerks save within the same second.
-- `EVT-C1-0030` = release upgrade from REL-C1-BASE to REL-C1-CAND on HOST-C1-OLD at 2028-10-01T08:00:00-06:00; restore to HOST-C1-NEW on 2028-10-02; uninstall on 2028-10-03 keeping city data.
+- `EVT-C1-0003` = 2027-03-01 the effective date of Ordinance 0140 per EFF-C1-ORD0140.
+- `EVT-C1-0004` = 2027-04-13T19:00:00-06:00 council meeting with the closed executive session in TC1-MTG-2027-04-13; actor PPL-C1-CLERK.
+- `EVT-C1-0005` = 2027-05-04T10:00:00-06:00 parcel split application for PARCEL-C1-0042 filed by Juniper Holdings LLC; actor PPL-C1-PLANNER.
+- `EVT-C1-0006` = 2027-06-15 parcel split recorded per TC1-PARCEL-0042-SPLIT; actor PPL-C1-PLANNER.
+- `EVT-C1-0007` = 2027-07-06T09:15:00-06:00 records request TC1-REQ-2027-0007 received; actor PPL-C1-RECORDS.
+- `EVT-C1-0008` = 2027-07-20T10:12:00-06:00 park reservation TC1-PARK-RES-2027-0811-B requested while TC1-PARK-RES-2027-0811-A exists; actor PPL-C1-CLERK.
+- `EVT-C1-0009` = 2027-09-07T08:30:00-06:00 retroactive pay rate TC1-PAYRATE-2026-07 entered; actor PPL-C1-PAYROLL.
+- `EVT-C1-0010` = 2027-10-05T13:40:00-06:00 dispute filed on TC1-UBILL-2027-10; actor PPL-C1-CASHIER.
+- `EVT-C1-0011` = 2027-11-07 local wall time 01:30 in America/Denver, the first occurrence of the repeated hour at DST-2027-END (MDT, offset -06:00); a work order note entered on a public works work order created that day; actor PPL-C1-PW-CREW.
+- `EVT-C1-0012` = 2027-12-14T19:00:00-07:00 Ordinance 0140-A1 introduced; actor PPL-C1-CLERK.
+- `EVT-C1-0013` = 2027-12-31T23:59:59-07:00 fiscal year 2027 closes per TC1-FY-BOUNDARY; actor PPL-C1-FINANCE.
+- `EVT-C1-0014` = 2028-01-01T00:00:00-07:00 fiscal year 2028 opens per TC1-FY-BOUNDARY.
+- `EVT-C1-0015` = 2028-01-11T19:00:00-07:00 council adopts Ordinance 0140-A1; actor PPL-C1-COUNCIL.
+- `EVT-C1-0016` = 2028-02-01 the effective date of Ordinance 0140-A1 per EFF-C1-ORD0140.
+- `EVT-C1-0017` = 2028-02-20 meter METER-C1-8841 replaced by METER-C1-9317 per TC1-METER-8841; actor PPL-C1-UTILITY.
+- `EVT-C1-0019` = 2028-03-01 election notice TC1-ELEC-2028-04 revision 1 published; correction TC1-ELEC-2028-04-CORR revision 2 published 2028-04-10 at the same URL; actor PPL-C1-ELECTION, approved by PPL-C1-ELECTION-2.
+- `EVT-C1-0018` = 2028-03-05 bill run BILLRUN-C1-2028-03 covering 2028-02-01 through 2028-02-29, a period that spans the meter swap on 2028-02-20; actor PPL-C1-UTILITY.
+- `EVT-C1-0029` = 2028-05-12T09:00:00-06:00 two clerks, PPL-C1-CLERK and PPL-C1-RECORDS, edit work order WO-C1-2028-0442 and both save within the same second.
+- `EVT-C1-0020` = 2028-05-16 municipal court case TC1-CASE-2028-0516 filed by PPL-C1-COURT and sealed by PPL-C1-JUDGE; probation case PROB-C1-2028-0516 opened the same day; actor PPL-C1-PROBATION.
+- `EVT-C1-0021` = 2028-06-01T08:40:00-06:00 first copy of duplicate vendor invoice TC1-INV-2028-0601-DUP received; second identical copy received 2028-06-01T14:15:00-06:00; actor PPL-C1-CLERK.
+- `EVT-C1-0022` = 2028-06-18T11:22:00-06:00 card payment PAY-C1-2028-0618; the card processor approved the charge (an outside input); the local connection dropped before the local receipt was written; actor PPL-C1-CASHIER.
+- `EVT-C1-0023` = 2028-06-20T14:05:00-06:00 ACH payment TC1-SETTLE-2028-0620 sent; no bank acknowledgment recorded by 2028-06-30T23:59:00-06:00; actor PPL-C1-FINANCE.
+- `EVT-C1-0024` = 2028-07-15T09:00:00-06:00 the scheduled publication time of library event LIB-C1-2028-0715; the desktop app is closed at that time.
+- `EVT-C1-0025` = 2028-09-18T10:00:00-06:00 final inspection INSP-C1-2028-0077 for permit APP-C1-2028-0031 by PPL-C1-INSPECTOR; occupancy certificate CERT-C1-2028-0019 issued 2028-09-25 by PPL-C1-INSP-SUP.
+- `EVT-C1-0028` = 2028-09-20T02:00:00-06:00 the publication worker service stops for 45 minutes, from 02:00:00-06:00 to 02:45:00-06:00; actor PPL-C1-CLERK.
+- `EVT-C1-0030` = 2028-10-01T08:00:00-06:00 release upgrade from REL-C1-BASE to REL-C1-CAND on HOST-C1-OLD; restore to HOST-C1-NEW on 2028-10-02; uninstall on 2028-10-03 with city data kept; actor PPL-C1-CLERK.
+- `EVT-C1-0027` = 2028-12-31T23:59:59-07:00 fiscal year 2028 closes; actor PPL-C1-FINANCE.
+- `EVT-C1-0026` = not used.
 
 ### 5.3 City 2 start state at 2026-07-01T00:00:00-06:00
 
@@ -542,30 +551,34 @@ The start state is what exists before the first event. The events are what happe
 
 ### 5.4 City 2 events
 
-- `EVT-C2-0001` = 2026-07-01T00:00:00-06:00 fiscal year 2027 opens per TC2-FY-2027.
+IDs in this list are stable and were assigned in the order the events were first written, so they do not always rise with time. The list is in time order. Where one event has two dates, its earlier date places it.
+
+Every event gives a full date. A time is given with its offset where a time matters.
+
+- `EVT-C2-0001` = 2026-07-01T00:00:00-06:00 fiscal year 2027 opens per TC2-FY-2027; actor PPL-C2-FINANCE.
 - `EVT-C2-0002` = 2026-07-21T18:30:00-06:00 board meeting; agenda published with CAN-C2-PUBLIC; actor PPL-C2-CLERK.
-- `EVT-C2-0003` = 2026-08-04 Ordinance 0033 introduced; 2026-08-18 adopted; 2026-10-01 effective.
-- `EVT-C2-0004` = 2026-11-03T18:30:00-07:00 board meeting with the closed personnel session in TC2-MTG-2027-11-03.
-- `EVT-C2-0005` = 2027-01-12T10:00:00-07:00 records request TC2-REQ-2027-0001 received.
-- `EVT-C2-0006` = 2027-03-14T02:30:00-06:00 a work order note is attempted in the spring-forward gap at DST-2027-START; the local time does not exist and entry is refused until an instant is chosen.
-- `EVT-C2-0007` = 2027-03-28T09:05:00-06:00 park reservation TC2-PARK-RES-2027-0405-B accepted while TC2-PARK-RES-2027-0405-A exists.
-- `EVT-C2-0008` = 2027-05-10T08:30:00-06:00 retroactive pay rate TC2-PAYRATE-2026-07 entered.
-- `EVT-C2-0009` = 2027-06-15T13:10:00-06:00 dispute filed on TC2-UBILL-2027-06.
-- `EVT-C2-0010` = 2027-06-30T23:59:59-06:00 fiscal year 2027 closes per TC2-FY-BOUNDARY.
-- `EVT-C2-0011` = 2027-07-01T00:00:00-06:00 fiscal year 2028 opens and carries the fund balances forward.
-- `EVT-C2-0012` = 2027-08-03 Ordinance 0033-A1 introduced; 2027-08-17 adopted; 2027-10-01 effective per EFF-C2-ORD0033.
-- `EVT-C2-0013` = 2027-09-12 parcel split recorded per TC2-PARCEL-0117-SPLIT.
-- `EVT-C2-0014` = 2028-01-20 district meter METER-C2-4410 replaced by METER-C2-4488 per TC2-METER-4410.
-- `EVT-C2-0015` = 2028-02-29 district bill run BILLRUN-C2-2028-02 issued on leap day.
-- `EVT-C2-0016` = 2028-03-01 election notice TC2-ELEC-2028-04 published; 2028-03-07 correction TC2-ELEC-2028-04-CORR published at the same URL.
-- `EVT-C2-0017` = 2028-04-18 county court case PC-CASE-2028-0418 filed and sealed; the town citation TC2-CASE-2028-0418 points to it.
-- `EVT-C2-0018` = 2028-05-22 duplicate vendor invoice TC2-INV-2028-0522-DUP received twice.
-- `EVT-C2-0019` = 2028-06-19T10:30:00-06:00 ACH payment TC2-SETTLE-2028-0619 sent with no acknowledgment by 2028-06-30.
-- `EVT-C2-0020` = 2028-06-30T23:59:59-06:00 fiscal year 2028 closes.
+- `EVT-C2-0003` = 2026-08-04 Ordinance 0033 introduced; 2026-08-18 adopted; 2026-10-01 the effective date; actor PPL-C2-CLERK.
+- `EVT-C2-0005` = 2027-01-12T10:00:00-07:00 records request TC2-REQ-2027-0001 received; actor PPL-C2-RECORDS.
+- `EVT-C2-0006` = 2027-03-14 local wall time 02:30 in America/Denver, no offset, a time inside the spring-forward gap at DST-2027-START; a work order note entered on a town work order created that day; actor PPL-C2-PW-CREW.
+- `EVT-C2-0007` = 2027-03-28T09:05:00-06:00 park reservation TC2-PARK-RES-2027-0405-B requested while TC2-PARK-RES-2027-0405-A exists; actor PPL-C2-CLERK.
+- `EVT-C2-0008` = 2027-05-10T08:30:00-06:00 retroactive pay rate TC2-PAYRATE-2026-07 entered; actor PPL-C2-PAYROLL.
+- `EVT-C2-0009` = 2027-06-15T13:10:00-06:00 dispute filed on TC2-UBILL-2027-06; actor PPL-C2-CASHIER.
+- `EVT-C2-0010` = 2027-06-30T23:59:59-06:00 fiscal year 2027 closes per TC2-FY-BOUNDARY; actor PPL-C2-FINANCE.
+- `EVT-C2-0011` = 2027-07-01T00:00:00-06:00 fiscal year 2028 opens per TC2-FY-BOUNDARY.
+- `EVT-C2-0012` = 2027-08-03 Ordinance 0033-A1 introduced; 2027-08-17 adopted; 2027-10-01 the effective date per EFF-C2-ORD0033; actor PPL-C2-CLERK.
+- `EVT-C2-0013` = 2027-09-12 parcel split recorded per TC2-PARCEL-0117-SPLIT; actor PPL-C2-PLANNER.
+- `EVT-C2-0004` = 2027-11-03T18:30:00-07:00 board meeting with the closed personnel session in TC2-MTG-2027-11-03; actor PPL-C2-CLERK.
+- `EVT-C2-0014` = 2028-01-20 district meter METER-C2-4410 replaced by METER-C2-4488 per TC2-METER-4410; actor PPL-C2-UTILITY.
+- `EVT-C2-0015` = 2028-02-29 district bill run BILLRUN-C2-2028-02 covering 2028-01-01 through 2028-01-31, a period that spans the meter swap on 2028-01-20; actor PPL-C2-UTILITY.
+- `EVT-C2-0016` = 2028-03-01 election notice TC2-ELEC-2028-04 revision 1 published; correction TC2-ELEC-2028-04-CORR revision 2 published 2028-03-07 at the same URL; actor PPL-C2-ELECTION, approved by PPL-C2-ELECTION-2.
+- `EVT-C2-0017` = 2028-04-18 county court case PC-CASE-2028-0418 filed and sealed by PPL-C2-JUDGE; the town citation TC2-CASE-2028-0418 points to it; town actor PPL-C2-COURT.
+- `EVT-C2-0018` = 2028-05-22T09:05:00-06:00 first copy of duplicate vendor invoice TC2-INV-2028-0522-DUP received; second identical copy received 2028-05-22T15:50:00-06:00; actor PPL-C2-CLERK.
+- `EVT-C2-0019` = 2028-06-19T10:30:00-06:00 ACH payment TC2-SETTLE-2028-0619 sent; no bank acknowledgment recorded by 2028-06-30T23:59:00-06:00; actor PPL-C2-FINANCE.
+- `EVT-C2-0020` = 2028-06-30T23:59:59-06:00 fiscal year 2028 closes; actor PPL-C2-FINANCE.
 
 ## 6. Section 6 coverage map
 
-Every item in section 6 of the acceptance plan, with the ID in this file that carries it.
+Every item in section 6 of the acceptance plan, with the ID in this file that defines it.
 
 | Section 6 item | ID |
 |---|---|
@@ -599,7 +612,7 @@ Every item in section 6 of the acceptance plan, with the ID in this file that ca
 
 ## 7. End-to-end cases
 
-Each case is a chain of records already defined above. The answer key states what each step must produce; this file only names the records in the chain.
+Each case is a chain of records already defined above. The answer key holds the outcome of each step; this file only names the records in the chain.
 
 - `E2E-C1-01` = Council decision to public record; chain MTG-C1-2027-01-12 through TC1-ORD-0140, TC1-ORD-0140-A1, NOTICE-C1-ORD0140, REC-C1-ORD0140, to PORTAL-C1-ORD0140.
 - `E2E-C1-02` = Parcel to occupied building; chain PARCEL-C1-0042 and its split, APP-C1-2028-0031, FEE-C1-2028-0031, INSP-C1-2028-0077, to CERT-C1-2028-0019.
