@@ -1,0 +1,66 @@
+[
+  {
+    "id": "CAN-CHECK",
+    "value": "for each canary: its string, its class, and the record where it is planted; the class of the canary and the class of its record are the same."
+  },
+  {
+    "id": "DST-2027-END",
+    "value": "2027-11-07; at 02:00 MDT the clock reads 01:00 MST; the local hour 01:00 to 01:59 occurs twice."
+  },
+  {
+    "id": "DST-2027-START",
+    "value": "2027-03-14; at 02:00 MST the clock reads 03:00 MDT; the local hour 02:00 to 02:59 does not exist."
+  },
+  {
+    "id": "DST-2028-END",
+    "value": "2028-11-05; at 02:00 MDT the clock reads 01:00 MST."
+  },
+  {
+    "id": "DST-2028-START",
+    "value": "2028-03-12; at 02:00 MST the clock reads 03:00 MDT."
+  },
+  {
+    "id": "FIX-CI",
+    "value": "the deterministic fixture for CI; generator seed `20261130`; contains City 2 in full and a reduced City 1 with three funds, two utility accounts, one parcel and the full canary set; the generator writes a SHA-256 manifest of every output file at generation time; a second run on another machine produces identical bytes."
+  },
+  {
+    "id": "FIX-ISOLATION",
+    "value": "the CI fixture and the scale fixture are built in separate directories and neither reads the other."
+  },
+  {
+    "id": "FIX-NOKEY",
+    "value": "neither fixture contains an answer key; the key is a separate versioned file written by the key-writer."
+  },
+  {
+    "id": "FIX-SCALE",
+    "value": "the separate scale fixture; generator seed `20261130`; contains City 1 in full with 10,000 utility accounts, 25,000 parcels, 50,000 311 cases and a 50 MB attachment packet; the City 1 concurrency target is 25 staff and the City 2 concurrency target is 6 staff; these are fixture parameters, not measured results."
+  },
+  {
+    "id": "IDS-NUM",
+    "value": "an ID is never reused after deletion and its number never changes. A numeric sequence is zero-padded to the width of its examples: funds three digits (`FND-C1-001`, `FND-C1-100`); events four digits (`EVT-C1-0001`); ordinances four digits (`TC1-ORD-0140`); permits, inspections, certificates, cases and accounts four digits (`APP-C1-2028-0031`, `INSP-C1-2028-0077`, `CERT-C1-2028-0019`, `CASE-C1-2028-0516`, `ACCT-C1-1001`). A date inside an ID is the full calendar date and a year is four digits. A revision or variant suffix follows the base ID: `TC1-ORD-0140-A1`, `TC1-ELEC-2028-04-CORR`, `TC1-PARK-RES-2027-0811-A`."
+  },
+  {
+    "id": "MONEY-TYPE",
+    "value": "integer cents plus the currency code `USD`."
+  },
+  {
+    "id": "OPEN-NO-ADMIN",
+    "value": "neither city has a city administrator or city manager role, though acceptance plan section 3 names a documented local emergency administrator; the role question is open for Scott."
+  },
+  {
+    "id": "OPEN-SUPERVISORS",
+    "value": "the judge and the four supervisor duties (planner, inspector, finance, utility) are approvers in the plans but are not roles in the W09 role matrix; the matrix is not changed here."
+  },
+  {
+    "id": "RND-RULE",
+    "value": "the rounding rule is a city setting read from the city record, never a default from the other city."
+  },
+  {
+    "id": "SENS-CLASSES",
+    "value": "the classes are public, internal, confidential-personnel, confidential-financial, restricted-court, and restricted-legal."
+  },
+  {
+    "id": "TZ-RULE",
+    "value": "a city setting on the city record: stored instants are UTC; displayed times are the America/Denver local time for the stored instant. The setting is read from the city record; no default comes from the other city."
+  }
+]

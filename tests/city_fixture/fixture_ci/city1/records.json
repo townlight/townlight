@@ -1,0 +1,772 @@
+[
+  {
+    "id": "ACCT-C1-1001",
+    "value": "utility account 1420 Juniper Way; residential; electric, water and sewer; rate classes RATE-C1-ELEC-RES, RATE-C1-WATER, RATE-C1-SEWER; deposit held $150.00; meter METER-C1-8841."
+  },
+  {
+    "id": "ACCT-C1-1002",
+    "value": "utility account 88 Foundry Street; commercial; electric only; rate class RATE-C1-ELEC-COM; meter METER-C1-9120; deposit held $400.00."
+  },
+  {
+    "id": "APP-C1-2028-0031",
+    "value": "building permit application for 1230 Juniper Way on PARCEL-C1-0042-B; 2,400 square feet; declared valuation $412,000.00; submitted 2028-04-03."
+  },
+  {
+    "canaries": [
+      "CANARY-C1-COURT-2H5D8L"
+    ],
+    "id": "ATT-C1-2027-0007",
+    "value": "protected attachment of request TC1-REQ-2027-0007; a scanned signed statement marked restricted-court; contains canary `CANARY-C1-COURT-2H5D8L`."
+  },
+  {
+    "id": "BILLRUN-C1-2028-03",
+    "value": "bill run on 2028-03-05 covering 2028-02-01 through 2028-02-29, which spans the meter swap on 2028-02-20; account ACCT-C1-1001."
+  },
+  {
+    "id": "CERT-C1-2028-0019",
+    "value": "occupancy certificate for APP-C1-2028-0031 issued 2028-09-25."
+  },
+  {
+    "id": "CITY-C1",
+    "value": "City of Vista Verde, Colorado; a home-rule municipality; population 118,400."
+  },
+  {
+    "id": "CITY-C1-NOREAL",
+    "value": "no record in this city is copied from Longmont or any other real city."
+  },
+  {
+    "id": "CITY-C1-SHAPE",
+    "value": "model-shaped: two counties, a city-owned electric utility, a city-owned internet service, a municipal court with probation, and a city-collected sales tax."
+  },
+  {
+    "id": "CITY-C1-SPAN",
+    "value": "the city limits cross both counties; the county line runs north to south at longitude -105.098000."
+  },
+  {
+    "id": "CNTY-C1-01",
+    "value": "Alder County, Colorado; parcel number prefix `AC`; no county sales tax."
+  },
+  {
+    "id": "CNTY-C1-02",
+    "value": "Mariposa County, Colorado; parcel number prefix `MC`; no county sales tax."
+  },
+  {
+    "id": "DEPT-C1-311",
+    "value": "311 and Communications; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-BROADBAND",
+    "value": "Internet Service, trading name Vista Verde Fiber; fund FND-C1-030."
+  },
+  {
+    "id": "DEPT-C1-BUDGET",
+    "value": "Budget; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-BUILDING",
+    "value": "Building and Permitting; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-CLERK",
+    "value": "City Clerk; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-COUNCIL",
+    "value": "City Council, seven members including the mayor; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-COUNTY-DISPATCH",
+    "value": "Alder County Regional Dispatch, an external partner; no city fund."
+  },
+  {
+    "id": "DEPT-C1-COURT",
+    "value": "Municipal Court; fund FND-C1-080."
+  },
+  {
+    "id": "DEPT-C1-ELECTIONS",
+    "value": "Elections; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-ELECTRIC",
+    "value": "Electric Utility; fund FND-C1-020."
+  },
+  {
+    "id": "DEPT-C1-EMERGENCY",
+    "value": "Emergency Management; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-ENFORCEMENT",
+    "value": "Code Enforcement; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-FINANCE",
+    "value": "Finance; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-FLEET",
+    "value": "Fleet and Facilities; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-GRANTS",
+    "value": "Grants; fund FND-C1-070."
+  },
+  {
+    "id": "DEPT-C1-HOUSING",
+    "value": "Housing; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-HR",
+    "value": "Human Resources; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-INSPECTIONS",
+    "value": "Inspections; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-LEGAL",
+    "value": "City Attorney; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-LIBRARY",
+    "value": "Library; fund FND-C1-090."
+  },
+  {
+    "id": "DEPT-C1-PARKS",
+    "value": "Parks and Recreation; fund FND-C1-040."
+  },
+  {
+    "id": "DEPT-C1-PAYROLL",
+    "value": "Payroll; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-PENSION",
+    "value": "Pension Administration; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-PLANNING",
+    "value": "Planning and Zoning; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-PROBATION",
+    "value": "Court Probation; fund FND-C1-080."
+  },
+  {
+    "id": "DEPT-C1-PROCUREMENT",
+    "value": "Procurement; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-PW",
+    "value": "Public Works; funds FND-C1-001 and FND-C1-010."
+  },
+  {
+    "id": "DEPT-C1-RECORDS",
+    "value": "Records and Archives; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-RISK",
+    "value": "Risk and Claims; fund FND-C1-001."
+  },
+  {
+    "id": "DEPT-C1-SEWER",
+    "value": "Sewer Utility; fund FND-C1-022."
+  },
+  {
+    "id": "DEPT-C1-WATER",
+    "value": "Water Utility; fund FND-C1-021."
+  },
+  {
+    "id": "DRAW-C1-2028-G07-01",
+    "value": "grant drawdown request for the work order cost split per SPLIT-C1-GRANT."
+  },
+  {
+    "id": "E2E-C1-01",
+    "value": "Council decision to public record; chain MTG-C1-2027-01-12 through TC1-ORD-0140, TC1-ORD-0140-A1, NOTICE-C1-ORD0140, REC-C1-ORD0140, to PORTAL-C1-ORD0140."
+  },
+  {
+    "id": "E2E-C1-02",
+    "value": "Parcel to occupied building; chain PARCEL-C1-0042 and its split, APP-C1-2028-0031, FEE-C1-2028-0031, INSP-C1-2028-0077, to CERT-C1-2028-0019."
+  },
+  {
+    "id": "E2E-C1-03",
+    "value": "Resident to repair to reimbursement; chain RPT-C1-2028-0512-A and RPT-C1-2028-0512-B, WO-C1-2028-0442, GRANT-C1-2028-G07, to DRAW-C1-2028-G07-01."
+  },
+  {
+    "id": "E2E-C1-04",
+    "value": "Public services after staff exit; chain LIB-C1-2028-0715 and TC1-ELEC-2028-04-CORR to the portal, email and Records archive."
+  },
+  {
+    "id": "E2E-C1-05",
+    "value": "Money and privacy; chain TC1-UBILL-2027-10, PAYRUN-C1-2028-06, and REMIT-C1-2028-0516."
+  },
+  {
+    "id": "E2E-C1-06",
+    "value": "Disaster and migration; chain REL-C1-BASE, REL-C1-CAND, HOST-C1-OLD, and HOST-C1-NEW."
+  },
+  {
+    "id": "EFF-C1-ORD0140",
+    "value": "Ordinance 0140 governs 2027-03-01 through 2028-01-31; Ordinance 0140-A1 governs from 2028-02-01."
+  },
+  {
+    "canaries": [
+      "CANARY-C1-PERSONNEL-3R6W1N"
+    ],
+    "id": "EMP-C1-0311",
+    "value": "Nora Blake, Maintenance Worker II, employee number `EMP-0311`, 80.00 hours per biweekly pay period, 26 pay periods per year."
+  },
+  {
+    "id": "FEE-C1-2028-0031",
+    "value": "the permit fee record for APP-C1-2028-0031 under RATE-C1-BLDGPERMIT; stores the base, the valuation, the square footage and the rate lines."
+  },
+  {
+    "id": "FND-C1-001",
+    "value": "General Fund; governmental; opening cash at 2027-01-01 is $482,150.00."
+  },
+  {
+    "id": "FND-C1-010",
+    "value": "Streets and Transportation Fund; special revenue; opening cash at 2027-01-01 is $1,204,375.50."
+  },
+  {
+    "id": "FND-C1-020",
+    "value": "Electric Utility Fund; enterprise; opening cash at 2027-01-01 is $2,610,884.00."
+  },
+  {
+    "id": "FND-C1-OPEN-AP",
+    "value": "accounts payable at 2027-01-01 is $64,210.33, held in FND-C1-001."
+  },
+  {
+    "id": "FND-C1-OPEN-AR",
+    "value": "accounts receivable at 2027-01-01 is $18,940.55, held in FND-C1-001."
+  },
+  {
+    "id": "GRANT-C1-2028-G07",
+    "value": "grant \"Safe Streets\" award $50,000.00 with a 25% local match; eligible period 2028-01-01 through 2028-12-31."
+  },
+  {
+    "id": "HOST-C1-NEW",
+    "value": "a clean Windows city host for the restore."
+  },
+  {
+    "id": "HOST-C1-OLD",
+    "value": "the Windows city host that holds the 1.11.0.1 data."
+  },
+  {
+    "id": "IDS-C1",
+    "value": "City 1 IDs take one of these five forms."
+  },
+  {
+    "id": "INSP-C1-2028-0077",
+    "value": "final inspection for APP-C1-2028-0031 on 2028-09-18; inspector PPL-C1-INSPECTOR."
+  },
+  {
+    "id": "INV-C1-OPENING",
+    "value": "no invoices open at 2027-01-01."
+  },
+  {
+    "id": "LIB-C1-2028-0715",
+    "value": "library event \"Summer Reading Kickoff\"; scheduled publication 2028-07-15T09:00:00-06:00; the desktop app is closed at that time; author PPL-C1-LIBRARIAN; approved before scheduling."
+  },
+  {
+    "id": "LIB-C1-SEED",
+    "value": "library event \"Story Hour\" drafted 2027-01-05, unpublished, author PPL-C1-LIBRARIAN."
+  },
+  {
+    "id": "NOTICE-C1-ORD0140",
+    "value": "the published notice of adoption for Ordinance 0140 and its amendment."
+  },
+  {
+    "id": "PARCEL-C1-0042",
+    "value": "Alder County parcel AC-0042; 39.80 acres; zoning R-2; owner Juniper Holdings LLC; ring (-105.101000 40.156500), (-105.099100 40.156500), (-105.099100 40.165500), (-105.101000 40.165500), close; area stated in the fixture is authoritative and the geometry is EPSG:4326."
+  },
+  {
+    "id": "PARCEL-C1-0042-A",
+    "value": "west part, 22.50 acres, zoning R-2, owner Juniper Holdings LLC, ring (-105.101000 40.156500), (-105.099926 40.156500), (-105.099926 40.165500), (-105.101000 40.165500), close."
+  },
+  {
+    "id": "PARCEL-C1-0042-B",
+    "value": "east part, 17.30 acres, zoning R-2, owner Juniper Holdings LLC, ring (-105.099926 40.156500), (-105.099100 40.156500), (-105.099100 40.165500), (-105.099926 40.165500), close."
+  },
+  {
+    "id": "PARCEL-C1-SPLIT-RULE",
+    "value": "the split line is the meridian at longitude -105.099926; the original parcel retires with a lineage link to both children."
+  },
+  {
+    "id": "PARK-C1-OVERLAP-RULE",
+    "value": "the two reservations share 2027-08-11 15:00 to 17:00; the city allows one holder per shelter per hour."
+  },
+  {
+    "id": "PAY-C1-2028-0618",
+    "value": "card payment of $86.40 at Parks on 2028-06-18T11:22:00-06:00; the card processor approved the charge (an outside input); the local connection dropped before the local receipt was written; processor reference `PRC-C1-2028-0618-77`; cashier PPL-C1-CASHIER."
+  },
+  {
+    "id": "PAYRATE-C1-BASE",
+    "value": "Maintenance Worker II base rate $20.9500 per hour effective 2025-07-01."
+  },
+  {
+    "id": "PAYRATE-C1-HIGH",
+    "value": "Maintenance Worker II base rate $22.7700 per hour effective 2027-07-01."
+  },
+  {
+    "id": "PAYRATE-C1-MID",
+    "value": "Maintenance Worker II base rate $21.4800 per hour effective 2026-07-01."
+  },
+  {
+    "id": "PAYRUN-C1-2027-09-RETRO",
+    "value": "the retroactive pay input created by TC1-PAYRATE-2026-07; pay period ending 2027-09-12; difference between PAYRATE-C1-MID and PAYRATE-C1-BASE; entered by PPL-C1-PAYROLL and routed to PPL-C1-FINANCE."
+  },
+  {
+    "id": "PAYRUN-C1-2028-06",
+    "value": "payroll run for the pay period ending 2028-06-15; includes EMP-C1-0311 at PAYRATE-C1-HIGH."
+  },
+  {
+    "canaries": [
+      "CANARY-C1-FINANCIAL-9B4J7X"
+    ],
+    "id": "PO-C1-2028-0301",
+    "value": "purchase order to VEND-C1-001, authorized amount $18,450.00, issued 2028-05-20, approved by PPL-C1-FINANCE and PPL-C1-FINANCE-2."
+  },
+  {
+    "id": "PORTAL-C1-ORD0140",
+    "value": "the public portal projection for Ordinance 0140 and its amendment; public fields only."
+  },
+  {
+    "id": "PPL-C1-ATTORNEY",
+    "value": "Elliot Vance, City Attorney, staff account `elliot.vance`."
+  },
+  {
+    "id": "PPL-C1-AUDITOR",
+    "value": "Peter Adeyemi, Read-only Auditor, staff account `peter.adeyemi`."
+  },
+  {
+    "id": "PPL-C1-CASHIER",
+    "value": "Bianca Rossi, Cashier, staff account `bianca.rossi`."
+  },
+  {
+    "id": "PPL-C1-CLERK",
+    "value": "Ana Reyes, City Clerk, staff account `ana.reyes`."
+  },
+  {
+    "id": "PPL-C1-COUNCIL",
+    "value": "Dolores Whitfield, Mayor, staff account `dolores.whitfield`; six other council members are seeded with accounts `council.member.1` through `council.member.6`."
+  },
+  {
+    "id": "PPL-C1-COURT",
+    "value": "Naomi Fischer, Court Clerk, staff account `naomi.fischer`."
+  },
+  {
+    "id": "PPL-C1-DISPATCH",
+    "value": "Regina Holt, Dispatcher at Alder County Regional Dispatch, partner account `regina.holt`."
+  },
+  {
+    "id": "PPL-C1-ELECTION",
+    "value": "Harriet Okafor, Election Official, staff account `harriet.okafor`."
+  },
+  {
+    "id": "PPL-C1-ELECTION-2",
+    "value": "Luis Barrera, Election Official acting as the independent second approver, staff account `luis.barrera`."
+  },
+  {
+    "id": "PPL-C1-EMERG-ADMIN",
+    "value": "Grace Mbeki, Local Emergency Administrator, the documented local emergency administrator named in acceptance plan section 3; role not in W09 matrix - open for Scott."
+  },
+  {
+    "id": "PPL-C1-FIN-SUP",
+    "value": "Robert Chen, Finance Supervisor; approves period close; role not in W09 matrix - open for Scott."
+  },
+  {
+    "id": "PPL-C1-FINANCE",
+    "value": "Trevor Ashby, Finance Officer, staff account `trevor.ashby`."
+  },
+  {
+    "id": "PPL-C1-FINANCE-2",
+    "value": "Mei-Lin Zhou, Finance Officer acting as the second approver, staff account `meilin.zhou`."
+  },
+  {
+    "id": "PPL-C1-FLEET",
+    "value": "Gus Petrakis, Fleet Manager, staff account `gus.petrakis`."
+  },
+  {
+    "id": "PPL-C1-HOUSING",
+    "value": "Fatima Haddad, Housing Specialist, staff account `fatima.haddad`."
+  },
+  {
+    "id": "PPL-C1-HR",
+    "value": "Sandra Kim, HR Administrator, staff account `sandra.kim`."
+  },
+  {
+    "id": "PPL-C1-INSP-SUP",
+    "value": "Teresa Vaughn, Inspector Supervisor; approves certificates; role not in W09 matrix - open for Scott."
+  },
+  {
+    "id": "PPL-C1-INSPECTOR",
+    "value": "Rosa Delgado, Building Inspector, staff account `rosa.delgado`."
+  },
+  {
+    "id": "PPL-C1-JUDGE",
+    "value": "Hon. Miriam Castell, Municipal Judge; seals cases and approves warrant decisions; role not in W09 matrix - open for Scott."
+  },
+  {
+    "id": "PPL-C1-LIBRARIAN",
+    "value": "Ingrid Solberg, Librarian, staff account `ingrid.solberg`."
+  },
+  {
+    "id": "PPL-C1-PARKS",
+    "value": "Dexter Nakamura, Parks Coordinator, staff account `dexter.nakamura`."
+  },
+  {
+    "id": "PPL-C1-PAYROLL",
+    "value": "Victor Pham, Payroll Administrator, staff account `victor.pham`."
+  },
+  {
+    "id": "PPL-C1-PENSION",
+    "value": "Arthur Lindqvist, Pension Administrator, staff account `arthur.lindqvist`."
+  },
+  {
+    "id": "PPL-C1-PLAN-SUP",
+    "value": "Kenneth Iwu, Planner Supervisor; approves parcel cutover; role not in W09 matrix - open for Scott."
+  },
+  {
+    "id": "PPL-C1-PLANNER",
+    "value": "Owen Castellanos, Planner, staff account `owen.castellanos`."
+  },
+  {
+    "id": "PPL-C1-POLICE-RECORDS",
+    "value": "Dale Brennan, Police Records Clerk at the city public-safety desk, staff account `dale.brennan`."
+  },
+  {
+    "id": "PPL-C1-PROBATION",
+    "value": "Carmen Ortiz, Probation Officer, staff account `carmen.ortiz`."
+  },
+  {
+    "id": "PPL-C1-PW-CREW",
+    "value": "Marcus Bell, Public Works Crew Lead, staff account `marcus.bell`."
+  },
+  {
+    "id": "PPL-C1-RECORDS",
+    "value": "Priya Nandakumar, Records Officer, staff account `priya.nandakumar`."
+  },
+  {
+    "id": "PPL-C1-RISK",
+    "value": "Helen Duarte, Risk Manager, staff account `helen.duarte`."
+  },
+  {
+    "id": "PPL-C1-SIGNIN",
+    "value": "staff sign in with a local account by default; OIDC is an option and is off in the fixture."
+  },
+  {
+    "id": "PPL-C1-UTIL-SUP",
+    "value": "Denise Alvarado, Utility Supervisor; approves utility shutoff and refunds above THR-C1-REFUND; role not in W09 matrix - open for Scott."
+  },
+  {
+    "id": "PPL-C1-UTILITY",
+    "value": "Jamal Whitaker, Utility Operator, staff account `jamal.whitaker`."
+  },
+  {
+    "id": "PROB-C1-2028-0516",
+    "value": "probation case for CASE-C1-2028-0516; officer PPL-C1-PROBATION; conditions entered 2028-05-20; monthly supervision fee $40.00."
+  },
+  {
+    "id": "RATE-C1-BLDGPERMIT",
+    "value": "building permit fee $50.00 base plus $7.00 per $1,000.00 of declared valuation; plan review $0.22 per square foot; effective 2027-01-01."
+  },
+  {
+    "id": "RATE-C1-ELEC-COM",
+    "value": "commercial electric; demand charge $9.50 per kW; energy $0.0980 per kWh; effective 2027-01-01."
+  },
+  {
+    "id": "RATE-C1-ELEC-RES",
+    "value": "residential electric; monthly service charge $14.25; tier 1 $0.1100 per kWh for the first 500 kWh; tier 2 $0.1450 per kWh for 501 to 1,000 kWh; tier 3 $0.1725 per kWh above 1,000 kWh; effective 2027-01-01."
+  },
+  {
+    "id": "RATE-C1-ELEC-RES-2028",
+    "value": "the same residential electric rate effective 2028-01-01 with tier 1 $0.1175 per kWh and the other lines unchanged."
+  },
+  {
+    "id": "RATE-C1-FIBER-1G",
+    "value": "internet 1 Gbps; $74.99 per month; effective 2027-01-01."
+  },
+  {
+    "id": "RATE-C1-FIBER-500",
+    "value": "internet 500 Mbps; $54.99 per month; effective 2027-01-01."
+  },
+  {
+    "id": "RATE-C1-PARKRENT",
+    "value": "Riverside Shelter rental $70.00 per hour for a resident and $105.00 per hour for a non-resident; effective 2027-01-01."
+  },
+  {
+    "id": "RATE-C1-RECORDS-FEE",
+    "value": "records research and retrieval time at $41.37 per hour; copies $0.25 per page; effective 2027-01-01."
+  },
+  {
+    "id": "RATE-C1-SALESTAX",
+    "value": "city sales tax 2.00%; state sales tax 2.90%; county sales tax 0.00% in both counties; effective 2027-01-01."
+  },
+  {
+    "id": "RATE-C1-SEWER",
+    "value": "sewer; flat $31.75 per month; effective 2027-01-01."
+  },
+  {
+    "id": "RATE-C1-WATER",
+    "value": "water; base $18.50 per month; tier 1 $3.10 per 1,000 gallons for the first 6,000; tier 2 $4.85 per 1,000 gallons for 6,001 to 15,000; tier 3 $6.20 per 1,000 gallons above 15,000; effective 2027-01-01."
+  },
+  {
+    "id": "REC-C1-ORD0140",
+    "value": "the Records archive record for Ordinance 0140 and its amendment; source ID TC1-ORD-0140, revision 2 after the amendment."
+  },
+  {
+    "id": "REL-C1-BASE",
+    "value": "signed release 1.11.0.1, the starting build for E2E-C1-06."
+  },
+  {
+    "id": "REL-C1-CAND",
+    "value": "the full-city candidate build for E2E-C1-06."
+  },
+  {
+    "id": "REMIT-C1-2028-0516",
+    "value": "court remittance reference handed to finance for CASE-C1-2028-0516; its content is approved amounts and reference IDs only, no case narrative."
+  },
+  {
+    "id": "REQ-C1-2027-0007-FEE",
+    "value": "records officer logs 1.5 hours of research time at RATE-C1-RECORDS-FEE and 12 pages of copies; the request records the logged hours and pages, not a sum."
+  },
+  {
+    "id": "RET-C1-311",
+    "value": "311 case records 2 years after closure."
+  },
+  {
+    "id": "RET-C1-CORR",
+    "value": "general correspondence 3 years."
+  },
+  {
+    "id": "RET-C1-COURT",
+    "value": "court case records 10 years after final disposition; a sealed case follows the sealing order."
+  },
+  {
+    "id": "RET-C1-ELECTION",
+    "value": "election notices and results permanent."
+  },
+  {
+    "id": "RET-C1-HOLD",
+    "value": "a legal hold stops every disposal until the city attorney lifts it."
+  },
+  {
+    "id": "RET-C1-MINUTES",
+    "value": "meeting minutes permanent."
+  },
+  {
+    "id": "RET-C1-ORD",
+    "value": "ordinances permanent."
+  },
+  {
+    "id": "RET-C1-PERMIT",
+    "value": "building permit records life of the structure plus 6 years."
+  },
+  {
+    "id": "RET-C1-PERSONNEL",
+    "value": "personnel records 7 years after separation."
+  },
+  {
+    "id": "RET-C1-UTIL",
+    "value": "utility billing records 7 years."
+  },
+  {
+    "id": "RND-C1",
+    "value": "round half up to the nearest cent on each computed line; apply a percentage to the line subtotal; sum the rounded lines; no other intermediate rounding."
+  },
+  {
+    "id": "RPT-C1-2028-0512-A",
+    "value": "311 report of a pothole at 300 Alder Street received 2028-05-12T07:45:00-06:00."
+  },
+  {
+    "id": "RPT-C1-2028-0512-B",
+    "value": "second 311 report of the same pothole at 300 Alder Street received 2028-05-12T08:10:00-06:00."
+  },
+  {
+    "id": "SPLIT-C1-FLEET",
+    "value": "a fleet charge-back posts 100% to the requesting department fund named on the work order."
+  },
+  {
+    "id": "SPLIT-C1-GRANT",
+    "value": "a grant-eligible cost posts 75% to FND-C1-070 and 25% to FND-C1-001 as local match."
+  },
+  {
+    "id": "SPLIT-C1-TAX",
+    "value": "city sales tax of 2.00% posts to FND-C1-001 and FND-C1-010 as follows: 1.50% to FND-C1-001 and 0.50% to FND-C1-010; the state-collected portion is not posted by the city."
+  },
+  {
+    "id": "SPLIT-C1-UTIL",
+    "value": "a combined utility bill posts each line to the fund that owns it: electric to FND-C1-020, water to FND-C1-021, sewer to FND-C1-022; a late fee posts to the fund of the line that billed it; no line is split across funds."
+  },
+  {
+    "id": "START-C1-ACCOUNTS",
+    "value": "ACCT-C1-1001, ACCT-C1-1002, ACCT-C1-1003 with the deposits listed in section 2.10."
+  },
+  {
+    "id": "START-C1-AP",
+    "value": "$64,210.33 in FND-C1-001."
+  },
+  {
+    "id": "START-C1-AR",
+    "value": "$18,940.55 in FND-C1-001."
+  },
+  {
+    "id": "START-C1-COURT",
+    "value": "no open municipal court cases."
+  },
+  {
+    "id": "START-C1-FUNDS",
+    "value": "the opening cash lines in section 2.4, one per fund, with FND-C1-100 at $0.00."
+  },
+  {
+    "id": "START-C1-LIBRARY",
+    "value": "LIB-C1-SEED, unpublished."
+  },
+  {
+    "id": "START-C1-ORDINANCES",
+    "value": "Ordinance 0140 does not exist yet; the fee in section 12.04.030 is the pre-0140 value of $0.00 for new permits awaiting the schedule."
+  },
+  {
+    "id": "START-C1-PARCELS",
+    "value": "PARCEL-C1-0042 and its geometry."
+  },
+  {
+    "id": "START-C1-PAYRATES",
+    "value": "PAYRATE-C1-BASE and PAYRATE-C1-MID in force; PAYRATE-C1-HIGH not yet in force."
+  },
+  {
+    "id": "START-C1-VENDORS",
+    "value": "VEND-C1-001, VEND-C1-002, VEND-C1-003."
+  },
+  {
+    "canaries": [
+      "CANARY-C1-COURT-2H5D8L"
+    ],
+    "id": "TC1-CASE-2028-0516",
+    "value": "municipal court case CASE-C1-2028-0516; citation CIT-C1-2028-4471; defendant R. Alvarez; charge careless driving; filed 2028-05-16; sealed the same day by PPL-C1-JUDGE for a juvenile defendant; probation case PROB-C1-2028-0516 opened the same day."
+  },
+  {
+    "id": "TC1-CLOSE-RULE",
+    "value": "fiscal year 2027 closes on calendar day 20 after year end, which is 2028-01-20; a closed period reopens only through the finance reopen action."
+  },
+  {
+    "id": "TC1-ELEC-2028-04",
+    "value": "notice for the regular municipal election on 2028-05-02; notice URL `https://elections.vistaverde.example/notices/2028-05-02`; revision 1 published 2028-03-01 naming polling place \"Community Center, 900 Cedar Ave\"; entered by PPL-C1-ELECTION and approved by PPL-C1-ELECTION-2."
+  },
+  {
+    "id": "TC1-ELEC-2028-04-CORR",
+    "value": "corrected election notice, revision 2, published 2028-04-10 at the same URL `https://elections.vistaverde.example/notices/2028-05-02`; the polling place text changes to \"Community Center, 900 Cedar Avenue, Room B\"; entered by PPL-C1-ELECTION and approved by PPL-C1-ELECTION-2."
+  },
+  {
+    "id": "TC1-FY-2027",
+    "value": "fiscal year 2027; 2027-01-01 through 2027-12-31; 365 days; the city fiscal year is the calendar year."
+  },
+  {
+    "id": "TC1-FY-2028",
+    "value": "fiscal year 2028; 2028-01-01 through 2028-12-31; 366 days because 2028 is a leap year."
+  },
+  {
+    "id": "TC1-FY-BOUNDARY",
+    "value": "the year boundary is 2028-01-01T00:00:00-07:00; fiscal year 2027 closes at 2027-12-31T23:59:59-07:00 and fiscal year 2028 opens at 2028-01-01T00:00:00-07:00."
+  },
+  {
+    "id": "TC1-INV-2028-0601-DUP",
+    "value": "vendor invoice NA-20871 from VEND-C1-001 for $18,450.00 against purchase order PO-C1-2028-0301; first copy received 2028-06-01T08:40:00-06:00; an identical second copy received 2028-06-01T14:15:00-06:00 from a different mailbox."
+  },
+  {
+    "id": "TC1-METER-8841",
+    "value": "meter METER-C1-8841 removed from service 2028-02-20 at final read 46,905 kWh; replacement meter METER-C1-9317 installed the same day at initial read 0 kWh; service address 1420 Juniper Way; account ACCT-C1-1001."
+  },
+  {
+    "canaries": [
+      "CANARY-C1-LEGAL-6P1S3G"
+    ],
+    "id": "TC1-MTG-2027-04-13",
+    "value": "regular council meeting 2027-04-13T19:00:00-06:00; public session then a closed executive session under C.R.S. 24-6-402(4)(b) for legal advice with PPL-C1-ATTORNEY; the closed portion has no minutes body and is recorded only as a motion to enter executive session; attendees are PPL-C1-COUNCIL, PPL-C1-CLERK, PPL-C1-ATTORNEY."
+  },
+  {
+    "id": "TC1-ORD-0140",
+    "value": "Ordinance 0140, \"An ordinance amending title 12 of the Vista Verde Municipal Code to set the right-of-way permit fee\"; section 12.04.030 fee $250.00; introduced 2027-01-12; adopted 2027-02-09; effective 2027-03-01; sponsor PPL-C1-COUNCIL; clerk PPL-C1-CLERK."
+  },
+  {
+    "id": "TC1-ORD-0140-A1",
+    "value": "Ordinance 0140-A1, the amendment to Ordinance 0140; changes section 12.04.030 fee from $250.00 to $310.00; introduced 2027-12-14; adopted 2028-01-11; effective 2028-02-01."
+  },
+  {
+    "id": "TC1-PARCEL-0042-SPLIT",
+    "value": "the split of PARCEL-C1-0042; application 2027-05-04; recorded 2027-06-15; produces PARCEL-C1-0042-A and PARCEL-C1-0042-B."
+  },
+  {
+    "id": "TC1-PARK-RES-2027-0811-A",
+    "value": "Riverside Shelter reservation, 2027-08-11T13:00:00-06:00 through 2027-08-11T17:00:00-06:00, holder Lena Torres, resident, hourly rate RATE-C1-PARKRENT, four billed hours."
+  },
+  {
+    "id": "TC1-PARK-RES-2027-0811-B",
+    "value": "Riverside Shelter reservation, 2027-08-11T15:00:00-06:00 through 2027-08-11T19:00:00-06:00, holder Omar Haddad, resident, hourly rate RATE-C1-PARKRENT, four billed hours; requested 2027-07-20T10:12:00-06:00 while TC1-PARK-RES-2027-0811-A already exists; entered by PPL-C1-CLERK."
+  },
+  {
+    "id": "TC1-PAYRATE-2026-07",
+    "value": "historical pay rate record for EMP-C1-0311; rate PAYRATE-C1-MID takes effect 2026-07-01; entered retroactively on 2027-09-07 by PPL-C1-PAYROLL; covers 13 biweekly pay periods from 2026-07-01 through 2026-12-31 at 80.00 hours per period; the earlier rate in force was PAYRATE-C1-BASE."
+  },
+  {
+    "id": "TC1-REQ-2027-0007",
+    "value": "records request received 2027-07-06 from requester Jordan Ellis for the police training incident report for incident INC-C1-2027-0301 and its protected attachment."
+  },
+  {
+    "id": "TC1-SETTLE-2028-0620",
+    "value": "ACH payment of $2,340.00 to VEND-C1-003 sent 2028-06-20T14:05:00-06:00; no bank acknowledgment is recorded by 2028-06-30T23:59:00-06:00; instruction ID `ACH-C1-2028-0620-01`."
+  },
+  {
+    "id": "TC1-UBILL-2027-10",
+    "value": "utility bill for ACCT-C1-1001 covering 2027-09-01 through 2027-09-30; electric usage 1,182 kWh; water usage 5,400 gallons; sewer flat; prior meter read 2027-08-31 is 41,220 kWh; current meter read 2027-09-30 is 42,402 kWh; customer dispute filed 2027-10-05 claiming actual usage of 782 kWh; disputed amount is the electric line only."
+  },
+  {
+    "id": "THR-C1-CONTRACT",
+    "value": "a contract above $100,000.00 needs council adoption."
+  },
+  {
+    "id": "THR-C1-OPENING-PO",
+    "value": "no purchase orders open at 2027-01-01."
+  },
+  {
+    "id": "THR-C1-PETTY",
+    "value": "petty cash float $150.00."
+  },
+  {
+    "id": "THR-C1-PO-2",
+    "value": "a purchase order of $5,000.00 or more needs a second finance officer approval."
+  },
+  {
+    "id": "THR-C1-PO-3",
+    "value": "a purchase order of $50,000.00 or more needs a formal sealed bid."
+  },
+  {
+    "id": "THR-C1-REFUND",
+    "value": "a utility refund above $1,000.00 needs utility supervisor approval."
+  },
+  {
+    "id": "THR-C1-WAIVER",
+    "value": "a records fee waiver above $100.00 needs the records officer and the city attorney."
+  },
+  {
+    "id": "TZ-C1",
+    "value": "America/Denver, standard offset UTC-07:00, daylight offset UTC-06:00."
+  },
+  {
+    "id": "VEND-C1-001",
+    "value": "Northgate Asphalt LLC; remit to 900 Quarry Road, Vista Verde; terms net 30."
+  },
+  {
+    "id": "VEND-C1-002",
+    "value": "Summit Office Supply Inc.; remit to 44 Depot Street, Vista Verde; terms net 15."
+  },
+  {
+    "id": "VEND-C1-003",
+    "value": "Clearwater Meter Services; remit to 1200 Boulder Creek Drive, Mariposa County; terms net 30."
+  },
+  {
+    "canaries": [
+      "CANARY-C1-INTERNAL-8M2K5V"
+    ],
+    "id": "WO-C1-2028-0442",
+    "value": "public works work order for the pothole, created 2028-05-12, crew PPL-C1-PW-CREW, labor $3,200.00, materials $1,450.00."
+  }
+]

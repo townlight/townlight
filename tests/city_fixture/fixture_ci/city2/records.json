@@ -1,0 +1,669 @@
+[
+  {
+    "id": "ACCT-C2-2001",
+    "value": "district utility account 305 Larkspur Lane; residential; water and sewer; rates RATE-C2-WATER-DISTRICT; meter METER-C2-4410."
+  },
+  {
+    "id": "ACCT-C2-2002",
+    "value": "district utility account 41 Mill Street; commercial; water and sewer; rates RATE-C2-WATER-DISTRICT; meter METER-C2-4425."
+  },
+  {
+    "canaries": [
+      "CANARY-C2-LEGAL-7K3M9R"
+    ],
+    "id": "ATT-C2-2027-0001",
+    "value": "protected attachment of request TC2-REQ-2027-0001; a signed settlement letter marked restricted-legal; contains canary `CANARY-C2-LEGAL-7K3M9R`."
+  },
+  {
+    "id": "BILLRUN-C2-2028-02",
+    "value": "district bill run on 2028-02-29 covering 2028-01-01 through 2028-01-31, which is after the meter swap; account ACCT-C2-2001."
+  },
+  {
+    "id": "CITY-C2",
+    "value": "Town of Cedar Hollow, Colorado; a statutory town; population 6,412."
+  },
+  {
+    "id": "CITY-C2-DISTRICT",
+    "value": "Pine Valley Water and Sanitation District provides water and sewer; the town bills on the district's behalf and remits every dollar collected; the town recognizes no utility revenue."
+  },
+  {
+    "id": "CITY-C2-NOREAL",
+    "value": "no record in this city is copied from Longmont or any other real city."
+  },
+  {
+    "id": "CITY-C2-SHAPE",
+    "value": "small: one county, no utilities of its own, sales tax collected and remitted by the state, elections run by the county, court contracted to the county, public safety from the county sheriff."
+  },
+  {
+    "id": "CNTY-C2-01",
+    "value": "Pine County, Colorado; parcel number prefix `PC`; county sales tax 0.50%."
+  },
+  {
+    "id": "DEPT-C2-311",
+    "value": "311 and Communications; fund FND-C2-001."
+  },
+  {
+    "id": "DEPT-C2-BOARD",
+    "value": "Board of Trustees, seven members including the mayor; fund FND-C2-001."
+  },
+  {
+    "id": "DEPT-C2-BUILDING",
+    "value": "Building and Inspections, contracted to Pine County; fund FND-C2-001."
+  },
+  {
+    "id": "DEPT-C2-CLERK",
+    "value": "Town Clerk; fund FND-C2-001."
+  },
+  {
+    "id": "DEPT-C2-COURT",
+    "value": "Pine County Court, external; no town fund."
+  },
+  {
+    "id": "DEPT-C2-DISTRICT",
+    "value": "Pine Valley Water and Sanitation District, external; pass-through fund FND-C2-020."
+  },
+  {
+    "id": "DEPT-C2-ELECTIONS",
+    "value": "Elections, run by the Pine County Clerk and Recorder; fund FND-C2-001."
+  },
+  {
+    "id": "DEPT-C2-EMERGENCY",
+    "value": "Emergency Management; fund FND-C2-001."
+  },
+  {
+    "id": "DEPT-C2-FINANCE",
+    "value": "Finance; fund FND-C2-001."
+  },
+  {
+    "id": "DEPT-C2-FLEET",
+    "value": "Fleet; fund FND-C2-001."
+  },
+  {
+    "id": "DEPT-C2-HOUSING",
+    "value": "Housing, shared with the regional housing authority; fund FND-C2-001."
+  },
+  {
+    "id": "DEPT-C2-HR",
+    "value": "Human Resources; fund FND-C2-001."
+  },
+  {
+    "id": "DEPT-C2-LEGAL",
+    "value": "City Attorney, contracted to the firm Devlin and Marsh; fund FND-C2-001."
+  },
+  {
+    "id": "DEPT-C2-LIBRARY",
+    "value": "Library, under contract with the Pine County Library District; fund FND-C2-001."
+  },
+  {
+    "id": "DEPT-C2-PARKS",
+    "value": "Parks; fund FND-C2-030."
+  },
+  {
+    "id": "DEPT-C2-PAYROLL",
+    "value": "Payroll; fund FND-C2-001."
+  },
+  {
+    "id": "DEPT-C2-PLANNING",
+    "value": "Planning, part-time; fund FND-C2-001."
+  },
+  {
+    "id": "DEPT-C2-PROCUREMENT",
+    "value": "Procurement; fund FND-C2-001."
+  },
+  {
+    "id": "DEPT-C2-PW",
+    "value": "Public Works; funds FND-C2-001 and FND-C2-010."
+  },
+  {
+    "id": "DEPT-C2-RECORDS",
+    "value": "Records; fund FND-C2-001."
+  },
+  {
+    "id": "DEPT-C2-RISK",
+    "value": "Risk and Claims; fund FND-C2-001."
+  },
+  {
+    "id": "DEPT-C2-SHERIFF",
+    "value": "Pine County Sheriff, external partner; no town fund."
+  },
+  {
+    "id": "DEPT-C2-UTIL-BILLING",
+    "value": "Utility billing for the district, pass-through only; fund FND-C2-020."
+  },
+  {
+    "id": "E2E-C2-01",
+    "value": "Council decision to public record, the City 2 version; chain EVT-C2-0002 through TC2-ORD-0033 and TC2-ORD-0033-A1."
+  },
+  {
+    "id": "E2E-C2-02",
+    "value": "Parcel to occupied building, the City 2 version; chain PARCEL-C2-0117 and its split."
+  },
+  {
+    "id": "E2E-C2-03",
+    "value": "Resident to repair to reimbursement, the City 2 version; chain WO-C2-2028-0120."
+  },
+  {
+    "id": "E2E-C2-04",
+    "value": "Public services after staff exit, the City 2 version; chain LIB-C2-SEED and TC2-ELEC-2028-04-CORR."
+  },
+  {
+    "id": "E2E-C2-05",
+    "value": "Money and privacy, the City 2 version; chain TC2-UBILL-2027-06 and REMIT-C2-2028-0418."
+  },
+  {
+    "id": "E2E-C2-06",
+    "value": "Disaster and migration, the City 2 version; chain REL-C2-BASE, REL-C2-CAND, HOST-C2-OLD, HOST-C2-NEW."
+  },
+  {
+    "id": "EFF-C2-ORD0033",
+    "value": "Ordinance 0033 governs 2026-10-01 through 2027-09-30; Ordinance 0033-A1 governs from 2027-10-01."
+  },
+  {
+    "canaries": [
+      "CANARY-C2-PERSONNEL-9G3A6Y"
+    ],
+    "id": "EMP-C2-0207",
+    "value": "Ruby Salas, Maintenance Worker I, employee number `EMP-0207`, 80.00 hours per biweekly pay period, 26 pay periods per year."
+  },
+  {
+    "id": "FND-C2-001",
+    "value": "General Fund; governmental; opening cash at 2026-07-01 is $96,420.00."
+  },
+  {
+    "id": "FND-C2-010",
+    "value": "Streets Fund; special revenue; opening cash at 2026-07-01 is $58,300.00."
+  },
+  {
+    "id": "FND-C2-020",
+    "value": "Water and Sewer Pass-Through Fund; agency; opening cash at 2026-07-01 is $12,880.00."
+  },
+  {
+    "id": "FND-C2-030",
+    "value": "Parks Fund; special revenue; opening cash at 2026-07-01 is $21,750.00."
+  },
+  {
+    "id": "FND-C2-040",
+    "value": "Debt Service Fund; debt service; opening cash at 2026-07-01 is $140,000.00."
+  },
+  {
+    "id": "FND-C2-050",
+    "value": "Capital Projects Fund; capital projects; opening cash at 2026-07-01 is $310,000.00."
+  },
+  {
+    "id": "FND-C2-060",
+    "value": "Conservation Trust Fund; special revenue; opening cash at 2026-07-01 is $44,100.00."
+  },
+  {
+    "id": "FND-C2-OPEN-AP",
+    "value": "accounts payable at 2026-07-01 is $7,215.40, held in FND-C2-001."
+  },
+  {
+    "id": "FND-C2-OPEN-AR",
+    "value": "accounts receivable at 2026-07-01 is $3,980.10, held in FND-C2-001."
+  },
+  {
+    "id": "HOST-C2-NEW",
+    "value": "a clean Windows city host for the City 2 restore."
+  },
+  {
+    "id": "HOST-C2-OLD",
+    "value": "the Windows city host that holds the 1.11.0.1 data for City 2."
+  },
+  {
+    "id": "IDS-C2",
+    "value": "City 2 IDs take the same five forms with `C2`, `TC2-` and `E2E-C2-` in place of `C1`, `TC1-` and `E2E-C1-`: `CITY-C2`, `DEPT-C2-CLERK`, `FND-C2-001`, `SPLIT-C2-ROAD`, `RATE-C2-PARKRENT`, `THR-C2-PO-2`, `RET-C2-CORR`, `PPL-C2-CLERK`, `EMP-C2-0207`, `VEND-C2-001`, `ACCT-C2-2001`, `PARCEL-C2-0117`, `LIB-C2-SEED`, `PAYRATE-C2-MID`, `PAYRUN-C2-2027-05-RETRO`, `METER-C2-4410`, `PO-C2-2028-0114`, `WO-C2-2028-0120`, `EVT-C2-0001`, `START-C2-FUNDS`, `CAN-C2-PUBLIC`, `ATT-C2-2027-0001`, `REQ-C2-2027-0001-FEE`, `REMIT-C2-2028-0418`, `PROB-C2-2028-0418`, `CASE-C2-2028-0418`, `CIT-C2-2028-1187`, `BILLRUN-C2-2028-02`, `TC2-FY-2027`, `TC2-ORD-0033`, `TC2-ORD-0033-A1`, `TC2-PARCEL-0117-SPLIT`, `TC2-REQ-2027-0001`, `TC2-MTG-2027-11-03`, `TC2-PARK-RES-2027-0405-A`, `TC2-PAYRATE-2026-07`, `TC2-UBILL-2027-06`, `TC2-METER-4410`, `TC2-ELEC-2028-04`, `TC2-ELEC-2028-04-CORR`, `TC2-CASE-2028-0418`, `TC2-INV-2028-0522-DUP`, `TC2-SETTLE-2028-0619`, `CANARY-C2-LEGAL-7K3M9R`, `E2E-C2-06`."
+  },
+  {
+    "id": "INV-C2-OPENING",
+    "value": "no invoices open at 2026-07-01."
+  },
+  {
+    "id": "LIB-C2-SEED",
+    "value": "library event \"Cedar Hollow Reads\" drafted 2026-07-10, unpublished, author PPL-C2-LIBRARIAN, delivered under the district contract."
+  },
+  {
+    "id": "PARCEL-C2-0117",
+    "value": "Pine County parcel PC-0117; 12.40 acres; zoning A-1; owner Hollow Creek Ranch LLC."
+  },
+  {
+    "id": "PARCEL-C2-0117-A",
+    "value": "west part, 7.00 acres, zoning A-1, owner Hollow Creek Ranch LLC."
+  },
+  {
+    "id": "PARCEL-C2-0117-B",
+    "value": "east part, 5.40 acres, zoning A-1, owner Hollow Creek Ranch LLC."
+  },
+  {
+    "id": "PARCEL-C2-SPLIT-RULE",
+    "value": "the split line is the meridian at longitude -105.221400; the original parcel retires with a lineage link to both children."
+  },
+  {
+    "id": "PARK-C2-OVERLAP-RULE",
+    "value": "the two reservations share 2027-04-05 12:00 to 14:00; the town allows one holder per shelter per hour."
+  },
+  {
+    "id": "PAYRATE-C2-HIGH",
+    "value": "Maintenance Worker I base rate $19.4500 per hour effective 2027-07-01."
+  },
+  {
+    "id": "PAYRATE-C2-LOW",
+    "value": "Maintenance Worker I base rate $17.2500 per hour effective 2025-07-01."
+  },
+  {
+    "id": "PAYRATE-C2-MID",
+    "value": "Maintenance Worker I base rate $18.1000 per hour effective 2026-07-01."
+  },
+  {
+    "id": "PAYRUN-C2-2027-05-RETRO",
+    "value": "the retroactive pay input created by TC2-PAYRATE-2026-07; pay period ending 2027-05-15; difference between PAYRATE-C2-MID and PAYRATE-C2-LOW; entered by PPL-C2-PAYROLL and routed to PPL-C2-FINANCE."
+  },
+  {
+    "canaries": [
+      "CANARY-C2-FINANCIAL-2D7F5B"
+    ],
+    "id": "PO-C2-2028-0114",
+    "value": "purchase order to VEND-C2-001, authorized amount $9,875.00, issued 2028-05-10, approved by PPL-C2-FINANCE and PPL-C2-FINANCE-2."
+  },
+  {
+    "id": "PPL-C2-ATTORNEY",
+    "value": "Hugh Devlin, City Attorney with Devlin and Marsh, staff account `hugh.devlin`."
+  },
+  {
+    "id": "PPL-C2-AUDITOR",
+    "value": "Alan Fitch, Read-only Auditor, staff account `alan.fitch`."
+  },
+  {
+    "id": "PPL-C2-CASHIER",
+    "value": "Trish Hammond, Cashier, staff account `trish.hammond`."
+  },
+  {
+    "id": "PPL-C2-CLERK",
+    "value": "Mabel Ferris, Town Clerk, staff account `mabel.ferris`."
+  },
+  {
+    "id": "PPL-C2-COUNCIL",
+    "value": "Truman Boyle, Mayor of the Board of Trustees, staff account `truman.boyle`; six other trustees are seeded with accounts `trustee.1` through `trustee.6`."
+  },
+  {
+    "id": "PPL-C2-COURT",
+    "value": "Yolanda Pena, Court Liaison to Pine County Court, staff account `yolanda.pena`."
+  },
+  {
+    "id": "PPL-C2-DISPATCH",
+    "value": "Bea Coleman, Sheriff's Dispatcher at Pine County, partner account `bea.coleman`."
+  },
+  {
+    "id": "PPL-C2-ELECTION",
+    "value": "Delia Cross, Election Official, staff account `delia.cross`."
+  },
+  {
+    "id": "PPL-C2-ELECTION-2",
+    "value": "Sam Iverson, Election Official acting as the independent second approver, staff account `sam.iverson`."
+  },
+  {
+    "id": "PPL-C2-EMERG-ADMIN",
+    "value": "Otis Grange, Local Emergency Administrator, the documented local emergency administrator named in acceptance plan section 3; role not in W09 matrix - open for Scott."
+  },
+  {
+    "id": "PPL-C2-FIN-SUP",
+    "value": "Ellen Hovde, Finance Supervisor; role not in W09 matrix - open for Scott."
+  },
+  {
+    "id": "PPL-C2-FINANCE",
+    "value": "Nadine Okonkwo, Finance Officer, staff account `nadine.okonkwo`."
+  },
+  {
+    "id": "PPL-C2-FINANCE-2",
+    "value": "Paul Yeager, Finance Officer acting as the second approver, staff account `paul.yeager`."
+  },
+  {
+    "id": "PPL-C2-FLEET",
+    "value": "Hank Dobbins, Fleet Manager, staff account `hank.dobbins`."
+  },
+  {
+    "id": "PPL-C2-HOUSING",
+    "value": "Nina Rosales, Housing Specialist for the regional housing authority, staff account `nina.rosales`."
+  },
+  {
+    "id": "PPL-C2-HR",
+    "value": "Lorraine Baird, HR Administrator, staff account `lorraine.baird`."
+  },
+  {
+    "id": "PPL-C2-INSP-SUP",
+    "value": "Roy Tanaka, Inspector Supervisor; role not in W09 matrix - open for Scott."
+  },
+  {
+    "id": "PPL-C2-INSPECTOR",
+    "value": "Ruth Kessler, Building Inspector under the county contract, staff account `ruth.kessler`."
+  },
+  {
+    "id": "PPL-C2-JUDGE",
+    "value": "Hon. Warren Bledsoe, Pine County Court Judge; role not in W09 matrix - open for Scott."
+  },
+  {
+    "id": "PPL-C2-LIBRARIAN",
+    "value": "Cora Whitlock, Librarian under the district contract, staff account `cora.whitlock`."
+  },
+  {
+    "id": "PPL-C2-PARKS",
+    "value": "Eli Marsh, Parks Coordinator, staff account `eli.marsh`."
+  },
+  {
+    "id": "PPL-C2-PAYROLL",
+    "value": "Ken Osei, Payroll Administrator, staff account `ken.osei`."
+  },
+  {
+    "id": "PPL-C2-PENSION",
+    "value": "Fred Achterberg, Pension Administrator and FPPA liaison, staff account `fred.achterberg`."
+  },
+  {
+    "id": "PPL-C2-PLAN-SUP",
+    "value": "Ida Quan, Planner Supervisor; role not in W09 matrix - open for Scott."
+  },
+  {
+    "id": "PPL-C2-PLANNER",
+    "value": "Arlo Sandoval, Planner, staff account `arlo.sandoval`."
+  },
+  {
+    "id": "PPL-C2-POLICE-RECORDS",
+    "value": "Owen Slate, Sheriff's Records Clerk, partner account `owen.slate`."
+  },
+  {
+    "id": "PPL-C2-PROBATION",
+    "value": "Marta Villanueva, Probation Officer at Pine County, partner account `marta.villanueva`."
+  },
+  {
+    "id": "PPL-C2-PW-CREW",
+    "value": "Benny Tran, Public Works Crew Lead, staff account `benny.tran`."
+  },
+  {
+    "id": "PPL-C2-RECORDS",
+    "value": "Josephine Pike, Records Officer, staff account `josephine.pike`."
+  },
+  {
+    "id": "PPL-C2-RISK",
+    "value": "Bonnie Slater, Risk Manager, staff account `bonnie.slater`."
+  },
+  {
+    "id": "PPL-C2-SIGNIN",
+    "value": "staff sign in with a local account by default; OIDC is an option and is off in the fixture."
+  },
+  {
+    "id": "PPL-C2-UTIL-SUP",
+    "value": "Cliff Navarro, District Utility Supervisor; role not in W09 matrix - open for Scott."
+  },
+  {
+    "id": "PPL-C2-UTILITY",
+    "value": "Wade Corrigan, Utility Billing Operator for the district pass-through, staff account `wade.corrigan`."
+  },
+  {
+    "id": "PROB-C2-2028-0418",
+    "value": "probation case at Pine County for PC-CASE-2028-0418; officer PPL-C2-PROBATION; the town holds no probation records."
+  },
+  {
+    "id": "RATE-C2-BLDGPERMIT",
+    "value": "building permit fee $40.00 base plus $5.75 per $1,000.00 of declared valuation; plan review $0.18 per square foot; effective 2026-07-01."
+  },
+  {
+    "id": "RATE-C2-PARKRENT",
+    "value": "park shelter rental $30.00 per hour for a resident and $48.00 per hour for a non-resident; effective 2026-10-01."
+  },
+  {
+    "id": "RATE-C2-PARKRENT-A1",
+    "value": "park shelter rental $35.00 per hour for a resident and $55.00 per hour for a non-resident; effective 2027-10-01."
+  },
+  {
+    "id": "RATE-C2-PROPERTY",
+    "value": "property tax levy 17.850 mills; effective for the 2026 tax year."
+  },
+  {
+    "id": "RATE-C2-RECORDS-FEE",
+    "value": "records research and retrieval time at $33.00 per hour; copies $0.25 per page; effective 2026-07-01."
+  },
+  {
+    "id": "RATE-C2-SALESTAX",
+    "value": "town sales tax 1.00%; state sales tax 2.90%; Pine County sales tax 0.50%; state administers and remits the town share; effective 2026-07-01."
+  },
+  {
+    "id": "RATE-C2-WATER-DISTRICT",
+    "value": "district water rate $4.20 per 1,000 gallons with a $22.00 monthly base; district sewer flat $28.50 per month; the town does not set these rates; effective 2026-07-01."
+  },
+  {
+    "id": "REL-C2-BASE",
+    "value": "signed release 1.11.0.1, the starting build for E2E-C2-06."
+  },
+  {
+    "id": "REL-C2-CAND",
+    "value": "the full-city candidate build for E2E-C2-06."
+  },
+  {
+    "id": "REMIT-C2-2028-0418",
+    "value": "county court remittance reference for PC-CASE-2028-0418; its content is approved amounts and reference IDs only."
+  },
+  {
+    "id": "REQ-C2-2027-0001-FEE",
+    "value": "records officer logs 0.75 hours of research at RATE-C2-RECORDS-FEE and 4 pages of copies; the request records hours and pages, not a sum."
+  },
+  {
+    "id": "RET-C2-311",
+    "value": "311 case records 1 year after closure."
+  },
+  {
+    "id": "RET-C2-CORR",
+    "value": "general correspondence 2 years."
+  },
+  {
+    "id": "RET-C2-COURT",
+    "value": "no court records are held by the town; the county court keeps them."
+  },
+  {
+    "id": "RET-C2-ELECTION",
+    "value": "election notices and results permanent."
+  },
+  {
+    "id": "RET-C2-FIN",
+    "value": "financial records 5 years."
+  },
+  {
+    "id": "RET-C2-HOLD",
+    "value": "a legal hold stops every disposal until the city attorney lifts it."
+  },
+  {
+    "id": "RET-C2-MINUTES",
+    "value": "meeting minutes permanent."
+  },
+  {
+    "id": "RET-C2-ORD",
+    "value": "ordinances permanent."
+  },
+  {
+    "id": "RET-C2-PERMIT",
+    "value": "building permit records life of the structure plus 3 years."
+  },
+  {
+    "id": "RET-C2-PERSONNEL",
+    "value": "personnel records 5 years after separation."
+  },
+  {
+    "id": "RND-C2",
+    "value": "round half to even to the nearest cent on each computed line; sum the rounded lines, then apply the sales-tax percentage to that sum and truncate toward zero to the cent."
+  },
+  {
+    "id": "SPLIT-C2-DISTRICT",
+    "value": "100% of every district water and sewer bill posts to FND-C2-020 as an agency liability; no town revenue is recognized; the remittance to the district clears the same amount."
+  },
+  {
+    "id": "SPLIT-C2-ROAD",
+    "value": "a road project with a state grant posts 80% to FND-C2-050 and 20% to FND-C2-001 as local match."
+  },
+  {
+    "id": "SPLIT-C2-TAX",
+    "value": "the state remits city sales tax of 1.00% directly to FND-C2-001; the county 0.50% is not posted by the town."
+  },
+  {
+    "id": "START-C2-ACCOUNTS",
+    "value": "ACCT-C2-2001 and ACCT-C2-2002 as district pass-through accounts."
+  },
+  {
+    "id": "START-C2-AP",
+    "value": "$7,215.40 in FND-C2-001."
+  },
+  {
+    "id": "START-C2-AR",
+    "value": "$3,980.10 in FND-C2-001."
+  },
+  {
+    "id": "START-C2-FUNDS",
+    "value": "the opening cash lines in section 3.4, one per fund."
+  },
+  {
+    "id": "START-C2-LIBRARY",
+    "value": "LIB-C2-SEED, unpublished."
+  },
+  {
+    "id": "START-C2-ORDINANCES",
+    "value": "Ordinance 0033 does not exist yet; the park shelter fee is the pre-0033 value of $0.00."
+  },
+  {
+    "id": "START-C2-PARCELS",
+    "value": "PARCEL-C2-0117."
+  },
+  {
+    "id": "START-C2-PAYRATES",
+    "value": "PAYRATE-C2-LOW and PAYRATE-C2-MID in force; PAYRATE-C2-HIGH not yet in force."
+  },
+  {
+    "id": "START-C2-VENDORS",
+    "value": "VEND-C2-001, VEND-C2-002, VEND-C2-003."
+  },
+  {
+    "canaries": [
+      "CANARY-C2-COURT-8J1T4P"
+    ],
+    "id": "TC2-CASE-2028-0418",
+    "value": "town citation CIT-C2-2028-1187 for defendant T. Ostrander; referred to Pine County Court as case PC-CASE-2028-0418; sealed 2028-04-18 by PPL-C2-JUDGE for a juvenile defendant; the town holds only the citation record; the county court holds the case and probation."
+  },
+  {
+    "id": "TC2-CLOSE-RULE",
+    "value": "fiscal year 2027 closes on calendar day 15 after year end, which is 2027-07-15."
+  },
+  {
+    "id": "TC2-ELEC-2028-04",
+    "value": "notice for the county-run coordinated election on 2028-04-04; notice URL `https://cedarhollow.example/elections/2028-04-04`; revision 1 published 2028-03-01 naming polling place \"Town Hall, 1 Main Street\"; entered by PPL-C2-ELECTION and approved by PPL-C2-ELECTION-2; the county Clerk and Recorder runs the election."
+  },
+  {
+    "id": "TC2-ELEC-2028-04-CORR",
+    "value": "corrected notice, revision 2, published 2028-03-07 at the same URL `https://cedarhollow.example/elections/2028-04-04`; the polling place text changes to \"Town Hall, 1 Main Street, West Entrance\"; entered by PPL-C2-ELECTION and approved by PPL-C2-ELECTION-2."
+  },
+  {
+    "id": "TC2-FY-2027",
+    "value": "fiscal year 2027; 2026-07-01 through 2027-06-30; 365 days."
+  },
+  {
+    "id": "TC2-FY-2028",
+    "value": "fiscal year 2028; 2027-07-01 through 2028-06-30; 366 days because 2028 is a leap year."
+  },
+  {
+    "id": "TC2-FY-BOUNDARY",
+    "value": "the year boundary is 2027-07-01T00:00:00-06:00; fiscal year 2027 closes at 2027-06-30T23:59:59-06:00 and fiscal year 2028 opens at 2027-07-01T00:00:00-06:00."
+  },
+  {
+    "id": "TC2-INV-2028-0522-DUP",
+    "value": "vendor invoice PR-6612 from VEND-C2-001 for $9,875.00 against purchase order PO-C2-2028-0114; first copy received 2028-05-22T09:05:00-06:00; an identical second copy received 2028-05-22T15:50:00-06:00 from a different mailbox."
+  },
+  {
+    "id": "TC2-METER-4410",
+    "value": "district meter METER-C2-4410 removed from service 2028-01-20 at final read 31,755 gallons; replacement meter METER-C2-4488 installed the same day at initial read 0 gallons; service address 305 Larkspur Lane; account ACCT-C2-2001; the district performs the swap."
+  },
+  {
+    "id": "TC2-MTG-2027-11-03",
+    "value": "board meeting 2027-11-03T18:30:00-07:00; public session then a closed executive session for a personnel matter under C.R.S. 24-6-402(4)(f); the closed portion has no minutes body; attendees are PPL-C2-COUNCIL, PPL-C2-CLERK, PPL-C2-ATTORNEY."
+  },
+  {
+    "id": "TC2-ORD-0033",
+    "value": "Ordinance 0033, \"An ordinance establishing the Cedar Hollow park shelter rental fee\"; section 8.20.040; rate RATE-C2-PARKRENT; introduced 2026-08-04; adopted 2026-08-18; effective 2026-10-01."
+  },
+  {
+    "id": "TC2-ORD-0033-A1",
+    "value": "Ordinance 0033-A1, the amendment; changes section 8.20.040 to rate RATE-C2-PARKRENT-A1; introduced 2027-08-03; adopted 2027-08-17; effective 2027-10-01."
+  },
+  {
+    "id": "TC2-PARCEL-0117-SPLIT",
+    "value": "the split of PARCEL-C2-0117; application 2027-08-25; recorded 2027-09-12; produces PARCEL-C2-0117-A and PARCEL-C2-0117-B."
+  },
+  {
+    "id": "TC2-PARK-RES-2027-0405-A",
+    "value": "Larkspur Shelter reservation, 2027-04-05T10:00:00-06:00 through 2027-04-05T14:00:00-06:00, holder Ada Pollard, resident, hourly rate RATE-C2-PARKRENT, four billed hours."
+  },
+  {
+    "id": "TC2-PARK-RES-2027-0405-B",
+    "value": "Larkspur Shelter reservation, 2027-04-05T12:00:00-06:00 through 2027-04-05T16:00:00-06:00, holder Ned Quist, non-resident, hourly rate RATE-C2-PARKRENT, four billed hours; requested 2027-03-28T09:05:00-06:00 while TC2-PARK-RES-2027-0405-A already exists; entered by PPL-C2-CLERK."
+  },
+  {
+    "id": "TC2-PAYRATE-2026-07",
+    "value": "historical pay rate record for EMP-C2-0207; rate PAYRATE-C2-MID takes effect 2026-07-01; entered retroactively on 2027-05-10 by PPL-C2-PAYROLL; covers 13 biweekly pay periods from 2026-07-01 through 2026-12-31 at 80.00 hours per period; the earlier rate in force was PAYRATE-C2-LOW."
+  },
+  {
+    "id": "TC2-REQ-2027-0001",
+    "value": "records request received 2027-01-12 from requester Dana Whitlow for the personnel file of a named former employee and its protected attachment."
+  },
+  {
+    "id": "TC2-SETTLE-2028-0619",
+    "value": "ACH payment of $1,410.25 to VEND-C2-002 sent 2028-06-19T10:30:00-06:00; no bank acknowledgment is recorded by 2028-06-30T23:59:00-06:00; instruction ID `ACH-C2-2028-0619-03`."
+  },
+  {
+    "id": "TC2-UBILL-2027-06",
+    "value": "district pass-through bill for ACCT-C2-2001 covering 2027-05-01 through 2027-05-31; water usage 8,100 gallons; sewer flat; prior meter read 2027-04-30 is 12,300 gallons; current meter read 2027-05-31 is 20,400 gallons; customer dispute filed 2027-06-15 claiming the meter read was transcribed wrong; disputed amount is the water line only; the town recognizes no revenue on this bill."
+  },
+  {
+    "id": "THR-C2-CONTRACT",
+    "value": "a contract of $25,000.00 or more needs board approval."
+  },
+  {
+    "id": "THR-C2-OPENING-PO",
+    "value": "no purchase orders open at 2026-07-01."
+  },
+  {
+    "id": "THR-C2-PETTY",
+    "value": "petty cash float $75.00."
+  },
+  {
+    "id": "THR-C2-PO-2",
+    "value": "a purchase order of $2,500.00 or more needs a second finance officer approval."
+  },
+  {
+    "id": "THR-C2-PO-3",
+    "value": "a purchase order of $10,000.00 or more needs a formal sealed bid."
+  },
+  {
+    "id": "THR-C2-REFUND",
+    "value": "a district bill refund above $250.00 needs finance officer approval."
+  },
+  {
+    "id": "THR-C2-WAIVER",
+    "value": "a records fee waiver above $50.00 needs the records officer and the city attorney."
+  },
+  {
+    "id": "TZ-C2",
+    "value": "America/Denver, standard offset UTC-07:00, daylight offset UTC-06:00."
+  },
+  {
+    "id": "VEND-C2-001",
+    "value": "Pine Ridge Paving Co.; remit to 12 Ridge Road, Pine County; terms net 30."
+  },
+  {
+    "id": "VEND-C2-002",
+    "value": "Hollow Hardware and Supply; remit to 6 Mill Street, Cedar Hollow; terms net 15."
+  },
+  {
+    "id": "VEND-C2-003",
+    "value": "Front Range Meter Services, the district's meter contractor; remit to 700 Industrial Way, Pine County; terms net 30."
+  },
+  {
+    "canaries": [
+      "CANARY-C2-INTERNAL-1C4N7U"
+    ],
+    "id": "WO-C2-2028-0120",
+    "value": "public works work order for a culvert repair, created 2028-03-02, crew PPL-C2-PW-CREW, labor $1,150.00, materials $680.00."
+  }
+]

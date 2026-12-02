@@ -1,0 +1,23 @@
+{
+  "canary_count": 12,
+  "cities": [
+    "city1",
+    "city2"
+  ],
+  "contains_answer_key": false,
+  "fixture": "ci",
+  "isolated": true,
+  "parameters": {
+    "city1": {
+      "canary_classes": 6,
+      "funds": 3,
+      "seed_parcels": 1,
+      "utility_accounts": 2
+    },
+    "city2": {
+      "canary_classes": 6
+    }
+  },
+  "seed": 20261130,
+  "specification": "docs/full-city/test-cities.md"
+}
