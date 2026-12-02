@@ -994,8 +994,8 @@ Townlight Permitting Assist --- Permit Intake & Pre-Application Copilot
 
 -   Plain-language explanations of common permit types for residents
 
--   Integration with the city\'s permitting system of record (read-only
-    mirror; writes happen in Tyler/Accela/etc.)
+-   Townlight Permitting is the permitting system of record; import of
+    legacy Tyler/Accela data during cutover
 
 -   Status lookup for applicants --- mirrors data from the system of
     record
@@ -1029,16 +1029,16 @@ Townlight Permitting Assist --- Permit Intake & Pre-Application Copilot
 -   Hearing notices meet statutory notice periods (coordinated with
     Townlight Notice)
 
--   Reviewer decisions live in the system of record, not in Townlight Permitting
-    Assist
+-   Reviewer decisions are recorded in Townlight Permitting, the permitting
+    system of record
 
 **Scope boundaries (what this is NOT)**
 
--   NOT a permitting system of record --- does not issue permits,
-    collect fees, schedule inspections
+-   IS the permitting system of record --- issues permits, collects fees,
+    schedules inspections
 
--   Does not replace Tyler, Accela, CityWorks, EnerGov --- integrates
-    with them
+-   Imports legacy data from Tyler, Accela, CityWorks, EnerGov during
+    cutover
 
 -   Does not make approval decisions
 
@@ -1068,8 +1068,8 @@ Townlight Inspections --- Inspections Field Copilot
 
 -   Code-section lookup in the field (via Townlight Code)
 
--   Integration with enforcement system of record (read/write via the
-    city\'s existing system, not Townlight Inspections)
+-   Townlight Inspections is the enforcement system of record; import of
+    legacy data from the city\'s previous system
 
 **Source materials ingested**
 
@@ -1178,8 +1178,8 @@ CivicGrants --- Grants Intelligence & Compliance
 
 **Scope boundaries (what this is NOT)**
 
--   Not a grant management system of record (for cities using
-    Euna/Submittable/etc.)
+-   Grant management is a system of record in Townlight; imports from
+    Euna/Submittable/etc. during cutover
 
 -   Not a financial system --- integrates with the city\'s finance
     system for budget and draw data
@@ -1499,8 +1499,8 @@ Civic311 --- Resident Service Requests
 
 -   Resident updates: status changes trigger configurable notifications
 
--   Work order bridge: hands off to public works / utility / code
-    enforcement systems of record
+-   Work orders for public works, utility and code enforcement are
+    managed in Townlight
 
 -   Open311 API compatibility for third-party apps and transparency
     exports
@@ -1982,8 +1982,8 @@ CivicElections Assist --- Election Administration Support
 
 -   NOT a voter registration system, ballot marking device, or tabulator
 
--   NOT a campaign finance filing system of record --- provides guidance
-    and publication, not filing
+-   Campaign finance reports are a system of record in Townlight: it
+    records the reports and publishes them
 
 -   Does not conduct the election --- supports the clerk in
     administering it
@@ -2285,8 +2285,8 @@ Part IV. Roadmap & Sequencing
 14\. Four-Phase Rollout
 
 The goal is to ship a coherent \'city operating stack\' that cities can
-adopt module-by-module, without forcing them into a monolith or asking
-them to replace systems of record.
+adopt module-by-module, without forcing them into a monolith. Each
+module replaces the vendor system for its own work.
 
 Phase 1 --- Establish the sovereign municipal platform (Clerk Core)
 
@@ -2398,34 +2398,44 @@ The suite\'s coherence depends partly on what it declines to do. These
 categories are real markets with real pain, but they are the wrong
 fights for an open-source, local-LLM project.
 
-16\. Not a First-Wave ERP Replacement
+Sections 16 to 19 recorded the April 2026 rule that Townlight would not
+replace the city\'s vendor systems. That rule is withdrawn. Townlight is
+the city\'s system of record for the work it covers (CHARTER.md section
+2), and these four areas are in scope. The scope limit that remains is
+the one in CHARTER.md section 3: outside systems the city does not own
+(the bank, county and state elections, plant control) are connected, not
+rebuilt.
 
-Tyler Munis, OpenGov, Caselle, and Workday own municipal ERP. Budgeting,
-general ledger, accounts payable, accounts receivable, fixed assets,
-payroll --- these are deep integration markets with payment processing,
-bank reconciliation, and state reporting. CivicBudget Assist is a
-copilot on top, not a replacement.
+16\. ERP and Finance
 
-17\. Not a First-Wave Utility Billing Replacement
+Tyler Munis, OpenGov, Caselle, and Workday hold municipal ERP today.
+Budgeting, general ledger, accounts payable, accounts receivable, fixed
+assets, payroll, bank reconciliation and state reporting are built in
+Townlight (CHARTER.md section 3, "Money" and "People"). Legacy data is
+imported during cutover.
 
-CIS Infinity, Cartegraph, Lucity, and Munis own utility billing.
-Payments, meter reads, cutoff workflows, and rate engines are complex
-and high-risk. CivicUtility Assist is a CSR copilot on top, not a
-billing system.
+17\. Utility Billing
 
-18\. Not a First-Wave Permitting System of Record
+CIS Infinity, Cartegraph, Lucity, and Munis hold utility billing today.
+Payments, meter reads, cutoff workflows and rate engines are built in
+Townlight for electric, water, sewer, trash and storm drainage
+(CHARTER.md section 3, "Utilities"). Legacy data is imported during
+cutover.
 
-Tyler EnerGov, Accela, CityWorks own permitting. Plan review,
-inspections, fee processing, and certificate of occupancy workflows are
-deep. Townlight Permitting Assist is a pre-application layer and reviewer copilot
---- not a system of record.
+18\. Permitting System of Record
 
-19\. Not a CAD/RMS or Courts System
+Tyler EnerGov, Accela and CityWorks hold permitting today. Plan review,
+inspections, fee processing and certificate of occupancy workflows are
+built in Townlight. Townlight Permitting is the permitting system of
+record; it does not sit on top of a vendor system.
 
-Mark43, Spillman, Axon, Genetec own CAD/RMS. Tyler Odyssey and Journal
-Technologies own courts. CJIS and due process raise the stakes.
-CivicSafety Assist is explicitly non-CJIS. CivicCourt Assist is form
-preparation and procedures, not a case management system.
+19\. CAD/RMS and Courts
+
+Mark43, Spillman, Axon and Genetec hold CAD/RMS today. Tyler Odyssey and
+Journal Technologies hold courts today. Both are built in Townlight as
+separate installs with their own databases, keys and backups (CHARTER.md
+section 3, "Public safety" and "Restricted work"). Court is a separate
+install.
 
 20\. Not a Cloud Service
 
@@ -2479,9 +2489,11 @@ box.
 
 24\. Integration Landscape
 
-The suite does not replace systems of record. It reads from them (via
-the connector framework) and supplements them. The following
-integrations are expected over time, in priority order:
+The suite is the system of record for the work it covers. It imports
+from legacy systems during cutover, and it reads from the outside
+systems that stay outside the city (the bank, county and state
+elections, plant control) through the connector framework. The
+following integrations are expected over time, in priority order:
 
   --------------------- --------------------------------------------------------- -----------------------------------------------------------------------
   **Category**          **Incumbent systems**                                     **Integration mode**
@@ -2490,10 +2502,10 @@ integrations are expected over time, in priority order:
   Meeting platforms     Granicus, Legistar, PrimeGov (legacy)                     Import for historical packets; Townlight Meetings replaces ongoing
   Codifier              Municode, American Legal, Code Publishing, General Code   Read (XML or web); Townlight Code stays alongside
   GIS                   Esri ArcGIS, open-source GIS                              Read (REST or GeoJSON); critical for Townlight Zoning and Townlight 311
-  Permitting            Tyler EnerGov, Accela, CityWorks                          Read (mirror status); Townlight Permitting sits on top
-  ERP / Finance         Tyler Munis, OpenGov, Caselle, Workday                    Read (line-item data for Townlight Budget and Townlight Grants)
-  HR / Payroll          NEOGOV, Workday, ADP, Paylocity                           Read (non-PII metadata); Townlight HR policy stays separate
-  Utility billing       CIS Infinity, Cartegraph, Lucity, Munis                   Read (CSR copilot context)
+  Permitting            Tyler EnerGov, Accela, CityWorks                          Import legacy data during cutover; Townlight Permitting is the system of record
+  ERP / Finance         Tyler Munis, OpenGov, Caselle, Workday                    Import legacy data during cutover; Townlight Finance is the system of record
+  HR / Payroll          NEOGOV, Workday, ADP, Paylocity                           Import legacy data during cutover; Townlight HR and Payroll are the system of record
+  Utility billing       CIS Infinity, Cartegraph, Lucity, Munis                   Import legacy data during cutover; Townlight Utility is the system of record
   CAD / RMS             Mark43, Spillman, Axon, Genetec                           No integration (CJIS gated out of scope)
   Court CMS             Tyler Odyssey, Journal Technologies                       No integration first wave; Townlight Courts is separate and isolated
   Open data             CKAN                                                      Write (publication target); Townlight Data
