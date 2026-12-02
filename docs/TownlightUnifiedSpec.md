@@ -137,7 +137,7 @@ It is designed around four realities:
 3. Clerks, planners, attorneys, finance staff, and department leads need practical workflow tools, not novelty chatbots.
 4. AI output must be cited, reviewable, locally governed, and subordinate to human decision-making.
 
-Townlight is **not** an ERP replacement, utility billing system, CAD/RMS, court case-management system, or permitting system of record on day one. It is designed to add value in the layer around municipal knowledge work: records, meetings, ordinances, zoning, notices, contracts, grants, procurement writing, public communication, accessibility, and internal policy Q&A.
+Townlight **is** the city's system of record for ERP, utility billing, CAD/RMS, courts, and permitting, and it is a complete municipal suite (see [CHARTER.md](../CHARTER.md) §2). It is not a helper that sits beside the vendor systems: a helper leaves the city locked in. The work covers records, meetings, ordinances, zoning, notices, contracts, grants, procurement, public communication, accessibility, and internal policy Q&A.
 
 ## 4. Suite-Wide Non-Negotiables
 
@@ -365,7 +365,7 @@ Purpose: comprehensive plans, small-area plans, transportation plans, parks plan
 Owner: Planning / Building / Community Development
 Depends on: Townlight Core, Townlight Code, Townlight Zoning
 Status: v0.2.2 no-functional-upgrade demotion label; queued for Tier 2 real work.
-Purpose: pre-application and intake copilot for permits and development review. Not a permitting system of record.
+Purpose: permitting and development review, as the city's permitting system of record. Pre-application and intake are part of that work. The v0.2.2 build is not yet the full system of record; see [CHARTER.md](../CHARTER.md) §2 and `STATUS.md` for what is shipped.
 
 <a id="townlight_inspections"></a>
 

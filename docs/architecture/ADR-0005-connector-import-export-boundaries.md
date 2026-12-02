@@ -51,8 +51,11 @@ must not weaken the safety boundary.
 - This ADR does not define a Townlight Core connector runtime API.
 - This ADR does not approve live vendor write-back.
 - This ADR does not require every v0.1.0 module to implement imports now.
-- This ADR does not make Townlight a system of record for ERP, permitting,
-  courts, utilities, elections, public safety, or finance systems.
+- This ADR does not decide module scope. Townlight is the city's system of
+  record where a module covers the work, including ERP, permitting, courts,
+  utilities, elections, public safety and finance (superseded in this one
+  respect by [ADR-0002](../adr/0002-townlight-is-a-system-of-record.md); the
+  connector boundary rules above are unchanged).
 
 ## Verification Expectations
 
