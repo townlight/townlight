@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Prepare approved Townlight communications for the durable publisher queue."""
 import hashlib
 import ipaddress

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Django forms for resident parks and recreation operations."""
 import uuid
 from datetime import date, datetime, timedelta, timezone as dt_timezone

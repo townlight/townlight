@@ -66,7 +66,7 @@ narrow Git attributes rule to retain all 730 pinned media-file hashes.
 
 Signing is external and timestamped, so signed bytes are not claimed to be
 reproducible compiler output. Never include credentials, real profiles or staff
-session material in a source archive. Current owned code/docs are AGPL-3.0-only;
+session material in a source archive. Current owned code is Apache-2.0 and docs are CC BY 4.0;
 historical grants and third-party terms remain attached to their material.
 
 ## Source integration CI

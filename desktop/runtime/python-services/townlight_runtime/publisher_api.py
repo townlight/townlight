@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Staff authorization and exact release checks before handing off to the queue."""
 import hashlib
 import os

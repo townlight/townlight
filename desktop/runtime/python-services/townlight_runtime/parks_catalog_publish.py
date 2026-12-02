@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Publish the current public parks catalog to the trusted Townlight portal."""
 from __future__ import annotations
 

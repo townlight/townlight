@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Check the deployment boundary in a fresh process, independent of test settings."""
 import os
 from pathlib import Path

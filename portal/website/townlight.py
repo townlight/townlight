@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Validate the private native bundle before changing the public projection."""
 import hashlib
 import json

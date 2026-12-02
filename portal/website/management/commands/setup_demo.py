@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Create fictional editor-owned content once; never replace an existing city site."""
 from django.core.management.base import BaseCommand
 from wagtail.models import Page, Site

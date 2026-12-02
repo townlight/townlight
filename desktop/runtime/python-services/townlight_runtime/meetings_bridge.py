@@ -903,7 +903,7 @@ def proceedings(meeting_id: UUID, actor_id: str = Depends(actor)):
                 lambda store: [d.public_dict() for d in store.list_drafts(str(meeting_id))])}
 
 
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 @router.get("/station/catalog")
 def station_catalog(actor_id: str = Depends(actor)):
     """Authorized name-based operator selection from canonical Meetings data."""

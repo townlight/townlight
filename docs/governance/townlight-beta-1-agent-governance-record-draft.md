@@ -194,7 +194,7 @@ Public-layer fields are marked ▲. Values below describe this draft's stated bo
 **Status: unknown.** No commissioned agency/unit, operating address or public contact exists in reviewed evidence. Do not substitute Longmont, a GitHub issue tracker or a private developer contact.
 
 ### 6.3 Supplier and exit basics
-**Status: answered.** Townlight is maintained in the public Townlight source repositories; owned source/documentation use AGPL-3.0-only. No city supplier contract/support undertaking is established. Source/local data/provider interfaces support switching, but a replacement model needs rights/configuration and use evaluation; platform migration and vendor support continuity are untested as a complete exit. Third-party grants remain separate. E12/E15/E17 and 12.3.
+**Status: answered.** Townlight is maintained in the public Townlight source repositories; owned code uses Apache-2.0 and documentation uses CC BY 4.0. No city supplier contract/support undertaking is established. Source/local data/provider interfaces support switching, but a replacement model needs rights/configuration and use evaluation; platform migration and vendor support continuity are untested as a complete exit. Third-party grants remain separate. E12/E15/E17 and 12.3.
 
 ### 7.1 Government function ▲
 **Status: answered.** Parent reference category `administrative_functions` for shared staff records/meeting/document workflows. Agency should choose the single best category for each commissioned context, potentially `service_delivery` for applicant guidance. This draft does not assign actual law-enforcement use simply because Inspections exists.
@@ -248,7 +248,7 @@ Public-layer fields are marked ▲. Values below describe this draft's stated bo
 **Status: not applicable.** Within the traced native use boundary, final legal/release/permit/enforcement decisions are not delegated to AI without human review. This answer does not make materially influential advice low impact and does not excuse errors in automatic draft saves. If the selected deployment authorizes unreviewed consequential decisions, this answer ceases to apply and the agency must identify additional safeguards; none are claimed here. E2–E9.
 
 ### 12.1 Procurement and data-access terms
-**Status: unknown.** No agency procurement route, contracted supplier, data-processing agreement or approved model/service terms were inspected. Public AGPL distribution is not an agency contract. Agency records external provider/Google terms, data access/retention/training conditions and support responsibilities for selected services.
+**Status: unknown.** No agency procurement route, contracted supplier, data-processing agreement or approved model/service terms were inspected. Public open-source distribution is not an agency contract. Agency records external provider/Google terms, data access/retention/training conditions and support responsibilities for selected services.
 
 ### 12.2 Expected value
 **Status: unknown.** Intended benefits are less repetitive drafting/retrieval and more traceable staff work. No measured baseline, time saved, error reduction or cost comparison is established. Selected pilot should compare against its existing human process, including review/correction time and model/operating costs. Functional success is not a savings result. E15/E16.
@@ -260,8 +260,8 @@ Public-layer fields are marked ▲. Values below describe this draft's stated bo
 |---|---|
 | Knowledge transfer | Public source/manuals/build companions exist (E15/E17); deployment runbook, trained successor and support handover not established. |
 | Data + model portability, including prompts/traces/fine-tunes/vector stores | Local DB/files, originals and tested bounded backup/restore help. Full export/reimport of every prompt/trace/vector store and external provider state not demonstrated. No fine-tuning deployment was identified; agency confirms whether fine-tunes exist before marking that subitem not applicable. E12/E15. |
-| Licensing/pricing transparency | Owned-source AGPL and retained third-party notices; no complete selected model/service license and price schedule or operating-cost inventory. Native manifest license label is not a substitute for acquired terms. |
-| Code/model rights | Owned code available under AGPL-3.0-only; third-party models/media/transcription assets have separate grants. Rights to any commissioned derivatives or fine-tunes remain unknown. |
+| Licensing/pricing transparency | Owned-source Apache-2.0/CC BY 4.0 and retained third-party notices; no complete selected model/service license and price schedule or operating-cost inventory. Native manifest license label is not a substitute for acquired terms. |
+| Code/model rights | Owned code available under Apache-2.0; third-party models/media/transcription assets have separate grants. Rights to any commissioned derivatives or fine-tunes remain unknown. |
 | Vendor-change notice | No agency contract or notice commitment inspected; repository history is not a supplier notice obligation. |
 | Rollback and closeout | Selected local recovery acceptance exists, not a complete vendor exit. Agency must cover credentials, supplier copies/retention, preserved records and continuity; public disclosure/broadcast effects cannot be rolled back by database restore. E13/E15/E16. |
 
@@ -463,7 +463,7 @@ Baseline repository mappings: core → Core; sunshine → Records; meetings → 
 
 ## Framework attribution and document validation
 
-Adapted from the **Agent Governance Card**, developed by **The Agentic State with Center for Civic Futures**, [official framework](https://center-for-civic-futures.github.io/agent-governance-card/#intro), [source](https://github.com/Center-for-Civic-Futures/agent-governance-card), licensed **[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)**. Changes: completed technical draft answers, use inventory, approval table, context addenda and agency commissioning/evidence sections for Townlight. The framework's field labels, vocabulary and rule adaptation retain that attribution/license; they are not relabeled AGPL. Townlight-owned contributions follow AGPL-3.0-only, with third-party notices preserved. No CCF endorsement or certification is asserted.
+Adapted from the **Agent Governance Card**, developed by **The Agentic State with Center for Civic Futures**, [official framework](https://center-for-civic-futures.github.io/agent-governance-card/#intro), [source](https://github.com/Center-for-Civic-Futures/agent-governance-card), licensed **[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)**. Changes: completed technical draft answers, use inventory, approval table, context addenda and agency commissioning/evidence sections for Townlight. The framework's field labels, vocabulary and rule adaptation retain that attribution/license; they are not relabeled. Townlight-owned contributions follow Apache-2.0 for code and CC BY 4.0 for documentation, with third-party notices preserved. No CCF endorsement or certification is asserted.
 
 Schema basis: full same-day framework HTML/text retained with the original assessment; the attributed [47-field list](evidence/agent-governance-card-fields-2026-11-02.json) is included for coverage verification. This document addresses all 47 unique IDs and all six exit-checklist items. Every field has an official answer status and a bounded answer; unknown deployment facts remain open. Public-layer markings cover 14 fields. The impact discussion is manual and provisional.
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Public, read-only views for captured article publications.
 
 The database row is the authority for the ZIP digest.  The archive reader

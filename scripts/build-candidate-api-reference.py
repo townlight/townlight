@@ -91,7 +91,7 @@ def reference(slug, schema, identity, site=SITE, candidate_version='1.10.0.1', r
             '<body><a class="skip" href="#main">Skip to content</a><header><a class="brand" href="/index.html">Townlight</a>'
             '<nav aria-label="Main"><a href="/manuals/suite.html">Suite manual</a><a href="/versions.html">Versions and candidate</a>'
             '<a href="/reference/index.html">Technical reference</a></nav></header><main class="reading wrap" id="main">'
-            + '\n'.join(body) + '</main><footer>Townlight · AGPL-3.0-only · Source schema evidence only</footer></body></html>')
+            + '\n'.join(body) + '</main><footer>Townlight · Code: Apache-2.0 · Documents: CC BY 4.0 · Source schema evidence only</footer></body></html>')
 
 
 def main():

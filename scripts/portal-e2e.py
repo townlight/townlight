@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Isolated real-service portal acceptance. Inputs are local source roots only."""
 import argparse, ctypes, hashlib, hmac, io, json, os, secrets, shutil, socket, subprocess, sys, time, uuid, zipfile
 from pathlib import Path

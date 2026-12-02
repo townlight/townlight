@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Repository adapter routing resident commands between 311 and comms."""
 from __future__ import annotations
 

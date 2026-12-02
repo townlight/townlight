@@ -6,7 +6,7 @@ The published Windows 1.8.1.1 MSI and its source archive, tag and evidence remai
 
 Standalone Boards and Contracts staff API routes require configured Core staff-key and role checks. Their sample/health surfaces remain public. The installed Windows application continues to use the separate authenticated municipal staff bridge. Direct Python runtime starts require an explicit `DATABASE_URL`; the supervisor already supplies its generated local database credentials. The Python runtime no longer silently selects a shared fallback password.
 
-The Boards registration helper now has a descriptive source name with a compatibility export for pinned callers; board persistence and auditing are unchanged. QuorumRelay has explicit AGPL-3.0-only package licensing. Current Procurement source is aligned with its AGPL Core dependency, retaining original Apache notices and historical grants.
+The Boards registration helper now has a descriptive source name with a compatibility export for pinned callers; board persistence and auditing are unchanged. QuorumRelay has explicit Apache-2.0 package licensing. Current Procurement source is aligned with its Apache-2.0 Core dependency, retaining original Apache notices and historical grants.
 
 ## Released component source identities
 

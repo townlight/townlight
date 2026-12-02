@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0
 // The server handles every form and link; JavaScript only enhances navigation.
 document.documentElement.classList.add('js');
 const toggle = document.querySelector('.menu-toggle');

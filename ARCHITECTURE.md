@@ -6,7 +6,7 @@ The separately deployed Wagtail portal presents public city pages and meeting ar
 
 ![Portal and private service boundaries](docs/beta-1/assets/portal-architecture.svg)
 
-The [portal guide](docs/beta-1/manuals/portal.html) documents architecture, API, source deployment, active session authorization, file limits and recovery. The existing signed installer is unchanged and predates this bridge; the candidate native wheel is deployed separately into a matching prepared runtime. CivicCast remains separate, with its reused adapter notices retained. Townlight-owned additions are AGPL-3.0-only.
+The [portal guide](docs/beta-1/manuals/portal.html) documents architecture, API, source deployment, active session authorization, file limits and recovery. The existing signed installer is unchanged and predates this bridge; the candidate native wheel is deployed separately into a matching prepared runtime. CivicCast remains separate, with its reused adapter notices retained. Townlight-owned additions are Apache-2.0 for code and CC BY 4.0 for documents.
 
 ## Records + Meetings + Code + Zoning 1.4.0-beta.1 public beta
 

@@ -25,7 +25,7 @@ Community contributions are welcomed via pull request to any repository. See [`.
 
 ## Licensing Posture
 
-Current Townlight-owned source and documentation use AGPL-3.0-only; see the
+Current Townlight-owned source uses Apache-2.0 and documentation uses CC BY 4.0; see the
 [current license](../../LICENSE). Historical licensing statements do not replace
 the current grant. Third-party components retain their own licenses and notices.
 The Agent Governance Card framework and its adapted field vocabulary retain

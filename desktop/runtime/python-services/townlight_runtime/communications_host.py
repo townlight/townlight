@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Bounded host loop for preparation, email delivery, and reconciliation."""
 
 from __future__ import annotations

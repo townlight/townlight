@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Authenticated, explicit export of already approved public meeting material."""
 import hashlib
 import json

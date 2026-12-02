@@ -2,6 +2,9 @@
 
 ## Windows 1.11.0.1 public beta
 
+License note: versions already released keep the license they shipped with (AGPL-3.0-only); new versions are Apache-2.0 for code and CC BY 4.0 for documents.
+
+
 - Utilities connects approved, cited guidance replies to the original 311 tracker and notification.
 - Library hands approved program revisions to Communications and retains their published Records archives.
 - Elections adds separate official approval and same-URL corrections with immutable archive versions.

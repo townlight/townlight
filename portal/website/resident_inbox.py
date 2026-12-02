@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 """Durable, encrypted resident-command inbox for the 311 worker.
 
 Public forms and URL wiring are intentionally out of scope.  The only HTTP
