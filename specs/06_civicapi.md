@@ -29,7 +29,7 @@ human explicitly approved its publication in the originating module.
 - No records without a human approval publication gate.
 - No staff-only, closed-session, privileged, exempt, or PII-containing records.
 - No write operations.
-- No replacement for module staff interfaces or systems of record.
+- No replacement for module staff interfaces. The module stays the system of record; this API publishes from it.
 - No third-party government API aggregation.
 - No legal, policy, or compliance interpretations.
 - No live intra-module data flows in v0.1.x.

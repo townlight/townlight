@@ -415,13 +415,13 @@ One MSI installs the six-module city-core profile: Townlight Core, Townlight Rec
 These are explicitly out of scope for the suite:
 
 - **Monorepo.** Townlight is a multi-repo product family. Each module ships independently.
-- **System-of-record replacements.** Not first-wave ERP, utility billing, permitting, CAD/RMS, or courts.
+- **Assist-only scope.** Townlight is the city's system of record for the work it covers: ERP, utility billing, permitting, CAD/RMS, and courts (see [CHARTER.md](CHARTER.md) §2). A copilot that leaves the vendor system in place is the anti-pattern.
 - **Cloud-only.** Cloud is not a deployment mode Townlight optimizes for.
 - **Per-seat pricing.** The license forecloses this option.
 - **Vendor write-back without audit.** All write-back connectors must wait until read paths are stable and auditable.
 - **Auto-determination.** No auto-release, auto-denial, auto-redaction, auto-enforcement, or auto-codification. AI drafts; humans decide.
 
-These are documented at length in `specs/01_catalog.md` §16–20 and `docs/TownlightUnifiedSpec.md` §3.
+These are documented at length in `specs/01_catalog.md` §16–20 and `docs/TownlightUnifiedSpec.md` §3. Where scope is concerned, [CHARTER.md](CHARTER.md) §2 wins over any older text.
 
 ---
 
