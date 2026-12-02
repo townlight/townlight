@@ -238,6 +238,30 @@ def test_cut_off_pdf_gives_clear_message(meeting_packet):
         council_packet.preview(profile, packet, meeting, 'staff', 'staff', [], [])
 
 
+LATIN_EXTENDED_NAMES = ('Žluťoučký kůň', 'Łódź', 'Şişli', 'Ćiro', 'Řeka')
+
+
+def test_latin_extended_names_survive_in_both_packets(tmp_path):
+    sources = tmp_path / 'Data' / 'files' / 'meetings'
+    sources.mkdir(parents=True)
+    line = ', '.join(LATIN_EXTENDED_NAMES) + ' 会议'
+    text = sources / 'names.txt'
+    text.write_text(line, encoding='utf-8')
+    profile, packet, meeting, _ = make_packet(tmp_path, [(text, 'public_candidate')])
+    packet.snapshot_content[0]['title'] = line
+    staff = council_packet.preview(profile, packet, meeting, 'staff', 'staff', [], [])
+    staff_text = packet_text(Path(staff['folder']) / 'packet.pdf')
+    for name in (*LATIN_EXTENDED_NAMES, '会议'):
+        assert name in staff_text
+    assert '\x00' not in staff_text
+    public = council_packet.preview(profile, packet, meeting, 'staff', 'public',
+                                    [packet.agenda_item_ids[0]], [0])
+    public_text = packet_text(Path(public['folder']) / 'packet.pdf')
+    for name in (*LATIN_EXTENDED_NAMES, '会议'):
+        assert name in public_text
+    assert '\x00' not in public_text
+
+
 def test_closed_items_and_sources_cannot_be_promoted_in_preview(meeting_packet):
     profile, packet, meeting, _ = meeting_packet
     public, closed, _ = packet.agenda_item_ids

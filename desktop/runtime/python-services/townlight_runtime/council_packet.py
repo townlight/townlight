@@ -129,9 +129,28 @@ def render_pdf(path, content, titles, sources):
     from reportlab.pdfgen.canvas import Canvas
     from reportlab.platypus import Frame, KeepInFrame, Paragraph
 
-    font_name = 'Noto Sans CJK SC'
-    pdfmetrics.registerFont(TTFont(font_name, str(Path(__file__).with_name('NotoSansCJKsc-Regular.ttf'))))
-    body = ParagraphStyle('body', fontName=font_name, fontSize=12, leading=15, spaceAfter=6)
+    latin_name = 'Noto Sans'
+    cjk_name = 'Noto Sans CJK SC'
+    pdfmetrics.registerFont(TTFont(latin_name, str(Path(__file__).with_name('NotoSans-Regular.ttf'))))
+    pdfmetrics.registerFont(TTFont(cjk_name, str(Path(__file__).with_name('NotoSansCJKsc-Regular.ttf'))))
+    latin_glyphs = pdfmetrics.getFont(latin_name).face.charToGlyph
+    cjk_glyphs = pdfmetrics.getFont(cjk_name).face.charToGlyph
+
+    def markup(text):
+        """Mark each character with the Latin font, or the CJK font where Latin has no glyph."""
+        parts = []
+        for char in text:
+            if char == '\n':
+                parts.append('<br/>')
+            elif ord(char) in latin_glyphs:
+                parts.append(escape(char))
+            elif ord(char) in cjk_glyphs:
+                parts.append(f'<font name="{cjk_name}">{escape(char)}</font>')
+            else:
+                parts.append(escape(char))
+        return ''.join(parts)
+
+    body = ParagraphStyle('body', fontName=latin_name, fontSize=12, leading=15, spaceAfter=6)
     heading = ParagraphStyle('heading', parent=body, fontSize=20, leading=25)
 
     def blank(draw=None):
@@ -144,8 +163,8 @@ def render_pdf(path, content, titles, sources):
         return PdfReader(io.BytesIO(buffer.getvalue())).pages[0]
 
     def text_page(doc, title, blocks):
-        story = [Paragraph(escape(title), heading)]
-        story += [Paragraph(escape(block).replace('\n', '<br/>'), body) for block in blocks]
+        story = [Paragraph(markup(title), heading)]
+        story += [Paragraph(markup(block), body) for block in blocks]
         doc.append(blank(lambda canvas: Frame(48, 47, 516, 703, 0, 0, 0, 0).addFromList(
             [KeepInFrame(516, 703, story, mode='shrink')], canvas)))
 
@@ -246,7 +265,7 @@ def render_pdf(path, content, titles, sources):
         page = writer.add_page(page)
 
         def footer(canvas, number=number):
-            canvas.setFont(font_name, 10)
+            canvas.setFont(latin_name, 10)
             canvas.drawString(48, 25, f'{number} / {len(doc)}')
 
         page.merge_page(blank(footer))

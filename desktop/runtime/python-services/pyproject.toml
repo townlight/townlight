@@ -19,6 +19,8 @@ include = ["townlight_runtime*"]
 townlight_runtime = [
     "NotoSansCJKsc-Regular.ttf",
     "NotoSansCJKsc-OFL.txt",
+    "NotoSans-Regular.ttf",
+    "NotoSans-OFL.txt",
     "fixtures/*.json",
     "townlight_records_alembic/alembic.ini",
     "townlight_records_alembic/alembic/*.mako",
