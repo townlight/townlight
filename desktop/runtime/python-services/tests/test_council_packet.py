@@ -1,10 +1,14 @@
 from dataclasses import dataclass, field, replace
 import hashlib
 from html.parser import HTMLParser
+from pathlib import Path
 from uuid import uuid4
 
-import pymupdf
+import pdfplumber
 import pytest
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import Destination
+from reportlab.pdfgen.canvas import Canvas
 
 from townlight_runtime import council_packet
 
@@ -53,8 +57,55 @@ class AgendaOutline(HTMLParser):
             self.outline.append(tag)
 
 
-@pytest.fixture
-def meeting_packet(tmp_path):
+def write_pdf(path, lines, size=(612, 792), hidden=()):
+    """Write a one-page PDF with visible lines, optional invisible (render mode 3) lines."""
+    canvas = Canvas(str(path), pagesize=size)
+    canvas.setFont('Helvetica', 12)
+    y = size[1] - 40
+    for line in lines:
+        canvas.drawString(40, y, line)
+        y -= 24
+    invisible = canvas.beginText(40, y)
+    invisible.setFont('Helvetica', 12)
+    invisible.setTextRenderMode(3)
+    for line in hidden:
+        invisible.textLine(line)
+    canvas.drawText(invisible)
+    canvas.showPage()
+    canvas.save()
+
+
+def attach_file(path, name, data):
+    reader = PdfReader(str(path))
+    writer = PdfWriter()
+    for page in reader.pages:
+        writer.add_page(page)
+    writer.add_attachment(name, data)
+    writer.write(str(path))
+
+
+def page_text(path, number):
+    return PdfReader(str(path)).pages[number].extract_text() or ''
+
+
+def packet_text(path):
+    reader = PdfReader(str(path))
+    return '\n'.join(page.extract_text() or '' for page in reader.pages)
+
+
+def outline_targets(path):
+    reader = PdfReader(str(path))
+    return [(item.title, reader.get_destination_page_number(item) + 1)
+            for item in reader.outline if isinstance(item, Destination)]
+
+
+def reference(path, access):
+    return {'stored_path': str(path), 'file_name': path.name,
+            'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+            'size_bytes': path.stat().st_size, 'packet_access': access}
+
+
+def make_packet(tmp_path, sources):
     packet = Packet()
     for title, access in [('Road repairs', 'public_candidate'), ('Private settlement', 'staff_only'),
                           ('Acera pública', 'public_candidate')]:
@@ -62,6 +113,14 @@ def meeting_packet(tmp_path):
         packet.agenda_item_ids.append(item_id)
         packet.snapshot_content.append({'id': item_id, 'meeting_id': packet.meeting_id,
                                         'title': title, 'packet_access': access})
+    packet.source_references.extend(reference(path, access) for path, access in sources)
+    meeting = {'title': packet.title, 'location': 'Council Chamber & Annex', 'meeting_type': 'regular',
+               'scheduled_start': '2026-11-23T18:00:00-07:00'}
+    return tmp_path, packet, meeting, Store(packet)
+
+
+@pytest.fixture
+def meeting_packet(tmp_path):
     sources = tmp_path / 'Data' / 'files' / 'meetings'
     sources.mkdir(parents=True)
     text = sources / 'maintenance.txt'
@@ -69,18 +128,10 @@ def meeting_packet(tmp_path):
     private = sources / 'private-settlement.txt'
     private.write_text('Closed session settlement details', encoding='utf-8')
     pdf = sources / 'sidewalk.pdf'
-    with pymupdf.open() as document:
-        page = document.new_page()
-        page.insert_text((40, 50), 'Approved sidewalk diagram')
-        page.insert_text((40, 80), 'PRIVATE_HIDDEN_TEXT', render_mode=3)
-        document.save(pdf)
-    for path, access in [(text, 'public_candidate'), (private, 'staff_only'), (pdf, 'public_candidate')]:
-        packet.source_references.append({'stored_path': str(path), 'file_name': path.name,
-            'sha256': hashlib.sha256(path.read_bytes()).hexdigest(), 'size_bytes': path.stat().st_size,
-            'packet_access': access})
-    meeting = {'title': packet.title, 'location': 'Council Chamber & Annex', 'meeting_type': 'regular',
-               'scheduled_start': '2026-11-23T18:00:00-07:00'}
-    return tmp_path, packet, meeting, Store(packet)
+    write_pdf(pdf, ['Approved sidewalk diagram'], hidden=['PRIVATE_HIDDEN_TEXT'])
+    attach_file(pdf, 'secret.txt', b'SECRET ATTACHED FILE')
+    return make_packet(tmp_path, [(text, 'public_candidate'), (private, 'staff_only'),
+                                  (pdf, 'public_candidate')])
 
 
 def test_public_packet_is_selected_ordered_immutable_and_verified(meeting_packet):
@@ -106,21 +157,109 @@ def test_public_packet_is_selected_ordered_immutable_and_verified(meeting_packet
     parser = AgendaOutline()
     parser.feed(html)
     assert parser.outline == ['main', 'h1', 'h2', 'ol', 'h2', 'ul', 'a']
-    with pymupdf.open(path / 'packet.pdf') as pdf:
-        assert pdf.page_count == 4
-        assert [row[2] for row in pdf.get_toc()] == [2, 3, 4]
-        cover = pdf[0].get_text()
-        assert cover.index('City Council') < cover.index('Council Chamber') < cover.index('Agenda') < cover.index('1 / 4')
-        ordered = pdf[1].get_text()
-        assert ordered.index('Agenda') < ordered.index('Road repairs') < ordered.index('Acera pública') < ordered.index('2 / 4')
-        assert 'Approved maintenance report' in pdf[2].get_text()
-        assert pdf[3].get_images() and 'PRIVATE_HIDDEN_TEXT' not in pdf[3].get_text()
+    reader = PdfReader(str(path / 'packet.pdf'))
+    assert len(reader.pages) == 4
+    assert [page for _, page in outline_targets(path / 'packet.pdf')] == [2, 3, 4]
+    cover = page_text(path / 'packet.pdf', 0)
+    assert cover.index('City Council') < cover.index('Council Chamber') < cover.index('Agenda') < cover.index('1 / 4')
+    ordered = page_text(path / 'packet.pdf', 1)
+    assert ordered.index('Agenda') < ordered.index('Road repairs') < ordered.index('Acera pública') < ordered.index('2 / 4')
+    assert 'Approved maintenance report' in page_text(path / 'packet.pdf', 2)
+    with pdfplumber.open(path / 'packet.pdf') as pdf:
+        assert pdf.pages[3].images
+    assert 'PRIVATE_HIDDEN_TEXT' not in packet_text(path / 'packet.pdf')
     from base64 import b64decode
     chunk = council_packet.download_chunk(profile, packet, 'staff', result['approval_id'], result['manifest_sha256'], 'packet.pdf', 0, True)
     assert b64decode(chunk['content_base64']) == (path / 'packet.pdf').read_bytes()
     (path / 'agenda.html').write_text('changed')
     with pytest.raises(ValueError, match='reviewed hashes'):
         council_packet.approved_public_packet(profile, packet, result['approval_id'])
+
+
+def test_staff_packet_keeps_attachment_text(meeting_packet):
+    profile, packet, meeting, _ = meeting_packet
+    review = council_packet.preview(profile, packet, meeting, 'staff', 'staff', [], [])
+    text = packet_text(Path(review['folder']) / 'packet.pdf')
+    assert 'Approved maintenance report' in text
+    assert 'Approved sidewalk diagram' in text
+    assert 'Closed session settlement details' in text
+
+
+def test_public_packet_drops_hidden_text_and_attached_files(meeting_packet):
+    profile, packet, meeting, _ = meeting_packet
+    first = packet.agenda_item_ids[0]
+    review = council_packet.preview(profile, packet, meeting, 'staff', 'public', [first], [2])
+    pdf_path = Path(review['folder']) / 'packet.pdf'
+    assert 'PRIVATE_HIDDEN_TEXT' not in packet_text(pdf_path)
+    assert not PdfReader(str(pdf_path)).attachments
+    with pdfplumber.open(pdf_path) as pdf:
+        assert pdf.pages[-1].images
+        assert 'PRIVATE_HIDDEN_TEXT' not in (pdf.pages[-1].extract_text() or '')
+
+
+def test_rotated_page_is_turned_upright_and_shown_in_full(tmp_path):
+    sources = tmp_path / 'Data' / 'files' / 'meetings'
+    sources.mkdir(parents=True)
+    sideways = sources / 'site-plan.pdf'
+    canvas = Canvas(str(sideways), pagesize=(612, 792))
+    canvas.saveState()
+    canvas.translate(60, 100)
+    canvas.rotate(90)
+    canvas.setFont('Helvetica', 30)
+    canvas.drawString(0, 0, 'SITE PLAN 90')
+    canvas.restoreState()
+    canvas.showPage()
+    canvas.save()
+    reader = PdfReader(str(sideways))
+    writer = PdfWriter()
+    page = reader.pages[0]
+    page.rotate(90)
+    writer.add_page(page)
+    writer.write(str(sideways))
+    profile, packet, meeting, _ = make_packet(tmp_path, [(sideways, 'public_candidate')])
+    review = council_packet.preview(profile, packet, meeting, 'staff', 'staff', [], [])
+    with pdfplumber.open(Path(review['folder']) / 'packet.pdf') as pdf:
+        shown = pdf.pages[-1]
+        chars = [char for char in shown.chars if char['text'].strip() and char['top'] < 740]
+        assert ''.join(char['text'] for char in chars) == 'SITEPLAN90'
+        assert all(char['upright'] for char in chars)
+        assert all(0 <= char['x0'] and char['x1'] <= shown.width and
+                   0 <= char['top'] and char['bottom'] <= shown.height for char in chars)
+
+
+def test_cut_off_pdf_gives_clear_message(meeting_packet):
+    profile, packet, meeting, _ = meeting_packet
+    good = (profile / 'Data' / 'files' / 'meetings' / 'sidewalk.pdf').read_bytes()
+    cut = council_packet.upload_source(profile, packet.meeting_id, 'staff', 'cut-off.pdf',
+                                       good[:len(good) - 80], 8 * 1024 * 1024)
+    packet.source_references.append(
+        council_packet.read_upload(profile, packet.meeting_id, 'staff', cut['upload_id'], 'staff_only'))
+    with pytest.raises(ValueError, match='Cannot render cut-off.pdf: the PDF is cut off or damaged'):
+        council_packet.preview(profile, packet, meeting, 'staff', 'staff', [], [])
+
+
+LATIN_EXTENDED_NAMES = ('Žluťoučký kůň', 'Łódź', 'Şişli', 'Ćiro', 'Řeka')
+
+
+def test_latin_extended_names_survive_in_both_packets(tmp_path):
+    sources = tmp_path / 'Data' / 'files' / 'meetings'
+    sources.mkdir(parents=True)
+    line = ', '.join(LATIN_EXTENDED_NAMES) + ' 会议'
+    text = sources / 'names.txt'
+    text.write_text(line, encoding='utf-8')
+    profile, packet, meeting, _ = make_packet(tmp_path, [(text, 'public_candidate')])
+    packet.snapshot_content[0]['title'] = line
+    staff = council_packet.preview(profile, packet, meeting, 'staff', 'staff', [], [])
+    staff_text = packet_text(Path(staff['folder']) / 'packet.pdf')
+    for name in (*LATIN_EXTENDED_NAMES, '会议'):
+        assert name in staff_text
+    assert '\x00' not in staff_text
+    public = council_packet.preview(profile, packet, meeting, 'staff', 'public',
+                                    [packet.agenda_item_ids[0]], [0])
+    public_text = packet_text(Path(public['folder']) / 'packet.pdf')
+    for name in (*LATIN_EXTENDED_NAMES, '会议'):
+        assert name in public_text
+    assert '\x00' not in public_text
 
 
 def test_closed_items_and_sources_cannot_be_promoted_in_preview(meeting_packet):

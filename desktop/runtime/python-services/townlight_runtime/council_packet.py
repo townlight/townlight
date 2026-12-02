@@ -117,82 +117,163 @@ def render_agenda(path, content, titles, index):
 
 
 def render_pdf(path, content, titles, sources):
-    import pymupdf as pdf
+    import io
 
-    def text_page(doc, heading, blocks):
-        page = doc.new_page(width=612, height=792)
-        text = f'<h1>{escape(heading)}</h1>' + ''.join(f'<p>{escape(block)}</p>' for block in blocks)
-        page.insert_htmlbox(pdf.Rect(48, 42, 564, 745), text,
-                            css='body {font: 12pt sans-serif;} h1 {font-size: 20pt;} p{white-space:pre-wrap;}')
-        return page.number + 1
+    import pypdfium2 as pdfium
+    from pypdf import PdfReader, PdfWriter, Transformation
+    from pypdf.errors import PyPdfError
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.pdfgen.canvas import Canvas
+    from reportlab.platypus import Frame, KeepInFrame, Paragraph
+
+    latin_name = 'Noto Sans'
+    cjk_name = 'Noto Sans CJK SC'
+    pdfmetrics.registerFont(TTFont(latin_name, str(Path(__file__).with_name('NotoSans-Regular.ttf'))))
+    pdfmetrics.registerFont(TTFont(cjk_name, str(Path(__file__).with_name('NotoSansCJKsc-Regular.ttf'))))
+    latin_glyphs = pdfmetrics.getFont(latin_name).face.charToGlyph
+    cjk_glyphs = pdfmetrics.getFont(cjk_name).face.charToGlyph
+
+    def markup(text):
+        """Mark each character with the Latin font, or the CJK font where Latin has no glyph."""
+        parts = []
+        for char in text:
+            if char == '\n':
+                parts.append('<br/>')
+            elif ord(char) in latin_glyphs:
+                parts.append(escape(char))
+            elif ord(char) in cjk_glyphs:
+                parts.append(f'<font name="{cjk_name}">{escape(char)}</font>')
+            else:
+                parts.append(escape(char))
+        return ''.join(parts)
+
+    body = ParagraphStyle('body', fontName=latin_name, fontSize=12, leading=15, spaceAfter=6)
+    heading = ParagraphStyle('heading', parent=body, fontSize=20, leading=25)
+
+    def blank(draw=None):
+        buffer = io.BytesIO()
+        canvas = Canvas(buffer, pagesize=(612, 792))
+        if draw:
+            draw(canvas)
+        canvas.showPage()
+        canvas.save()
+        return PdfReader(io.BytesIO(buffer.getvalue())).pages[0]
+
+    def text_page(doc, title, blocks):
+        story = [Paragraph(markup(title), heading)]
+        story += [Paragraph(markup(block), body) for block in blocks]
+        doc.append(blank(lambda canvas: Frame(48, 47, 516, 703, 0, 0, 0, 0).addFromList(
+            [KeepInFrame(516, 703, story, mode='shrink')], canvas)))
+
+    def scaled_page(holder, original):
+        """Copy one source page, turn its /Rotate upright, and fit it inside 540 x 715 pt."""
+        if original.get('/Contents') is None:
+            return blank()
+        page = holder.add_page(original)
+        page.transfer_rotation_to_content()
+        box = page.mediabox
+        left, bottom = float(box.left), float(box.bottom)
+        width, height = float(box.width), float(box.height)
+        factor = min(540 / width, 715 / height)
+        page.add_transformation(Transformation().scale(factor).translate(
+            36 + (540 - width * factor) / 2 - left * factor,
+            45 + (715 - height * factor) / 2 - bottom * factor), expand=False)
+        page.mediabox.lower_left = (0, 0)
+        page.mediabox.upper_right = (612, 792)
+        page.cropbox.lower_left = (0, 0)
+        page.cropbox.upper_right = (612, 792)
+        return page
+
+    def damaged(error):
+        text = str(error)
+        if 'EOF marker' in text or 'empty file' in text.casefold():
+            return 'the PDF is cut off or damaged. Replace it with a complete PDF.'
+        return 'the PDF is damaged or not a PDF. Replace it with a readable PDF.'
 
     index_size = 18
     labels = [record['file_name'] for record, _ in sources]
     index = []
-    with pdf.open() as doc:
-        index_pages = max(1, (len(labels) + index_size) // index_size)
-        # Reserve index pages so page references stay consistent in both versions.
-        for _ in range(index_pages):
-            doc.new_page(width=612, height=792)
-        page = len(doc) + 1
-        index.append(('Agenda', page))
-        numbered = [f'{i}. {title}' for i, title in enumerate(titles, 1)]
-        for offset in range(0, len(numbered), 10):
-            text_page(doc, 'Agenda', numbered[offset:offset + 10])
-        for record, source in sources:
-            label = record['file_name']
-            if record['size_bytes'] > 128 * 1024 * 1024:
-                raise ValueError(f'Cannot render {label}: one attachment can be at most 128 MiB.')
-            index.append((label, len(doc) + 1))
-            if Path(label).suffix.casefold() == '.pdf':
+    doc = []
+    holder = PdfWriter()
+    index_pages = max(1, (len(labels) + index_size) // index_size)
+    # Reserve index pages so page references stay consistent in both versions.
+    doc.extend([None] * index_pages)
+    index.append(('Agenda', len(doc) + 1))
+    numbered = [f'{i}. {title}' for i, title in enumerate(titles, 1)]
+    for offset in range(0, len(numbered), 10):
+        text_page(doc, 'Agenda', numbered[offset:offset + 10])
+    for record, source in sources:
+        label = record['file_name']
+        if record['size_bytes'] > 128 * 1024 * 1024:
+            raise ValueError(f'Cannot render {label}: one attachment can be at most 128 MiB.')
+        index.append((label, len(doc) + 1))
+        if Path(label).suffix.casefold() == '.pdf':
+            try:
+                raw = source.read_bytes()
                 try:
-                    with pdf.open(source, filetype='pdf') as attachment:
-                        if not attachment.is_pdf or attachment.needs_pass or not attachment.page_count or attachment.is_repaired:
-                            raise ValueError('Replace encrypted, damaged or empty PDFs with a readable PDF.')
-                        if len(doc) + attachment.page_count > 1000:
-                            raise ValueError('Split the packet into revisions of at most 1,000 pages.')
-                        for original in attachment:
-                            page = doc.new_page(width=612, height=792)
-                            area = pdf.Rect(36, 32, 576, 747)
-                            if content['audience'] == 'public':
-                                # Include the visible reviewed page only. Drop embedded data and hidden text.
-                                scale = 1800 / max(original.rect.width, original.rect.height)
-                                image = original.get_pixmap(matrix=pdf.Matrix(scale, scale), annots=True)
-                                page.insert_image(area, pixmap=image)
-                            elif original.get_contents():
-                                page.show_pdf_page(area, attachment, original.number)
-                except (RuntimeError, ValueError) as error:
-                    raise ValueError(f'Cannot render {label}: {error}') from None
-            elif Path(label).suffix.casefold() == '.txt':
-                try:
-                    raw = source.read_text(encoding='utf-8-sig')
-                except UnicodeError:
-                    raise ValueError(f'Cannot render {label}: save the document as UTF-8 text or PDF.') from None
-                if not raw.strip():
-                    raise ValueError(f'Cannot render {label}: the text document is empty.')
-                from textwrap import wrap
-                lines = [part for line in raw.splitlines() for part in (wrap(line, 88) or [''])]
-                if len(doc) + (len(lines) + 31) // 32 > 1000:
+                    reader = PdfReader(io.BytesIO(raw), strict=True)
+                except PyPdfError as error:
+                    raise ValueError(damaged(error)) from None
+                if reader.is_encrypted or not len(reader.pages):
+                    raise ValueError('Replace encrypted, damaged or empty PDFs with a readable PDF.')
+                if len(doc) + len(reader.pages) > 1000:
                     raise ValueError('Split the packet into revisions of at most 1,000 pages.')
-                for offset in range(0, len(lines), 32):
-                    text_page(doc, label, ['\n'.join(lines[offset:offset + 32])])
-            else:
-                raise ValueError(f'Cannot render {label}: save the document as a PDF or UTF-8 text file.')
-            if digest(source) != record['sha256']:
-                raise ValueError(f'{label} changed during rendering. Save a new packet revision.')
-        index_entries = [f'{label}  ·  page {page}' for label, page in index]
-        for offset in range(index_pages):
-            page = doc[offset]
-            subtitle = content['title'] if offset == 0 else 'Packet contents (continued)'
-            text = [content['scheduled_start'], content['location'], 'Council packet contents'] if offset == 0 else []
-            text += index_entries[offset * index_size:(offset + 1) * index_size]
-            html = f'<h1>{escape(subtitle)}</h1>' + ''.join(f'<p>{escape(line)}</p>' for line in text)
-            page.insert_htmlbox(pdf.Rect(48, 38, 564, 745), html, css='body {font: 12pt sans-serif;} p {margin: 3pt 0;}')
-        for number, page in enumerate(doc, 1):
-            page.insert_text((48, 767), f'{number} / {len(doc)}', fontsize=10)
-        doc.set_toc([[1, label, page] for label, page in index])
-        doc.set_metadata({'title': content['title']})
-        doc.save(path, garbage=4, deflate=True)
+                attachment = pdfium.PdfDocument(raw)
+                attachment.init_forms()
+                for number, original in enumerate(reader.pages):
+                    if content['audience'] == 'public':
+                        # Include the visible reviewed page only. Drop embedded data and hidden text.
+                        shown = attachment[number]
+                        image = shown.render(scale=1800 / max(shown.get_size()), may_draw_forms=True).to_pil().convert('RGB')
+                        doc.append(blank(lambda canvas: canvas.drawImage(
+                            ImageReader(image), 36, 45, 540, 715, preserveAspectRatio=True)))
+                    else:
+                        doc.append(scaled_page(holder, original))
+            except (ValueError, PyPdfError, pdfium.PdfiumError) as error:
+                raise ValueError(f'Cannot render {label}: {error}') from None
+        elif Path(label).suffix.casefold() == '.txt':
+            try:
+                raw = source.read_text(encoding='utf-8-sig')
+            except UnicodeError:
+                raise ValueError(f'Cannot render {label}: save the document as UTF-8 text or PDF.') from None
+            if not raw.strip():
+                raise ValueError(f'Cannot render {label}: the text document is empty.')
+            from textwrap import wrap
+            lines = [part for line in raw.splitlines() for part in (wrap(line, 88) or [''])]
+            if len(doc) + (len(lines) + 31) // 32 > 1000:
+                raise ValueError('Split the packet into revisions of at most 1,000 pages.')
+            for offset in range(0, len(lines), 32):
+                text_page(doc, label, ['\n'.join(lines[offset:offset + 32])])
+        else:
+            raise ValueError(f'Cannot render {label}: save the document as a PDF or UTF-8 text file.')
+        if digest(source) != record['sha256']:
+            raise ValueError(f'{label} changed during rendering. Save a new packet revision.')
+    index_entries = [f'{label}  ·  page {page}' for label, page in index]
+    for offset in range(index_pages):
+        subtitle = content['title'] if offset == 0 else 'Packet contents (continued)'
+        text = [content['scheduled_start'], content['location'], 'Council packet contents'] if offset == 0 else []
+        text += index_entries[offset * index_size:(offset + 1) * index_size]
+        fresh = []
+        text_page(fresh, subtitle, text)
+        doc[offset] = fresh[0]
+
+    writer = PdfWriter()
+    for number, page in enumerate(doc, 1):
+        page = writer.add_page(page)
+
+        def footer(canvas, number=number):
+            canvas.setFont(latin_name, 10)
+            canvas.drawString(48, 25, f'{number} / {len(doc)}')
+
+        page.merge_page(blank(footer))
+    for label, page in index:
+        writer.add_outline_item(title=label, page_number=page - 1)
+    writer.add_metadata({'/Title': content['title']})
+    with open(path, 'wb') as stream:
+        writer.write(stream)
     return index
 
 
