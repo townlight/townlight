@@ -90,9 +90,9 @@ Source: `docs/TownlightUnifiedSpec.md` Tier 0 through Tier 6 module headings, `i
 The catalog uses two forms for some modules:
 
 - **Bare name** (`CivicCourt`, `CivicHR`, `CivicBudget`, `CivicSafety`, `CivicUtility`, `CivicProcure`, `CivicLegal`, `CivicElections`, `CivicData`, `Townlight Permitting`) used in tier rollout lists where context is implicit.
-- **"Assist" or "Bridge" suffix** (`CivicCourt Assist`, `CivicHR Assist`, `CivicBudget Assist`, `CivicSafety Assist`, `CivicUtility Assist`, `CivicProcure Assist`, `CivicLegal Research`, `CivicElections Assist`, `CivicData Bridge`, `Townlight Permitting Assist`) used when explaining scope and clarifying that the module is a copilot/bridge, not a system-of-record replacement.
+- **"Assist" or "Bridge" suffix** (`CivicCourt Assist`, `CivicHR Assist`, `CivicBudget Assist`, `CivicSafety Assist`, `CivicUtility Assist`, `CivicProcure Assist`, `CivicLegal Research`, `CivicElections Assist`, `CivicData Bridge`, `Townlight Permitting Assist`) used when naming the module in product and scope material.
 
-Both forms are intentional and refer to the same module. The bare form is the casual reference; the suffixed form is the canonical product name. CHARTER.md uses bare forms in the do-not-spec list (which is informal); CONSISTENCY.md and the catalog tier table above use the canonical suffixed forms where they apply.
+Both forms are intentional and refer to the same module. The bare form is the casual reference; the suffixed form is the canonical product name. CHARTER.md uses bare forms (informal); CONSISTENCY.md and the catalog tier table above use the canonical suffixed forms where they apply.
 
 If the dev team needs to import a module name, use the canonical suffixed form. If the dev team is referring conversationally, either is fine.
 
@@ -110,7 +110,7 @@ Every CHARTER reference to a spec section, verified against the actual spec sect
 | "Townlight Core Extraction Spec Appendix B" | `02_Townlight Core.md` Appendix B = "Directory layout (townlight_core repo)" | ✅ |
 | "Townlight Meetings spec §12 (Entity overview)" | `03_townlight_meetings.md` §12 = "Entity overview" (15 tables) | ✅ |
 | "Townlight Meetings spec §29 (REST API)" | `03_townlight_meetings.md` §29 = "REST API" (25 endpoints) | ✅ |
-| "the catalog §16–20 (the 'what NOT to build' sections)" | `01_catalog.md` §16 = "Not a First-Wave ERP Replacement", §17 = "Not a First-Wave Utility Billing Replacement", §18 = "Not a First-Wave Permitting System of Record", §19 = "Not a CAD/RMS or Courts System", §20 = "Not a Cloud Service" | ✅ |
+| "the catalog §16–20 (the 'what NOT to build' sections)" | `01_catalog.md` §16 = "ERP and Finance", §17 = "Utility Billing", §18 = "Permitting System of Record", §19 = "CAD/RMS and Courts", §20 = "Not a Cloud Service" | ✅ |
 
 ---
 
