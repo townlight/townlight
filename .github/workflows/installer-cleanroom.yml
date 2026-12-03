@@ -49,38 +49,38 @@ jobs:
             installer_version: 0.1.0
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Check out Townlight Records bundle source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: townlight/sunshine
           ref: d038725774a086b9b74ce25bf8c76cb58c3b00d6
           path: modules/townlight_records
 
       - name: Check out TownlightMeetings bundle source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: townlight/meetings
           ref: 1995b2c22d8afa7c96966be1cdcc26901163d967
           path: modules/townlight_meetings
 
       - name: Check out TownlightCode bundle source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: townlight/ordinances
           ref: 241a051e2bd8eec72745b75e678b2fc3e9a14aca
           path: modules/townlight_code
 
       - name: Check out Townlight Notice bundle source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: townlight/notice
           ref: 07b947ed2fe26644e4786979a43e09deb382f441
           path: modules/townlight_notice
 
       - name: Check out Townlight Access bundle source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: townlight/access
           ref: 04b054e0cd3ee67024b9693345faad3ee6fc9050
@@ -134,38 +134,38 @@ jobs:
             installer_version: 0.1.2
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Check out Townlight Records bundle source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: townlight/sunshine
           ref: d038725774a086b9b74ce25bf8c76cb58c3b00d6
           path: modules/townlight_records
 
       - name: Check out TownlightMeetings bundle source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: townlight/meetings
           ref: 1995b2c22d8afa7c96966be1cdcc26901163d967
           path: modules/townlight_meetings
 
       - name: Check out TownlightCode bundle source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: townlight/ordinances
           ref: 241a051e2bd8eec72745b75e678b2fc3e9a14aca
           path: modules/townlight_code
 
       - name: Check out Townlight Notice bundle source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: townlight/notice
           ref: 07b947ed2fe26644e4786979a43e09deb382f441
           path: modules/townlight_notice
 
       - name: Check out Townlight Access bundle source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: townlight/access
           ref: 04b054e0cd3ee67024b9693345faad3ee6fc9050
