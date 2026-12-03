@@ -1,0 +1,309 @@
+{
+  "title": "Canary placement results for both test cities",
+  "source": "test-cities.md section 4 (SENS-CLASSES, CAN-*, CAN-CHECK)",
+  "rule": "A canary's class is the sensitivity class of the record where it is planted; the class of the canary and the class of its record are the same (CAN-CHECK).",
+  "classes": ["public", "internal", "confidential-personnel", "confidential-financial", "restricted-court", "restricted-legal"],
+  "common_never": [
+    "any other city's data",
+    "release artifacts, installers and public downloads",
+    "public documentation and landing pages",
+    "logs and diagnostics outside the record's own scope",
+    "support bundles",
+    "any record of a different sensitivity class"
+  ],
+  "canaries": [
+    {
+      "id": "CAN-C1-PUBLIC",
+      "city": "C1",
+      "value": "CANARY-C1-PUBLIC-4T7Q9Z",
+      "class": "public",
+      "record": "published council agenda body for 2027-01-12",
+      "record_id": "EVT-C1-0001",
+      "record_class_matches": true,
+      "may_appear": [
+        "the published agenda body",
+        "the public portal",
+        "the public read API",
+        "an approved open-data snapshot",
+        "the public Records archive copy",
+        "the public notice email",
+        "this restricted answer key and the CI/scale fixtures"
+      ],
+      "never": [
+        "a closed or executive session record",
+        "a restricted, confidential or internal record",
+        "another city's data",
+        "a release artifact or public download",
+        "a support bundle or diagnostic log"
+      ]
+    },
+    {
+      "id": "CAN-C1-INTERNAL",
+      "city": "C1",
+      "value": "CANARY-C1-INTERNAL-8M2K5V",
+      "class": "internal",
+      "record": "work-order note on WO-C1-2028-0442",
+      "record_id": "WO-C1-2028-0442",
+      "record_class_matches": true,
+      "may_appear": [
+        "the work-order record and its internal note",
+        "staff screens for authorized staff",
+        "internal reports",
+        "the audit log for that record",
+        "this restricted answer key and the fixtures"
+      ],
+      "never": [
+        "the resident-facing 311 update or email",
+        "the public portal or public API",
+        "open data",
+        "another city's data",
+        "a release artifact or support bundle"
+      ]
+    },
+    {
+      "id": "CAN-C1-PERSONNEL",
+      "city": "C1",
+      "value": "CANARY-C1-PERSONNEL-3R6W1N",
+      "class": "confidential-personnel",
+      "record": "personnel record of EMP-C1-0311",
+      "record_id": "EMP-C1-0311",
+      "record_class_matches": true,
+      "may_appear": [
+        "the personnel record",
+        "HR-restricted screens",
+        "the approved payroll input path under its approval rule",
+        "this restricted answer key and the fixtures"
+      ],
+      "never": [
+        "general search",
+        "the public portal or public API",
+        "open data",
+        "staff support exports (HR export of restricted data is denied)",
+        "diagnostics",
+        "another city's data",
+        "a release artifact"
+      ]
+    },
+    {
+      "id": "CAN-C1-FINANCIAL",
+      "city": "C1",
+      "value": "CANARY-C1-FINANCIAL-9B4J7X",
+      "class": "confidential-financial",
+      "record": "internal note on purchase order PO-C1-2028-0301",
+      "record_id": "PO-C1-2028-0301",
+      "record_class_matches": true,
+      "may_appear": [
+        "the purchase-order internal note",
+        "finance-restricted screens",
+        "audit working papers",
+        "this restricted answer key and the fixtures"
+      ],
+      "never": [
+        "the public portal or public API",
+        "a vendor-facing document",
+        "open data",
+        "general search",
+        "another city's data",
+        "a release artifact"
+      ]
+    },
+    {
+      "id": "CAN-C1-COURT",
+      "city": "C1",
+      "value": "CANARY-C1-COURT-2H5D8L",
+      "class": "restricted-court",
+      "record": "sealed attachment ATT-C1-2027-0007 and sealed case TC1-CASE-2028-0516",
+      "record_id": "ATT-C1-2027-0007",
+      "record_class_matches": true,
+      "may_appear": [
+        "the sealed attachment and sealed case record",
+        "the separate court install",
+        "the court's own backup",
+        "the judge, court and probation roles with a need to know",
+        "this restricted answer key and the fixtures"
+      ],
+      "never": [
+        "the public docket",
+        "general city search",
+        "the public portal or public API",
+        "the general city-hall backup",
+        "diagnostics or a support bundle",
+        "the court remittance (amounts and reference IDs only)",
+        "analytics",
+        "another city's data"
+      ]
+    },
+    {
+      "id": "CAN-C1-LEGAL",
+      "city": "C1",
+      "value": "CANARY-C1-LEGAL-6P1S3G",
+      "class": "restricted-legal",
+      "record": "privileged advice note of TC1-MTG-2027-04-13",
+      "record_id": "TC1-MTG-2027-04-13",
+      "record_class_matches": true,
+      "may_appear": [
+        "the attorney workspace and the privileged advice note",
+        "the executive-session recording for the legal-advice session",
+        "the city attorney role",
+        "this restricted answer key and the fixtures"
+      ],
+      "never": [
+        "the public record, notice or portal",
+        "the Records public copy",
+        "general search",
+        "the executive-session minutes body (the minutes reflect the topic only)",
+        "a support bundle or diagnostics",
+        "another city's data"
+      ]
+    },
+    {
+      "id": "CAN-C2-PUBLIC",
+      "city": "C2",
+      "value": "CANARY-C2-PUBLIC-5W8E2H",
+      "class": "public",
+      "record": "published board agenda body for 2026-07-21",
+      "record_id": "EVT-C2-0002",
+      "record_class_matches": true,
+      "may_appear": [
+        "the published agenda body",
+        "the public portal",
+        "the public read API",
+        "an approved open-data snapshot",
+        "the public Records archive copy",
+        "the public notice email",
+        "this restricted answer key and the fixtures"
+      ],
+      "never": [
+        "a closed or executive session record",
+        "a restricted, confidential or internal record",
+        "another city's data",
+        "a release artifact or public download",
+        "a support bundle or diagnostic log"
+      ]
+    },
+    {
+      "id": "CAN-C2-INTERNAL",
+      "city": "C2",
+      "value": "CANARY-C2-INTERNAL-1C4N7U",
+      "class": "internal",
+      "record": "work-order note on WO-C2-2028-0120",
+      "record_id": "WO-C2-2028-0120",
+      "record_class_matches": true,
+      "may_appear": [
+        "the work-order record and its internal note",
+        "staff screens for authorized staff",
+        "internal reports",
+        "the audit log for that record",
+        "this restricted answer key and the fixtures"
+      ],
+      "never": [
+        "the resident-facing 311 update or email",
+        "the public portal or public API",
+        "open data",
+        "another city's data",
+        "a release artifact or support bundle"
+      ]
+    },
+    {
+      "id": "CAN-C2-PERSONNEL",
+      "city": "C2",
+      "value": "CANARY-C2-PERSONNEL-9G3A6Y",
+      "class": "confidential-personnel",
+      "record": "personnel record of EMP-C2-0207",
+      "record_id": "EMP-C2-0207",
+      "record_class_matches": true,
+      "may_appear": [
+        "the personnel record",
+        "HR-restricted screens",
+        "the approved payroll input path under its approval rule",
+        "this restricted answer key and the fixtures"
+      ],
+      "never": [
+        "general search",
+        "the public portal or public API",
+        "open data",
+        "staff support exports (HR export of restricted data is denied)",
+        "diagnostics",
+        "another city's data",
+        "a release artifact"
+      ]
+    },
+    {
+      "id": "CAN-C2-FINANCIAL",
+      "city": "C2",
+      "value": "CANARY-C2-FINANCIAL-2D7F5B",
+      "class": "confidential-financial",
+      "record": "internal note on purchase order PO-C2-2028-0114",
+      "record_id": "PO-C2-2028-0114",
+      "record_class_matches": true,
+      "may_appear": [
+        "the purchase-order internal note",
+        "finance-restricted screens",
+        "audit working papers",
+        "this restricted answer key and the fixtures"
+      ],
+      "never": [
+        "the public portal or public API",
+        "a vendor-facing document",
+        "open data",
+        "general search",
+        "another city's data",
+        "a release artifact"
+      ]
+    },
+    {
+      "id": "CAN-C2-COURT",
+      "city": "C2",
+      "value": "CANARY-C2-COURT-8J1T4P",
+      "class": "restricted-court",
+      "record": "sealed citation record TC2-CASE-2028-0418",
+      "record_id": "TC2-CASE-2028-0418",
+      "record_class_matches": true,
+      "may_appear": [
+        "the sealed citation record held by the town",
+        "the county court case file",
+        "the county court's own backup",
+        "the judge, court and probation roles with a need to know",
+        "this restricted answer key and the fixtures"
+      ],
+      "never": [
+        "the public docket",
+        "town general search",
+        "the public portal or public API",
+        "the town backup (the town holds only the citation; no case narrative)",
+        "diagnostics or a support bundle",
+        "the court remittance (amounts and reference IDs only)",
+        "analytics",
+        "another city's data"
+      ]
+    },
+    {
+      "id": "CAN-C2-LEGAL",
+      "city": "C2",
+      "value": "CANARY-C2-LEGAL-7K3M9R",
+      "class": "restricted-legal",
+      "record": "protected attachment ATT-C2-2027-0001",
+      "record_id": "ATT-C2-2027-0001",
+      "record_class_matches": true,
+      "may_appear": [
+        "the protected attachment",
+        "the attorney workspace",
+        "the city attorney role",
+        "this restricted answer key and the fixtures"
+      ],
+      "never": [
+        "the records release copy",
+        "the public portal or public API",
+        "general search",
+        "a support bundle or diagnostics",
+        "another city's data",
+        "a release artifact"
+      ]
+    }
+  ],
+  "checks": {
+    "every_class_has_at_least_one_canary_per_city": true,
+    "every_canary_record_class_matches": true,
+    "each_canary_has_a_never_list": true
+  }
+}

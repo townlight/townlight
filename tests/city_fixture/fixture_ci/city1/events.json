@@ -1,0 +1,125 @@
+[
+  {
+    "canaries": [
+      "CANARY-C1-PUBLIC-4T7Q9Z"
+    ],
+    "id": "EVT-C1-0001",
+    "value": "2027-01-12T19:00:00-07:00 regular council meeting; agenda published with CAN-C1-PUBLIC; Ordinance 0140 introduced; actor PPL-C1-CLERK."
+  },
+  {
+    "id": "EVT-C1-0002",
+    "value": "2027-02-09T19:00:00-07:00 council adopts Ordinance 0140; actor PPL-C1-COUNCIL."
+  },
+  {
+    "id": "EVT-C1-0003",
+    "value": "2027-03-01 the effective date of Ordinance 0140 per EFF-C1-ORD0140."
+  },
+  {
+    "id": "EVT-C1-0004",
+    "value": "2027-04-13T19:00:00-06:00 council meeting with the closed executive session in TC1-MTG-2027-04-13; actor PPL-C1-CLERK."
+  },
+  {
+    "id": "EVT-C1-0005",
+    "value": "2027-05-04T10:00:00-06:00 parcel split application for PARCEL-C1-0042 filed by Juniper Holdings LLC; actor PPL-C1-PLANNER."
+  },
+  {
+    "id": "EVT-C1-0006",
+    "value": "2027-06-15 parcel split recorded per TC1-PARCEL-0042-SPLIT; actor PPL-C1-PLANNER."
+  },
+  {
+    "id": "EVT-C1-0007",
+    "value": "2027-07-06T09:15:00-06:00 records request TC1-REQ-2027-0007 received; actor PPL-C1-RECORDS."
+  },
+  {
+    "id": "EVT-C1-0008",
+    "value": "2027-07-20T10:12:00-06:00 park reservation TC1-PARK-RES-2027-0811-B requested while TC1-PARK-RES-2027-0811-A exists; actor PPL-C1-CLERK."
+  },
+  {
+    "id": "EVT-C1-0009",
+    "value": "2027-09-07T08:30:00-06:00 retroactive pay rate TC1-PAYRATE-2026-07 entered; actor PPL-C1-PAYROLL."
+  },
+  {
+    "id": "EVT-C1-0010",
+    "value": "2027-10-05T13:40:00-06:00 dispute filed on TC1-UBILL-2027-10; actor PPL-C1-CASHIER."
+  },
+  {
+    "id": "EVT-C1-0011",
+    "value": "2027-11-07 local wall time 01:30 in America/Denver, the first occurrence of the repeated hour at DST-2027-END (MDT, offset -06:00); a work order note entered on a public works work order created that day; actor PPL-C1-PW-CREW."
+  },
+  {
+    "id": "EVT-C1-0012",
+    "value": "2027-12-14T19:00:00-07:00 Ordinance 0140-A1 introduced; actor PPL-C1-CLERK."
+  },
+  {
+    "id": "EVT-C1-0013",
+    "value": "2027-12-31T23:59:59-07:00 fiscal year 2027 closes per TC1-FY-BOUNDARY; actor PPL-C1-FINANCE."
+  },
+  {
+    "id": "EVT-C1-0014",
+    "value": "2028-01-01T00:00:00-07:00 fiscal year 2028 opens per TC1-FY-BOUNDARY."
+  },
+  {
+    "id": "EVT-C1-0015",
+    "value": "2028-01-11T19:00:00-07:00 council adopts Ordinance 0140-A1; actor PPL-C1-COUNCIL."
+  },
+  {
+    "id": "EVT-C1-0016",
+    "value": "2028-02-01 the effective date of Ordinance 0140-A1 per EFF-C1-ORD0140."
+  },
+  {
+    "id": "EVT-C1-0017",
+    "value": "2028-02-20 meter METER-C1-8841 replaced by METER-C1-9317 per TC1-METER-8841; actor PPL-C1-UTILITY."
+  },
+  {
+    "id": "EVT-C1-0019",
+    "value": "2028-03-01 election notice TC1-ELEC-2028-04 revision 1 published; correction TC1-ELEC-2028-04-CORR revision 2 published 2028-04-10 at the same URL; actor PPL-C1-ELECTION, approved by PPL-C1-ELECTION-2."
+  },
+  {
+    "id": "EVT-C1-0018",
+    "value": "2028-03-05 bill run BILLRUN-C1-2028-03 covering 2028-02-01 through 2028-02-29, a period that spans the meter swap on 2028-02-20; actor PPL-C1-UTILITY."
+  },
+  {
+    "id": "EVT-C1-0029",
+    "value": "2028-05-12T09:00:00-06:00 two clerks, PPL-C1-CLERK and PPL-C1-RECORDS, edit work order WO-C1-2028-0442 and both save within the same second."
+  },
+  {
+    "id": "EVT-C1-0020",
+    "value": "2028-05-16 municipal court case TC1-CASE-2028-0516 filed by PPL-C1-COURT and sealed by PPL-C1-JUDGE; probation case PROB-C1-2028-0516 opened the same day; actor PPL-C1-PROBATION."
+  },
+  {
+    "id": "EVT-C1-0021",
+    "value": "2028-06-01T08:40:00-06:00 first copy of duplicate vendor invoice TC1-INV-2028-0601-DUP received; second identical copy received 2028-06-01T14:15:00-06:00; actor PPL-C1-CLERK."
+  },
+  {
+    "id": "EVT-C1-0022",
+    "value": "2028-06-18T11:22:00-06:00 card payment PAY-C1-2028-0618; the card processor approved the charge (an outside input); the local connection dropped before the local receipt was written; actor PPL-C1-CASHIER."
+  },
+  {
+    "id": "EVT-C1-0023",
+    "value": "2028-06-20T14:05:00-06:00 ACH payment TC1-SETTLE-2028-0620 sent; no bank acknowledgment recorded by 2028-06-30T23:59:00-06:00; actor PPL-C1-FINANCE."
+  },
+  {
+    "id": "EVT-C1-0024",
+    "value": "2028-07-15T09:00:00-06:00 the scheduled publication time of library event LIB-C1-2028-0715; the desktop app is closed at that time."
+  },
+  {
+    "id": "EVT-C1-0025",
+    "value": "2028-09-18T10:00:00-06:00 final inspection INSP-C1-2028-0077 for permit APP-C1-2028-0031 by PPL-C1-INSPECTOR; occupancy certificate CERT-C1-2028-0019 issued 2028-09-25 by PPL-C1-INSP-SUP."
+  },
+  {
+    "id": "EVT-C1-0028",
+    "value": "2028-09-20T02:00:00-06:00 the publication worker service stops for 45 minutes, from 02:00:00-06:00 to 02:45:00-06:00; actor PPL-C1-CLERK."
+  },
+  {
+    "id": "EVT-C1-0030",
+    "value": "2028-10-01T08:00:00-06:00 release upgrade from REL-C1-BASE to REL-C1-CAND on HOST-C1-OLD; restore to HOST-C1-NEW on 2028-10-02; uninstall on 2028-10-03 with city data kept; actor PPL-C1-CLERK."
+  },
+  {
+    "id": "EVT-C1-0027",
+    "value": "2028-12-31T23:59:59-07:00 fiscal year 2028 closes; actor PPL-C1-FINANCE."
+  },
+  {
+    "id": "EVT-C1-0026",
+    "value": "not used."
+  }
+]

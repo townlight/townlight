@@ -1,0 +1,32 @@
+{
+  "defined": [
+    "CAN-CHECK",
+    "DST-2027-END",
+    "DST-2027-START",
+    "DST-2028-END",
+    "DST-2028-START",
+    "FIX-CI",
+    "FIX-ISOLATION",
+    "FIX-NOKEY",
+    "FIX-SCALE",
+    "IDS-NUM",
+    "MONEY-TYPE",
+    "OPEN-NO-ADMIN",
+    "OPEN-SUPERVISORS",
+    "RND-RULE",
+    "SENS-CLASSES",
+    "TZ-RULE"
+  ],
+  "references": [
+    "AC-0042",
+    "EMP-0207",
+    "EMP-0311",
+    "NA-20871",
+    "PC-0117",
+    "PC-CASE-2028-0418",
+    "PR-6612",
+    "SHA-256",
+    "UTC-06",
+    "UTC-07"
+  ]
+}

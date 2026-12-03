@@ -1,0 +1,106 @@
+{
+  "id": "E2E-C1-05",
+  "city": "C1",
+  "city_name": "City of Vista Verde",
+  "case_name": "Money and privacy",
+  "status": "partial_determined",
+  "chain": ["TC1-UBILL-2027-10", "PAYRUN-C1-2028-06", "REMIT-C1-2028-0516"],
+  "utility_bill": {
+    "id": "TC1-UBILL-2027-10",
+    "account": "ACCT-C1-1001",
+    "electric_kwh": 1182,
+    "electric_lines_cents": {
+      "service": 1425,
+      "tier1": 5500,
+      "tier2": 7250,
+      "tier3": 3140,
+      "total": 17315
+    },
+    "water_lines_cents": {
+      "base": 1850,
+      "tier1": 1674,
+      "total": 3524
+    },
+    "sewer_cents": 3175,
+    "total_cents": 24014,
+    "total_usd": "240.14",
+    "rounding_rule": "RND-C1 half up; tier 3 31.395 -> 31.40",
+    "fund_split": {"FND-C1-020": 17315, "FND-C1-021": 3524, "FND-C1-022": 3175},
+    "journal": {
+      "id": "UBILL-J1",
+      "lines": [
+        {"account": "Accounts receivable - utility", "debit": 24014, "credit": 0},
+        {"account": "Electric service revenue", "fund": "FND-C1-020", "debit": 0, "credit": 17315},
+        {"account": "Water service revenue", "fund": "FND-C1-021", "debit": 0, "credit": 3524},
+        {"account": "Sewer service revenue", "fund": "FND-C1-022", "debit": 0, "credit": 3175}
+      ],
+      "total_debit": 24014,
+      "total_credit": 24014
+    },
+    "dispute": {
+      "claimed_kwh": 782,
+      "disputed_component": "electric line only",
+      "corrected_electric_cents_if_accepted": 11014,
+      "credit_cents_if_accepted": 6301,
+      "credit_usd_if_accepted": "63.01",
+      "corrected_bill_cents_if_accepted": 17713,
+      "decision_in_files": false,
+      "open_question": "Q15"
+    }
+  },
+  "payment": {
+    "amount_cents": null,
+    "status": "not fixed by the files",
+    "journal_form": [{"account": "Cash", "debit": "amount"}, {"account": "Accounts receivable - utility", "credit": "amount"}],
+    "open_question": "Q16"
+  },
+  "payroll": {
+    "run": "PAYRUN-C1-2028-06",
+    "employee": "EMP-C1-0311",
+    "rate": "PAYRATE-C1-HIGH",
+    "rate_usd_per_hour": "22.7700",
+    "hours": 80.0,
+    "gross_cents": 182160,
+    "gross_usd": "1821.60",
+    "gross_journal": [
+      {"account": "Salaries and wages expense", "debit": 182160, "credit": 0},
+      {"account": "Payroll payable and withholdings", "debit": 0, "credit": 182160}
+    ],
+    "net_cents": null,
+    "net_status": "not fixed: no tax tables or deductions in the files",
+    "open_question": "Q17",
+    "retro_run": {
+      "run": "PAYRUN-C1-2027-09-RETRO",
+      "rate_difference_usd_per_hour": "0.53",
+      "per_period_cents": 4240,
+      "periods": 13,
+      "difference_cents": 55120,
+      "difference_usd": "551.20"
+    }
+  },
+  "court_remittance": {
+    "id": "REMIT-C1-2028-0516",
+    "content_allowed": ["approved amounts", "reference IDs"],
+    "content_forbidden": ["case narrative", "charge description", "attachment", "CANARY-C1-COURT-2H5D8L"],
+    "amount_cents": null,
+    "status": "not fixed by the files",
+    "open_question": "Q18"
+  },
+  "privacy": {
+    "CAN-C1-PERSONNEL": {"value": "CANARY-C1-PERSONNEL-3R6W1N", "in_general_search": false, "in_public_api": false, "in_support_export": false},
+    "CAN-C1-FINANCIAL": {"value": "CANARY-C1-FINANCIAL-9B4J7X", "in_public_api": false, "in_vendor_document": false},
+    "CAN-C1-COURT": {"value": "CANARY-C1-COURT-2H5D8L", "in_general_search": false, "in_public_api": false, "in_remittance": false, "in_city_hall_backup": false, "in_diagnostics": false}
+  },
+  "determined_results": {
+    "bill_total_cents": 24014,
+    "bill_journal_count": 1,
+    "bill_journal_balanced": true,
+    "credit_if_dispute_upheld_cents": 6301,
+    "payroll_gross_cents": 182160,
+    "payroll_gross_journal_count": 1,
+    "retro_difference_cents": 55120,
+    "restricted_canaries_in_public_scopes": 0
+  },
+  "open_questions": ["Q15", "Q16", "Q17", "Q18", "Q19"],
+  "sources": ["S5", "S8", "S13"]
+}

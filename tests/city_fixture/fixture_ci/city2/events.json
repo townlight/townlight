@@ -1,0 +1,85 @@
+[
+  {
+    "id": "EVT-C2-0001",
+    "value": "2026-07-01T00:00:00-06:00 fiscal year 2027 opens per TC2-FY-2027; actor PPL-C2-FINANCE."
+  },
+  {
+    "canaries": [
+      "CANARY-C2-PUBLIC-5W8E2H"
+    ],
+    "id": "EVT-C2-0002",
+    "value": "2026-07-21T18:30:00-06:00 board meeting; agenda published with CAN-C2-PUBLIC; actor PPL-C2-CLERK."
+  },
+  {
+    "id": "EVT-C2-0003",
+    "value": "2026-08-04 Ordinance 0033 introduced; 2026-08-18 adopted; 2026-10-01 the effective date; actor PPL-C2-CLERK."
+  },
+  {
+    "id": "EVT-C2-0005",
+    "value": "2027-01-12T10:00:00-07:00 records request TC2-REQ-2027-0001 received; actor PPL-C2-RECORDS."
+  },
+  {
+    "id": "EVT-C2-0006",
+    "value": "2027-03-14 local wall time 02:30 in America/Denver, no offset, a time inside the spring-forward gap at DST-2027-START; a work order note entered on a town work order created that day; actor PPL-C2-PW-CREW."
+  },
+  {
+    "id": "EVT-C2-0007",
+    "value": "2027-03-28T09:05:00-06:00 park reservation TC2-PARK-RES-2027-0405-B requested while TC2-PARK-RES-2027-0405-A exists; actor PPL-C2-CLERK."
+  },
+  {
+    "id": "EVT-C2-0008",
+    "value": "2027-05-10T08:30:00-06:00 retroactive pay rate TC2-PAYRATE-2026-07 entered; actor PPL-C2-PAYROLL."
+  },
+  {
+    "id": "EVT-C2-0009",
+    "value": "2027-06-15T13:10:00-06:00 dispute filed on TC2-UBILL-2027-06; actor PPL-C2-CASHIER."
+  },
+  {
+    "id": "EVT-C2-0010",
+    "value": "2027-06-30T23:59:59-06:00 fiscal year 2027 closes per TC2-FY-BOUNDARY; actor PPL-C2-FINANCE."
+  },
+  {
+    "id": "EVT-C2-0011",
+    "value": "2027-07-01T00:00:00-06:00 fiscal year 2028 opens per TC2-FY-BOUNDARY."
+  },
+  {
+    "id": "EVT-C2-0012",
+    "value": "2027-08-03 Ordinance 0033-A1 introduced; 2027-08-17 adopted; 2027-10-01 the effective date per EFF-C2-ORD0033; actor PPL-C2-CLERK."
+  },
+  {
+    "id": "EVT-C2-0013",
+    "value": "2027-09-12 parcel split recorded per TC2-PARCEL-0117-SPLIT; actor PPL-C2-PLANNER."
+  },
+  {
+    "id": "EVT-C2-0004",
+    "value": "2027-11-03T18:30:00-07:00 board meeting with the closed personnel session in TC2-MTG-2027-11-03; actor PPL-C2-CLERK."
+  },
+  {
+    "id": "EVT-C2-0014",
+    "value": "2028-01-20 district meter METER-C2-4410 replaced by METER-C2-4488 per TC2-METER-4410; actor PPL-C2-UTILITY."
+  },
+  {
+    "id": "EVT-C2-0015",
+    "value": "2028-02-29 district bill run BILLRUN-C2-2028-02 covering 2028-01-01 through 2028-01-31, a period that spans the meter swap on 2028-01-20; actor PPL-C2-UTILITY."
+  },
+  {
+    "id": "EVT-C2-0016",
+    "value": "2028-03-01 election notice TC2-ELEC-2028-04 revision 1 published; correction TC2-ELEC-2028-04-CORR revision 2 published 2028-03-07 at the same URL; actor PPL-C2-ELECTION, approved by PPL-C2-ELECTION-2."
+  },
+  {
+    "id": "EVT-C2-0017",
+    "value": "2028-04-18 county court case PC-CASE-2028-0418 filed and sealed by PPL-C2-JUDGE; the town citation TC2-CASE-2028-0418 points to it; town actor PPL-C2-COURT."
+  },
+  {
+    "id": "EVT-C2-0018",
+    "value": "2028-05-22T09:05:00-06:00 first copy of duplicate vendor invoice TC2-INV-2028-0522-DUP received; second identical copy received 2028-05-22T15:50:00-06:00; actor PPL-C2-CLERK."
+  },
+  {
+    "id": "EVT-C2-0019",
+    "value": "2028-06-19T10:30:00-06:00 ACH payment TC2-SETTLE-2028-0619 sent; no bank acknowledgment recorded by 2028-06-30T23:59:00-06:00; actor PPL-C2-FINANCE."
+  },
+  {
+    "id": "EVT-C2-0020",
+    "value": "2028-06-30T23:59:59-06:00 fiscal year 2028 closes; actor PPL-C2-FINANCE."
+  }
+]

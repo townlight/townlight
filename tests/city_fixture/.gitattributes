@@ -1,0 +1,2 @@
+# Generated fixture bytes are hashed exactly as written, so keep LF on every checkout.
+fixture_ci/** -text

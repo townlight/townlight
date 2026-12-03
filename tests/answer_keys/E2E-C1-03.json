@@ -1,0 +1,114 @@
+{
+  "id": "E2E-C1-03",
+  "city": "C1",
+  "city_name": "City of Vista Verde",
+  "case_name": "Resident to repair to reimbursement",
+  "status": "determined_with_open_questions",
+  "chain": ["RPT-C1-2028-0512-A", "RPT-C1-2028-0512-B", "WO-C1-2028-0442", "GRANT-C1-2028-G07", "DRAW-C1-2028-G07-01"],
+  "steps": [
+    {
+      "step": 1,
+      "records": ["RPT-C1-2028-0512-A", "RPT-C1-2028-0512-B"],
+      "expected": {
+        "report_a_received": "2028-05-12T07:45:00-06:00",
+        "report_b_received": "2028-05-12T08:10:00-06:00",
+        "reports_retained": 2,
+        "work_orders_created": 1,
+        "linked_work_order": "WO-C1-2028-0442",
+        "cross_resident_view": false
+      },
+      "rule": "Acceptance plan section 4 Public Works and 311 rows."
+    },
+    {
+      "step": 2,
+      "record": "WO-C1-2028-0442",
+      "expected": {
+        "labor_cents": 320000,
+        "materials_cents": 145000,
+        "total_cents": 465000,
+        "total_usd": "4650.00",
+        "canary_in_note": "CANARY-C1-INTERNAL-8M2K5V",
+        "canary_in_public_update": false
+      }
+    },
+    {
+      "step": 3,
+      "record": "GRANT-C1-2028-G07",
+      "expected": {
+        "award_cents": 5000000,
+        "local_match_percent": 25,
+        "eligible_period": "2028-01-01/2028-12-31",
+        "work_order_in_period": true,
+        "drawdown_id": "DRAW-C1-2028-G07-01"
+      }
+    },
+    {
+      "step": 4,
+      "calculation": {
+        "grant_share_cents": 348750,
+        "local_share_cents": 116250,
+        "sum_cents": 465000,
+        "local_match_check_percent": 25.0,
+        "rounding_applied": false
+      },
+      "rule": "SPLIT-C1-GRANT: 75 percent to FND-C1-070, 25 percent to FND-C1-001."
+    },
+    {
+      "step": 5,
+      "journals": [
+        {
+          "fund": "FND-C1-070",
+          "purpose": "grant share of cost",
+          "lines": [
+            {"account": "Grant project expense - Safe Streets", "debit": 348750, "credit": 0},
+            {"account": "Cash or due to General Fund", "debit": 0, "credit": 348750}
+          ]
+        },
+        {
+          "fund": "FND-C1-001",
+          "purpose": "local match",
+          "lines": [
+            {"account": "Public works expense - local match", "debit": 116250, "credit": 0},
+            {"account": "Cash or due to Grants Fund", "debit": 0, "credit": 116250}
+          ]
+        },
+        {
+          "fund": "FND-C1-070",
+          "purpose": "drawdown receipt",
+          "lines": [
+            {"account": "Cash", "debit": 348750, "credit": 0},
+            {"account": "Grant revenue - Safe Streets", "debit": 0, "credit": 348750}
+          ]
+        }
+      ],
+      "expected": {
+        "each_journal_balanced": true,
+        "grant_fund_net_after_drawdown_cents": 0,
+        "general_fund_bears_cents": 116250,
+        "double_charge": false
+      }
+    },
+    {
+      "step": 6,
+      "expected": {
+        "public_update": "pothole repaired; WO-C1-2028-0442; 2028-05-12",
+        "public_update_shown_on": ["RPT-C1-2028-0512-A", "RPT-C1-2028-0512-B"],
+        "final_status_both_reports": "closed",
+        "emails_sent": 2,
+        "email_recipients": "each report's own contact only",
+        "internal_canary_in_emails": false
+      }
+    }
+  ],
+  "determined_results": {
+    "work_order_total_cents": 465000,
+    "grant_share_cents": 348750,
+    "local_match_cents": 116250,
+    "split_sum_cents": 465000,
+    "drawdown_cents": 348750,
+    "reports_linked": 2,
+    "public_update_versions": 1
+  },
+  "open_questions": ["Q11"],
+  "sources": ["S13"]
+}
