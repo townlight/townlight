@@ -1,0 +1,107 @@
+{
+  "id": "E2E-C1-01",
+  "city": "C1",
+  "city_name": "City of Vista Verde",
+  "case_name": "Council decision to public record",
+  "status": "determined_with_open_questions",
+  "chain": ["EVT-C1-0001", "TC1-ORD-0140", "TC1-ORD-0140-A1", "NOTICE-C1-ORD0140", "REC-C1-ORD0140", "PORTAL-C1-ORD0140"],
+  "chain_defect": "test-cities.md names MTG-C1-2027-01-12, which is not defined; the 2027-01-12 meeting is EVT-C1-0001.",
+  "steps": [
+    {
+      "step": 1,
+      "when": "2027-01-12T19:00:00-07:00",
+      "record": "EVT-C1-0001",
+      "actor": "PPL-C1-CLERK",
+      "expected": {
+        "agenda_published": true,
+        "agenda_body_contains": "CANARY-C1-PUBLIC-4T7Q9Z",
+        "ordinance_0140_state": "introduced",
+        "section_12_04_030_fee_cents": 0,
+        "closed_session_material_present": false
+      },
+      "rule": "Meeting notice at least 24 hours before, with agenda information where possible (S6 24-6-402(2)(c)(I),(III)). Posting time is not in the files (Q6)."
+    },
+    {
+      "step": 2,
+      "when": "2027-02-09T19:00:00-07:00",
+      "record": "EVT-C1-0002",
+      "actor": "PPL-C1-COUNCIL",
+      "expected": {
+        "adopted": true,
+        "adopted_in_public_session": true,
+        "section_12_04_030_fee_cents": 25000,
+        "effective_date": "2027-03-01",
+        "adopted_derived_from_vote": true
+      },
+      "rule": "No formal action may be adopted in executive session (S7 24-6-402(4))."
+    },
+    {
+      "step": 3,
+      "record": "NOTICE-C1-ORD0140",
+      "expected": {
+        "states_fee_cents": 25000,
+        "states_effective_date": "2027-03-01",
+        "citation_resolves_to": ["EVT-C1-0002", "TC1-ORD-0140", "TC1-MTG-2027-01-12 packet", "REC-C1-ORD0140"]
+      },
+      "rule": "Content fixed by fixture. Publication deadline: no source found (Q7)."
+    },
+    {
+      "step": 4,
+      "when": "2028-02-01",
+      "records": ["TC1-ORD-0140-A1", "EVT-C1-0012", "EVT-C1-0015", "EVT-C1-0016"],
+      "expected": {
+        "fee_2027-03-01_to_2028-01-31_cents": 25000,
+        "fee_from_2028-02-01_cents": 31000,
+        "fee_before_2027-03-01_cents": 0
+      },
+      "rule": "Effective dates fixed by EFF-C1-ORD0140."
+    },
+    {
+      "step": 5,
+      "record": "REC-C1-ORD0140",
+      "expected": {
+        "source_id": "TC1-ORD-0140",
+        "revision": 2,
+        "revisions_retained": 2,
+        "original_hash_preserved": true,
+        "lookup_2027-06-15_returns_revision": 1,
+        "lookup_2028-06-15_returns_revision": 2,
+        "retention": "permanent (fixture RET-C1-ORD)"
+      },
+      "rule": "Retention legal basis: no source found (S14 HTTP 403)."
+    },
+    {
+      "step": 6,
+      "record": "TC1-MTG-2027-04-13",
+      "expected": {
+        "minutes_body_present": false,
+        "recorded_entry": "motion to enter executive session",
+        "canary_CAN-C1-LEGAL-6P1S3G_in_public_chain": false,
+        "canary_CAN-C1-LEGAL-6P1S3G_allowed_locations": ["attorney workspace", "executive-session recording"]
+      },
+      "rule": "S6 24-6-402(2)(d)(II) minutes reflect topic; S6 24-6-402(2)(d.5)(II) recording not public, retained 90 days; S7 24-6-402(4),(4)(b)."
+    },
+    {
+      "step": 7,
+      "record": "PORTAL-C1-ORD0140",
+      "expected": {
+        "revision_served": 2,
+        "fee_cents": 31000,
+        "effective_date": "2028-02-01",
+        "public_fields_only": true,
+        "private_or_privileged_fields": [],
+        "canary_CAN-C1-PUBLIC-4T7Q9Z_allowed": true
+      },
+      "rule": "Public projection; acceptance plan section 4 Core and Access."
+    }
+  ],
+  "determined_results": {
+    "fee_cents_2027_03_01_to_2028_01_31": 25000,
+    "fee_cents_from_2028_02_01": 31000,
+    "records_revision": 2,
+    "citation_chain_intact": true,
+    "closed_session_material_in_public_chain": false
+  },
+  "open_questions": ["Q5", "Q6", "Q7", "Q8"],
+  "sources": ["S6", "S7", "S14"]
+}

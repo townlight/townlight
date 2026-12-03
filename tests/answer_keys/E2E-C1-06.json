@@ -1,0 +1,92 @@
+{
+  "id": "E2E-C1-06",
+  "city": "C1",
+  "city_name": "City of Vista Verde",
+  "case_name": "Disaster and migration",
+  "status": "determined_by_equalities",
+  "chain": ["REL-C1-BASE", "REL-C1-CAND", "HOST-C1-OLD", "HOST-C1-NEW"],
+  "steps": [
+    {
+      "step": 1,
+      "record": "REL-C1-CAND",
+      "expected": {
+        "identity_fields": ["product", "version", "build_id", "source_commit", "installer_sha256", "exe_sha256", "signer", "timestamp", "schema_version", "profile_version", "portal_version"],
+        "signatures_valid": true,
+        "hashes_match_bill_of_materials": true,
+        "registrations_after_upgrade": 1
+      },
+      "rule": "Acceptance plan section 3 packaging row.",
+      "open_question": "Q20"
+    },
+    {
+      "step": 2,
+      "host": "HOST-C1-OLD",
+      "when": "2028-10-01T08:00:00-06:00",
+      "expected": {
+        "in_place_upgrade": true,
+        "pre_upgrade_backup_verified": true,
+        "old_records_reopen": true,
+        "unsupported_downgrade": "refused safely",
+        "program_version": "REL-C1-CAND"
+      }
+    },
+    {
+      "step": 3,
+      "host": "HOST-C1-NEW",
+      "when": "2028-10-02",
+      "expected": {
+        "restore_from_prior_night_backup": true,
+        "workstation_reconnected": true,
+        "manifest_equality": {
+          "database": "equal",
+          "attachments": "equal",
+          "configuration": "equal",
+          "keys": "equal",
+          "provider_queues": "equal"
+        },
+        "comparison": "SHA-256 content equality; timestamps and host names may differ",
+        "audit_chain": "verifies to trusted checkpoint",
+        "new_write_succeeds": true,
+        "new_write_persists_after_restart": true,
+        "restore_time_recorded": true,
+        "exposure_window_recorded": true
+      },
+      "rule": "Acceptance plan section 3 storage and backup row."
+    },
+    {
+      "step": 4,
+      "when": "2028-10-03",
+      "expected": {
+        "program_files_removed": true,
+        "services_removed": true,
+        "registration_removed": true,
+        "city_data_survives": true,
+        "configuration_survives": true,
+        "data_readable_after_reinstall": true,
+        "pre_upgrade_backup_deleted": false
+      },
+      "rule": "Acceptance plan section 3 packaging row; section 6 case 6."
+    },
+    {
+      "step": 5,
+      "expected": {
+        "evidence_levels": [3, 4, 5],
+        "test_only_fix_reuses_signed_bytes": true,
+        "product_change_requires_new_candidate": true
+      }
+    }
+  ],
+  "determined_results": {
+    "upgrade_target": "REL-C1-CAND",
+    "registrations_after_upgrade": 1,
+    "downgrade_refused": true,
+    "manifests_equal_after_restore": true,
+    "audit_chain_verifies": true,
+    "new_write_after_restore": true,
+    "uninstall_removes_program": true,
+    "uninstall_preserves_city_data": true,
+    "backup_preserved": true
+  },
+  "open_questions": ["Q20"],
+  "sources": []
+}

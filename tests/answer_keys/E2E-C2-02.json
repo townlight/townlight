@@ -1,0 +1,45 @@
+{
+  "id": "E2E-C2-02",
+  "city": "C2",
+  "city_name": "Town of Cedar Hollow",
+  "case_name": "Parcel to occupied building",
+  "status": "partial_not_fixed",
+  "chain": ["PARCEL-C2-0117", "TC2-PARCEL-0117-SPLIT"],
+  "steps": [
+    {
+      "step": 1,
+      "records": ["PARCEL-C2-0117", "PARCEL-C2-0117-A", "PARCEL-C2-0117-B"],
+      "expected": {
+        "original_acres": 12.4,
+        "child_a_acres": 7.0,
+        "child_b_acres": 5.4,
+        "area_check_acres": 12.4,
+        "area_conserved": true,
+        "original_retired": true,
+        "lineage_links": ["PARCEL-C2-0117-A", "PARCEL-C2-0117-B"],
+        "zoning": "A-1",
+        "original_number_reused": false
+      }
+    },
+    {
+      "step": 2,
+      "expected": {
+        "application_defined": false,
+        "fee_record_defined": false,
+        "inspection_defined": false,
+        "certificate_defined": false,
+        "permit_fee_computable": false
+      },
+      "note": "City 2 has RATE-C2-BLDGPERMIT but no application, valuation, square footage, inspection or certificate in the files."
+    }
+  ],
+  "determined_results": {
+    "split_area_check_acres": 12.4,
+    "child_a_acres": 7.0,
+    "child_b_acres": 5.4,
+    "lineage_determined": true,
+    "permit_and_occupancy_determined": false
+  },
+  "open_questions": ["Q23"],
+  "sources": []
+}

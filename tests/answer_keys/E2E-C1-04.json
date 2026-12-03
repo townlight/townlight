@@ -1,0 +1,83 @@
+{
+  "id": "E2E-C1-04",
+  "city": "C1",
+  "city_name": "City of Vista Verde",
+  "case_name": "Public services after staff exit",
+  "status": "determined_with_open_questions",
+  "chain": ["LIB-C1-2028-0715", "TC1-ELEC-2028-04-CORR", "portal", "email", "REC"],
+  "steps": [
+    {
+      "step": 1,
+      "record": "LIB-C1-2028-0715",
+      "expected": {
+        "scheduled_publication": "2028-07-15T09:00:00-06:00",
+        "desktop_closed": true,
+        "published_by": "background service",
+        "revisions_published": 1,
+        "delivery_receipts": 3,
+        "receipt_channels": ["portal", "email", "archive"],
+        "duplicate_on_retry": false
+      },
+      "rule": "Acceptance plan section 3 durable handoffs; section 4 Library."
+    },
+    {
+      "step": 2,
+      "records": ["TC1-ELEC-2028-04", "TC1-ELEC-2028-04-CORR"],
+      "timing": {
+        "election_date": "2028-05-02",
+        "rev1_published": "2028-03-01",
+        "rev1_lead_days": 62,
+        "rev2_published": "2028-04-10",
+        "rev2_lead_days": 22,
+        "minimum_days": 10,
+        "timing_result": "pass"
+      },
+      "expected": {
+        "distinct_approvers": 2,
+        "self_approval": false,
+        "same_url": "https://elections.vistaverde.example/notices/2028-05-02",
+        "public_view": "revision 2",
+        "cache_invalidated": true,
+        "rev1_archived_unchanged": true,
+        "rev1_hash_preserved": true,
+        "delivery_receipts_total": 6
+      },
+      "rule": "S10 31-10-501(1),(3) 10-day notice and sign; newspaper publication S10 31-10-501(2) not verifiable (Q13); correction duty for home-rule election not sourced (Q14)."
+    },
+    {
+      "step": 3,
+      "record": "EVT-C1-0028",
+      "expected": {
+        "outage_window": "2028-09-20T02:00:00-06:00/2028-09-20T02:45:00-06:00",
+        "items_inside_window": 0,
+        "effect_on_library": "none",
+        "effect_on_election": "none",
+        "queued_item_behaviour": "publishes once after restart with delayed receipt"
+      }
+    },
+    {
+      "step": 4,
+      "expected": {
+        "after_upgrade_restart_restore": {
+          "old_archive_intact": true,
+          "public_view": "revision 2",
+          "receipts_preserved": 6
+        }
+      }
+    }
+  ],
+  "determined_results": {
+    "library_publish_time": "2028-07-15T09:00:00-06:00",
+    "library_revisions": 1,
+    "library_receipts": 3,
+    "election_rev1_lead_days": 62,
+    "election_rev2_lead_days": 22,
+    "notice_minimum_days": 10,
+    "election_timing_result": "pass",
+    "revisions_archived": 2,
+    "receipts_total": 6,
+    "outage_effect": "none"
+  },
+  "open_questions": ["Q12", "Q13", "Q14"],
+  "sources": ["S9", "S10"]
+}
