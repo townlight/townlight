@@ -27,7 +27,8 @@ from townlight_311.store import (
     utcnow,
 )
 
-_ALLOWED_ROLES = frozenset({"utilities-clerk", "city-staff", "local-admin"})
+from .staff_role_policy import allowed_roles
+
 _OPERATION = "utilities_reply"
 _MAX_MESSAGE = 10000
 
@@ -56,7 +57,7 @@ def _authorize(principal: object) -> str:
         raise PermissionError("staff roles required")
     if "resident" in role_set:
         raise PermissionError("resident role has no staff reply access")
-    if not role_set.issubset(_ALLOWED_ROLES):
+    if not role_set.issubset(allowed_roles("townlight_utilities", _OPERATION)):
         raise PermissionError("unauthorized role")
     return actor_id.strip()
 

@@ -33,6 +33,7 @@ from .library_schemas import (
     LibraryEdit,
     LibraryReceipts,
 )
+from .staff_role_policy import staff_role
 
 router = APIRouter(prefix="/desktop/v1/library", tags=["library"])
 
@@ -92,13 +93,8 @@ def _display_name(actor: User, actor_id: str) -> str:
 
 
 def _native_roles(request: Request) -> frozenset[str]:
-    native = getattr(request.state, "native_role", None)
-    roles: set[str] = set()
-    if native == "clerk":
-        roles.add("city-staff")
-    elif native in {"city-staff", "local-admin"}:
-        roles.add(native)
-    return frozenset(roles)
+    role = staff_role("townlight_library", getattr(request.state, "native_role", None))
+    return frozenset({role}) if role is not None else frozenset()
 
 
 def _principal(actor: User, request: Request) -> LibraryPrincipal:
