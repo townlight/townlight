@@ -5,14 +5,15 @@
 The shared staff gateway asks this registry instead of keeping its own
 regular expressions.  Each route names the method, the exact path pattern,
 the module that owns it, whether it reads or writes, and which query string
-policy it accepts.  Department and Parks proxy routes are not listed here
-yet; later changes move them into the same list.
+policy it accepts.  The department (Utilities, Library, Elections) and Parks
+proxies register their routes here too and ask this registry.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 from functools import cache
 from re import Match, Pattern
@@ -24,6 +25,13 @@ RECORDS = "townlight_records"
 MEETINGS = "townlight_meetings"
 SERVICE_REQUESTS = "townlight_311"
 COMMUNICATIONS = "townlight_comms"
+UTILITIES = "townlight_utilities"
+LIBRARY = "townlight_library"
+ELECTIONS = "townlight_elections"
+PARKS = "townlight_parks"
+PARKS_DATA = "townlight_parks_data"
+
+DEPARTMENT_MODULES: frozenset[str] = frozenset({UTILITIES, LIBRARY, ELECTIONS})
 
 
 class Access(str, Enum):
@@ -50,6 +58,22 @@ class QueryPolicy(str, Enum):
     COMMUNICATIONS_LIST = "communications-list"
     # Communications attachment revision.
     COMMUNICATIONS_ATTACHMENT = "communications-attachment"
+    # Department item revision: nothing, or revision=<1..2147483647>.
+    REVISION = "revision"
+    # Parks catalog list filters.
+    PARKS_CATALOG_LIST = "parks-catalog-list"
+    # Parks catalog item: optional public_only.
+    PARKS_CATALOG_GET = "parks-catalog-get"
+    # Parks household search filters.
+    PARKS_HOUSEHOLD_SEARCH = "parks-household-search"
+    # Parks booking list filters.
+    PARKS_BOOKING_LIST = "parks-booking-list"
+    # Parks resource availability window.
+    PARKS_AVAILABILITY = "parks-availability"
+    # Parks session list filters.
+    PARKS_SESSION_LIST = "parks-session-list"
+    # Parks reconciliation list filters.
+    PARKS_RECONCILIATION = "parks-reconciliation"
 
 
 @dataclass(frozen=True)
@@ -188,6 +212,126 @@ COMMUNICATIONS_WRITE_PATTERNS: tuple[str, ...] = (
     rf"/desktop/v1/communications/articles/{UUID}/attachments/{UUID}/remove",
 )
 
+# Department proxy routes (Utilities, Library, Elections).
+DEPARTMENT_ROUTES: tuple[tuple[str, str, str, Access, QueryPolicy], ...] = (
+    ("GET", r"/desktop/v1/utilities/policies", UTILITIES, Access.READ, QueryPolicy.NONE),
+    ("POST", r"/desktop/v1/utilities/policies", UTILITIES, Access.WRITE, QueryPolicy.NONE),
+    ("GET", rf"/desktop/v1/utilities/requests/{UUID}", UTILITIES, Access.READ,
+     QueryPolicy.NONE),
+    ("POST", rf"/desktop/v1/utilities/requests/{UUID}/(?:draft|approve|retry)",
+     UTILITIES, Access.WRITE, QueryPolicy.NONE),
+    ("GET", r"/desktop/v1/library/items", LIBRARY, Access.READ, QueryPolicy.NONE),
+    ("POST", r"/desktop/v1/library/items", LIBRARY, Access.WRITE, QueryPolicy.NONE),
+    ("GET", rf"/desktop/v1/library/items/{UUID}", LIBRARY, Access.READ,
+     QueryPolicy.REVISION),
+    ("GET", rf"/desktop/v1/library/items/{UUID}/source", LIBRARY, Access.READ,
+     QueryPolicy.REVISION),
+    ("POST", rf"/desktop/v1/library/items/{UUID}/(?:revisions|approval|receipts)",
+     LIBRARY, Access.WRITE, QueryPolicy.NONE),
+    ("GET", r"/desktop/v1/elections/items", ELECTIONS, Access.READ, QueryPolicy.NONE),
+    ("POST", r"/desktop/v1/elections/items", ELECTIONS, Access.WRITE, QueryPolicy.NONE),
+    ("GET", rf"/desktop/v1/elections/items/{UUID}", ELECTIONS, Access.READ,
+     QueryPolicy.REVISION),
+    ("GET", rf"/desktop/v1/elections/items/{UUID}/source", ELECTIONS, Access.READ,
+     QueryPolicy.REVISION),
+    ("POST", rf"/desktop/v1/elections/items/{UUID}/(?:revisions|approval|receipts)",
+     ELECTIONS, Access.WRITE, QueryPolicy.NONE),
+    ("GET", r"/desktop/v1/elections/settings", ELECTIONS, Access.READ, QueryPolicy.NONE),
+    ("POST", r"/desktop/v1/elections/settings", ELECTIONS, Access.WRITE, QueryPolicy.NONE),
+)
+
+# Parks proxy routes.  The root and the fixed data root are kept apart so the
+# staff policy and the data policy stay separate.
+PARKS_ROOT = "/desktop/v1/parks"
+PARKS_DATA_ROOT = "/desktop/v1/municipal-staff/data/parks"
+
+_CATALOG_KIND = r"(?:resource|program)"
+_RECORD_KIND = r"(?:resource|program|booking|registration)"
+_NOTIFICATION_KIND = r"(?:booking|registration)"
+
+PARKS_ROUTES: tuple[tuple[str, str, Access, QueryPolicy], ...] = (
+    # Catalog
+    ("GET", rf"{PARKS_ROOT}/catalog/{_CATALOG_KIND}", Access.READ,
+     QueryPolicy.PARKS_CATALOG_LIST),
+    ("POST", rf"{PARKS_ROOT}/catalog/{_CATALOG_KIND}", Access.WRITE, QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/catalog/{_CATALOG_KIND}/{UUID}", Access.READ,
+     QueryPolicy.PARKS_CATALOG_GET),
+    ("PUT", rf"{PARKS_ROOT}/catalog/{_CATALOG_KIND}/{UUID}", Access.WRITE,
+     QueryPolicy.NONE),
+    # Resource closures
+    ("GET", rf"{PARKS_ROOT}/resources/{UUID}/closures", Access.READ, QueryPolicy.NONE),
+    ("POST", rf"{PARKS_ROOT}/resources/{UUID}/closures", Access.WRITE, QueryPolicy.NONE),
+    ("DELETE", rf"{PARKS_ROOT}/resources/{UUID}/closures/{UUID}", Access.WRITE,
+     QueryPolicy.NONE),
+    # Households and participants
+    ("POST", rf"{PARKS_ROOT}/households", Access.WRITE, QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/households", Access.READ, QueryPolicy.PARKS_HOUSEHOLD_SEARCH),
+    ("GET", rf"{PARKS_ROOT}/households/{UUID}", Access.READ, QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/households/{UUID}/participants", Access.READ,
+     QueryPolicy.NONE),
+    ("POST", rf"{PARKS_ROOT}/participants", Access.WRITE, QueryPolicy.NONE),
+    ("PUT", rf"{PARKS_ROOT}/participants/{UUID}", Access.WRITE, QueryPolicy.NONE),
+    # Bookings and availability
+    ("GET", rf"{PARKS_ROOT}/bookings", Access.READ, QueryPolicy.PARKS_BOOKING_LIST),
+    ("POST", rf"{PARKS_ROOT}/bookings", Access.WRITE, QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/bookings/{UUID}", Access.READ, QueryPolicy.NONE),
+    ("POST", rf"{PARKS_ROOT}/bookings/{UUID}/transition", Access.WRITE, QueryPolicy.NONE),
+    ("POST", rf"{PARKS_ROOT}/bookings/{UUID}/reschedule", Access.WRITE, QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/resources/{UUID}/availability", Access.READ,
+     QueryPolicy.PARKS_AVAILABILITY),
+    # Sessions and registrations
+    ("GET", rf"{PARKS_ROOT}/sessions", Access.READ, QueryPolicy.PARKS_SESSION_LIST),
+    ("POST", rf"{PARKS_ROOT}/sessions", Access.WRITE, QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/sessions/{UUID}", Access.READ, QueryPolicy.NONE),
+    ("PUT", rf"{PARKS_ROOT}/sessions/{UUID}", Access.WRITE, QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/sessions/{UUID}/roster", Access.READ, QueryPolicy.NONE),
+    ("POST", rf"{PARKS_ROOT}/registrations", Access.WRITE, QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/registrations/{UUID}", Access.READ, QueryPolicy.NONE),
+    ("POST", rf"{PARKS_ROOT}/registrations/{UUID}/cancel", Access.WRITE, QueryPolicy.NONE),
+    ("POST", rf"{PARKS_ROOT}/registrations/{UUID}/check-in", Access.WRITE,
+     QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/households/{UUID}/registrations", Access.READ,
+     QueryPolicy.NONE),
+    # Finance, payments, reconciliation, checkout, notifications
+    ("GET", rf"{PARKS_ROOT}/obligations/{UUID}", Access.READ, QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/obligations/{UUID}/receipt", Access.READ, QueryPolicy.NONE),
+    ("POST", rf"{PARKS_ROOT}/obligations/{UUID}/offline-payment", Access.WRITE,
+     QueryPolicy.NONE),
+    ("POST", rf"{PARKS_ROOT}/obligations/{UUID}/offline-refund", Access.WRITE,
+     QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/reconciliation", Access.READ, QueryPolicy.PARKS_RECONCILIATION),
+    ("POST", rf"{PARKS_ROOT}/refunds", Access.WRITE, QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/refunds/{UUID}", Access.READ, QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/checkouts/{UUID}", Access.READ, QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/notifications/{_NOTIFICATION_KIND}/{UUID}", Access.READ,
+     QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/settings/payments", Access.READ, QueryPolicy.NONE),
+    ("PUT", rf"{PARKS_ROOT}/settings/payments", Access.WRITE, QueryPolicy.NONE),
+    # Private archives and attachment metadata.  Attachment content is served
+    # by a separate binary forwarder and is intentionally not listed.
+    ("POST", rf"{PARKS_ROOT}/archives/{_RECORD_KIND}/{UUID}/preview", Access.WRITE,
+     QueryPolicy.NONE),
+    ("POST", rf"{PARKS_ROOT}/archives/{_RECORD_KIND}/{UUID}/records", Access.WRITE,
+     QueryPolicy.NONE),
+    ("POST", rf"{PARKS_ROOT}/attachments/{_RECORD_KIND}/{UUID}", Access.WRITE,
+     QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/attachments/{_RECORD_KIND}/{UUID}", Access.READ,
+     QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/reports/aggregate", Access.READ, QueryPolicy.NONE),
+    # Maintenance links
+    ("POST", rf"{PARKS_ROOT}/resources/{UUID}/maintenance", Access.WRITE,
+     QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/resources/{UUID}/maintenance", Access.READ, QueryPolicy.NONE),
+    ("GET", rf"{PARKS_ROOT}/maintenance/{UUID}", Access.READ, QueryPolicy.NONE),
+)
+
+PARKS_DATA_ROUTES: tuple[tuple[str, str, Access, QueryPolicy], ...] = (
+    ("GET", PARKS_DATA_ROOT, Access.READ, QueryPolicy.NONE),
+    ("GET", rf"{PARKS_DATA_ROOT}/revisions/{UUID}", Access.READ, QueryPolicy.NONE),
+    ("POST", rf"{PARKS_DATA_ROOT}/preview", Access.WRITE, QueryPolicy.NONE),
+    ("POST", rf"{PARKS_DATA_ROOT}/publish", Access.WRITE, QueryPolicy.NONE),
+)
+
 
 def build_default_registry() -> WorkstationRouteRegistry:
     # Records, meetings and portal reads share READ_PATTERNS, but each route
@@ -229,6 +373,13 @@ def build_default_registry() -> WorkstationRouteRegistry:
     for pattern in COMMUNICATIONS_WRITE_PATTERNS:
         registry.register(WorkstationRoute(
             "POST", pattern, COMMUNICATIONS, Access.WRITE))
+
+    for method, pattern, module, access, policy in DEPARTMENT_ROUTES:
+        registry.register(WorkstationRoute(method, pattern, module, access, policy))
+    for method, pattern, access, policy in PARKS_ROUTES:
+        registry.register(WorkstationRoute(method, pattern, PARKS, access, policy))
+    for method, pattern, access, policy in PARKS_DATA_ROUTES:
+        registry.register(WorkstationRoute(method, pattern, PARKS_DATA, access, policy))
     return registry
 
 
@@ -238,6 +389,64 @@ WORKSTATION_ROUTES = build_default_registry()
 def _unique_pairs(pairs: list[tuple[str, str]]) -> bool:
     keys = [key for key, _ in pairs]
     return len(keys) == len(set(keys))
+
+
+_BAD_PERCENT_RE = re.compile(r"%(?![0-9a-fA-F]{2})")
+_INT_RE = re.compile(r"[0-9]+")
+
+
+def strict_query_pairs(query: str) -> list[tuple[str, str]] | None:
+    """Strictly parse a raw proxy query string, or None when it is malformed."""
+    if query == "":
+        return []
+    if query.startswith("?") or "#" in query or _BAD_PERCENT_RE.search(query):
+        return None
+    try:
+        return parse_qsl(
+            query,
+            keep_blank_values=True,
+            strict_parsing=True,
+            encoding="utf-8",
+            errors="strict",
+        )
+    except (UnicodeError, ValueError):
+        return None
+
+
+def _proxy_values(
+    pairs: list[tuple[str, str]], allowed: frozenset[str]
+) -> dict[str, str] | None:
+    parsed: dict[str, str] = {}
+    for key, value in pairs:
+        if key not in allowed or key in parsed:
+            return None
+        parsed[key] = value
+    return parsed
+
+
+def _bounded_int(value: str, minimum: int, maximum: int | None = None) -> bool:
+    if _INT_RE.fullmatch(value) is None:
+        return False
+    number = int(value)
+    if number < minimum:
+        return False
+    return maximum is None or number <= maximum
+
+
+def _boolean(value: str) -> bool:
+    return value in {"true", "false"}
+
+
+def _canonical_uuid(value: str) -> bool:
+    return re.fullmatch(UUID, value) is not None
+
+
+def _aware_iso(value: str) -> bool:
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return False
+    return parsed.tzinfo is not None and parsed.utcoffset() is not None
 
 
 def query_allowed(route: WorkstationRoute, query: str, pairs: list[tuple[str, str]]) -> bool:
@@ -284,6 +493,75 @@ def query_allowed(route: WorkstationRoute, query: str, pairs: list[tuple[str, st
                 and {key for key, _ in pairs} <= {"revision"}
                 and all(re.fullmatch(r"[1-9][0-9]*", value)
                         for key, value in pairs if key == "revision"))
+    if policy is QueryPolicy.REVISION:
+        if not pairs:
+            return query == ""
+        if len(pairs) != 1:
+            return False
+        key, value = pairs[0]
+        if key != "revision" or _INT_RE.fullmatch(value) is None:
+            return False
+        return 1 <= int(value) <= 2147483647
+    if policy is QueryPolicy.PARKS_CATALOG_LIST:
+        values = _proxy_values(pairs, frozenset({"public_only", "limit", "offset"}))
+        if values is None:
+            return False
+        if "public_only" in values and not _boolean(values["public_only"]):
+            return False
+        if "limit" in values and not _bounded_int(values["limit"], 1, 200):
+            return False
+        return not ("offset" in values and not _bounded_int(values["offset"], 0))
+    if policy is QueryPolicy.PARKS_CATALOG_GET:
+        values = _proxy_values(pairs, frozenset({"public_only"}))
+        if values is None:
+            return False
+        return not ("public_only" in values and not _boolean(values["public_only"]))
+    if policy is QueryPolicy.PARKS_HOUSEHOLD_SEARCH:
+        values = _proxy_values(pairs, frozenset({"search", "limit", "offset"}))
+        if values is None:
+            return False
+        if "search" not in values or not 1 <= len(values["search"]) <= 200:
+            return False
+        if "limit" in values and not _bounded_int(values["limit"], 1, 100):
+            return False
+        return not ("offset" in values and not _bounded_int(values["offset"], 0))
+    if policy is QueryPolicy.PARKS_BOOKING_LIST:
+        values = _proxy_values(
+            pairs, frozenset({"resource_id", "household_id", "limit", "offset"}))
+        if values is None:
+            return False
+        for key in ("resource_id", "household_id"):
+            if key in values and not _canonical_uuid(values[key]):
+                return False
+        if "limit" in values and not _bounded_int(values["limit"], 1, 200):
+            return False
+        return not ("offset" in values and not _bounded_int(values["offset"], 0))
+    if policy is QueryPolicy.PARKS_AVAILABILITY:
+        values = _proxy_values(pairs, frozenset({"start", "end"}))
+        if values is None:
+            return False
+        if "start" not in values or "end" not in values:
+            return False
+        return _aware_iso(values["start"]) and _aware_iso(values["end"])
+    if policy is QueryPolicy.PARKS_SESSION_LIST:
+        values = _proxy_values(
+            pairs, frozenset({"program_id", "public_only", "limit", "offset"}))
+        if values is None:
+            return False
+        if "program_id" in values and not _canonical_uuid(values["program_id"]):
+            return False
+        if "public_only" in values and not _boolean(values["public_only"]):
+            return False
+        if "limit" in values and not _bounded_int(values["limit"], 1, 200):
+            return False
+        return not ("offset" in values and not _bounded_int(values["offset"], 0))
+    if policy is QueryPolicy.PARKS_RECONCILIATION:
+        values = _proxy_values(pairs, frozenset({"limit", "offset"}))
+        if values is None:
+            return False
+        if "limit" in values and not _bounded_int(values["limit"], 1, 100):
+            return False
+        return not ("offset" in values and not _bounded_int(values["offset"], 0))
     raise ValueError(f"Unknown query policy: {policy}")
 
 
