@@ -1,12 +1,13 @@
-"""Choose the PostgreSQL stores for Library and Elections at runtime.
+"""Choose the PostgreSQL stores for Utilities, Library, and Elections at runtime.
 
 When the runtime has a PostgreSQL ``DATABASE_URL`` and the module's
-PostgreSQL backend is installed, the Library and Elections workpaper stores
-run on Core's shared PostgreSQL tables instead of their SQLite files.  The
-first time a store is opened this way, an existing ``library.sqlite3`` or
-``elections.sqlite3`` is copied into PostgreSQL once and a marker file is
-written next to the SQLite file (``<name>.pg-copy-done.json``).  The SQLite
-file itself is only ever read: it is never deleted or modified.
+PostgreSQL backend is installed, the Utilities, Library, and Elections
+workpaper stores run on Core's shared PostgreSQL tables instead of their
+SQLite files.  The first time a store is opened this way, an existing
+``utilities.sqlite3``, ``library.sqlite3``, or ``elections.sqlite3`` is copied
+into PostgreSQL once and a marker file is written next to the SQLite file
+(``<name>.pg-copy-done.json``).  The SQLite file itself is only ever read: it
+is never deleted or modified.
 
 A copy that fails leaves no marker, logs the error, and the caller keeps
 using SQLite.  Missing PostgreSQL packages fall back to SQLite with a logged
@@ -138,6 +139,11 @@ def _copy_once(
 def _postgres_imports(scope: str) -> tuple[Any, Any] | None:
     """Import a module's PostgreSQL store and migrator, or return ``None``."""
     try:
+        if scope == "utilities":
+            from civicutility.migrate_sqlite_to_pg import migrate
+            from civicutility.workflow_pg import UtilityWorkflowPgRepository
+
+            return UtilityWorkflowPgRepository, migrate
         if scope == "library":
             from civiclibrary.migrate_sqlite_to_pg import migrate
             from civiclibrary.publication_pg import LibraryPublicationPgRepository
@@ -154,6 +160,32 @@ def _postgres_imports(scope: str) -> tuple[Any, Any] | None:
             exc,
         )
         return None
+
+
+def open_utilities_store(
+    sqlite_path: str | os.PathLike[str],
+    bridge: Any,
+    *,
+    engine: Engine | None = None,
+) -> object:
+    """Return the Utilities workflow store for this runtime.
+
+    Uses the PostgreSQL store when an engine is available and the packages
+    import; otherwise returns the SQLite store at ``sqlite_path``.  The bridge
+    is shared by both stores, so a reply delivered before the copy keeps its
+    first receipt and is never sent twice.
+    """
+    path = Path(sqlite_path)
+    selected = engine if engine is not None else runtime_engine()
+    imports = _postgres_imports("utilities") if selected is not None else None
+    if selected is not None and imports is not None:
+        repository_type, migrate = imports
+        if _copy_once(path, selected, migrate, "utilities") != "failed":
+            return repository_type(selected, bridge)
+
+    from civicutility.workflow import UtilityWorkflowRepository
+
+    return UtilityWorkflowRepository(path, bridge)
 
 
 def open_library_store(
@@ -208,5 +240,6 @@ __all__ = [
     "marker_path",
     "open_elections_store",
     "open_library_store",
+    "open_utilities_store",
     "runtime_engine",
 ]

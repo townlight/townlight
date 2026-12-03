@@ -15,11 +15,10 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 
-from civicutility.workflow import UtilityWorkflowRepository
-
 from .department_pg_switch import (
     open_elections_store,
     open_library_store,
+    open_utilities_store,
     runtime_engine,
 )
 from .utilities_bridge import UtilitiesRequestBridge
@@ -120,13 +119,14 @@ def initialize_department_workpapers(
     election_settings = _load_election_settings(profile_path)
     official_ids = _designated_official_ids(election_settings)
 
-    utilities_repository = UtilityWorkflowRepository(
+    # Utilities, Library, and Elections use PostgreSQL when the runtime has its
+    # database and the module's PostgreSQL backend is installed.
+    pg_engine = runtime_engine()
+    utilities_repository = open_utilities_store(
         data_path / _UTILITIES_DB,
         UtilitiesRequestBridge(requests_repository),
+        engine=pg_engine,
     )
-    # Library and Elections use PostgreSQL when the runtime has its database;
-    # Utilities stays on SQLite for this order.
-    pg_engine = runtime_engine()
     library_repository = open_library_store(
         data_path / _LIBRARY_DB, engine=pg_engine
     )
