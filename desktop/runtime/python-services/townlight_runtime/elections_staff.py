@@ -33,6 +33,7 @@ from .elections_schemas import (
     ElectionEdit,
     ElectionReceipts,
 )
+from .staff_role_policy import ELECTIONS_OFFICIAL, staff_role
 
 router = APIRouter(prefix="/desktop/v1/elections", tags=["elections"])
 
@@ -97,14 +98,12 @@ def _officials(request: Request) -> frozenset[str]:
 
 
 def _roles(request: Request, actor_id: str) -> frozenset[str]:
-    native = getattr(request.state, "native_role", None)
     roles: set[str] = set()
-    if native == "clerk":
-        roles.add("city-staff")
-    elif native in {"city-staff", "local-admin"}:
-        roles.add(native)
+    role = staff_role("townlight_elections", getattr(request.state, "native_role", None))
+    if role is not None:
+        roles.add(role)
     if actor_id and actor_id in _officials(request):
-        roles.add("elections-official")
+        roles.add(ELECTIONS_OFFICIAL)
     return frozenset(roles)
 
 

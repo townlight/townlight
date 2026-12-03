@@ -20,6 +20,7 @@ from townlight_records.auth.native_identity import mapped_native_actor
 from townlight_records.database import get_async_session
 from townlight_records.models.user import User
 
+from .staff_role_policy import staff_role
 from .utilities_schemas import PolicyApproval as Approval
 from .utilities_schemas import PolicyDraft as Draft
 from .utilities_schemas import PolicyRegistration
@@ -30,11 +31,6 @@ router = APIRouter(prefix="/desktop/v1/utilities", tags=["utilities"])
 Db = Annotated[AsyncSession, Depends(get_async_session)]
 ProofHeader = Annotated[str | None, Header(alias="X-Townlight-Session")]
 
-_ROLE_MAP = {
-    "clerk": "utilities-clerk",
-    "city-staff": "city-staff",
-    "local-admin": "local-admin",
-}
 _CONFLICT_MARKERS = ("stale", "already approved", "delivered", "immutable")
 _SAFE_FIELDS = (
     "id",
@@ -81,7 +77,7 @@ async def current_principal(
     request: Request,
     actor: AnnotatedActor,
 ) -> UtilityPrincipal:
-    role = _ROLE_MAP.get(getattr(request.state, "native_role", None))
+    role = staff_role("townlight_utilities", getattr(request.state, "native_role", None))
     if role is None:
         raise HTTPException(status_code=403, detail="role not permitted")
     name = (actor.full_name or "").strip()
