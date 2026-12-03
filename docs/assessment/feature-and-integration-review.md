@@ -108,7 +108,7 @@ Rows provide evidence/services to columns. A = accepted scoped connection; U = b
 | Permitting | S | A | S | S | S | S | — | S |
 | Inspections | S | A | S | S | S | S | S | — |
 
-Detailed direction, status and boundary for every pair: [CSV](directed-interactions.csv). The inverse of an accepted read is not automatically a second writeback feature. Records remains the explicit release authority, and official permits/enforcement remain in the municipal systems of record.
+Detailed direction, status and boundary for every pair: [CSV](directed-interactions.csv). The inverse of an accepted read is not automatically a second writeback feature. Records remains the explicit release authority, and permit and enforcement decisions remain with named staff, who record them in Townlight as the city's system of record (see [CHARTER.md](../../CHARTER.md) section 2).
 
 ## Reused acceptance register
 

@@ -415,7 +415,7 @@ One MSI installs the six-module city-core profile: Townlight Core, Townlight Rec
 These are explicitly out of scope for the suite:
 
 - **Monorepo.** Townlight is a multi-repo product family. Each module ships independently.
-- **Assist-only scope.** Townlight is the city's system of record for the work it covers: ERP, utility billing, permitting, CAD/RMS, and courts (see [CHARTER.md](CHARTER.md) §2). A copilot that leaves the vendor system in place is the anti-pattern.
+- **System-of-record scope.** Townlight is the city's system of record for the work it covers: ERP, utility billing, permitting, CAD/RMS, and courts (see [CHARTER.md](CHARTER.md) §2). A copilot that leaves the vendor system in place is the anti-pattern.
 - **Cloud-only.** Cloud is not a deployment mode Townlight optimizes for.
 - **Per-seat pricing.** The license forecloses this option.
 - **Vendor write-back without audit.** All write-back connectors must wait until read paths are stable and auditable.
