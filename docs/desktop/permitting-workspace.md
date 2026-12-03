@@ -37,8 +37,8 @@ Schemas are added only during explicit migration. Requirement originals, case
 revisions, packets and audit events are retained; no destructive downgrade exists.
 Existing coherent backup/restore behavior is reused. Unsaved edits require Save.
 The candidate does not issue permits, calculate fees, schedule inspections, make
-entitlement determinations, expose a public applicant portal or write into a permit
-system of record.
+entitlement determinations or expose a public applicant portal. Townlight Permitting
+is the city's permitting system of record (see [CHARTER.md](../../CHARTER.md) section 2).
 
 Validation is limited to affected persistence/native/UI/Records behavior and
 repository-required CI, followed by one actual installed native journey using
