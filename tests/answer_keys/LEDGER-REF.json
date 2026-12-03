@@ -1,0 +1,201 @@
+{
+  "id": "LEDGER-REF",
+  "title": "Fixed ledger example, acceptance plan section 5",
+  "currency": "USD",
+  "amount_unit": "integer cents",
+  "spec_source": "S15",
+  "accounting_basis_source": "S13",
+  "gasb_note": "No GASB text was read (S16). Accounting treatment is sourced, city report only (S13).",
+  "fund_type_assumed": "governmental operating fund, modified accrual",
+  "assumption_note": "The specification does not name the fund type. Modified accrual and full accrual give the same four entries for this sequence because the bill is collected inside the availability window (S13).",
+  "opening": {
+    "cash": 100000,
+    "ar": 0,
+    "revenue": 0,
+    "journal": {
+      "id": "J0",
+      "lines": [
+        {"account": "Cash", "type": "asset", "debit": 100000, "credit": 0},
+        {"account": "Fund balance - beginning", "type": "fund_balance", "debit": 0, "credit": 100000}
+      ]
+    }
+  },
+  "journals": [
+    {
+      "id": "J1",
+      "message": "bill 120.00 service revenue",
+      "lines": [
+        {"account": "Accounts receivable", "type": "asset", "debit": 12000, "credit": 0},
+        {"account": "Service revenue", "type": "revenue", "debit": 0, "credit": 12000}
+      ],
+      "total_debit": 12000,
+      "total_credit": 12000
+    },
+    {
+      "id": "J2",
+      "message": "collect 100.00",
+      "lines": [
+        {"account": "Cash", "type": "asset", "debit": 10000, "credit": 0},
+        {"account": "Accounts receivable", "type": "asset", "debit": 0, "credit": 10000}
+      ],
+      "total_debit": 10000,
+      "total_credit": 10000
+    },
+    {
+      "id": "J3",
+      "message": "approve 30.00 service credit",
+      "lines": [
+        {"account": "Service revenue (contra: service credits)", "type": "revenue", "debit": 3000, "credit": 0},
+        {"account": "Accounts receivable", "type": "asset", "debit": 0, "credit": 2000},
+        {"account": "Customer credit payable", "type": "liability", "debit": 0, "credit": 1000}
+      ],
+      "total_debit": 3000,
+      "total_credit": 3000
+    },
+    {
+      "id": "J4",
+      "message": "refund 10.00 customer credit",
+      "lines": [
+        {"account": "Customer credit payable", "type": "liability", "debit": 1000, "credit": 0},
+        {"account": "Cash", "type": "asset", "debit": 0, "credit": 1000}
+      ],
+      "total_debit": 1000,
+      "total_credit": 1000
+    }
+  ],
+  "closing": {
+    "cash": 109000,
+    "ar": 0,
+    "customer_credit_payable": 0,
+    "net_service_revenue": 9000,
+    "fund_balance_beginning": 100000
+  },
+  "expected": {
+    "cash_cents": 109000,
+    "net_service_revenue_cents": 9000,
+    "ar_cents": 0
+  },
+  "checks": {
+    "debits_total": 126000,
+    "credits_total": 126000,
+    "balanced": true,
+    "accounting_equation": "assets 109000 = liabilities 0 + fund balance 100000 + revenue 9000",
+    "journal_count_for_four_messages": 4,
+    "opening_entry_counted": false
+  },
+  "variants": [
+    {
+      "id": "LEDGER-REF-V1",
+      "name": "fund splits",
+      "status": "behaviour fixed; split share not fixed by the files",
+      "rule": "Each line posts to the fund that owns it; no line is split across funds. Each fund journal balances; combined totals stay 126000.",
+      "expected": {
+        "total_cash_cents": 109000,
+        "total_net_revenue_cents": 9000,
+        "total_ar_cents": 0,
+        "per_fund": "Fund A: AR debit x, revenue credit x. Fund B: AR debit 12000-x, revenue credit 12000-x."
+      },
+      "open_question": "Q1"
+    },
+    {
+      "id": "LEDGER-REF-V2",
+      "name": "closed-period reversal",
+      "status": "determined in form; which entry is reversed is not fixed",
+      "rule": "Posted journals are immutable. A closed period is corrected by a reversing journal in an open period (acceptance plan section 5).",
+      "example_reversal_of_J1": {
+        "lines": [
+          {"account": "Service revenue", "debit": 12000, "credit": 0},
+          {"account": "Accounts receivable", "debit": 0, "credit": 12000}
+        ],
+        "total_debit": 12000,
+        "total_credit": 12000
+      },
+      "expected": {
+        "closed_period_changed": false,
+        "reversal_period": "next open period",
+        "journal_count_delta": 1,
+        "net_across_periods": 0
+      },
+      "open_question": "Q2"
+    },
+    {
+      "id": "LEDGER-REF-V3",
+      "name": "bank fee",
+      "status": "behaviour fixed; fee amount not fixed by the files",
+      "rule": "Bank fee is an expense of the fund, posted separately; revenue and AR unchanged.",
+      "expected": {
+        "entry": "Dr Bank fees expense f; Cr Cash f",
+        "cash_cents": "109000 - f",
+        "net_revenue_cents": 9000,
+        "ar_cents": 0
+      },
+      "open_question": "Q3"
+    },
+    {
+      "id": "LEDGER-REF-V4",
+      "name": "NSF return of the 100.00 deposit",
+      "status": "determined",
+      "rule": "The return reverses the deposit and restores the receivable.",
+      "entry": {
+        "lines": [
+          {"account": "Accounts receivable", "debit": 10000, "credit": 0},
+          {"account": "Cash", "debit": 0, "credit": 10000}
+        ],
+        "total_debit": 10000,
+        "total_credit": 10000
+      },
+      "expected": {
+        "cash_cents": 99000,
+        "ar_cents": 10000,
+        "net_revenue_cents": 9000,
+        "equation_check": "99000 + 10000 = 100000 + 9000"
+      },
+      "open_question": "Q4"
+    },
+    {
+      "id": "LEDGER-REF-V5",
+      "name": "processor approved, local connection dropped",
+      "fixture_id": "PAY-C1-2028-0618",
+      "status": "determined",
+      "rule": "An approved charge is not settled while the local receipt is missing; hold as an unconfirmed settlement until the provider acknowledgment or statement resolves it (acceptance plan sections 3 and 5).",
+      "amount_cents": 8640,
+      "processor_reference": "PRC-C1-2028-0618-77",
+      "expected": {
+        "before_resolution": {
+          "status": "unconfirmed",
+          "cash_cents": 109000,
+          "ar_cents": 0,
+          "revenue_cents": 9000,
+          "journals_posted": 0
+        },
+        "on_resolution_journal": {
+          "lines": [
+            {"account": "Cash", "debit": 8640, "credit": 0},
+            {"account": "Accounts receivable or Parks receipt revenue", "debit": 0, "credit": 8640}
+          ],
+          "total_debit": 8640,
+          "total_credit": 8640
+        },
+        "double_charge_allowed": false,
+        "settled_only_after": "processor acknowledgment or bank statement"
+      }
+    },
+    {
+      "id": "LEDGER-REF-V6",
+      "name": "ACH sent, no acknowledgment by period end",
+      "fixture_id": "TC1-SETTLE-2028-0620",
+      "status": "determined",
+      "rule": "Post as issued, carry settlement status unconfirmed, and list as outstanding in the bank reconciliation until the statement or acknowledgment clears it.",
+      "amount_cents": 234000,
+      "instruction_id": "ACH-C1-2028-0620-01",
+      "expected": {
+        "book_cash_reduced_on_issue_cents": 234000,
+        "settlement_status_at_2028_06_30": "unconfirmed",
+        "bank_reconciliation": "outstanding",
+        "may_report_settled": false,
+        "acknowledgment_causes_new_journal": false
+      }
+    }
+  ],
+  "sources": ["S13", "S15"]
+}

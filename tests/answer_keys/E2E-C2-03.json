@@ -1,0 +1,46 @@
+{
+  "id": "E2E-C2-03",
+  "city": "C2",
+  "city_name": "Town of Cedar Hollow",
+  "case_name": "Resident to repair to reimbursement",
+  "status": "partial_not_fixed",
+  "chain": ["WO-C2-2028-0120"],
+  "steps": [
+    {
+      "step": 1,
+      "record": "WO-C2-2028-0120",
+      "expected": {
+        "created": "2028-03-02",
+        "labor_cents": 115000,
+        "materials_cents": 68000,
+        "total_cents": 183000,
+        "total_usd": "1830.00",
+        "fund": null
+      }
+    },
+    {
+      "step": 2,
+      "expected": {
+        "311_reports_defined": 0,
+        "internal_canary": "CANARY-C2-INTERNAL-1C4N7U",
+        "canary_in_resident_view": false
+      }
+    },
+    {
+      "step": 3,
+      "expected": {
+        "grant_defined": false,
+        "reimbursement_cents": null,
+        "split_C2_ROAD_applies": false
+      }
+    }
+  ],
+  "determined_results": {
+    "work_order_total_cents": 183000,
+    "labor_cents": 115000,
+    "materials_cents": 68000,
+    "reimbursement_determined": false
+  },
+  "open_questions": ["Q24"],
+  "sources": []
+}
