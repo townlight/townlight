@@ -1,5 +1,40 @@
 # Downstream Pin Lockstep Record
 
+## December 3, 2026 — Apache-2.0 installer source-pin refresh
+
+All 23 module `source_commit` pins in `installer/modules.json` and
+`config/suite-state.json` move from the pre-Phase-1 commits, whose package
+metadata still declared AGPL-3.0-only, to each repo's current Apache-2.0
+default-branch commit. Package versions otherwise match the new commits;
+Townlight Station moves from 0.4.0 to 0.4.4. No module release, signing, tag or
+publication is performed, and no new release claim is made.
+
+| Repo | Module | Old source pin | New source pin |
+|---|---|---|---|
+| townlight/core | townlight_core | `2f6ba9be4a95e3772dc47a3682ac780c5283b626` | `6fff0c2283f766556ecccce4d4581dece5517d7c` |
+| townlight/sunshine | townlight_records | `6f375cf0b81a88b4bb89e00a5076b665cad889d9` | `d038725774a086b9b74ce25bf8c76cb58c3b00d6` |
+| townlight/meetings | townlight_meetings | `93fea47d9528e283c5835a1ef568f3f0cfa1fd56` | `1995b2c22d8afa7c96966be1cdcc26901163d967` |
+| townlight/ordinances | townlight_code | `296c13ac9075ed2849098952dcb1fddfbf4e8cd4` | `241a051e2bd8eec72745b75e678b2fc3e9a14aca` |
+| townlight/zone | townlight_zoning | `25e6034304d5ffe30e0f6aad58ad9f73dc78d5f4` | `4d258e8b00adcfbc9a496fadfb86b3192c0828c7` |
+| townlight/plan | townlight_planning | `9782f6941d55ed4156f412c04200b79c2070b416` | `e43e1d304ccacc0c48b7198f8c9be47d5f6125c3` |
+| townlight/notice | townlight_notice | `b93bd4c907b5cf59e12afc5332ed177ac3e12bfd` | `07b947ed2fe26644e4786979a43e09deb382f441` |
+| townlight/access | townlight_access | `6c4f2aefb587eba57f5daa3cff4779530e57a61d` | `04b054e0cd3ee67024b9693345faad3ee6fc9050` |
+| townlight/permit | townlight_permitting | `5a3e63694f2eeaa695f4da85ffc0d8308c5827b6` | `fbdc4de7b7ee52ca15f6a71ef7b671854ff34838` |
+| townlight/inspect | townlight_inspections | `cd36cae97cba32ac7681d5e9abef378c17241a77` | `dc5037d84468ec8b1a4df9bd81a958b67701bf36` |
+| townlight/station | townlight-station | `49274095fe0d9c7c61f66d4b354a3cc2edda2e24` | `15a8c3b35f2c6b1afe58e5cff86cfc2d116772c3` |
+| townlight/boards | townlight_boards | `06df86606fe8249c49b1450ff13a40a5ab0aa1e5` | `4095ad962b3dd7b442aa9abb37651bfc6d5c689f` |
+| townlight/contracts | townlight_contracts | `216625f1020a7c25bfaec97d5f51ac4381b1fd75` | `8fdd02ab27f40e6590e842d3caee7022589eb44f` |
+| townlight/procure | townlight_procurement | `a787a6eff3c0940681eadb70778ea3ac05df64d4` | `1abbc39e245f14c98eabd015b98514565165d394` |
+| townlight/data | townlight_data | `a959f5ea2f9fed3b42eaab312a68b4de65f0dfb0` | `c12802c38b330a6dff33dc2e99e39cb9d263ddf5` |
+| townlight/budget | townlight_budget | `180fa171f1ec511936fd5c7368d2c15988522b13` | `0099cda756f79f01433ccbefdd224257eee01369` |
+| townlight/grants | townlight_grants | `790892f620767a2fcaf6b8f072ff45df15a963c1` | `177110e329ff60ed00bce0a9ea2f133e53ce4de5` |
+| townlight/311 | townlight_311 | `e97872e3bbba5bb512d3231f689dbc66f1104134` | `52634f162ca65478af752ab160ac6a598d7f0d49` |
+| townlight/comms | townlight_comms | `dc9ed4cc2fe42d7ae1fcc01c81267d7e6c8f63f0` | `66281b84072f9c5aa34677946a611fea1df91d9c` |
+| townlight/parks | townlight_parks | `f9617ce680a0c22cf15dce2022480ec7a0a11bf9` | `fa1f87a48c8d5cff46d4ad7a3a75018558849d87` |
+| townlight/utility | townlight_utilities | `5ee09fba3154c7d6a5e8b01f4a2ea73004afd682` | `fd53beb833c3600edd0878738c7a58f09cb2d15a` |
+| townlight/library | townlight_library | `a718ade5e034e9218ec4f5b146e7a467735abe3b` | `7a64c3abdd9786da135e39038a13e41037a27eeb` |
+| townlight/elections | townlight_elections | `54168e2158eb4e0f9356ed980916e2a5d43327d8` | `4a3a1ff284c4469b881b2eef47472d8c55d5b8a2` |
+
 ## October 22, 2026 — staff Planning beta preparation only
 
 Planning source `0bf0a7c998cafb9057da81c23861681a9689bf84` assigns package 0.3.0.
