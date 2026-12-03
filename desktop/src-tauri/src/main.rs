@@ -1,5 +1,6 @@
 mod atomic_io;
 mod auth;
+mod backup_crypto;
 mod code_client;
 mod communications_client;
 mod demo_fixture;
