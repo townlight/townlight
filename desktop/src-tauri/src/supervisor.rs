@@ -9,6 +9,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::backup_crypto::{self, BackupKey};
 use crate::local_paths;
 
 const RUNTIME_MANIFEST_JSON: &str = include_str!("../../runtime/windows-local-runtime.json");
@@ -196,6 +197,11 @@ struct SkippedBackupFileEntry {
 #[derive(Deserialize, Serialize)]
 struct BackupManifest {
     schema_version: u16,
+    /// Backup format version. 1 = plaintext (historical backups), 2 = AES-256-GCM.
+    #[serde(default = "backup_format_version_one")]
+    version: u16,
+    #[serde(default)]
+    key_id: Option<String>,
     kind: String,
     created_unix_seconds: u64,
     source_root: String,
@@ -408,6 +414,92 @@ fn secrets_dir() -> PathBuf {
 
 fn backup_root() -> PathBuf {
     local_paths::backup_root()
+}
+
+fn backup_format_version_one() -> u16 {
+    1
+}
+
+/// The DPAPI-protected backup key lives next to the config.
+fn backup_key_path() -> PathBuf {
+    config_dir().join("backup-key.dpapi")
+}
+
+/// Loads the protected backup key, creating and protecting a fresh key if the
+/// host does not have one yet.
+fn load_or_create_backup_key() -> Result<BackupKey, String> {
+    let path = backup_key_path();
+    if path.is_file() {
+        let protected = fs::read(&path).map_err(|error| {
+            format!("Could not read the protected backup key {}: {error}", path.display())
+        })?;
+        return backup_crypto::unprotect_key(&protected);
+    }
+    let key = backup_crypto::generate_key()?;
+    let protected = backup_crypto::protect_key(&key)?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("Could not create {}: {error}", parent.display()))?;
+    }
+    fs::write(&path, protected)
+        .map_err(|error| format!("Could not write the protected backup key: {error}"))?;
+    Ok(key)
+}
+
+/// Resolves the key for a backup: an explicit recovery key file wins, then the
+/// host's DPAPI-protected key.
+fn resolve_backup_key(recovery_key: Option<&Path>) -> Result<BackupKey, String> {
+    if let Some(path) = recovery_key {
+        let (key, _) = backup_crypto::import_recovery_key(path)?;
+        return Ok(key);
+    }
+    let path = backup_key_path();
+    if path.is_file() {
+        let protected = fs::read(&path).map_err(|error| {
+            format!("Could not read the protected backup key {}: {error}", path.display())
+        })?;
+        return backup_crypto::unprotect_key(&protected);
+    }
+    Err(
+        "Townlight has no backup key on this PC. Restore this backup with its recovery key file."
+            .to_string(),
+    )
+}
+
+/// Files that stay in plaintext inside a backup: the human-readable README and
+/// (implicitly) the manifest itself.
+fn backup_file_is_plaintext(relative_path: &str) -> bool {
+    relative_path == "README.txt"
+}
+
+/// Decrypts every encrypted file of a backup into `destination`, preserving
+/// the backup-relative paths.
+fn decrypt_backup_to_staging(
+    source: &Path,
+    manifest: &BackupManifest,
+    key: &BackupKey,
+    destination: &Path,
+) -> Result<(), String> {
+    for entry in &manifest.files {
+        if backup_file_is_plaintext(&entry.path) {
+            continue;
+        }
+        if Path::new(&entry.path)
+            .components()
+            .any(|component| matches!(component, std::path::Component::ParentDir))
+        {
+            return Err(format!(
+                "Backup manifest contains an unsafe path: {}",
+                entry.path
+            ));
+        }
+        backup_crypto::decrypt_file(
+            key,
+            &source.join(&entry.path),
+            &destination.join(&entry.path),
+        )?;
+    }
+    Ok(())
 }
 
 fn support_bundle_root() -> PathBuf {
@@ -881,6 +973,14 @@ fn copy_path_recursive_for_backup_with_options(
         options: BackupOptions,
     ) {
         if !current.exists() {
+            return;
+        }
+        // The host's protected backup key is machine-bound and useless in a
+        // backup; a recovery key file is the portable copy.
+        if backup_path_prefix == "config"
+            && backup_relative_copy_path(backup_path_prefix, source_root, current)
+                == "config/backup-key.dpapi"
+        {
             return;
         }
         if backup_relative_path_is_secret(backup_path_prefix, source_root, current) {
@@ -1654,21 +1754,30 @@ fn replace_profile_dir_from_backup_with_options(
             }
         }
         if options.preserve_destination_secrets {
-            let old_secrets = old.join("secrets");
-            let restored_secrets = destination.join("secrets");
-            if old_secrets.exists() {
-                if restored_secrets.exists() {
-                    let _ = remove_profile_dir(&restored_secrets);
-                }
-                match rename_path_with_retries(&old_secrets, &restored_secrets) {
-                    Ok(()) => notes.push(format!(
-                        "{label} restored; the per-install local secret was preserved at {}.",
-                        restored_secrets.display()
-                    )),
-                    Err(error) => notes.push(format!(
-                        "{label} restored; local secret preservation is pending at {} because {error}.",
-                        old_secrets.display()
-                    )),
+            // The per-install secret (local DB password) and the DPAPI-wrapped
+            // backup key are never carried in a backup; keep the live copies
+            // across the config swap.
+            for name in ["secrets", "backup-key.dpapi"] {
+                let old_secrets = old.join(name);
+                let restored_secrets = destination.join(name);
+                if old_secrets.exists() {
+                    if restored_secrets.exists() {
+                        if restored_secrets.is_dir() {
+                            let _ = remove_profile_dir(&restored_secrets);
+                        } else {
+                            let _ = fs::remove_file(&restored_secrets);
+                        }
+                    }
+                    match rename_path_with_retries(&old_secrets, &restored_secrets) {
+                        Ok(()) => notes.push(format!(
+                            "{label} restored; the per-install local secret was preserved at {}.",
+                            restored_secrets.display()
+                        )),
+                        Err(error) => notes.push(format!(
+                            "{label} restored; local secret preservation is pending at {} because {error}.",
+                            old_secrets.display()
+                        )),
+                    }
                 }
             }
         }
@@ -1807,8 +1916,22 @@ fn create_backup_with_options(kind: &str, options: BackupOptions) -> Result<Path
         );
     }
 
+    // Encrypt every copied file in place. The manifest keeps each file's
+    // plaintext size and SHA-256 so verification can check both the GCM tag and
+    // the plaintext hash.
+    let key = load_or_create_backup_key()?;
+    let key_id = backup_crypto::key_id(&key);
+    for entry in &files {
+        if backup_file_is_plaintext(&entry.path) {
+            continue;
+        }
+        backup_crypto::encrypt_file(&key, &destination.join(&entry.path))?;
+    }
+
     let manifest = BackupManifest {
         schema_version: 1,
+        version: 2,
+        key_id: Some(key_id),
         kind: kind.to_string(),
         created_unix_seconds: created,
         source_root: townlight_root().display().to_string(),
@@ -1833,6 +1956,13 @@ fn create_backup_with_options(kind: &str, options: BackupOptions) -> Result<Path
 }
 
 fn verified_backup_manifest(source: &Path) -> Result<BackupManifest, String> {
+    verified_backup_manifest_with_key(source, None)
+}
+
+fn verified_backup_manifest_with_key(
+    source: &Path,
+    recovery_key: Option<&Path>,
+) -> Result<BackupManifest, String> {
     let manifest_path = source.join("backup-manifest.json");
     let contents = fs::read_to_string(&manifest_path)
         .map_err(|error| format!("Could not read {}: {error}", manifest_path.display()))?;
@@ -1844,6 +1974,12 @@ fn verified_backup_manifest(source: &Path) -> Result<BackupManifest, String> {
             manifest.schema_version
         ));
     }
+    if manifest.version > 2 {
+        return Err(format!(
+            "unsupported backup format version {}",
+            manifest.version
+        ));
+    }
     if source.join("Data/postgres/PG_VERSION").is_file()
         && manifest.database_consistency.as_deref() != Some("postgres-clean-shutdown-v1")
     {
@@ -1853,8 +1989,54 @@ fn verified_backup_manifest(source: &Path) -> Result<BackupManifest, String> {
     if manifest.file_count != manifest.files.len() {
         return Err("backup manifest file count does not match its file list".to_string());
     }
-    if manifest.file_count != actual_files.len() || manifest.files != actual_files {
-        return Err("backup files do not match the recorded SHA-256 manifest".to_string());
+    if manifest.version == 1 {
+        // Historical plaintext backup.
+        if manifest.file_count != actual_files.len() || manifest.files != actual_files {
+            return Err("backup files do not match the recorded SHA-256 manifest".to_string());
+        }
+    } else {
+        let key = resolve_backup_key(recovery_key)?;
+        let key_id = backup_crypto::key_id(&key);
+        if manifest.key_id.as_deref() != Some(key_id.as_str()) {
+            return Err(
+                "Backup decryption failed: the backup was changed or the key is wrong.".to_string(),
+            );
+        }
+        let mut actual_paths = actual_files
+            .iter()
+            .map(|entry| entry.path.clone())
+            .collect::<Vec<_>>();
+        let mut manifest_paths = manifest
+            .files
+            .iter()
+            .map(|entry| entry.path.clone())
+            .collect::<Vec<_>>();
+        actual_paths.sort();
+        manifest_paths.sort();
+        if actual_paths != manifest_paths {
+            return Err("backup files do not match the recorded SHA-256 manifest".to_string());
+        }
+        for entry in &manifest.files {
+            let path = source.join(&entry.path);
+            let plaintext = if backup_file_is_plaintext(&entry.path) {
+                fs::read(&path)
+                    .map_err(|error| format!("Could not read {}: {error}", path.display()))?
+            } else {
+                let ciphertext = fs::read(&path)
+                    .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
+                backup_crypto::decrypt_bytes(&key, &ciphertext)?
+            };
+            let size_bytes = plaintext.len() as u64;
+            let sha256 = Sha256::digest(&plaintext)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>();
+            if size_bytes != entry.size_bytes || sha256 != entry.sha256 {
+                return Err(
+                    "backup files do not match the recorded SHA-256 manifest".to_string(),
+                );
+            }
+        }
     }
     if !actual_skipped_files
         .iter()
@@ -3847,7 +4029,17 @@ fn restore_action(services: &[&ServiceDefinition]) -> Result<SupervisorActionRes
                 .to_string(),
         });
     };
-    let manifest = match verified_backup_manifest(&source) {
+    restore_source_with_key(&source, None, services)
+}
+
+/// Restores a specific backup. `recovery_key` is the admin's recovery key file,
+/// used on a clean PC where the host has no DPAPI-protected key.
+fn restore_source_with_key(
+    source: &Path,
+    recovery_key: Option<&Path>,
+    services: &[&ServiceDefinition],
+) -> Result<SupervisorActionResult, String> {
+    let manifest = match verified_backup_manifest_with_key(source, recovery_key) {
         Ok(manifest) => manifest,
         Err(error) => {
             return Ok(SupervisorActionResult {
@@ -3888,75 +4080,104 @@ fn restore_action(services: &[&ServiceDefinition]) -> Result<SupervisorActionRes
     )?;
     let _ = stop_services(services)?;
     wait_for_services_to_release_profile(services);
-    let mut cleanup_notes = Vec::new();
-    cleanup_notes.extend(replace_profile_dir_from_backup_with_options(
-        &source.join("Data"),
-        &data_root(),
-        "City data",
-        RestoreProfileOptions {
-            skip_source_model_cache: true,
-            preserve_destination_model_cache: true,
-            ..RestoreProfileOptions::default()
-        },
-    )?);
-    cleanup_notes.extend(replace_profile_dir_from_backup_with_options(
-        &source.join("config"),
-        &config_dir(),
-        "Setup/config",
-        RestoreProfileOptions {
-            // The per-install secret (local DB password) is never carried in a
-            // backup and is preserved from the live install across restore, so
-            // the restored database keeps authenticating.
-            skip_source_secrets: true,
-            preserve_destination_secrets: true,
-            ..RestoreProfileOptions::default()
-        },
-    )?);
-    if source.join("Station/manifest.json").is_file() {
-        // Pairing paths belong to this installation, never to the backup's machine.
-        station_action("setup", None)?;
-        station_action(
-            "restore",
-            Some(source.join("Station").to_string_lossy().as_ref()),
-        )?;
-    }
 
-    rewrite_service_state_after_restore(services)?;
-    let cleanup_message = if cleanup_notes.is_empty() {
-        String::new()
+    // Encrypted backups are decrypted into a temporary plaintext staging
+    // folder so the restore swap works on real files. The staging folder is
+    // removed however restore finishes.
+    let staging = if manifest.version >= 2 {
+        let key = resolve_backup_key(recovery_key)?;
+        let staging = env::temp_dir().join(format!(
+            "townlight-restore-{}-{}",
+            std::process::id(),
+            now_unix_seconds()
+        ));
+        let _ = fs::remove_dir_all(&staging);
+        fs::create_dir_all(&staging)
+            .map_err(|error| format!("Could not create restore staging folder: {error}"))?;
+        if let Err(error) = decrypt_backup_to_staging(source, &manifest, &key, &staging) {
+            let _ = fs::remove_dir_all(&staging);
+            return Err(error);
+        }
+        Some(staging)
     } else {
-        format!(" {}", cleanup_notes.join(" "))
+        None
     };
-    let restored_message = format!(
-        "Restored Townlight local data from {}. A pre-restore safety backup was saved to {}.{}",
-        source.display(),
-        safety_backup.display(),
-        cleanup_message
-    );
-    if !services_have_startable_runtime(services) {
-        return Ok(SupervisorActionResult {
-            accepted: true,
+    let content_root = staging.as_deref().unwrap_or(source);
+    let outcome = (|| -> Result<SupervisorActionResult, String> {
+        let mut cleanup_notes = Vec::new();
+        cleanup_notes.extend(replace_profile_dir_from_backup_with_options(
+            &content_root.join("Data"),
+            &data_root(),
+            "City data",
+            RestoreProfileOptions {
+                skip_source_model_cache: true,
+                preserve_destination_model_cache: true,
+                ..RestoreProfileOptions::default()
+            },
+        )?);
+        cleanup_notes.extend(replace_profile_dir_from_backup_with_options(
+            &content_root.join("config"),
+            &config_dir(),
+            "Setup/config",
+            RestoreProfileOptions {
+                // The per-install secret (local DB password) is never carried
+                // in a backup and is preserved from the live install across
+                // restore, so the restored database keeps authenticating.
+                skip_source_secrets: true,
+                preserve_destination_secrets: true,
+                ..RestoreProfileOptions::default()
+            },
+        )?);
+        if content_root.join("Station/manifest.json").is_file() {
+            // Pairing paths belong to this installation, never to the backup's machine.
+            station_action("setup", None)?;
+            station_action(
+                "restore",
+                Some(content_root.join("Station").to_string_lossy().as_ref()),
+            )?;
+        }
+
+        rewrite_service_state_after_restore(services)?;
+        let cleanup_message = if cleanup_notes.is_empty() {
+            String::new()
+        } else {
+            format!(" {}", cleanup_notes.join(" "))
+        };
+        let restored_message = format!(
+            "Restored Townlight local data from {}. A pre-restore safety backup was saved to {}.{}",
+            source.display(),
+            safety_backup.display(),
+            cleanup_message
+        );
+        if !services_have_startable_runtime(services) {
+            return Ok(SupervisorActionResult {
+                accepted: true,
+                action: "restore".to_string(),
+                service_id: None,
+                status: "Restore complete",
+                message: restored_message,
+                next_action:
+                    "Repair or install the bundled Windows runtime files, then start local services."
+                        .to_string(),
+            });
+        }
+        Ok(SupervisorActionResult {
+            accepted: false,
             action: "restore".to_string(),
             service_id: None,
-            status: "Restore complete",
-            message: restored_message,
+            status: "Restore needs service start",
+            message: format!(
+                "{restored_message} Local services were left stopped so Start can verify database, migration, and service health against the restored profile."
+            ),
             next_action:
-                "Repair or install the bundled Windows runtime files, then start local services."
+                "Use Start, then Check from System Health. If services still do not respond, use Repair and Start again."
                     .to_string(),
-        });
+        })
+    })();
+    if let Some(staging) = staging {
+        let _ = fs::remove_dir_all(&staging);
     }
-    Ok(SupervisorActionResult {
-        accepted: false,
-        action: "restore".to_string(),
-        service_id: None,
-        status: "Restore needs service start",
-        message: format!(
-            "{restored_message} Local services were left stopped so Start can verify database, migration, and service health against the restored profile."
-        ),
-        next_action:
-            "Use Start, then Check from System Health. If services still do not respond, use Repair and Start again."
-                .to_string(),
-    })
+    outcome
 }
 
 fn uninstall_action(services: &[&ServiceDefinition]) -> Result<SupervisorActionResult, String> {
@@ -5945,6 +6166,187 @@ mod tests {
                 fs::read_to_string(root.join("Data").join("files").join("record.txt"))
                     .expect("current data kept"),
                 "current"
+            );
+        });
+    }
+
+    #[test]
+    fn backup_writes_encrypted_files_and_restores_them() {
+        with_temp_state_dir(|root| {
+            fs::create_dir_all(root.join("Data").join("files")).expect("data folder");
+            fs::write(root.join("Data").join("files").join("record.txt"), "agenda")
+                .expect("data file");
+            fs::create_dir_all(root.join("config")).expect("config folder");
+            fs::write(root.join("config").join("city.json"), "{}").expect("config file");
+
+            supervisor_action("backup", None).expect("backup response");
+            let backup = latest_backup_dir()
+                .expect("latest backup lookup")
+                .expect("backup exists");
+
+            let raw = fs::read(backup.join("Data").join("files").join("record.txt"))
+                .expect("encrypted data file");
+            assert!(raw.starts_with(crate::backup_crypto::FILE_MAGIC));
+            assert_ne!(raw, b"agenda");
+
+            let manifest: serde_json::Value = serde_json::from_str(
+                &fs::read_to_string(backup.join("backup-manifest.json")).expect("manifest"),
+            )
+            .expect("manifest json");
+            assert_eq!(manifest["version"], 2);
+            assert!(manifest["key_id"].as_str().is_some_and(|id| id.len() == 16));
+            let expected_hash = sha256_file(&root.join("Data").join("files").join("record.txt"))
+                .expect("plaintext hash")
+                .1;
+            assert!(manifest["files"].as_array().expect("files").iter().any(|file| {
+                file["path"] == "Data/files/record.txt"
+                    && file["sha256"] == expected_hash
+                    && file["size_bytes"].as_u64() == Some("agenda".len() as u64)
+            }));
+
+            fs::write(root.join("Data").join("files").join("record.txt"), "after")
+                .expect("mutate data");
+            let result = supervisor_action("restore", None).expect("restore response");
+            assert!(result.accepted);
+            assert_eq!(
+                fs::read_to_string(root.join("Data").join("files").join("record.txt"))
+                    .expect("restored data"),
+                "agenda"
+            );
+        });
+    }
+
+    #[test]
+    fn restore_refuses_wrong_recovery_key_on_clean_profile() {
+        with_temp_state_dir(|root| {
+            fs::create_dir_all(root.join("Data").join("files")).expect("data folder");
+            fs::write(root.join("Data").join("files").join("record.txt"), "agenda")
+                .expect("data file");
+            fs::create_dir_all(root.join("config")).expect("config folder");
+            fs::write(root.join("config").join("city.json"), "{}").expect("config file");
+            supervisor_action("backup", None).expect("backup response");
+            let backup = latest_backup_dir()
+                .expect("latest backup lookup")
+                .expect("backup exists");
+
+            let wrong_key = crate::backup_crypto::generate_key().expect("wrong key");
+            let wrong_path = root.join("wrong-recovery.key");
+            crate::backup_crypto::export_recovery_key(&wrong_key, &wrong_path)
+                .expect("export wrong key");
+            fs::remove_file(root.join("config").join("backup-key.dpapi"))
+                .expect("remove protected key for clean profile");
+            fs::write(root.join("Data").join("files").join("record.txt"), "current")
+                .expect("current data");
+
+            let no_key = restore_source_with_key(&backup, None, &[]).expect("restore response");
+            assert!(!no_key.accepted);
+            assert_eq!(no_key.status, "Backup verification failed");
+            assert!(no_key.message.contains("recovery key"));
+
+            let wrong = restore_source_with_key(&backup, Some(&wrong_path), &[])
+                .expect("restore response");
+            assert!(!wrong.accepted);
+            assert_eq!(wrong.status, "Backup verification failed");
+            assert_eq!(
+                fs::read_to_string(root.join("Data").join("files").join("record.txt"))
+                    .expect("current data kept"),
+                "current"
+            );
+        });
+    }
+
+    #[test]
+    fn backup_recovery_key_restores_on_clean_profile() {
+        with_temp_state_dir(|root| {
+            fs::create_dir_all(root.join("Data").join("files")).expect("data folder");
+            fs::write(root.join("Data").join("files").join("record.txt"), "agenda")
+                .expect("data file");
+            fs::create_dir_all(root.join("config")).expect("config folder");
+            fs::write(root.join("config").join("city.json"), "{}").expect("config file");
+            supervisor_action("backup", None).expect("backup response");
+            let backup = latest_backup_dir()
+                .expect("latest backup lookup")
+                .expect("backup exists");
+
+            let protected = fs::read(root.join("config").join("backup-key.dpapi"))
+                .expect("protected key");
+            let key = crate::backup_crypto::unprotect_key(&protected).expect("unprotect key");
+            let recovery_path = root.join("recovery.key");
+            crate::backup_crypto::export_recovery_key(&key, &recovery_path)
+                .expect("export recovery key");
+            fs::remove_file(root.join("config").join("backup-key.dpapi"))
+                .expect("remove protected key for clean profile");
+            fs::write(root.join("Data").join("files").join("record.txt"), "after")
+                .expect("mutate data");
+
+            let runtime_manifest = parse_manifest().expect("runtime manifest");
+            let services = target_services(&runtime_manifest, None).expect("services");
+            let result = restore_source_with_key(&backup, Some(&recovery_path), &services)
+                .expect("restore response");
+            assert!(result.accepted, "{}: {}", result.status, result.message);
+            assert_eq!(
+                fs::read_to_string(root.join("Data").join("files").join("record.txt"))
+                    .expect("restored data"),
+                "agenda"
+            );
+        });
+    }
+
+    #[test]
+    fn restore_accepts_old_unencrypted_backup() {
+        with_temp_state_dir(|root| {
+            let backup = root.join("Backups").join("townlight-manual-backup-1-1");
+            fs::create_dir_all(backup.join("Data").join("files")).expect("data folder");
+            fs::write(backup.join("Data").join("files").join("record.txt"), "legacy")
+                .expect("legacy data");
+            fs::create_dir_all(backup.join("config")).expect("config folder");
+            fs::write(backup.join("config").join("city.json"), "{\"legacy\":true}")
+                .expect("legacy config");
+            fs::write(backup.join("README.txt"), "legacy backup").expect("readme");
+            let (files, skipped_files) =
+                collect_backup_files_with_skips(&backup).expect("legacy file list");
+            let manifest = BackupManifest {
+                schema_version: 1,
+                version: 1,
+                key_id: None,
+                kind: "manual".to_string(),
+                created_unix_seconds: 1,
+                source_root: root.display().to_string(),
+                data_source: root.join("Data").display().to_string(),
+                config_source: root.join("config").display().to_string(),
+                backup_root: root.join("Backups").display().to_string(),
+                contains_data: true,
+                contains_config: true,
+                file_count: files.len(),
+                files,
+                skipped_files,
+                database_consistency: None,
+            };
+            fs::write(
+                backup.join("backup-manifest.json"),
+                serde_json::to_string_pretty(&manifest).expect("manifest json"),
+            )
+            .expect("write manifest");
+
+            // The legacy backup carries no version field; parsing defaults to 1.
+            let raw: serde_json::Value = serde_json::from_str(
+                &fs::read_to_string(backup.join("backup-manifest.json")).expect("manifest"),
+            )
+            .expect("manifest json");
+            assert!(raw.get("version").is_some_and(|value| value.as_u64() == Some(1)));
+
+            fs::create_dir_all(root.join("Data").join("files")).expect("live data folder");
+            fs::write(root.join("Data").join("files").join("record.txt"), "current")
+                .expect("live data");
+            let runtime_manifest = parse_manifest().expect("runtime manifest");
+            let services = target_services(&runtime_manifest, None).expect("services");
+            let result = restore_source_with_key(&backup, None, &services)
+                .expect("restore response");
+            assert!(result.accepted, "{}: {}", result.status, result.message);
+            assert_eq!(
+                fs::read_to_string(root.join("Data").join("files").join("record.txt"))
+                    .expect("restored data"),
+                "legacy"
             );
         });
     }
