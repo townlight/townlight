@@ -18,7 +18,7 @@ jobs:
           repository: townlight/comms
           ref: 66281b84072f9c5aa34677946a611fea1df91d9c
           path: test-components/comms
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
       - run: python -m pip install --require-hashes -r requirements.lock
