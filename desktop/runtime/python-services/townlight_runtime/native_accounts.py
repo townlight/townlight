@@ -6,6 +6,7 @@ unmapped SQL accounts are collisions, not permission to overwrite their roles.
 import json
 import secrets
 import uuid
+from pathlib import Path
 
 import sqlalchemy as sa
 from fastapi_users.password import PasswordHelper
@@ -17,7 +18,13 @@ accounts = sa.Table("native_account_links", metadata,
     sa.Column("email", sa.Text, primary_key=True),
     sa.Column("user_id", sa.Uuid, sa.ForeignKey(User.id), nullable=False, unique=True),
     sa.Column("native_role", sa.Text, nullable=False))
-ROLES = {"local-admin", "city-staff", "clerk", "records-staff", "code-staff"}
+# Written from Core's registry by scripts/generate-staff-roles.py. The copy in
+# townlight_runtime is package data, so this path also resolves in the payload.
+ROLES = frozenset(
+    json.loads(
+        Path(__file__).with_name("staff_roles.json").read_text(encoding="utf-8")
+    )
+)
 
 
 def account_snapshot(root):

@@ -10,6 +10,22 @@ use crate::first_run::{self, SavedFirstAdminRecord};
 
 const SESSION_DURATION_SECONDS: u64 = 12 * 60 * 60;
 
+/// The one staff role registry, written from `townlight_core.auth.roles` by
+/// `scripts/generate-staff-roles.py`. `"*"` in `modules` means every module.
+const STAFF_ROLES_JSON: &str = include_str!("../resources/staff-roles.json");
+
+#[derive(Deserialize)]
+struct StaffRoleEntry {
+    modules: Vec<String>,
+}
+
+fn staff_roles() -> &'static HashMap<String, StaffRoleEntry> {
+    static ROLES: OnceLock<HashMap<String, StaffRoleEntry>> = OnceLock::new();
+    ROLES.get_or_init(|| {
+        serde_json::from_str(STAFF_ROLES_JSON).expect("embedded staff role registry is valid")
+    })
+}
+
 /// Sign-in throttle: after this many consecutive failed passcode attempts for
 /// one email, further attempts are rejected for SIGN_IN_COOLDOWN_SECONDS.
 const SIGN_IN_MAX_FAILURES: u32 = 5;
@@ -264,10 +280,8 @@ fn normalize_email(email: &str) -> String {
 }
 
 fn valid_staff_role(role: &str) -> bool {
-    matches!(
-        role,
-        "city-staff" | "clerk" | "records-staff" | "code-staff"
-    )
+    // Every registry role except local-admin (the separate first-run record).
+    role != "local-admin" && staff_roles().contains_key(role)
 }
 
 fn read_staff_users() -> Result<Vec<StaffUserRecord>, String> {
@@ -548,30 +562,18 @@ pub(crate) fn domain_public_proof() -> Result<String, String> {
     )
 }
 
-fn role_module_ids(role: &str) -> Option<&'static [&'static str]> {
-    match role {
-        "local-admin" | "city-staff" => None,
-        "clerk" => Some(&[
-            "townlight_meetings",
-            "townlight_notice",
-            "townlight_access",
-            "townlight_comms",
-            "townlight_parks",
-            "townlight_utilities",
-            "townlight_library",
-            "townlight_elections",
-            "townlight_311",
-        ]),
-        "records-staff" => Some(&["townlight_records"]),
-        "code-staff" => Some(&["townlight_code"]),
-        _ => Some(&[]),
-    }
+fn role_module_ids(role: &str) -> Option<&'static [String]> {
+    staff_roles().get(role).map(|entry| entry.modules.as_slice())
 }
 
 pub fn role_allows_module(role: &str, module_id: &str) -> bool {
-    role_module_ids(role)
-        .map(|modules| modules.iter().any(|candidate| candidate == &module_id))
-        .unwrap_or(true)
+    match role_module_ids(role) {
+        Some(modules) => modules
+            .iter()
+            .any(|candidate| candidate == module_id || candidate == "*"),
+        // Unknown role: deny, matching the old explicit-empty default.
+        None => false,
+    }
 }
 
 pub fn role_allows_modules(role: &str, module_ids: &[&str], allow_any: bool) -> bool {
@@ -871,6 +873,33 @@ mod tests {
         assert!(role_allows_module("clerk", "townlight_access"));
         assert!(role_allows_module("clerk", "townlight_311"));
         assert!(!role_allows_module("records-staff", "townlight_311"));
+    }
+
+    #[test]
+    fn role_registry_is_the_one_source_for_staff_roles() {
+        // Every registry role except local-admin is a valid staff role.
+        for role in staff_roles().keys() {
+            assert_eq!(valid_staff_role(role), role != "local-admin");
+        }
+        for legacy in ["city-staff", "clerk", "records-staff", "code-staff"] {
+            assert!(valid_staff_role(legacy));
+        }
+        assert!(!valid_staff_role("not-a-role"));
+    }
+
+    #[test]
+    fn role_wildcard_grants_every_module_and_unknown_roles_are_denied() {
+        assert!(role_allows_module("city-staff", "townlight_anything"));
+        assert!(role_allows_module("local-admin", "townlight_anything"));
+        assert!(!role_allows_module("unknown-role", "townlight_records"));
+        assert_eq!(
+            role_module_ids("records-staff"),
+            Some(&["townlight_records".to_string()][..])
+        );
+        assert_eq!(
+            role_module_ids("code-staff"),
+            Some(&["townlight_code".to_string()][..])
+        );
     }
 
     #[test]
