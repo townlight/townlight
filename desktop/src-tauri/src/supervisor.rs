@@ -4180,6 +4180,88 @@ fn restore_source_with_key(
     outcome
 }
 
+/// Case-insensitive, separator-insensitive test for `path` living inside `root`.
+fn path_is_within(path: &Path, root: &Path) -> bool {
+    let normalize = |value: &Path| {
+        value
+            .to_string_lossy()
+            .replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_lowercase()
+    };
+    let path = normalize(path);
+    let root = normalize(root);
+    !root.is_empty() && (path == root || path.starts_with(&format!("{root}\\")))
+}
+
+/// Saves the raw backup key as a recovery key file at an admin-chosen path.
+/// The caller must have verified the local-admin role. The key file is a
+/// secret, so this refuses paths inside the live data root or backup folder.
+pub fn export_recovery_key_file(path: &Path) -> Result<(), String> {
+    if !path.is_absolute() {
+        return Err("Choose an absolute path for the recovery key file.".to_string());
+    }
+    if path
+        .components()
+        .any(|component| matches!(component, std::path::Component::ParentDir))
+    {
+        return Err("The recovery key path cannot contain '..'".to_string());
+    }
+    if path_is_within(path, &data_root()) || path_is_within(path, &backup_root()) {
+        return Err(
+            "Save the recovery key somewhere else, outside the Townlight data folder and backup folder."
+                .to_string(),
+        );
+    }
+    let key = load_or_create_backup_key()?;
+    backup_crypto::export_recovery_key(&key, path)
+}
+
+/// Resolves a backup id (the backup folder name) to a backup folder under the
+/// configured backup root. Rejects separators and `..` so an id can never
+/// escape the backup folder.
+fn backup_path_for_id(backup_id: &str) -> Result<PathBuf, String> {
+    let trimmed = backup_id.trim();
+    if trimmed.is_empty()
+        || trimmed == "."
+        || trimmed == ".."
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+    {
+        return Err("Choose a Townlight backup folder, not an arbitrary path.".to_string());
+    }
+    let root = backup_root();
+    let candidate = root.join(trimmed);
+    if !candidate.is_dir() || !candidate.join("backup-manifest.json").is_file() {
+        return Err(format!(
+            "No Townlight backup named {trimmed} was found under {}.",
+            root.display()
+        ));
+    }
+    Ok(candidate)
+}
+
+/// Restores a named backup using the admin's recovery key file, for a clean PC
+/// that has no DPAPI-protected backup key. The caller must have verified the
+/// local-admin role.
+pub fn restore_backup_with_recovery_key_file(
+    backup_id: &str,
+    recovery_key_path: &Path,
+) -> Result<SupervisorActionResult, String> {
+    if !recovery_key_path.is_file() {
+        return Err(format!(
+            "Could not find the recovery key file {}.",
+            recovery_key_path.display()
+        ));
+    }
+    let source = backup_path_for_id(backup_id)?;
+    let _lifecycle = crate::profile_gate::lifecycle()?;
+    let manifest = parse_manifest()?;
+    validate_manifest(&manifest)?;
+    let services = target_services(&manifest, None)?;
+    restore_source_with_key(&source, Some(recovery_key_path), &services)
+}
+
 fn uninstall_action(services: &[&ServiceDefinition]) -> Result<SupervisorActionResult, String> {
     stop_data_writers_for_snapshot()?;
     let final_backup = create_backup("final-uninstall")?;
@@ -6289,6 +6371,68 @@ mod tests {
                     .expect("restored data"),
                 "agenda"
             );
+        });
+    }
+
+    #[test]
+    fn restore_with_recovery_key_file_uses_backup_id() {
+        with_temp_state_dir(|root| {
+            fs::create_dir_all(root.join("Data").join("files")).expect("data folder");
+            fs::write(root.join("Data").join("files").join("record.txt"), "agenda")
+                .expect("data file");
+            fs::create_dir_all(root.join("config")).expect("config folder");
+            fs::write(root.join("config").join("city.json"), "{}").expect("config file");
+            supervisor_action("backup", None).expect("backup response");
+            let backup = latest_backup_dir()
+                .expect("latest backup lookup")
+                .expect("backup exists");
+            let backup_id = backup
+                .file_name()
+                .expect("backup folder name")
+                .to_string_lossy()
+                .to_string();
+
+            let protected =
+                fs::read(root.join("config").join("backup-key.dpapi")).expect("protected key");
+            let key = crate::backup_crypto::unprotect_key(&protected).expect("unprotect key");
+            let recovery_path = root.join("recovery.key");
+            crate::backup_crypto::export_recovery_key(&key, &recovery_path)
+                .expect("export recovery key");
+            fs::remove_file(root.join("config").join("backup-key.dpapi"))
+                .expect("remove protected key for clean profile");
+            fs::write(root.join("Data").join("files").join("record.txt"), "after")
+                .expect("mutate data");
+
+            let result = restore_backup_with_recovery_key_file(&backup_id, &recovery_path)
+                .expect("restore response");
+            assert!(result.accepted, "{}: {}", result.status, result.message);
+            assert_eq!(
+                fs::read_to_string(root.join("Data").join("files").join("record.txt"))
+                    .expect("restored data"),
+                "agenda"
+            );
+
+            let escaped = restore_backup_with_recovery_key_file("..\\outside", &recovery_path)
+                .err()
+                .expect("backup id cannot escape the backup folder");
+            assert!(escaped.contains("not an arbitrary path") || escaped.contains("No Townlight backup"));
+        });
+    }
+
+    #[test]
+    fn recovery_key_export_refuses_paths_inside_the_profile() {
+        with_temp_state_dir(|root| {
+            fs::create_dir_all(root.join("Data")).expect("data folder");
+            fs::create_dir_all(root.join("config")).expect("config folder");
+            let inside_data = root.join("Data").join("recovery.key");
+            let inside_backup = root.join("Backups").join("recovery.key");
+            assert!(export_recovery_key_file(&inside_data).is_err());
+            assert!(export_recovery_key_file(&inside_backup).is_err());
+
+            let outside = root.join("recovery.key");
+            export_recovery_key_file(&outside).expect("export outside the profile");
+            let contents = fs::read_to_string(&outside).expect("recovery key contents");
+            assert!(contents.starts_with(crate::backup_crypto::RECOVERY_HEADER));
         });
     }
 
