@@ -179,9 +179,9 @@ Do not restore old `installer/dist` artifacts unless the maintainers explicitly 
 
 ## Why are some modules called "Townlight Courts" and others bare "Townlight Courts"?
 
-Both names refer to the same thing: Townlight Courts, a planned specialized-tier module. The "Assist" / "Bridge" / "Research" suffix is the canonical product name when the module needs to be clearly described as a copilot or bridge, not a system-of-record replacement. The bare name is the casual reference used in tier rollout lists. [CONSISTENCY.md](https://github.com/townlight/townlight/blob/main/CONSISTENCY.md) section 3 documents this convention.
+Both names refer to the same thing: Townlight Courts, a planned specialized-tier module. The "Assist" / "Bridge" / "Research" suffix is the canonical product name when the module is named in product and scope material. The bare name is the casual reference used in tier rollout lists. [CONSISTENCY.md](https://github.com/townlight/townlight/blob/main/CONSISTENCY.md) section 3 documents this convention.
 
-Townlight is deliberately not a system-of-record replacement for ERP, utility billing, permitting, CAD/RMS, or court case management. The "Assist" naming is the suite's way of being explicit about that scope boundary.
+Townlight is the city's system of record for the work it covers, including ERP, utility billing, permitting, CAD/RMS, and courts (see [CHARTER.md](https://github.com/townlight/townlight/blob/main/CHARTER.md) section 2). The "Assist" naming is a product name, not a limit on that scope.
 
 ## Is air-gapped deployment supported today?
 
