@@ -15,6 +15,7 @@ proves:
 from __future__ import annotations
 
 import importlib.util
+import logging
 import os
 import sys
 from datetime import datetime
@@ -46,19 +47,19 @@ _MISSING_MODULE_FEATURES = [
     if not _module_available(name)
 ]
 
-pytestmark = [
-    pytest.mark.skipif(
-        not PG_URL,
-        reason="TOWNLIGHT_RUNTIME_TEST_PG_URL is not set; these tests need a disposable "
-        "PostgreSQL database for upgrade_to_head()",
-    ),
-    pytest.mark.skipif(
-        bool(_MISSING_MODULE_FEATURES),
-        reason="needs the Phase 2 module release (missing: "
-        + ", ".join(_MISSING_MODULE_FEATURES)
-        + "); the pinned library/elections refs predate it",
-    ),
-]
+# Only the tests that open a real PostgreSQL store need these marks; the
+# self-approval tests below use a fake repository type and run anywhere.
+_needs_postgres = pytest.mark.skipif(
+    not PG_URL,
+    reason="TOWNLIGHT_RUNTIME_TEST_PG_URL is not set; these tests need a disposable "
+    "PostgreSQL database for upgrade_to_head()",
+)
+_needs_module_release = pytest.mark.skipif(
+    bool(_MISSING_MODULE_FEATURES),
+    reason="needs the Phase 2 module release (missing: "
+    + ", ".join(_MISSING_MODULE_FEATURES)
+    + "); the pinned library/elections refs predate it",
+)
 
 _TABLES = (
     "townlight_core_source_links",
@@ -101,6 +102,8 @@ def _principals():
 
 @pytest.fixture(scope="session", autouse=True)
 def _core_schema():
+    if not PG_URL:
+        return
     engine = sa.create_engine(PG_URL)
     try:
         with engine.connect() as connection:
@@ -118,6 +121,8 @@ def _core_schema():
 
 @pytest.fixture(autouse=True)
 def _clean_tables():
+    if not PG_URL:
+        return
     engine = sa.create_engine(PG_URL)
     try:
         with engine.begin() as connection:
@@ -263,6 +268,8 @@ def _assert_same_history(before, after):
             )
 
 
+@_needs_module_release
+@_needs_postgres
 def test_postgres_chosen_when_available(tmp_path, engine):
     from civicelections.publication_pg import ElectionPublicationPgRepository
     from civiclibrary.publication_pg import LibraryPublicationPgRepository
@@ -278,6 +285,8 @@ def test_postgres_chosen_when_available(tmp_path, engine):
     assert elections.designated_officials == DESIGNATED
 
 
+@_needs_module_release
+@_needs_postgres
 def test_sqlite_when_postgres_packages_missing(tmp_path, engine, monkeypatch):
     from civicelections.publication import ElectionPublicationRepository
     from civiclibrary.publication import LibraryPublicationRepository
@@ -297,6 +306,8 @@ def test_sqlite_when_postgres_packages_missing(tmp_path, engine, monkeypatch):
     assert type(elections) is ElectionPublicationRepository
 
 
+@_needs_module_release
+@_needs_postgres
 def test_library_one_time_copy_keeps_history_and_sha256(tmp_path, engine):
     _principals()
     from civiclibrary.publication_pg import LibraryPublicationPgRepository
@@ -322,6 +333,8 @@ def test_library_one_time_copy_keeps_history_and_sha256(tmp_path, engine):
     assert department_pg_switch.marker_path(sqlite_path).is_file()
 
 
+@_needs_module_release
+@_needs_postgres
 def test_elections_one_time_copy_keeps_history_and_sha256(tmp_path, engine):
     _principals()
     from civicelections.publication_pg import ElectionPublicationPgRepository
@@ -346,6 +359,8 @@ def test_elections_one_time_copy_keeps_history_and_sha256(tmp_path, engine):
     assert department_pg_switch.marker_path(sqlite_path).is_file()
 
 
+@_needs_module_release
+@_needs_postgres
 def test_second_start_copies_nothing(tmp_path, engine, monkeypatch):
     _principals()
     import civiclibrary.migrate_sqlite_to_pg as migrate_module
@@ -375,6 +390,8 @@ def test_second_start_copies_nothing(tmp_path, engine, monkeypatch):
     assert revisions == 3
 
 
+@_needs_module_release
+@_needs_postgres
 def test_failed_copy_writes_no_marker_and_keeps_sqlite(
     tmp_path, engine, monkeypatch
 ):
@@ -401,3 +418,114 @@ def test_failed_copy_writes_no_marker_and_keeps_sqlite(
             )
         ).scalar()
     assert revisions == 0
+
+
+# --- the city self-approval setting (no database needed) ------------------
+#
+# ``TOWNLIGHT_SELF_APPROVAL`` is one city setting for Library, Utilities and
+# Elections.  These tests swap in a recording store type, so they run without
+# a PostgreSQL database and without the Phase 2 module release.
+
+
+class _RecordingRepository:
+    """Stand-in PostgreSQL store that records the keywords it was built with."""
+
+    def __init__(self, *args, **kwargs):
+        self.args = args
+        self.kwargs = kwargs
+
+
+@pytest.fixture()
+def recorded(monkeypatch):
+    """Record the keywords each department store was constructed with."""
+    calls = {}
+
+    def fake_migrate(path, engine):
+        return {"inserted": 0}
+
+    def factory(scope):
+        class Recording(_RecordingRepository):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                calls[scope] = kwargs
+
+        return Recording, fake_migrate
+
+    monkeypatch.setattr(department_pg_switch, "_postgres_imports", factory)
+    return calls
+
+
+@pytest.fixture()
+def fake_engine():
+    engine = sa.create_engine("sqlite://")
+    try:
+        yield engine
+    finally:
+        engine.dispose()
+
+
+def _open_all_stores(tmp_path, engine):
+    """Open all three PostgreSQL stores; the SQLite paths never exist."""
+    department_pg_switch.open_library_store(tmp_path / "library.sqlite3", engine=engine)
+    department_pg_switch.open_utilities_store(
+        tmp_path / "utilities.sqlite3", object(), engine=engine
+    )
+    department_pg_switch.open_elections_store(
+        tmp_path / "elections.sqlite3", DESIGNATED, engine=engine
+    )
+
+
+def test_self_approval_unset_passes_no_keyword(tmp_path, fake_engine, recorded, monkeypatch):
+    monkeypatch.delenv("TOWNLIGHT_SELF_APPROVAL", raising=False)
+
+    _open_all_stores(tmp_path, fake_engine)
+
+    assert recorded == {"library": {}, "utilities": {}, "elections": {}}
+
+
+def test_self_approval_allow_passes_through(tmp_path, fake_engine, recorded, monkeypatch):
+    monkeypatch.setenv("TOWNLIGHT_SELF_APPROVAL", "  Allow  ")
+
+    _open_all_stores(tmp_path, fake_engine)
+
+    expected = {"self_approval_policy": "allow"}
+    assert recorded == {
+        "library": expected,
+        "utilities": expected,
+        "elections": expected,
+    }
+
+
+def test_self_approval_prohibit_passes_through(tmp_path, fake_engine, recorded, monkeypatch):
+    monkeypatch.setenv("TOWNLIGHT_SELF_APPROVAL", "prohibit")
+
+    _open_all_stores(tmp_path, fake_engine)
+
+    expected = {"self_approval_policy": "prohibit"}
+    assert recorded == {
+        "library": expected,
+        "utilities": expected,
+        "elections": expected,
+    }
+
+
+def test_self_approval_bad_value_fails_closed_with_warning(
+    tmp_path, fake_engine, recorded, monkeypatch, caplog
+):
+    monkeypatch.setenv("TOWNLIGHT_SELF_APPROVAL", "sometimes")
+
+    with caplog.at_level(
+        logging.WARNING, logger="townlight_runtime.department_pg_switch"
+    ):
+        _open_all_stores(tmp_path, fake_engine)
+
+    expected = {"self_approval_policy": "prohibit"}
+    assert recorded == {
+        "library": expected,
+        "utilities": expected,
+        "elections": expected,
+    }
+    assert any(
+        "TOWNLIGHT_SELF_APPROVAL" in record.getMessage()
+        for record in caplog.records
+    )

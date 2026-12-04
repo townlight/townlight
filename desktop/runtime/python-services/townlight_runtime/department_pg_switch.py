@@ -34,6 +34,33 @@ logger = logging.getLogger(__name__)
 _DATABASE_ENV = "DATABASE_URL"
 _MARKER_SUFFIX = ".pg-copy-done.json"
 _MARKER_VERSION = 1
+_SELF_APPROVAL_ENV = "TOWNLIGHT_SELF_APPROVAL"
+_SELF_APPROVAL_VALUES = ("allow", "prohibit")
+
+
+def _self_approval_kwargs() -> dict[str, str]:
+    """Return the city's self-approval answer for the PostgreSQL stores.
+
+    ``TOWNLIGHT_SELF_APPROVAL`` is one setting for all three departments.
+    ``allow`` and ``prohibit`` pass through to the store.  An unset or empty
+    value returns no keyword, so each store keeps its own default and older
+    store builds, whose constructors reject the keyword, keep working.  Any
+    other value is a typo or a stray value and fails closed to ``prohibit``
+    with a logged warning.
+    """
+    configured = os.environ.get(_SELF_APPROVAL_ENV)
+    value = (configured or "").strip().lower()
+    if not value:
+        return {}
+    if value in _SELF_APPROVAL_VALUES:
+        return {"self_approval_policy": value}
+    logger.warning(
+        "Unrecognized %s value %r; using %r so nobody can approve their own work",
+        _SELF_APPROVAL_ENV,
+        configured,
+        "prohibit",
+    )
+    return {"self_approval_policy": "prohibit"}
 
 
 def _sync_database_url(url: str) -> str:
@@ -188,7 +215,7 @@ def open_utilities_store(
                 "postgres",
                 "PostgreSQL is available and the Utilities PostgreSQL store is installed",
             )
-            return repository_type(selected, bridge)
+            return repository_type(selected, bridge, **_self_approval_kwargs())
         missing = "the one-time copy of the Utilities SQLite store into PostgreSQL failed"
     elif selected is None:
         missing = "DATABASE_URL is not set to a PostgreSQL connection string"
@@ -225,7 +252,7 @@ def open_library_store(
                 "postgres",
                 "PostgreSQL is available and the Library PostgreSQL store is installed",
             )
-            return repository_type(selected)
+            return repository_type(selected, **_self_approval_kwargs())
         missing = "the one-time copy of the Library SQLite store into PostgreSQL failed"
     elif selected is None:
         missing = "DATABASE_URL is not set to a PostgreSQL connection string"
@@ -264,7 +291,7 @@ def open_elections_store(
                 "postgres",
                 "PostgreSQL is available and the Elections PostgreSQL store is installed",
             )
-            return repository_type(selected, officials)
+            return repository_type(selected, officials, **_self_approval_kwargs())
         missing = "the one-time copy of the Elections SQLite store into PostgreSQL failed"
     elif selected is None:
         missing = "DATABASE_URL is not set to a PostgreSQL connection string"
