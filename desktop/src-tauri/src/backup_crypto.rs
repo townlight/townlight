@@ -10,10 +10,12 @@
 //! HMAC-SHA256 tag keyed by a separate MAC key derived from the backup key
 //! under a fixed label (not the file-encryption key use), so the manifest's
 //! version, key id, and file list are authenticated. The key lives next to the
-//! config wrapped with Windows DPAPI (local-machine scope), so a restore on the
-//! same host can unlock it without a prompt. The admin can export the raw key
-//! as a recovery key file and use it to restore on a clean PC. A wrong key or a
-//! changed backup fails the GCM tag or manifest MAC check and is refused.
+//! config: on Windows it is wrapped with DPAPI (local-machine scope), and on
+//! Linux it is kept in a 0600 key file that only the Townlight service user can
+//! read. Either way a restore on the same host can unlock it without a prompt.
+//! The admin can export the raw key as a recovery key file and use it to
+//! restore on a clean PC. A wrong key or a changed backup fails the GCM tag or
+//! manifest MAC check and is refused.
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
@@ -30,6 +32,8 @@ pub const NONCE_LEN: usize = 12;
 pub const FILE_MAGIC: &[u8; 8] = b"TLENC002";
 /// Header of a recovery key file.
 pub const RECOVERY_HEADER: &str = "TOWNLIGHT-RECOVERY-KEY-V1";
+/// Magic prefix of the local key file used on non-Windows hosts.
+pub const LOCAL_KEY_MAGIC: &[u8; 8] = b"TLKEY001";
 /// Fixed label used to derive the manifest MAC key from the backup key.
 const MANIFEST_MAC_LABEL: &[u8] = b"TOWNLIGHT-BACKUP-MANIFEST-MAC-V1";
 
@@ -99,13 +103,12 @@ pub fn protect_key(key: &BackupKey) -> Result<Vec<u8>, String> {
     Ok(protected)
 }
 
-/// Writes a key to a byte buffer encrypted with Windows DPAPI.
+/// Wraps the key for the local key file on non-Windows hosts. The raw key is
+/// not encrypted here; the protection is the 0600 file mode that only the
+/// Townlight service user can read.
 #[cfg(not(windows))]
-pub fn protect_key(_key: &BackupKey) -> Result<Vec<u8>, String> {
-    Err(
-        "Backup key protection is not supported on this platform; Windows DPAPI is required."
-            .to_string(),
-    )
+pub fn protect_key(key: &BackupKey) -> Result<Vec<u8>, String> {
+    Ok(wrap_local_key(key))
 }
 
 /// Unwraps a DPAPI-protected key buffer back to the raw key.
@@ -142,13 +145,38 @@ pub fn unprotect_key(protected: &[u8]) -> Result<BackupKey, String> {
     Ok(key)
 }
 
-/// Unwraps a DPAPI-protected key buffer back to the raw key.
+/// Reads the raw key back from the non-Windows local key file format.
 #[cfg(not(windows))]
-pub fn unprotect_key(_protected: &[u8]) -> Result<BackupKey, String> {
-    Err(
-        "Backup key protection is not supported on this platform; Windows DPAPI is required."
-            .to_string(),
-    )
+pub fn unprotect_key(protected: &[u8]) -> Result<BackupKey, String> {
+    unwrap_local_key(protected)
+}
+
+/// Wraps a key in the local key file format: the [`LOCAL_KEY_MAGIC`] prefix
+/// followed by the 32 raw key bytes. Built the same way on every platform so
+/// the format is testable on Windows.
+pub fn wrap_local_key(key: &BackupKey) -> Vec<u8> {
+    let mut wrapped = Vec::with_capacity(LOCAL_KEY_MAGIC.len() + KEY_LEN);
+    wrapped.extend_from_slice(LOCAL_KEY_MAGIC);
+    wrapped.extend_from_slice(key);
+    wrapped
+}
+
+/// Unwraps a local key file buffer back to the raw key, checking the magic
+/// prefix and the exact length.
+pub fn unwrap_local_key(bytes: &[u8]) -> Result<BackupKey, String> {
+    if bytes.len() != LOCAL_KEY_MAGIC.len() + KEY_LEN {
+        return Err(format!(
+            "The backup key file has an unexpected length ({} bytes; expected {}).",
+            bytes.len(),
+            LOCAL_KEY_MAGIC.len() + KEY_LEN
+        ));
+    }
+    if &bytes[..LOCAL_KEY_MAGIC.len()] != LOCAL_KEY_MAGIC {
+        return Err("The backup key file has an unrecognized format.".to_string());
+    }
+    let mut key = [0_u8; KEY_LEN];
+    key.copy_from_slice(&bytes[LOCAL_KEY_MAGIC.len()..]);
+    Ok(key)
 }
 
 /// HMAC-SHA256 built from the `sha2` crate (there is no separate `hmac`
@@ -451,5 +479,41 @@ mod tests {
         let protected = protect_key(&key).expect("protect");
         assert_ne!(protected, key);
         assert_eq!(unprotect_key(&protected).expect("unprotect"), key);
+    }
+
+    #[test]
+    fn backup_key_wrap_round_trips() {
+        let key = generate_key().expect("key");
+        let wrapped = wrap_local_key(&key);
+        assert_eq!(&wrapped[..LOCAL_KEY_MAGIC.len()], LOCAL_KEY_MAGIC);
+        assert_eq!(wrapped.len(), LOCAL_KEY_MAGIC.len() + KEY_LEN);
+        assert_eq!(unwrap_local_key(&wrapped).expect("unwrap"), key);
+    }
+
+    #[test]
+    fn backup_key_wrap_rejects_wrong_magic() {
+        let key = generate_key().expect("key");
+        let mut wrapped = wrap_local_key(&key);
+        wrapped[0] ^= 0xff;
+        let error = unwrap_local_key(&wrapped).expect_err("wrong magic must fail");
+        assert!(error.contains("unrecognized format"));
+    }
+
+    #[test]
+    fn backup_key_wrap_rejects_short_buffer() {
+        let key = generate_key().expect("key");
+        let wrapped = wrap_local_key(&key);
+        let short = &wrapped[..wrapped.len() - 1];
+        let error = unwrap_local_key(short).expect_err("short buffer must fail");
+        assert!(error.contains("unexpected length"));
+    }
+
+    #[test]
+    fn backup_key_wrap_rejects_long_buffer() {
+        let key = generate_key().expect("key");
+        let mut wrapped = wrap_local_key(&key);
+        wrapped.push(0);
+        let error = unwrap_local_key(&wrapped).expect_err("long buffer must fail");
+        assert!(error.contains("unexpected length"));
     }
 }
