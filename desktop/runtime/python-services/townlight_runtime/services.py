@@ -11,7 +11,7 @@ from typing import Any
 
 from sqlalchemy import create_engine, text
 
-from townlight_runtime import __version__
+from townlight_runtime import __version__, spine_status
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 15480
@@ -206,6 +206,7 @@ def health_payload() -> dict[str, Any]:
         "product_profile": profile,
         "modules": modules,
         "database": database,
+        "spine": spine_status.status(),
         "local_only": True,
     }
 

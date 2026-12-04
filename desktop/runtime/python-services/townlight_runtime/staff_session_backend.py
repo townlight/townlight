@@ -21,6 +21,8 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from townlight_runtime import spine_status
+
 logger = logging.getLogger(__name__)
 
 MAX_MEMORY_GRANTS = 256
@@ -120,20 +122,26 @@ def create_session_backend(engine=None):
 
         selected = runtime_engine()
     if selected is None:
-        logger.warning(
-            "No PostgreSQL staff-session store is available; staff sign-ins stay in "
-            "this process and do not survive a restart."
+        spine_status.record_fallback(
+            spine_status.SESSION_SCOPE,
+            "memory",
+            "DATABASE_URL is not set to a PostgreSQL connection string",
         )
         return MemorySessionBackend()
     try:
         from townlight_core.auth.session_store import StaffSessionStore
-    except ImportError as exc:
-        logger.warning(
-            "Townlight Core has no StaffSessionStore (%s); staff sign-ins stay in this "
-            "process and do not survive a restart.",
-            exc,
+    except ImportError:
+        spine_status.record_fallback(
+            spine_status.SESSION_SCOPE,
+            "memory",
+            "Townlight Core has no townlight_core.auth.session_store",
         )
         return MemorySessionBackend()
+    spine_status.record_backend(
+        spine_status.SESSION_SCOPE,
+        "durable",
+        "Townlight Core's PostgreSQL StaffSessionStore is available",
+    )
     return DurableSessionBackend(StaffSessionStore(selected))
 
 
