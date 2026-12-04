@@ -2,6 +2,8 @@ import io
 import zipfile
 from townlight_data.public_dataset import PublicField, build_public_dataset
 
+from .budget_staff import line_cents
+
 
 def budget_artifact(row: dict) -> bytes:
     summary = row["reviewed_public_summary"]
@@ -23,8 +25,8 @@ def budget_artifact(row: dict) -> bytes:
             "department": line["department"],
             "account_code": line["account_code"],
             "description": line["description"],
-            "prior_year_cents": int(line["prior_year_cents"]),
-            "proposed_cents": int(line["proposed_cents"]),
+            "prior_year_cents": line_cents(line, "prior_year_cents", "prior_year_amount"),
+            "proposed_cents": line_cents(line, "proposed_cents", "proposed_amount"),
             "fiscal_year": int(row["fiscal_year"]),
         })
 
