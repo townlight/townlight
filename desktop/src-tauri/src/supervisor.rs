@@ -427,12 +427,22 @@ fn backup_format_version_one() -> u16 {
 }
 
 /// The DPAPI-protected backup key lives next to the config.
+#[cfg(windows)]
 fn backup_key_path() -> PathBuf {
     config_dir().join("backup-key.dpapi")
 }
 
-/// Protects a backup key with DPAPI on this PC and writes it to
-/// `config/backup-key.dpapi`. The raw key is never written to disk.
+/// The backup key lives next to the config in a 0600 key file that only the
+/// Townlight service user can read.
+#[cfg(not(windows))]
+fn backup_key_path() -> PathBuf {
+    config_dir().join("backup-key.local")
+}
+
+/// Protects the backup key for this host and writes it next to the config. On
+/// Windows it is wrapped with DPAPI and written to `config/backup-key.dpapi`.
+/// On Unix the wrapped key goes to `config/backup-key.local`, created 0600 in
+/// one step so it is never readable by other users, not even briefly.
 fn write_protected_backup_key(key: &BackupKey) -> Result<(), String> {
     let protected = backup_crypto::protect_key(key)?;
     let path = backup_key_path();
@@ -440,15 +450,74 @@ fn write_protected_backup_key(key: &BackupKey) -> Result<(), String> {
         fs::create_dir_all(parent)
             .map_err(|error| format!("Could not create {}: {error}", parent.display()))?;
     }
-    crate::atomic_io::atomic_write_bytes(&path, &protected)
-        .map_err(|error| format!("Could not write the protected backup key: {error}"))
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        let parent = path
+            .parent()
+            .ok_or_else(|| format!("Could not resolve parent folder for {}", path.display()))?;
+        let file_name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_else(|| "backup-key.local".to_string());
+        let tmp = parent.join(format!(".{file_name}.{}.tmp", std::process::id()));
+        {
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(&tmp)
+                .map_err(|error| format!("Could not open temp file {}: {error}", tmp.display()))?;
+            file.write_all(&protected)
+                .map_err(|error| format!("Could not write temp file {}: {error}", tmp.display()))?;
+            file.sync_all()
+                .map_err(|error| format!("Could not flush temp file {}: {error}", tmp.display()))?;
+        }
+        if let Err(error) = fs::rename(&tmp, &path) {
+            let _ = fs::remove_file(&tmp);
+            return Err(format!(
+                "Could not move {} to {}: {error}",
+                tmp.display(),
+                path.display()
+            ));
+        }
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        crate::atomic_io::atomic_write_bytes(&path, &protected)
+            .map_err(|error| format!("Could not write the protected backup key: {error}"))
+    }
 }
 
 /// Loads the protected backup key, creating and protecting a fresh key if the
-/// host does not have one yet.
+/// host does not have one yet. On Unix the key file is refused unless only the
+/// service user can read or write it.
 fn load_or_create_backup_key() -> Result<BackupKey, String> {
     let path = backup_key_path();
     if path.is_file() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path)
+                .map_err(|error| {
+                    format!(
+                        "Could not inspect the backup key {}: {error}",
+                        path.display()
+                    )
+                })?
+                .permissions()
+                .mode();
+            if mode & 0o077 != 0 {
+                return Err(format!(
+                    "The backup key {} is readable or writable by other users (mode {:o}). Run `chmod 600 {}` and try again.",
+                    path.display(),
+                    mode & 0o777,
+                    path.display()
+                ));
+            }
+        }
         let protected = fs::read(&path).map_err(|error| {
             format!(
                 "Could not read the protected backup key {}: {error}",
@@ -463,7 +532,7 @@ fn load_or_create_backup_key() -> Result<BackupKey, String> {
 }
 
 /// Resolves the key for a backup: an explicit recovery key file wins, then the
-/// host's DPAPI-protected key.
+/// host's local key (DPAPI on Windows, a 0600 key file on Unix).
 fn resolve_backup_key(recovery_key: Option<&Path>) -> Result<BackupKey, String> {
     if let Some(path) = recovery_key {
         let (key, _) = backup_crypto::import_recovery_key(path)?;
@@ -471,6 +540,27 @@ fn resolve_backup_key(recovery_key: Option<&Path>) -> Result<BackupKey, String> 
     }
     let path = backup_key_path();
     if path.is_file() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path)
+                .map_err(|error| {
+                    format!(
+                        "Could not inspect the backup key {}: {error}",
+                        path.display()
+                    )
+                })?
+                .permissions()
+                .mode();
+            if mode & 0o077 != 0 {
+                return Err(format!(
+                    "The backup key {} is readable or writable by other users (mode {:o}). Run `chmod 600 {}` and try again.",
+                    path.display(),
+                    mode & 0o777,
+                    path.display()
+                ));
+            }
+        }
         let protected = fs::read(&path).map_err(|error| {
             format!(
                 "Could not read the protected backup key {}: {error}",
@@ -4788,6 +4878,37 @@ mod tests {
         env::remove_var("TOWNLIGHT_BACKUP_DIR");
         let _ = fs::remove_dir_all(root);
         result
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn backup_key_file_is_created_0600() {
+        use std::os::unix::fs::PermissionsExt;
+        with_temp_state_dir(|_root| {
+            let key = backup_crypto::generate_key().unwrap();
+            write_protected_backup_key(&key).unwrap();
+            let path = backup_key_path();
+            let mode = fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "key file mode was {mode:o}");
+            assert_eq!(load_or_create_backup_key().unwrap(), key);
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn backup_key_file_refuses_group_or_other_access() {
+        use std::os::unix::fs::PermissionsExt;
+        with_temp_state_dir(|_root| {
+            let key = backup_crypto::generate_key().unwrap();
+            write_protected_backup_key(&key).unwrap();
+            let path = backup_key_path();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+            let error = load_or_create_backup_key().expect_err("0644 key file must be refused");
+            assert!(error.contains("chmod 600"), "unexpected error: {error}");
+            assert!(error.contains("backup-key.local"));
+            let error = resolve_backup_key(None).expect_err("0644 key file must be refused");
+            assert!(error.contains("chmod 600"));
+        });
     }
 
     fn write_test_payload_lock(
