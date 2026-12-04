@@ -7,6 +7,7 @@ labels are preserved; import attribution is not invented historical authorship.
 from datetime import datetime, timezone
 from decimal import Decimal
 import hashlib
+import json
 import re
 from pathlib import Path
 import uuid
@@ -170,14 +171,58 @@ async def import_record(session, root, view, actor_id, source_id):
         raise ValueError(f"Imported Records projection is not lossless: {', '.join(changed)}")
 
 
+BACKUP_FILE_MAGIC = b"TLENC002"
+
+
+def backup_matches_source(backup_path: Path, source_bytes: bytes, expected_sha256: str) -> bool:
+    """True when the preserved backup still holds exactly ``source_bytes``.
+
+    Desktop backups before format 3 and test backups are plaintext, so their
+    bytes match directly. Format 3 encrypts every payload file (only
+    ``README.txt`` stays plaintext) and writes each file's *plaintext* size and
+    SHA-256 into ``backup-manifest.json``. The supervisor authenticates that
+    manifest, including every file's GCM tag, before it starts this importer,
+    so the recorded entry is the preserved backup evidence for those files.
+    """
+
+    try:
+        content = backup_path.read_bytes()
+    except OSError:
+        return False
+    if content == source_bytes:
+        return True
+    if not content.startswith(BACKUP_FILE_MAGIC):
+        return False
+    for parent in backup_path.parents:
+        manifest_path = parent / "backup-manifest.json"
+        if not manifest_path.is_file():
+            continue
+        try:
+            manifest = json.loads(manifest_path.read_bytes())
+            relative_path = backup_path.relative_to(parent).as_posix()
+        except (OSError, ValueError, TypeError):
+            return False
+        if not isinstance(manifest, dict) or type(manifest.get("version")) is not int:
+            return False
+        entries = [entry for entry in manifest.get("files") or []
+                   if isinstance(entry, dict) and entry.get("path") == relative_path]
+        return (manifest["version"] >= 3 and len(entries) == 1
+                and entries[0].get("sha256") == expected_sha256
+                and entries[0].get("size_bytes") == len(source_bytes))
+    return False
+
+
 async def import_snapshot(session, root: Path, expected_sha256: str, backup_path: Path, actor_id):
     """Use a fresh session; commit all normalized rows and receipt, or none.
 
-    The backup must already exist and match exact source bytes. This routine
-    neither stops native writers nor changes the active authority.
+    The backup must already exist and match exact source bytes. Encrypted
+    backups are matched through their authenticated manifest (see
+    :func:`backup_matches_source`). This routine neither stops native writers
+    nor changes the active authority.
     """
     snapshot = preflight(root)
-    if snapshot.source_sha256 != expected_sha256 or backup_path.read_bytes() != snapshot.source_bytes:
+    if (snapshot.source_sha256 != expected_sha256
+            or not backup_matches_source(backup_path, snapshot.source_bytes, expected_sha256)):
         raise ValueError("Import source or verified backup changed; no import accepted.")
     if backup_path.resolve() == snapshot.source_path.resolve():
         raise ValueError("Import requires a separate preserved backup.")
