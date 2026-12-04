@@ -150,6 +150,8 @@ pub struct SavedCityProfile {
     pub time_zone: String,
     pub records_contact: String,
     pub clerk_contact: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub self_approval: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
@@ -455,6 +457,28 @@ fn payload_string_array(
         .collect()
 }
 
+fn parse_self_approval(payload: Option<&serde_json::Value>) -> Result<Option<String>, String> {
+    let Some(raw) = payload.and_then(|value| value.get("selfApproval")) else {
+        return Ok(None);
+    };
+    if raw.is_null() {
+        return Ok(None);
+    }
+    let value = raw
+        .as_str()
+        .ok_or_else(|| "Setup field selfApproval must be \"allow\" or \"prohibit\"".to_string())?;
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    match value {
+        "allow" | "prohibit" => Ok(Some(value.to_string())),
+        _ => Err(format!(
+            "Setup field selfApproval must be \"allow\" or \"prohibit\", got \"{value}\""
+        )),
+    }
+}
+
 fn persist_city_profile(payload: Option<&serde_json::Value>) -> Result<(), String> {
     let profile = SavedCityProfile {
         city_name: payload_string(payload, "cityName")?,
@@ -462,6 +486,7 @@ fn persist_city_profile(payload: Option<&serde_json::Value>) -> Result<(), Strin
         time_zone: payload_string(payload, "timeZone")?,
         records_contact: payload_string(payload, "recordsContact")?,
         clerk_contact: payload_string(payload, "clerkContact")?,
+        self_approval: parse_self_approval(payload)?,
     };
     write_json_file(config_dir().join("city-profile.json"), &profile)
 }
@@ -1409,6 +1434,70 @@ mod tests {
             let result = first_run_action("create-city-profile", Some("city-profile"), None);
             assert!(result.is_err());
             assert!(result.err().expect("error text").contains("cityName"));
+        });
+    }
+
+    #[test]
+    fn city_profile_self_approval_saves_and_loads() {
+        with_temp_state_dir(|_| {
+            mark_setup_ready_for_city_profile_step();
+            let payload = serde_json::json!({
+                "cityName": "Lyons",
+                "state": "Colorado",
+                "timeZone": "America/Denver",
+                "recordsContact": "records@lyons.example.gov",
+                "clerkContact": "clerk@lyons.example.gov",
+                "selfApproval": "allow"
+            });
+            first_run_action("create-city-profile", Some("city-profile"), Some(&payload))
+                .expect("city profile saves");
+            let profile = saved_city_profile()
+                .expect("city profile reads")
+                .expect("city profile exists");
+            assert_eq!(profile.self_approval.as_deref(), Some("allow"));
+        });
+    }
+
+    #[test]
+    fn city_profile_self_approval_missing_in_old_file_loads_as_none() {
+        with_temp_state_dir(|root| {
+            fs::create_dir_all(root.join("config")).expect("config folder");
+            fs::write(
+                root.join("config").join("city-profile.json"),
+                r#"{
+  "city_name": "Lyons",
+  "state": "Colorado",
+  "time_zone": "America/Denver",
+  "records_contact": "records@lyons.example.gov",
+  "clerk_contact": "clerk@lyons.example.gov"
+}
+"#,
+            )
+            .expect("old city profile");
+            let profile = saved_city_profile()
+                .expect("city profile reads")
+                .expect("city profile exists");
+            assert_eq!(profile.self_approval, None);
+        });
+    }
+
+    #[test]
+    fn city_profile_self_approval_bad_value_is_refused() {
+        with_temp_state_dir(|root| {
+            mark_setup_ready_for_city_profile_step();
+            let payload = serde_json::json!({
+                "cityName": "Lyons",
+                "state": "Colorado",
+                "timeZone": "America/Denver",
+                "recordsContact": "records@lyons.example.gov",
+                "clerkContact": "clerk@lyons.example.gov",
+                "selfApproval": "maybe"
+            });
+            let result =
+                first_run_action("create-city-profile", Some("city-profile"), Some(&payload));
+            assert!(result.is_err());
+            assert!(result.err().expect("error text").contains("selfApproval"));
+            assert!(!root.join("config").join("city-profile.json").is_file());
         });
     }
 

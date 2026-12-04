@@ -780,6 +780,7 @@ const state = {
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
     recordsContact: "",
     clerkContact: "",
+    selfApproval: "",
     adminName: "",
     adminEmail: "",
     adminPasscode: ""
@@ -1563,6 +1564,12 @@ function renderSetupFields(step, actionLocked = false) {
         <label>Time zone <input type="text" data-setup-field="timeZone" value="${escapeHtml(state.setupDraft.timeZone)}" /></label>
         <label>Records contact <input type="email" data-setup-field="recordsContact" value="${escapeHtml(state.setupDraft.recordsContact)}" autocomplete="email" /></label>
         <label>Clerk contact <input type="email" data-setup-field="clerkContact" value="${escapeHtml(state.setupDraft.clerkContact)}" autocomplete="email" /></label>
+        <fieldset class="setup-radio-group">
+          <legend>Can one person write and approve the same item?</legend>
+          <label><input type="radio" name="selfApproval" value="allow" data-setup-field="selfApproval" ${state.setupDraft.selfApproval === "allow" ? "checked" : ""} /> Yes - one person may write and approve. Each self-approval is marked in the record.</label>
+          <label><input type="radio" name="selfApproval" value="prohibit" data-setup-field="selfApproval" ${state.setupDraft.selfApproval === "prohibit" ? "checked" : ""} /> No - a second person must approve.</label>
+          <small>Skip this to keep each department's current rule.</small>
+        </fieldset>
       </div>
     `;
   }
@@ -5731,7 +5738,8 @@ function setupPayloadForStep(stepId) {
       state: state.setupDraft.state,
       timeZone: state.setupDraft.timeZone,
       recordsContact: state.setupDraft.recordsContact,
-      clerkContact: state.setupDraft.clerkContact
+      clerkContact: state.setupDraft.clerkContact,
+      selfApproval: state.setupDraft.selfApproval
     };
   }
   if (stepId === "first-admin") {
