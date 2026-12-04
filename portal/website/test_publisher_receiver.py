@@ -9,7 +9,11 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.test import TestCase
+
+from townlight_core.connectors.signed_manifest import KeyRing, PublicationFile, sign_manifest
 
 from .models import Meeting, PublicationCursor
 
@@ -131,3 +135,185 @@ class PublisherReceiverTests(TestCase):
         self.assertEqual(self.post(bundle(), "dataset", 3).json()["status"], "applied")
         self.assertEqual(self.client.get(path).status_code, 404)
         self.assertFalse(Meeting.objects.exists())
+
+
+class SignedManifestReceiverTests(TestCase):
+    """The receiver refuses a publication unless its signed manifest verifies."""
+
+    CITY = "longmont"
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.key_file = self.root / "publisher-sha256"
+        self.token = "Z" * 43
+        self.key_file.write_text(hashlib.sha256(self.token.encode()).hexdigest(), encoding="ascii")
+        self.trust_file = self.root / "trusted-keys.json"
+        self.settings = patch.dict(os.environ, {
+            "TOWNLIGHT_PORTAL_PUBLISHER_TOKEN_SHA256_FILE": str(self.key_file),
+            "TOWNLIGHT_RELEASE_ROOT": str(self.root / "releases"),
+            "TOWNLIGHT_PORTAL_CITY_ID": self.CITY,
+            "TOWNLIGHT_PORTAL_TRUSTED_KEYS_FILE": str(self.trust_file),
+        })
+        self.settings.start()
+        self.addCleanup(self.settings.stop)
+        self.meeting = str(uuid4())
+        self.packet = b"%PDF-1.7\nSigned meeting packet"
+        self.private = Ed25519PrivateKey.generate()
+        self.write_trust(self.private)
+
+    def public_pem(self, private):
+        return private.public_key().public_bytes(
+            serialization.Encoding.PEM,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        ).decode("ascii")
+
+    def write_trust(self, *keys, revoked=()):
+        ring = KeyRing()
+        entries = {}
+        for key in keys:
+            entries[ring.add_key(key.public_key())] = self.public_pem(key)
+        self.trust_file.write_text(json.dumps({
+            "keys": entries,
+            "revoked": [
+                {"key_id": key_id, "reason": "rotated",
+                 "at": "2026-12-03T00:00:00+00:00"}
+                for key_id in revoked
+            ],
+        }), encoding="utf-8")
+
+    def bundle(self, kind, content=None, **changes):
+        data = {"version": 2, "action": "withdraw" if content is None else "publish",
+                "kind": kind, "meeting_id": self.meeting}
+        if content is not None:
+            data.update(title="Council", scheduled_start="2026-11-21T12:00:00-07:00",
+                        artifact_sha256=hashlib.sha256(content).hexdigest(),
+                        artifact_size=len(content))
+            if kind == "packet":
+                data.update(agenda="Public agenda", index=[["Agenda", 3]])
+            else:
+                data.update(media_type="video/mp4")
+        data.update(**changes)
+        manifest_bytes = json.dumps(data).encode()
+        file_name = "packet.pdf" if kind == "packet" else "release.bin"
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("manifest.json", manifest_bytes)
+            if content is not None:
+                archive.writestr(file_name, content)
+        files = [PublicationFile(
+            path="manifest.json", sha256=hashlib.sha256(manifest_bytes).hexdigest())]
+        if content is not None:
+            files.append(PublicationFile(
+                path=file_name, sha256=hashlib.sha256(content).hexdigest()))
+        return buffer.getvalue(), files
+
+    def header(self, files, kind, sequence, *, private=None, city=None, stream=None):
+        manifest = sign_manifest(
+            city_id=city or self.CITY,
+            stream=stream or f"{self.meeting}:{kind}",
+            revision="r1",
+            sequence=sequence,
+            files=files,
+            private_key=private or self.private,
+        )
+        return manifest.model_dump_json()
+
+    def post(self, data, kind, sequence, *, header=None, digest=None):
+        headers = {}
+        if header is not None:
+            headers["HTTP_X_TOWNLIGHT_PUBLICATION_MANIFEST"] = header
+        return self.client.post(f"/townlight/v1/publications/{self.meeting}/{kind}/{sequence}/",
+                                data, secure=True, content_type="application/zip",
+                                HTTP_AUTHORIZATION="Bearer " + self.token,
+                                HTTP_X_TOWNLIGHT_SHA256=digest or hashlib.sha256(data).hexdigest(),
+                                **headers)
+
+    def test_signed_publication_is_applied(self):
+        data, files = self.bundle("packet", self.packet)
+        response = self.post(data, "packet", 1, header=self.header(files, "packet", 1))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "applied")
+        self.assertTrue(Meeting.objects.get().published)
+
+    def test_unsigned_publication_is_refused(self):
+        data, _ = self.bundle("packet", self.packet)
+        response = self.post(data, "packet", 1)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("not signed", response.json()["detail"])
+        self.assertEqual(Meeting.objects.count(), 0)
+        self.assertEqual(PublicationCursor.objects.count(), 0)
+
+    def test_untrusted_key_is_refused(self):
+        other = Ed25519PrivateKey.generate()
+        data, files = self.bundle("packet", self.packet)
+        response = self.post(data, "packet", 1, header=self.header(files, "packet", 1, private=other))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("not trusted", response.json()["detail"])
+        self.assertFalse(Meeting.objects.exists())
+
+    def test_revoked_key_is_refused(self):
+        ring = KeyRing()
+        self.write_trust(self.private, revoked=(ring.add_key(self.private.public_key()),))
+        data, files = self.bundle("packet", self.packet)
+        response = self.post(data, "packet", 1, header=self.header(files, "packet", 1))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("revoked", response.json()["detail"])
+
+    def test_wrong_city_is_refused(self):
+        data, files = self.bundle("packet", self.packet)
+        response = self.post(data, "packet", 1,
+                             header=self.header(files, "packet", 1, city="other-city"))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("city", response.json()["detail"])
+
+    def test_wrong_stream_is_refused(self):
+        data, files = self.bundle("packet", self.packet)
+        response = self.post(data, "packet", 1,
+                             header=self.header(files, "packet", 1, stream="some-other-stream"))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("stream", response.json()["detail"])
+
+    def test_out_of_sequence_is_refused(self):
+        first, first_files = self.bundle("packet", self.packet)
+        self.assertEqual(self.post(first, "packet", 1,
+                                   header=self.header(first_files, "packet", 1)).status_code, 200)
+        gap, gap_files = self.bundle("packet", b"%PDF-1.7\nSkipped revision")
+        response = self.post(gap, "packet", 3,
+                             header=self.header(gap_files, "packet", 3))
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("sequence", response.json()["detail"])
+
+    def test_tampered_artifact_hash_is_refused(self):
+        data, files = self.bundle("packet", self.packet)
+        tampered = [files[0], PublicationFile(path="packet.pdf", sha256="0" * 64)]
+        response = self.post(data, "packet", 1,
+                             header=self.header(tampered, "packet", 1))
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Meeting.objects.exists())
+
+    def test_key_rotation_accepts_the_new_key(self):
+        old = Ed25519PrivateKey.generate()
+        new = Ed25519PrivateKey.generate()
+        ring = KeyRing()
+        old_id = ring.add_key(old.public_key())
+        self.write_trust(new, revoked=(old_id,))
+        data, files = self.bundle("packet", self.packet)
+        stale = self.post(data, "packet", 1,
+                          header=self.header(files, "packet", 1, private=old))
+        self.assertEqual(stale.status_code, 400)
+        self.assertIn("revoked", stale.json()["detail"])
+        fresh = self.post(data, "packet", 1,
+                          header=self.header(files, "packet", 1, private=new))
+        self.assertEqual(fresh.status_code, 200)
+        self.assertEqual(fresh.json()["status"], "applied")
+
+    def test_unconfigured_trust_keeps_the_old_behavior(self):
+        from .publication_trust import CITY_ENV, KEYS_ENV
+
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(CITY_ENV, None)
+            os.environ.pop(KEYS_ENV, None)
+            data, _ = self.bundle("packet", self.packet)
+            self.assertEqual(self.post(data, "packet", 1).status_code, 200)

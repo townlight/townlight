@@ -18,7 +18,16 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from .models import Meeting, PublicationCursor
+from .models import ArticlePublication, DatasetPublication, Meeting, PublicationCursor
+from .publication_trust import (
+    MANIFEST_HEADER,
+    PublicationTrustError,
+    load_trust_settings,
+    parse_manifest,
+    stream_name,
+    verify_publication,
+    warn_if_unconfigured,
+)
 from .townlight import max_release, release_root
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -52,7 +61,16 @@ def revision_state(cursor, sequence, digest):
     return None
 
 
-def stage_bundle(bundle_path, directory, meeting_id, kind):
+def publication_cursor(meeting_id, kind):
+    """Return the row that holds this stream's last accepted sequence, if any."""
+    if kind == "dataset":
+        return DatasetPublication.objects.filter(id=meeting_id).first()
+    if kind == "article":
+        return ArticlePublication.objects.filter(id=meeting_id).first()
+    return PublicationCursor.objects.filter(meeting_id=meeting_id, kind=kind).first()
+
+
+def stage_bundle(bundle_path, directory, meeting_id, kind, *, keep_manifest=False):
     if kind == "packet":
         file_name, size_limit = "packet.pdf", MAX_PACKET
     elif kind == "dataset":
@@ -70,7 +88,10 @@ def stage_bundle(bundle_path, directory, meeting_id, kind):
             raise ValueError("Invalid bundle members")
         if bundle.getinfo("manifest.json").file_size > MAX_MANIFEST:
             raise ValueError("Manifest too large")
-        data = json.loads(bundle.read("manifest.json"))
+        manifest_bytes = bundle.read("manifest.json")
+        data = json.loads(manifest_bytes)
+        if keep_manifest:
+            (directory / "manifest.json").write_bytes(manifest_bytes)
         if (not isinstance(data, dict) or data.get("version") != 2 or data.get("kind") != kind
                 or data.get("meeting_id") != str(meeting_id)):
             raise ValueError("Publication identity mismatch")
@@ -202,9 +223,21 @@ def receive(request, meeting_id, kind, sequence):
         return JsonResponse({"detail": "HTTPS required"}, status=403)
     if not service_allowed(request):
         return JsonResponse({"detail": "Publisher authorization required"}, status=401)
+    try:
+        trust = load_trust_settings()
+    except PublicationTrustError as exc:
+        return JsonResponse({"detail": str(exc)}, status=exc.status)
+    if trust is None:
+        warn_if_unconfigured()
     digest = request.headers.get("X-Townlight-SHA256", "")
     if kind not in ("packet", "recording", "dataset", "article") or not 0 < sequence < 2**63 or not SHA256.fullmatch(digest):
         return JsonResponse({"detail": "Invalid publication identity"}, status=400)
+    signed = None
+    if trust is not None:
+        try:
+            signed = parse_manifest(request.headers.get(MANIFEST_HEADER))
+        except PublicationTrustError as exc:
+            return JsonResponse({"detail": str(exc)}, status=exc.status)
     if kind not in ("dataset", "article"):
         cursor = PublicationCursor.objects.filter(meeting_id=meeting_id, kind=kind).first()
         known = revision_state(cursor, sequence, digest)
@@ -235,7 +268,20 @@ def receive(request, meeting_id, kind, sequence):
                     dst.write(chunk)
             if received != length or not hmac.compare_digest(digest, checksum.hexdigest()):
                 raise ValueError("Bundle digest mismatch")
-            data, artifact = stage_bundle(path, directory, meeting_id, kind)
+            data, artifact = stage_bundle(path, directory, meeting_id, kind, keep_manifest=trust is not None)
+            if trust is not None:
+                required = {"manifest.json"} | (set() if artifact is None else {artifact.name})
+                try:
+                    verify_publication(
+                        signed, trust,
+                        expected_stream=stream_name(meeting_id, kind),
+                        cursor=publication_cursor(meeting_id, kind),
+                        digest=digest,
+                        base_path=directory,
+                        required_paths=required,
+                    )
+                except PublicationTrustError as exc:
+                    return JsonResponse({"detail": str(exc)}, status=exc.status)
             if kind == "dataset":
                 from .datasets import project_dataset
                 status = project_dataset(meeting_id, sequence, digest, data, artifact)
