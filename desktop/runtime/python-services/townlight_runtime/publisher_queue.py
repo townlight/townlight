@@ -18,7 +18,7 @@ from uuid import uuid4
 
 import httpx
 
-from townlight_runtime import publication_signing, spine_status
+from townlight_runtime import publication_signing, publisher_handoff, spine_status
 
 LOG = logging.getLogger(__name__)
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43,128}")
@@ -83,6 +83,11 @@ class PublisherQueue:
                                (meeting_id, kind, prior["sequence"]))
                 result = db.execute("SELECT * FROM jobs WHERE meeting_id=? AND kind=? AND sequence=?",
                                     (meeting_id, kind, sequence)).fetchone()
+            # Record the exact job in Core's durable handoff store first, so a
+            # lost response and an exact retry can return the first receipt.
+            # Without that store the queue keeps its own SQLite state; strict
+            # spine mode raises here and the job is never sent.
+            publisher_handoff.record(result)
             self.remove_finished()
             return job_status(result)
         finally:
@@ -168,12 +173,23 @@ class PublisherQueue:
 
     def deliver(self, job):
         try:
+            receipt = publisher_handoff.already_delivered(job)
+        except spine_status.SpineFallbackError as exc:
+            self.finish(job, "retrying", f"Refusing to publish without the durable handoff store: {exc}")
+            return
+        if receipt is not None:
+            # The first receipt wins.  Nothing is sent a second time.
+            self.finish(job, "delivered")
+            return
+        try:
             origin, token = publisher_config()
         except (ValueError, OSError, UnicodeError):
+            self.handoff_failed(job, "Portal destination or service credential is unavailable")
             self.finish(job, "retrying", "Portal destination or service credential is unavailable")
             return
         path = self.root / job["blob"]
         if not path.is_file():
+            self.handoff_failed(job, "Approved outbound bundle is missing")
             self.finish(job, "rejected", "Approved outbound bundle is missing")
             return
         sequence = self.delivery_sequence(job["meeting_id"], job["kind"])
@@ -183,9 +199,11 @@ class PublisherQueue:
                 path, stream=f"{job['meeting_id']}:{job['kind']}",
                 sequence=sequence, revision=job["digest"])
         except spine_status.SpineFallbackError as exc:
+            self.handoff_failed(job, f"Refusing to send an unsigned publication: {exc}")
             self.finish(job, "retrying", f"Refusing to send an unsigned publication: {exc}")
             return
         except publication_signing.PublicationSigningError as exc:
+            self.handoff_failed(job, f"Publication signing is not usable: {exc}")
             self.finish(job, "retrying", f"Publication signing is not usable: {exc}")
             return
         headers = {
@@ -203,20 +221,47 @@ class PublisherQueue:
             ) as client:
                 response = client.post(endpoint, content=iter(lambda: source.read(CHUNK), b""), headers=headers)
         except (httpx.HTTPError, OSError):
+            self.handoff_failed(job, "Portal connection or transfer failed")
             self.finish(job, "retrying", "Portal connection or transfer failed")
             return
         if response.status_code == 200:
             try:
-                if response.json().get("status") in ("applied", "unchanged"):
+                result = response.json()
+                if result.get("status") in ("applied", "unchanged"):
+                    self.handoff_delivered(job, {
+                        "status": result.get("status"),
+                        "http_status": 200,
+                        "sequence": sequence,
+                        "stream": f"{job['meeting_id']}:{job['kind']}",
+                    })
                     self.record_delivery(job["meeting_id"], job["kind"], sequence)
                     self.finish(job, "delivered")
                     return
             except (AttributeError, ValueError):
                 pass
         if response.status_code in (400, 409, 413):
-            self.finish(job, "rejected", f"Portal rejected the publication (HTTP {response.status_code})")
+            message = f"Portal rejected the publication (HTTP {response.status_code})"
+            self.handoff_failed(job, message)
+            self.finish(job, "rejected", message)
         else:
-            self.finish(job, "retrying", f"Portal unavailable or credential rejected (HTTP {response.status_code})")
+            message = f"Portal unavailable or credential rejected (HTTP {response.status_code})"
+            self.handoff_failed(job, message)
+            self.finish(job, "retrying", message)
+
+    def handoff_failed(self, job, reason):
+        """Mark the durable handoff failed so a later attempt can retry it."""
+        try:
+            publisher_handoff.failed(job, reason)
+        except Exception:
+            # The queue's own SQLite state still retries the job.
+            LOG.warning("Could not record the failed portal handoff; will retry", exc_info=True)
+
+    def handoff_delivered(self, job, receipt):
+        """Record the portal receipt in the durable handoff store."""
+        try:
+            publisher_handoff.delivered(job, receipt)
+        except Exception:
+            LOG.warning("Could not record the delivered portal handoff", exc_info=True)
 
     def run(self, stop: threading.Event):
         while not stop.is_set():

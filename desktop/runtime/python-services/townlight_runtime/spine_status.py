@@ -36,6 +36,7 @@ DEPARTMENT_SCOPES = ("library", "elections", "utilities")
 SESSION_SCOPE = "sessions"
 PORTAL_TRUST_SCOPE = "portal_trust"
 PUBLICATION_SIGNING_SCOPE = "publication_signing"
+PUBLISHER_HANDOFF_SCOPE = "publisher_handoff"
 
 _PENDING_REASON = "not selected yet"
 
@@ -103,6 +104,7 @@ def status() -> dict[str, Any]:
         "sessions": entry(SESSION_SCOPE),
         "portal_trust": entry(PORTAL_TRUST_SCOPE),
         "publication_signing": entry(PUBLICATION_SIGNING_SCOPE),
+        "publisher_handoff": entry(PUBLISHER_HANDOFF_SCOPE),
     }
 
 
@@ -123,6 +125,7 @@ __all__ = [
     "DEPARTMENT_SCOPES",
     "PORTAL_TRUST_SCOPE",
     "PUBLICATION_SIGNING_SCOPE",
+    "PUBLISHER_HANDOFF_SCOPE",
     "SESSION_SCOPE",
     "STRICT_ENV",
     "SpineFallbackError",
