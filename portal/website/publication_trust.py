@@ -75,6 +75,36 @@ class PublicationTrustConfigurationError(PublicationTrustError):
     status = 503
 
 
+def _spine():
+    """Return the runtime spine record module, or ``None`` off the runtime host."""
+
+    try:
+        from townlight_runtime import spine_status
+    except ImportError:  # pragma: no cover - portal deployed without the runtime
+        return None
+    return spine_status
+
+
+def _record_signed() -> None:
+    spine = _spine()
+    if spine is not None:
+        spine.record_backend(
+            spine.PORTAL_TRUST_SCOPE,
+            "signed",
+            "signed publication manifests are configured",
+        )
+
+
+def _record_token_only(missing: str) -> None:
+    spine = _spine()
+    if spine is None:
+        return
+    try:
+        spine.record_fallback(spine.PORTAL_TRUST_SCOPE, "token-only", missing)
+    except spine.SpineFallbackError as exc:
+        raise PublicationTrustConfigurationError(str(exc)) from exc
+
+
 @dataclass(frozen=True)
 class TrustSettings:
     city_id: str
@@ -148,6 +178,10 @@ def load_trust_settings() -> TrustSettings | None:
     city_id = os.environ.get(CITY_ENV, "").strip()
     keys_path = os.environ.get(KEYS_ENV, "").strip()
     if not city_id and not keys_path:
+        _record_token_only(
+            f"neither {CITY_ENV} nor {KEYS_ENV} is set; publications are trusted "
+            "by bearer token only"
+        )
         return None
     if not city_id or not keys_path:
         raise PublicationTrustConfigurationError(
@@ -185,6 +219,7 @@ def load_trust_settings() -> TrustSettings | None:
         str(key_id): _load_public_key(str(key_id), pem)
         for key_id, pem in key_entries.items()
     }
+    _record_signed()
     return TrustSettings(
         city_id=city_id,
         trusted_keys=trusted_keys,

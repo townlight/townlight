@@ -27,6 +27,8 @@ from typing import Any
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 
+from townlight_runtime import spine_status
+
 logger = logging.getLogger(__name__)
 
 _DATABASE_ENV = "DATABASE_URL"
@@ -181,7 +183,21 @@ def open_utilities_store(
     if selected is not None and imports is not None:
         repository_type, migrate = imports
         if _copy_once(path, selected, migrate, "utilities") != "failed":
+            spine_status.record_backend(
+                spine_status.department_scope("utilities"),
+                "postgres",
+                "PostgreSQL is available and the Utilities PostgreSQL store is installed",
+            )
             return repository_type(selected, bridge)
+        missing = "the one-time copy of the Utilities SQLite store into PostgreSQL failed"
+    elif selected is None:
+        missing = "DATABASE_URL is not set to a PostgreSQL connection string"
+    else:
+        missing = "the Utilities PostgreSQL store package is not installed"
+
+    spine_status.record_fallback(
+        spine_status.department_scope("utilities"), "sqlite", missing
+    )
 
     from civicutility.workflow import UtilityWorkflowRepository
 
@@ -204,7 +220,21 @@ def open_library_store(
     if selected is not None and imports is not None:
         repository_type, migrate = imports
         if _copy_once(path, selected, migrate, "library") != "failed":
+            spine_status.record_backend(
+                spine_status.department_scope("library"),
+                "postgres",
+                "PostgreSQL is available and the Library PostgreSQL store is installed",
+            )
             return repository_type(selected)
+        missing = "the one-time copy of the Library SQLite store into PostgreSQL failed"
+    elif selected is None:
+        missing = "DATABASE_URL is not set to a PostgreSQL connection string"
+    else:
+        missing = "the Library PostgreSQL store package is not installed"
+
+    spine_status.record_fallback(
+        spine_status.department_scope("library"), "sqlite", missing
+    )
 
     from civiclibrary.publication import LibraryPublicationRepository
 
@@ -229,7 +259,21 @@ def open_elections_store(
     if selected is not None and imports is not None:
         repository_type, migrate = imports
         if _copy_once(path, selected, migrate, "elections") != "failed":
+            spine_status.record_backend(
+                spine_status.department_scope("elections"),
+                "postgres",
+                "PostgreSQL is available and the Elections PostgreSQL store is installed",
+            )
             return repository_type(selected, officials)
+        missing = "the one-time copy of the Elections SQLite store into PostgreSQL failed"
+    elif selected is None:
+        missing = "DATABASE_URL is not set to a PostgreSQL connection string"
+    else:
+        missing = "the Elections PostgreSQL store package is not installed"
+
+    spine_status.record_fallback(
+        spine_status.department_scope("elections"), "sqlite", missing
+    )
 
     from civicelections.publication import ElectionPublicationRepository
 
