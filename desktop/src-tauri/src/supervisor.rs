@@ -450,7 +450,10 @@ fn load_or_create_backup_key() -> Result<BackupKey, String> {
     let path = backup_key_path();
     if path.is_file() {
         let protected = fs::read(&path).map_err(|error| {
-            format!("Could not read the protected backup key {}: {error}", path.display())
+            format!(
+                "Could not read the protected backup key {}: {error}",
+                path.display()
+            )
         })?;
         return backup_crypto::unprotect_key(&protected);
     }
@@ -469,7 +472,10 @@ fn resolve_backup_key(recovery_key: Option<&Path>) -> Result<BackupKey, String> 
     let path = backup_key_path();
     if path.is_file() {
         let protected = fs::read(&path).map_err(|error| {
-            format!("Could not read the protected backup key {}: {error}", path.display())
+            format!(
+                "Could not read the protected backup key {}: {error}",
+                path.display()
+            )
         })?;
         return backup_crypto::unprotect_key(&protected);
     }
@@ -2110,9 +2116,7 @@ fn verified_backup_manifest_with_key(
                 .map(|byte| format!("{byte:02x}"))
                 .collect::<String>();
             if size_bytes != entry.size_bytes || sha256 != entry.sha256 {
-                return Err(
-                    "backup files do not match the recorded SHA-256 manifest".to_string(),
-                );
+                return Err("backup files do not match the recorded SHA-256 manifest".to_string());
             }
         }
     }
@@ -4226,8 +4230,7 @@ fn restore_source_with_key(
             if let Some(key) = restore_key.as_ref() {
                 write_protected_backup_key(key)?;
                 cleanup_notes.push(
-                    "The backup key from the recovery key file now protects this PC."
-                        .to_string(),
+                    "The backup key from the recovery key file now protects this PC.".to_string(),
                 );
             }
         }
@@ -6383,11 +6386,15 @@ mod tests {
             let expected_hash = sha256_file(&root.join("Data").join("files").join("record.txt"))
                 .expect("plaintext hash")
                 .1;
-            assert!(manifest["files"].as_array().expect("files").iter().any(|file| {
-                file["path"] == "Data/files/record.txt"
-                    && file["sha256"] == expected_hash
-                    && file["size_bytes"].as_u64() == Some("agenda".len() as u64)
-            }));
+            assert!(manifest["files"]
+                .as_array()
+                .expect("files")
+                .iter()
+                .any(|file| {
+                    file["path"] == "Data/files/record.txt"
+                        && file["sha256"] == expected_hash
+                        && file["size_bytes"].as_u64() == Some("agenda".len() as u64)
+                }));
 
             fs::write(root.join("Data").join("files").join("record.txt"), "after")
                 .expect("mutate data");
@@ -6415,8 +6422,8 @@ mod tests {
                 .expect("backup exists");
 
             // Move a's ciphertext onto b's path without touching the manifest.
-            let moved = fs::read(backup.join("Data").join("files").join("a.txt"))
-                .expect("ciphertext a");
+            let moved =
+                fs::read(backup.join("Data").join("files").join("a.txt")).expect("ciphertext a");
             fs::write(backup.join("Data").join("files").join("b.txt"), moved)
                 .expect("move ciphertext");
 
@@ -6447,9 +6454,8 @@ mod tests {
             let mut manifest: serde_json::Value =
                 serde_json::from_str(&fs::read_to_string(&manifest_path).expect("manifest"))
                     .expect("manifest json");
-            manifest["created_unix_seconds"] = serde_json::json!(
-                manifest["created_unix_seconds"].as_u64().expect("created") + 1
-            );
+            manifest["created_unix_seconds"] =
+                serde_json::json!(manifest["created_unix_seconds"].as_u64().expect("created") + 1);
             fs::write(
                 &manifest_path,
                 serde_json::to_string_pretty(&manifest).expect("manifest json"),
@@ -6514,8 +6520,8 @@ mod tests {
                 .expect("latest backup lookup")
                 .expect("backup exists");
 
-            let protected = fs::read(root.join("config").join("backup-key.dpapi"))
-                .expect("protected key");
+            let protected =
+                fs::read(root.join("config").join("backup-key.dpapi")).expect("protected key");
             let key = crate::backup_crypto::unprotect_key(&protected).expect("unprotect key");
             let original_id = crate::backup_crypto::key_id(&key);
             let recovery_path = root.join("recovery.key");
@@ -6542,8 +6548,8 @@ mod tests {
             // The restored profile now carries a fresh DPAPI blob for the same key.
             let renewed = fs::read(root.join("config").join("backup-key.dpapi"))
                 .expect("renewed protected key");
-            let renewed_key = crate::backup_crypto::unprotect_key(&renewed)
-                .expect("unprotect renewed key");
+            let renewed_key =
+                crate::backup_crypto::unprotect_key(&renewed).expect("unprotect renewed key");
             assert_eq!(
                 crate::backup_crypto::key_id(&renewed_key),
                 original_id,
@@ -6560,10 +6566,13 @@ mod tests {
             assert_eq!(second_manifest["version"], 3);
             assert_eq!(second_manifest["key_id"], original_id);
 
-            fs::write(root.join("Data").join("files").join("record.txt"), "drifted")
-                .expect("mutate again");
-            let restored = restore_source_with_key(&second, None, &services)
-                .expect("second restore response");
+            fs::write(
+                root.join("Data").join("files").join("record.txt"),
+                "drifted",
+            )
+            .expect("mutate again");
+            let restored =
+                restore_source_with_key(&second, None, &services).expect("second restore response");
             assert!(
                 restored.accepted,
                 "{}: {}",
@@ -6596,16 +6605,19 @@ mod tests {
                 .expect("export wrong key");
             fs::remove_file(root.join("config").join("backup-key.dpapi"))
                 .expect("remove protected key for clean profile");
-            fs::write(root.join("Data").join("files").join("record.txt"), "current")
-                .expect("current data");
+            fs::write(
+                root.join("Data").join("files").join("record.txt"),
+                "current",
+            )
+            .expect("current data");
 
             let no_key = restore_source_with_key(&backup, None, &[]).expect("restore response");
             assert!(!no_key.accepted);
             assert_eq!(no_key.status, "Backup verification failed");
             assert!(no_key.message.contains("recovery key"));
 
-            let wrong = restore_source_with_key(&backup, Some(&wrong_path), &[])
-                .expect("restore response");
+            let wrong =
+                restore_source_with_key(&backup, Some(&wrong_path), &[]).expect("restore response");
             assert!(!wrong.accepted);
             assert_eq!(wrong.status, "Backup verification failed");
             assert_eq!(
@@ -6629,8 +6641,8 @@ mod tests {
                 .expect("latest backup lookup")
                 .expect("backup exists");
 
-            let protected = fs::read(root.join("config").join("backup-key.dpapi"))
-                .expect("protected key");
+            let protected =
+                fs::read(root.join("config").join("backup-key.dpapi")).expect("protected key");
             let key = crate::backup_crypto::unprotect_key(&protected).expect("unprotect key");
             let recovery_path = root.join("recovery.key");
             crate::backup_crypto::export_recovery_key(&key, &recovery_path)
@@ -6694,7 +6706,10 @@ mod tests {
             let escaped = restore_backup_with_recovery_key_file("..\\outside", &recovery_path)
                 .err()
                 .expect("backup id cannot escape the backup folder");
-            assert!(escaped.contains("not an arbitrary path") || escaped.contains("No Townlight backup"));
+            assert!(
+                escaped.contains("not an arbitrary path")
+                    || escaped.contains("No Townlight backup")
+            );
         });
     }
 
@@ -6720,8 +6735,11 @@ mod tests {
         with_temp_state_dir(|root| {
             let backup = root.join("Backups").join("townlight-manual-backup-1-1");
             fs::create_dir_all(backup.join("Data").join("files")).expect("data folder");
-            fs::write(backup.join("Data").join("files").join("record.txt"), "legacy")
-                .expect("legacy data");
+            fs::write(
+                backup.join("Data").join("files").join("record.txt"),
+                "legacy",
+            )
+            .expect("legacy data");
             fs::create_dir_all(backup.join("config")).expect("config folder");
             fs::write(backup.join("config").join("city.json"), "{\"legacy\":true}")
                 .expect("legacy config");
@@ -6757,15 +6775,20 @@ mod tests {
                 &fs::read_to_string(backup.join("backup-manifest.json")).expect("manifest"),
             )
             .expect("manifest json");
-            assert!(raw.get("version").is_some_and(|value| value.as_u64() == Some(1)));
+            assert!(raw
+                .get("version")
+                .is_some_and(|value| value.as_u64() == Some(1)));
 
             fs::create_dir_all(root.join("Data").join("files")).expect("live data folder");
-            fs::write(root.join("Data").join("files").join("record.txt"), "current")
-                .expect("live data");
+            fs::write(
+                root.join("Data").join("files").join("record.txt"),
+                "current",
+            )
+            .expect("live data");
             let runtime_manifest = parse_manifest().expect("runtime manifest");
             let services = target_services(&runtime_manifest, None).expect("services");
-            let result = restore_source_with_key(&backup, None, &services)
-                .expect("restore response");
+            let result =
+                restore_source_with_key(&backup, None, &services).expect("restore response");
             assert!(result.accepted, "{}: {}", result.status, result.message);
             assert_eq!(
                 fs::read_to_string(root.join("Data").join("files").join("record.txt"))

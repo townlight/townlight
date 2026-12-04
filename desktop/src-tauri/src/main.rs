@@ -1969,8 +1969,7 @@ mod tests {
     fn recovery_key_export_is_allowed_for_admin_and_refused_for_staff() {
         with_clean_first_run_state(|root| {
             let path = root.join("recovery.key");
-            let unconfigured =
-                export_backup_recovery_key_authorized(path.display().to_string());
+            let unconfigured = export_backup_recovery_key_authorized(path.display().to_string());
             assert!(unconfigured.is_err(), "setup is required before export");
 
             create_first_admin();
@@ -2000,8 +1999,7 @@ mod tests {
             sign_in_as_first_admin();
             let inside_backup = root.join("Backups").join("recovery.key");
             assert!(
-                export_backup_recovery_key_authorized(inside_backup.display().to_string())
-                    .is_err(),
+                export_backup_recovery_key_authorized(inside_backup.display().to_string()).is_err(),
                 "recovery key never lands in the backup folder"
             );
         });

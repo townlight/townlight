@@ -89,8 +89,8 @@ pub fn protect_key(key: &BackupKey) -> Result<Vec<u8>, String> {
     if output.pbData.is_null() || output.cbData == 0 {
         return Err("Could not protect the backup key with DPAPI: empty result".to_string());
     }
-    let protected = unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize) }
-        .to_vec();
+    let protected =
+        unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize) }.to_vec();
     unsafe {
         windows::Win32::Foundation::LocalFree(Some(windows::Win32::Foundation::HLOCAL(
             output.pbData as *mut core::ffi::c_void,
@@ -119,16 +119,8 @@ pub fn unprotect_key(protected: &[u8]) -> Result<BackupKey, String> {
     };
     let mut output = CRYPT_INTEGER_BLOB::default();
     unsafe {
-        CryptUnprotectData(
-            &mut input,
-            None,
-            None,
-            None,
-            None,
-            0,
-            &mut output,
-        )
-        .map_err(|error| format!("Could not unlock the DPAPI-protected backup key: {error}"))?;
+        CryptUnprotectData(&mut input, None, None, None, None, 0, &mut output)
+            .map_err(|error| format!("Could not unlock the DPAPI-protected backup key: {error}"))?;
     }
     if output.pbData.is_null() || output.cbData as usize != KEY_LEN {
         unsafe {
@@ -259,11 +251,7 @@ pub fn encrypt_bytes(
 
 /// Decrypts magic + nonce + ciphertext produced by [`encrypt_bytes`] for a file
 /// at `relative_path`. A ciphertext moved to another path fails the tag.
-pub fn decrypt_bytes(
-    key: &BackupKey,
-    relative_path: &str,
-    data: &[u8],
-) -> Result<Vec<u8>, String> {
+pub fn decrypt_bytes(key: &BackupKey, relative_path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     if data.len() < FILE_MAGIC.len() + NONCE_LEN || &data[..FILE_MAGIC.len()] != FILE_MAGIC {
         return Err("This backup file is not in the encrypted backup format.".to_string());
     }
@@ -287,8 +275,12 @@ pub fn encrypt_file(key: &BackupKey, relative_path: &str, path: &Path) -> Result
     let plaintext = fs::read(path)
         .map_err(|error| format!("Could not read {} for encryption: {error}", path.display()))?;
     let ciphertext = encrypt_bytes(key, relative_path, &plaintext)?;
-    fs::write(path, ciphertext)
-        .map_err(|error| format!("Could not write {} after encryption: {error}", path.display()))
+    fs::write(path, ciphertext).map_err(|error| {
+        format!(
+            "Could not write {} after encryption: {error}",
+            path.display()
+        )
+    })
 }
 
 /// Decrypts a file to a new path, requiring it to live at `relative_path`.
@@ -298,8 +290,12 @@ pub fn decrypt_file(
     source: &Path,
     destination: &Path,
 ) -> Result<(), String> {
-    let ciphertext = fs::read(source)
-        .map_err(|error| format!("Could not read {} for decryption: {error}", source.display()))?;
+    let ciphertext = fs::read(source).map_err(|error| {
+        format!(
+            "Could not read {} for decryption: {error}",
+            source.display()
+        )
+    })?;
     let plaintext = decrypt_bytes(key, relative_path, &ciphertext)?;
     if let Some(parent) = destination.parent() {
         fs::create_dir_all(parent)
@@ -363,7 +359,9 @@ pub fn import_recovery_key(path: &Path) -> Result<(BackupKey, String), String> {
     let actual_id = key_id(&key);
     if let Some(recorded) = recorded_id {
         if recorded != actual_id {
-            return Err("The recovery key file's key id does not match its key material.".to_string());
+            return Err(
+                "The recovery key file's key id does not match its key material.".to_string(),
+            );
         }
     }
     Ok((key, actual_id))
@@ -376,7 +374,8 @@ mod tests {
     #[test]
     fn backup_crypto_round_trips_a_file() {
         let key = generate_key().expect("key");
-        let dir = std::env::temp_dir().join(format!("townlight-backup-crypto-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("townlight-backup-crypto-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("dir");
         let source = dir.join("plain.txt");
@@ -412,11 +411,10 @@ mod tests {
     #[test]
     fn backup_crypto_refuses_a_ciphertext_moved_to_another_path() {
         let key = generate_key().expect("key");
-        let ciphertext =
-            encrypt_bytes(&key, "Data/records.txt", b"records").expect("encrypt");
+        let ciphertext = encrypt_bytes(&key, "Data/records.txt", b"records").expect("encrypt");
         decrypt_bytes(&key, "Data/records.txt", &ciphertext).expect("unchanged path");
-        let error = decrypt_bytes(&key, "Data/agenda.txt", &ciphertext)
-            .expect_err("moved file must fail");
+        let error =
+            decrypt_bytes(&key, "Data/agenda.txt", &ciphertext).expect_err("moved file must fail");
         assert!(error.contains("changed or the key is wrong"));
     }
 
@@ -434,10 +432,8 @@ mod tests {
     #[test]
     fn backup_crypto_exports_and_imports_a_recovery_key() {
         let key = generate_key().expect("key");
-        let dir = std::env::temp_dir().join(format!(
-            "townlight-backup-recovery-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("townlight-backup-recovery-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("dir");
         let path = dir.join("recovery.key");

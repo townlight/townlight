@@ -563,7 +563,9 @@ pub(crate) fn domain_public_proof() -> Result<String, String> {
 }
 
 fn role_module_ids(role: &str) -> Option<&'static [String]> {
-    staff_roles().get(role).map(|entry| entry.modules.as_slice())
+    staff_roles()
+        .get(role)
+        .map(|entry| entry.modules.as_slice())
 }
 
 pub fn role_allows_module(role: &str, module_id: &str) -> bool {
