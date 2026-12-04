@@ -5176,6 +5176,8 @@ function renderHealth() {
       </div>
       <div class="health-actions lifecycle-actions">
         <button type="button" class="secondary-action" data-supervisor-action="backup" ${adminDisabled}>Backup Now</button>
+        <button type="button" class="secondary-action" data-save-recovery-key ${adminDisabled}>Save Recovery Key</button>
+        <small>Keep this file somewhere safe, off this PC. Without it, backups cannot be restored on a new PC.</small>
         ${state.app.domain_authority !== "python-records" ? `<button type="button" class="secondary-action" data-supervisor-action="activate-records" ${adminDisabled}>Prepare Records</button>` : ""}
         <button type="button" class="secondary-action" data-supervisor-action="open-backup-folder" ${adminDisabled}>Open Backup Folder</button>
         <button type="button" class="secondary-action" data-supervisor-action="support-bundle" ${adminDisabled}>Create Support Bundle</button>
@@ -5598,6 +5600,12 @@ function bindEvents() {
       await handleSupervisorAction(button.dataset.supervisorAction, button.dataset.serviceId);
     });
   });
+  document.querySelectorAll("[data-save-recovery-key]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      await handleSaveRecoveryKey();
+    });
+  });
   document.querySelectorAll("[data-station-action]").forEach((button) => {
     button.addEventListener("click", async () => {
       const action = button.dataset.stationAction;
@@ -5951,10 +5959,23 @@ async function handleSupervisorAction(action, serviceId, { confirmed = false } =
     return;
   }
   try {
-    state.supervisorActionResult = await invoke("supervisor_action", {
+    const result = await invoke("supervisor_action", {
       action,
       serviceId: normalizedServiceId
     });
+    state.supervisorActionResult = result;
+    if (
+      action === "restore" &&
+      result &&
+      !result.accepted &&
+      /recovery key/i.test(result.message || "")
+    ) {
+      state.supervisorActionResult.next_action =
+        "Townlight has no backup key on this PC. Choose the backup folder and its recovery key file to finish the restore.";
+      render();
+      await handleRestoreWithRecoveryKey();
+      return;
+    }
     render();
     await loadAppState();
   } catch (error) {
@@ -5964,6 +5985,85 @@ async function handleSupervisorAction(action, serviceId, { confirmed = false } =
       status: "Needs attention",
       message: String(error),
       next_action: "Review System Health and try the action again."
+    };
+  }
+  render();
+}
+
+async function handleSaveRecoveryKey() {
+  if (!hasTauriBridge()) {
+    state.supervisorActionResult = {
+      accepted: false,
+      action: "save-recovery-key",
+      status: "Desktop app required",
+      message: "The recovery key is saved by the Windows desktop app, not the browser preview.",
+      next_action: desktopAppRequiredNextAction("save the backup recovery key")
+    };
+    render();
+    return;
+  }
+  try {
+    const path = await invoke("choose_recovery_key_save_path");
+    if (!path) {
+      render();
+      return;
+    }
+    state.supervisorActionResult = await invoke("export_backup_recovery_key", { path });
+  } catch (error) {
+    state.supervisorActionResult = {
+      accepted: false,
+      action: "save-recovery-key",
+      status: "Needs attention",
+      message: String(error),
+      next_action: "Sign in as the Townlight admin and choose a location that is not the data or backup folder."
+    };
+  }
+  render();
+}
+
+async function handleRestoreWithRecoveryKey() {
+  try {
+    const backupFolder = await invoke("choose_folder_path");
+    if (!backupFolder) {
+      render();
+      return;
+    }
+    const recoveryKeyPath = await invoke("choose_file_path");
+    if (!recoveryKeyPath) {
+      render();
+      return;
+    }
+    const backupId = backupFolder.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+    if (
+      !backupId ||
+      !window.confirm(
+        `Restore ${backupId} using the recovery key file? A recovery backup of current data is made first, and local services stay stopped until Start.`
+      )
+    ) {
+      render();
+      return;
+    }
+    state.supervisorActionResult = {
+      accepted: true,
+      action: "restore",
+      status: "Working",
+      message: `Restoring ${backupId} with the recovery key file.`,
+      next_action: "Keep Townlight open while the restore completes."
+    };
+    render();
+    state.supervisorActionResult = await invoke("restore_backup_with_recovery_key", {
+      backupId,
+      recoveryKeyPath
+    });
+    render();
+    await loadAppState();
+  } catch (error) {
+    state.supervisorActionResult = {
+      accepted: false,
+      action: "restore",
+      status: "Needs attention",
+      message: String(error),
+      next_action: "Check the backup folder and the recovery key file, then try the restore again."
     };
   }
   render();
