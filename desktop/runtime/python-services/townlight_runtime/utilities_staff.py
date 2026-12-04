@@ -20,6 +20,7 @@ from townlight_records.auth.native_identity import mapped_native_actor
 from townlight_records.database import get_async_session
 from townlight_records.models.user import User
 
+from .department_audit import record_department_action
 from .staff_role_policy import staff_role
 from .utilities_schemas import PolicyApproval as Approval
 from .utilities_schemas import PolicyDraft as Draft
@@ -30,6 +31,8 @@ router = APIRouter(prefix="/desktop/v1/utilities", tags=["utilities"])
 
 Db = Annotated[AsyncSession, Depends(get_async_session)]
 ProofHeader = Annotated[str | None, Header(alias="X-Townlight-Session")]
+
+_MODULE = "townlight_utilities"
 
 _CONFLICT_MARKERS = ("stale", "already approved", "delivered", "immutable")
 _SAFE_FIELDS = (
@@ -196,11 +199,22 @@ async def register_policy(
     body: PolicyRegistration,
     principal: Principal,
     repo: Repo,
+    actor: AnnotatedActor,
+    session: Db,
 ) -> Any:
     if "local-admin" not in principal.roles:
         raise HTTPException(status_code=403, detail="local administrator required")
     version = UtilityPolicyVersion(**body.model_dump())
-    return await _call(repo.register_policy, principal, version)
+    result = await _call(repo.register_policy, principal, version)
+    await record_department_action(
+        session,
+        actor,
+        _MODULE,
+        "register-utility-policy",
+        result.get("policy_id"),
+        {"revision": result.get("version")},
+    )
+    return result
 
 
 @router.get("/requests/{request_id}")
@@ -221,6 +235,8 @@ async def save_draft(
     body: Draft,
     principal: Principal,
     repo: Repo,
+    actor: AnnotatedActor,
+    session: Db,
 ) -> Any:
     current = await _workpaper_or_none(repo, principal, request_id)
     if current is None:
@@ -237,7 +253,7 @@ async def save_draft(
             )
         if body.expected_revision != _revision(current):
             raise HTTPException(status_code=409, detail="stale revision")
-    return await _call(
+    result = await _call(
         repo.save_draft,
         principal,
         request_id,
@@ -247,6 +263,15 @@ async def save_draft(
         body.private_notes,
         body.expected_revision,
     )
+    await record_department_action(
+        session,
+        actor,
+        _MODULE,
+        "save-utility-draft",
+        request_id,
+        {"revision": _revision(result)},
+    )
+    return result
 
 
 @router.post("/requests/{request_id}/approve")
@@ -255,13 +280,25 @@ async def approve_reply(
     body: Approval,
     principal: Principal,
     repo: Repo,
+    actor: AnnotatedActor,
+    session: Db,
 ) -> Any:
-    return await _call(
+    result = await _call(
         repo.approve_reply,
         principal,
         request_id,
         body.expected_revision,
     )
+    workpaper = result.get("workpaper", result) if isinstance(result, Mapping) else {}
+    await record_department_action(
+        session,
+        actor,
+        _MODULE,
+        "approve-utility-reply",
+        request_id,
+        {"revision": _revision(workpaper)},
+    )
+    return result
 
 
 @router.post("/requests/{request_id}/retry")
@@ -270,10 +307,22 @@ async def retry_reply(
     body: Retry,
     principal: Principal,
     repo: Repo,
+    actor: AnnotatedActor,
+    session: Db,
 ) -> Any:
     current = await _workpaper_or_none(repo, principal, request_id)
     if current is None:
         raise HTTPException(status_code=404, detail="workpaper not found")
     if body.expected_revision != _revision(current):
         raise HTTPException(status_code=409, detail="stale revision")
-    return await _call(repo.retry_reply, principal, request_id)
+    result = await _call(repo.retry_reply, principal, request_id)
+    workpaper = result.get("workpaper", result) if isinstance(result, Mapping) else {}
+    await record_department_action(
+        session,
+        actor,
+        _MODULE,
+        "deliver-utility-reply",
+        request_id,
+        {"revision": _revision(workpaper)},
+    )
+    return result
