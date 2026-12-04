@@ -6,7 +6,8 @@ Every place that can silently fall back records its choice here:
 * the department workpaper stores (``library``, ``elections``,
   ``utilities``) on ``postgres`` or ``sqlite``;
 * the shared-host staff sessions on ``durable`` or ``memory``;
-* the portal publication trust on ``signed`` or ``token-only``.
+* the portal publication trust on ``signed`` or ``token-only``;
+* the outbound publication manifests on ``signed`` or ``unsigned``.
 
 The record is exposed read-only through the runtime's ``/health`` payload as
 the ``spine`` field.
@@ -34,6 +35,7 @@ STRICT_ENV = "TOWNLIGHT_SPINE_STRICT"
 DEPARTMENT_SCOPES = ("library", "elections", "utilities")
 SESSION_SCOPE = "sessions"
 PORTAL_TRUST_SCOPE = "portal_trust"
+PUBLICATION_SIGNING_SCOPE = "publication_signing"
 
 _PENDING_REASON = "not selected yet"
 
@@ -100,6 +102,7 @@ def status() -> dict[str, Any]:
         "departments": {name: entry(f"departments.{name}") for name in DEPARTMENT_SCOPES},
         "sessions": entry(SESSION_SCOPE),
         "portal_trust": entry(PORTAL_TRUST_SCOPE),
+        "publication_signing": entry(PUBLICATION_SIGNING_SCOPE),
     }
 
 
@@ -119,6 +122,7 @@ def department_scope(name: str) -> str:
 __all__ = [
     "DEPARTMENT_SCOPES",
     "PORTAL_TRUST_SCOPE",
+    "PUBLICATION_SIGNING_SCOPE",
     "SESSION_SCOPE",
     "STRICT_ENV",
     "SpineFallbackError",

@@ -18,6 +18,8 @@ from uuid import uuid4
 
 import httpx
 
+from townlight_runtime import publication_signing, spine_status
+
 LOG = logging.getLogger(__name__)
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43,128}")
 CHUNK = 1024**2
@@ -37,6 +39,12 @@ class PublisherQueue:
             created_at INTEGER NOT NULL, action TEXT NOT NULL, state TEXT NOT NULL,
             attempts INTEGER NOT NULL DEFAULT 0, retry_at INTEGER NOT NULL DEFAULT 0, last_error TEXT,
             PRIMARY KEY (meeting_id, kind, sequence)
+        )""")
+        # The signed sequence counts deliveries the portal accepted.  It never
+        # skips a number the sender did not send, and it survives a restart.
+        db.execute("""CREATE TABLE IF NOT EXISTS publication_sequence (
+            meeting_id TEXT NOT NULL, kind TEXT NOT NULL, sequence INTEGER NOT NULL,
+            PRIMARY KEY (meeting_id, kind)
         )""")
         return db
 
@@ -135,6 +143,29 @@ class PublisherQueue:
                 with db:
                     db.execute("UPDATE jobs SET blob='' WHERE blob=?", (row["blob"],))
 
+    def delivery_sequence(self, meeting_id, kind):
+        """Return the signed sequence for the next delivery on this stream.
+
+        It is the last accepted delivery plus one, so a queued job that was
+        superseded and never sent does not leave a gap the portal's signed
+        sequence check would refuse.  It is recomputed per attempt: a retry
+        after a lost response reuses the same number, and the portal answers
+        the exact replay as ``unchanged``.
+        """
+        with closing(self.connect()) as db:
+            row = db.execute(
+                "SELECT sequence FROM publication_sequence WHERE meeting_id=? AND kind=?",
+                (str(meeting_id), kind)).fetchone()
+        return (row["sequence"] if row else 0) + 1
+
+    def record_delivery(self, meeting_id, kind, sequence):
+        """Record a delivery the portal accepted for this stream."""
+        with closing(self.connect()) as db, db:
+            db.execute("""INSERT INTO publication_sequence (meeting_id, kind, sequence)
+                VALUES (?,?,?) ON CONFLICT(meeting_id, kind) DO UPDATE SET
+                sequence=MAX(publication_sequence.sequence, excluded.sequence)""",
+                (str(meeting_id), kind, sequence))
+
     def deliver(self, job):
         try:
             origin, token = publisher_config()
@@ -142,27 +173,42 @@ class PublisherQueue:
             self.finish(job, "retrying", "Portal destination or service credential is unavailable")
             return
         path = self.root / job["blob"]
-        endpoint = f"/townlight/v1/publications/{job['meeting_id']}/{job['kind']}/{job['sequence']}/"
         if not path.is_file():
             self.finish(job, "rejected", "Approved outbound bundle is missing")
             return
+        sequence = self.delivery_sequence(job["meeting_id"], job["kind"])
+        endpoint = f"/townlight/v1/publications/{job['meeting_id']}/{job['kind']}/{sequence}/"
+        try:
+            manifest = publication_signing.manifest_header(
+                path, stream=f"{job['meeting_id']}:{job['kind']}",
+                sequence=sequence, revision=job["digest"])
+        except spine_status.SpineFallbackError as exc:
+            self.finish(job, "retrying", f"Refusing to send an unsigned publication: {exc}")
+            return
+        except publication_signing.PublicationSigningError as exc:
+            self.finish(job, "retrying", f"Publication signing is not usable: {exc}")
+            return
+        headers = {
+            "Content-Length": str(path.stat().st_size),
+            "Content-Type": "application/zip",
+            "X-Townlight-SHA256": job["digest"],
+            "Authorization": "Bearer " + token,
+        }
+        if manifest is not None:
+            headers[publication_signing.MANIFEST_HEADER] = manifest
         try:
             with path.open("rb") as source, httpx.Client(
                 base_url=origin, verify=ssl.create_default_context(), follow_redirects=False,
                 trust_env=False, timeout=httpx.Timeout(120, connect=10),
             ) as client:
-                response = client.post(endpoint, content=iter(lambda: source.read(CHUNK), b""), headers={
-                    "Content-Length": str(path.stat().st_size),
-                    "Content-Type": "application/zip",
-                    "X-Townlight-SHA256": job["digest"],
-                    "Authorization": "Bearer " + token,
-                })
+                response = client.post(endpoint, content=iter(lambda: source.read(CHUNK), b""), headers=headers)
         except (httpx.HTTPError, OSError):
             self.finish(job, "retrying", "Portal connection or transfer failed")
             return
         if response.status_code == 200:
             try:
                 if response.json().get("status") in ("applied", "unchanged"):
+                    self.record_delivery(job["meeting_id"], job["kind"], sequence)
                     self.finish(job, "delivered")
                     return
             except (AttributeError, ValueError):
