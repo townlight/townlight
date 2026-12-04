@@ -226,7 +226,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install "pytest>=8,<9" "cryptography" "psycopg2-binary"
           python -m pip install "git+https://github.com/townlight/core.git@6fff0c2283f766556ecccce4d4581dece5517d7c"
-          python -m pip install "sqlalchemy>=2.0" "fastapi>=0.135.0" "uvicorn>=0.44.0" "pdfplumber>=0.11.10,<1" "argon2-cffi>=23.1,<26" "pypdfium2>=4" "pypdf>=5,<7" "reportlab>=4"
+          # opentelemetry-api 1.46.0 breaks fastapi telemetry (get_logger TypeError); remove when fixed upstream
+          python -m pip install "sqlalchemy>=2.0" "fastapi>=0.135.0" "opentelemetry-api<1.46" "uvicorn>=0.44.0" "pdfplumber>=0.11.10,<1" "argon2-cffi>=23.1,<26" "pypdfium2>=4" "pypdf>=5,<7" "reportlab>=4"
           python -m pip install -e ./portal
 
       - name: Run the Phase 2 runtime tests
