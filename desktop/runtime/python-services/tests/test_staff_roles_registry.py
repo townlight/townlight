@@ -2,12 +2,23 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 from pathlib import Path
 
+import pytest
+
 # The records settings module validates mounted secret files unless testing.
 os.environ.setdefault("TESTING", "1")
+
+# Roles live in the newer Townlight Core; skip cleanly until it is installed.
+if importlib.util.find_spec("townlight_core.auth.roles") is None:
+    pytest.skip(
+        "needs the new Townlight Core (townlight_core.auth.roles); "
+        "the pinned CI Core predates it",
+        allow_module_level=True,
+    )
 
 from townlight_core.auth.roles import registry_as_json, role_ids
 from townlight_runtime.native_accounts import ROLES

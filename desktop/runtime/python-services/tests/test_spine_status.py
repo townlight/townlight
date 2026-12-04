@@ -10,6 +10,7 @@ off keeps today's behaviour.  No PostgreSQL and no module packages are needed.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import sys
 import types
@@ -200,6 +201,18 @@ def test_portal_records_token_only_when_trust_is_off():
     assert "TOWNLIGHT_PORTAL_CITY_ID" in entry["reason"]
 
 
+def _signed_manifest_available() -> bool:
+    try:
+        return importlib.util.find_spec("townlight_core.connectors.signed_manifest") is not None
+    except ModuleNotFoundError:
+        return False
+
+
+@pytest.mark.skipif(
+    not _signed_manifest_available(),
+    reason="needs the new Townlight Core (townlight_core.connectors.signed_manifest); "
+    "the pinned CI Core predates it",
+)
 def test_portal_records_signed_when_configured(monkeypatch, tmp_path):
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
