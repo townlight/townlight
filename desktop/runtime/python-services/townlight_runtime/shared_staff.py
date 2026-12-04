@@ -30,6 +30,11 @@ from townlight_records.auth.desktop_session import (
 
 from townlight_runtime.native_accounts import ROLES
 from townlight_runtime.shared_operations import ALLOCATION, SharedOperations
+from townlight_runtime.staff_session_backend import (
+    SessionCapacityError,
+    SessionGrant,
+    create_session_backend,
+)
 from townlight_runtime.workstation_routes import (
     COMMUNICATIONS,
     RECORDS_DOWNLOAD_PATTERN,
@@ -110,9 +115,13 @@ def token_digest(proof: str) -> str:
 
 
 class SharedStaff:
-    def __init__(self, profile_root: Path):
+    def __init__(self, profile_root: Path, session_backend=None):
         self.profile_root = profile_root
-        self.grants: dict[str, Grant] = {}
+        self.sessions = (
+            session_backend
+            if session_backend is not None
+            else create_session_backend()
+        )
         self.attempts: dict[str, tuple[int, float]] = {}
         self.dummy_verifier = PASSCODE_HASHER.hash(secrets.token_urlsafe(24))
 
@@ -131,24 +140,28 @@ class SharedStaff:
             raise HTTPException(401, "Sign in with an authorized Townlight account.")
         self.attempts.pop(email, None)
         now_unix = int(time.time())
-        self.grants = {key: grant for key, grant in self.grants.items() if grant.expires > now_unix}
-        if len(self.grants) >= 256:
-            raise HTTPException(503, "Too many active staff sessions.")
+        self.sessions.purge(now_unix)
         proof = secrets.token_hex(32)
         grant = Grant(account, now_unix + SESSION_SECONDS)
-        self.grants[token_digest(proof)] = grant
+        try:
+            self.sessions.put(
+                token_digest(proof),
+                SessionGrant(account.email, account.role, grant.expires),
+            )
+        except SessionCapacityError:
+            raise HTTPException(503, "Too many active staff sessions.") from None
         return proof, grant
 
     def resolve(self, proof: str | None) -> NativeDesktopPrincipal | None:
         if proof is None or re.fullmatch(r"[0-9a-f]{64}", proof) is None:
             return None
         digest = token_digest(proof)
-        grant = self.grants.get(digest)
+        grant = self.sessions.get(digest, int(time.time()))
         if grant is None:
             return None
-        account = grant.account
-        if grant.expires <= time.time() or find_account(self.profile_root, account.email) != account:
-            self.grants.pop(digest, None)
+        account = find_account(self.profile_root, grant.email)
+        if account is None or account.role != grant.role:
+            self.sessions.revoke(digest)
             return None
         return NativeDesktopPrincipal(account.email, account.name, account.role, grant.expires)
 
@@ -369,7 +382,7 @@ def install_shared_staff(app: FastAPI, domain_app: FastAPI, profile_root: Path):
     async def sign_out(request: Request):
         proof = request.headers.get("x-townlight-session")
         if staff.resolve(proof) is not None:
-            staff.grants.pop(token_digest(proof), None)
+            staff.sessions.revoke(token_digest(proof))
         return json_response({"signed_out": True})
 
     @app.api_route("/staff/v1/api/{target:path}", methods=["GET", "POST", "PUT", "DELETE"], include_in_schema=False)
