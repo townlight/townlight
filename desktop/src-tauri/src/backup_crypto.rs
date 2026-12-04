@@ -4,11 +4,16 @@
 //! Backup encryption.
 //!
 //! Every new backup encrypts each file with AES-256-GCM under a random
-//! 32-byte backup key. The key lives next to the config wrapped with Windows
-//! DPAPI (local-machine scope), so a restore on the same host can unlock it
-//! without a prompt. The admin can export the raw key as a recovery key file
-//! and use it to restore on a clean PC. A wrong key or a changed backup fails
-//! the GCM tag check and is refused.
+//! 32-byte backup key. Each file's GCM additional data binds the file magic,
+//! the key id, and the file's backup-relative path, so a ciphertext moved to a
+//! different path no longer decrypts. The backup manifest carries an
+//! HMAC-SHA256 tag keyed by a separate MAC key derived from the backup key
+//! under a fixed label (not the file-encryption key use), so the manifest's
+//! version, key id, and file list are authenticated. The key lives next to the
+//! config wrapped with Windows DPAPI (local-machine scope), so a restore on the
+//! same host can unlock it without a prompt. The admin can export the raw key
+//! as a recovery key file and use it to restore on a clean PC. A wrong key or a
+//! changed backup fails the GCM tag or manifest MAC check and is refused.
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
@@ -25,6 +30,8 @@ pub const NONCE_LEN: usize = 12;
 pub const FILE_MAGIC: &[u8; 8] = b"TLENC002";
 /// Header of a recovery key file.
 pub const RECOVERY_HEADER: &str = "TOWNLIGHT-RECOVERY-KEY-V1";
+/// Fixed label used to derive the manifest MAC key from the backup key.
+const MANIFEST_MAC_LABEL: &[u8] = b"TOWNLIGHT-BACKUP-MANIFEST-MAC-V1";
 
 /// A raw 32-byte backup key.
 pub type BackupKey = [u8; KEY_LEN];
@@ -152,21 +159,94 @@ pub fn unprotect_key(_protected: &[u8]) -> Result<BackupKey, String> {
     )
 }
 
+/// HMAC-SHA256 built from the `sha2` crate (there is no separate `hmac`
+/// dependency in `Cargo.toml`). Standard RFC 2104 construction with a 64-byte
+/// block size.
+fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
+    const BLOCK_LEN: usize = 64;
+    let mut key_block = [0_u8; BLOCK_LEN];
+    if key.len() > BLOCK_LEN {
+        let digest = Sha256::digest(key);
+        key_block[..digest.len()].copy_from_slice(&digest);
+    } else {
+        key_block[..key.len()].copy_from_slice(key);
+    }
+    let mut inner_pad = [0x36_u8; BLOCK_LEN];
+    let mut outer_pad = [0x5c_u8; BLOCK_LEN];
+    for index in 0..BLOCK_LEN {
+        inner_pad[index] ^= key_block[index];
+        outer_pad[index] ^= key_block[index];
+    }
+    let mut inner = Sha256::new();
+    inner.update(inner_pad);
+    inner.update(message);
+    let inner = inner.finalize();
+    let mut outer = Sha256::new();
+    outer.update(outer_pad);
+    outer.update(inner);
+    let digest = outer.finalize();
+    let mut tag = [0_u8; 32];
+    tag.copy_from_slice(&digest);
+    tag
+}
+
+/// Derives the manifest MAC key from the backup key under a fixed label, so the
+/// manifest check never reuses the AES-GCM key directly.
+pub fn derive_manifest_mac_key(key: &BackupKey) -> [u8; 32] {
+    hmac_sha256(key, MANIFEST_MAC_LABEL)
+}
+
+/// HMAC-SHA256 tag over the manifest bytes (which exclude the tag itself).
+pub fn manifest_tag(key: &BackupKey, manifest_bytes: &[u8]) -> String {
+    hex(&hmac_sha256(&derive_manifest_mac_key(key), manifest_bytes))
+}
+
+/// Compares two hex tags without short-circuiting on the first difference.
+pub fn tags_match(left: &str, right: &str) -> bool {
+    let left = left.as_bytes();
+    let right = right.as_bytes();
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut difference = 0_u8;
+    for (a, b) in left.iter().zip(right.iter()) {
+        difference |= a ^ b;
+    }
+    difference == 0
+}
+
+/// GCM additional data for a file: magic + key id + backup-relative path.
+/// Binding the path means a ciphertext moved to another path fails the tag.
+fn file_aad(key: &BackupKey, relative_path: &str) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(FILE_MAGIC.len() + 16 + relative_path.len());
+    aad.extend_from_slice(FILE_MAGIC);
+    aad.extend_from_slice(key_id(key).as_bytes());
+    aad.extend_from_slice(relative_path.as_bytes());
+    aad
+}
+
 fn cipher(key: &BackupKey) -> Result<Aes256Gcm, String> {
     Aes256Gcm::new_from_slice(key)
         .map_err(|error| format!("Could not initialize AES-256-GCM: {error}"))
 }
 
-/// Encrypts `plaintext`, returning magic + nonce + ciphertext.
-pub fn encrypt_bytes(key: &BackupKey, plaintext: &[u8]) -> Result<Vec<u8>, String> {
+/// Encrypts `plaintext`, returning magic + nonce + ciphertext. `relative_path`
+/// is the file's backup-relative path (normalized with `/`) and is bound into
+/// the GCM additional data.
+pub fn encrypt_bytes(
+    key: &BackupKey,
+    relative_path: &str,
+    plaintext: &[u8],
+) -> Result<Vec<u8>, String> {
     let nonce_bytes = random_bytes(NONCE_LEN)?;
     let nonce = Nonce::from_slice(&nonce_bytes);
+    let aad = file_aad(key, relative_path);
     let ciphertext = cipher(key)?
         .encrypt(
             nonce,
             Payload {
                 msg: plaintext,
-                aad: FILE_MAGIC,
+                aad: &aad,
             },
         )
         .map_err(|_| "Could not encrypt a backup file.".to_string())?;
@@ -177,18 +257,24 @@ pub fn encrypt_bytes(key: &BackupKey, plaintext: &[u8]) -> Result<Vec<u8>, Strin
     Ok(out)
 }
 
-/// Decrypts magic + nonce + ciphertext produced by [`encrypt_bytes`].
-pub fn decrypt_bytes(key: &BackupKey, data: &[u8]) -> Result<Vec<u8>, String> {
+/// Decrypts magic + nonce + ciphertext produced by [`encrypt_bytes`] for a file
+/// at `relative_path`. A ciphertext moved to another path fails the tag.
+pub fn decrypt_bytes(
+    key: &BackupKey,
+    relative_path: &str,
+    data: &[u8],
+) -> Result<Vec<u8>, String> {
     if data.len() < FILE_MAGIC.len() + NONCE_LEN || &data[..FILE_MAGIC.len()] != FILE_MAGIC {
         return Err("This backup file is not in the encrypted backup format.".to_string());
     }
     let nonce = Nonce::from_slice(&data[FILE_MAGIC.len()..FILE_MAGIC.len() + NONCE_LEN]);
+    let aad = file_aad(key, relative_path);
     cipher(key)?
         .decrypt(
             nonce,
             Payload {
                 msg: &data[FILE_MAGIC.len() + NONCE_LEN..],
-                aad: FILE_MAGIC,
+                aad: &aad,
             },
         )
         .map_err(|_| {
@@ -196,20 +282,25 @@ pub fn decrypt_bytes(key: &BackupKey, data: &[u8]) -> Result<Vec<u8>, String> {
         })
 }
 
-/// Encrypts a file in place.
-pub fn encrypt_file(key: &BackupKey, path: &Path) -> Result<(), String> {
+/// Encrypts a file in place, binding it to `relative_path`.
+pub fn encrypt_file(key: &BackupKey, relative_path: &str, path: &Path) -> Result<(), String> {
     let plaintext = fs::read(path)
         .map_err(|error| format!("Could not read {} for encryption: {error}", path.display()))?;
-    let ciphertext = encrypt_bytes(key, &plaintext)?;
+    let ciphertext = encrypt_bytes(key, relative_path, &plaintext)?;
     fs::write(path, ciphertext)
         .map_err(|error| format!("Could not write {} after encryption: {error}", path.display()))
 }
 
-/// Decrypts a file to a new path.
-pub fn decrypt_file(key: &BackupKey, source: &Path, destination: &Path) -> Result<(), String> {
+/// Decrypts a file to a new path, requiring it to live at `relative_path`.
+pub fn decrypt_file(
+    key: &BackupKey,
+    relative_path: &str,
+    source: &Path,
+    destination: &Path,
+) -> Result<(), String> {
     let ciphertext = fs::read(source)
         .map_err(|error| format!("Could not read {} for decryption: {error}", source.display()))?;
-    let plaintext = decrypt_bytes(key, &ciphertext)?;
+    let plaintext = decrypt_bytes(key, relative_path, &ciphertext)?;
     if let Some(parent) = destination.parent() {
         fs::create_dir_all(parent)
             .map_err(|error| format!("Could not create {}: {error}", parent.display()))?;
@@ -292,9 +383,9 @@ mod tests {
         let restored = dir.join("restored.txt");
         fs::write(&source, b"agenda packet").expect("write");
 
-        encrypt_file(&key, &source).expect("encrypt");
+        encrypt_file(&key, "plain.txt", &source).expect("encrypt");
         assert_ne!(fs::read(&source).expect("ciphertext"), b"agenda packet");
-        decrypt_file(&key, &source, &restored).expect("decrypt");
+        decrypt_file(&key, "plain.txt", &source, &restored).expect("decrypt");
         assert_eq!(fs::read(&restored).expect("plaintext"), b"agenda packet");
         let _ = fs::remove_dir_all(&dir);
     }
@@ -303,18 +394,41 @@ mod tests {
     fn backup_crypto_refuses_a_wrong_key() {
         let key = generate_key().expect("key");
         let wrong = generate_key().expect("wrong key");
-        let ciphertext = encrypt_bytes(&key, b"records").expect("encrypt");
-        let error = decrypt_bytes(&wrong, &ciphertext).expect_err("wrong key must fail");
+        let ciphertext = encrypt_bytes(&key, "Data/records.txt", b"records").expect("encrypt");
+        let error = decrypt_bytes(&wrong, "Data/records.txt", &ciphertext)
+            .expect_err("wrong key must fail");
         assert!(error.contains("key is wrong"));
     }
 
     #[test]
     fn backup_crypto_refuses_one_changed_byte() {
         let key = generate_key().expect("key");
-        let mut ciphertext = encrypt_bytes(&key, b"records").expect("encrypt");
+        let mut ciphertext = encrypt_bytes(&key, "Data/records.txt", b"records").expect("encrypt");
         let last = ciphertext.len() - 1;
         ciphertext[last] ^= 0x01;
-        decrypt_bytes(&key, &ciphertext).expect_err("changed byte must fail");
+        decrypt_bytes(&key, "Data/records.txt", &ciphertext).expect_err("changed byte must fail");
+    }
+
+    #[test]
+    fn backup_crypto_refuses_a_ciphertext_moved_to_another_path() {
+        let key = generate_key().expect("key");
+        let ciphertext =
+            encrypt_bytes(&key, "Data/records.txt", b"records").expect("encrypt");
+        decrypt_bytes(&key, "Data/records.txt", &ciphertext).expect("unchanged path");
+        let error = decrypt_bytes(&key, "Data/agenda.txt", &ciphertext)
+            .expect_err("moved file must fail");
+        assert!(error.contains("changed or the key is wrong"));
+    }
+
+    #[test]
+    fn backup_crypto_manifest_tag_is_keyed_and_label_separated() {
+        let key = generate_key().expect("key");
+        let other = generate_key().expect("other key");
+        let manifest = b"{\"version\":3}";
+        let tag = manifest_tag(&key, manifest);
+        assert!(tags_match(&tag, &manifest_tag(&key, manifest)));
+        assert!(!tags_match(&tag, &manifest_tag(&other, manifest)));
+        assert_ne!(derive_manifest_mac_key(&key), key);
     }
 
     #[test]

@@ -194,14 +194,20 @@ struct SkippedBackupFileEntry {
     reason: String,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, Clone)]
 struct BackupManifest {
     schema_version: u16,
-    /// Backup format version. 1 = plaintext (historical backups), 2 = AES-256-GCM.
+    /// Backup format version. 1 = plaintext (historical backups),
+    /// 2 = AES-256-GCM without path binding (never shipped),
+    /// 3 = AES-256-GCM bound to each file path plus an authenticated manifest.
     #[serde(default = "backup_format_version_one")]
     version: u16,
     #[serde(default)]
     key_id: Option<String>,
+    /// HMAC-SHA256 over this manifest with this field empty, keyed by a MAC key
+    /// derived from the backup key. Version 3 requires it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    manifest_mac: Option<String>,
     kind: String,
     created_unix_seconds: u64,
     source_root: String,
@@ -425,6 +431,19 @@ fn backup_key_path() -> PathBuf {
     config_dir().join("backup-key.dpapi")
 }
 
+/// Protects a backup key with DPAPI on this PC and writes it to
+/// `config/backup-key.dpapi`. The raw key is never written to disk.
+fn write_protected_backup_key(key: &BackupKey) -> Result<(), String> {
+    let protected = backup_crypto::protect_key(key)?;
+    let path = backup_key_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("Could not create {}: {error}", parent.display()))?;
+    }
+    crate::atomic_io::atomic_write_bytes(&path, &protected)
+        .map_err(|error| format!("Could not write the protected backup key: {error}"))
+}
+
 /// Loads the protected backup key, creating and protecting a fresh key if the
 /// host does not have one yet.
 fn load_or_create_backup_key() -> Result<BackupKey, String> {
@@ -436,13 +455,7 @@ fn load_or_create_backup_key() -> Result<BackupKey, String> {
         return backup_crypto::unprotect_key(&protected);
     }
     let key = backup_crypto::generate_key()?;
-    let protected = backup_crypto::protect_key(&key)?;
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|error| format!("Could not create {}: {error}", parent.display()))?;
-    }
-    fs::write(&path, protected)
-        .map_err(|error| format!("Could not write the protected backup key: {error}"))?;
+    write_protected_backup_key(&key)?;
     Ok(key)
 }
 
@@ -495,6 +508,7 @@ fn decrypt_backup_to_staging(
         }
         backup_crypto::decrypt_file(
             key,
+            &entry.path,
             &source.join(&entry.path),
             &destination.join(&entry.path),
         )?;
@@ -1925,13 +1939,14 @@ fn create_backup_with_options(kind: &str, options: BackupOptions) -> Result<Path
         if backup_file_is_plaintext(&entry.path) {
             continue;
         }
-        backup_crypto::encrypt_file(&key, &destination.join(&entry.path))?;
+        backup_crypto::encrypt_file(&key, &entry.path, &destination.join(&entry.path))?;
     }
 
-    let manifest = BackupManifest {
+    let mut manifest = BackupManifest {
         schema_version: 1,
-        version: 2,
+        version: 3,
         key_id: Some(key_id),
+        manifest_mac: None,
         kind: kind.to_string(),
         created_unix_seconds: created,
         source_root: townlight_root().display().to_string(),
@@ -1945,6 +1960,12 @@ fn create_backup_with_options(kind: &str, options: BackupOptions) -> Result<Path
         skipped_files,
         database_consistency,
     };
+    // Authenticate the whole manifest, including its version and key id, before
+    // it is written. The MAC key is derived from the backup key under a fixed
+    // label, so it is a separate key use from the file encryption.
+    let unsigned = serde_json::to_vec(&manifest)
+        .map_err(|error| format!("Could not serialize backup manifest: {error}"))?;
+    manifest.manifest_mac = Some(backup_crypto::manifest_tag(&key, &unsigned));
     let contents = serde_json::to_string_pretty(&manifest)
         .map_err(|error| format!("Could not serialize backup manifest: {error}"))?;
     fs::write(
@@ -1953,6 +1974,37 @@ fn create_backup_with_options(kind: &str, options: BackupOptions) -> Result<Path
     )
     .map_err(|error| format!("Could not write backup manifest: {error}"))?;
     Ok(destination)
+}
+
+/// True when the file begins with the encrypted-backup magic. Used to refuse a
+/// v3 backup whose manifest was rewritten as a historical v1 plaintext backup.
+fn file_starts_with_backup_magic(path: &Path) -> bool {
+    let mut magic = [0_u8; crate::backup_crypto::FILE_MAGIC.len()];
+    fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut magic))
+        .is_ok()
+        && &magic == crate::backup_crypto::FILE_MAGIC
+}
+
+/// Checks the manifest MAC before any entry is trusted. The tag covers every
+/// manifest field except the tag itself, including `version` and `key_id`.
+fn verify_manifest_mac(manifest: &BackupManifest, key: &BackupKey) -> Result<(), String> {
+    let recorded = manifest
+        .manifest_mac
+        .as_deref()
+        .ok_or_else(|| "Backup manifest is not authenticated.".to_string())?;
+    let mut unsigned = manifest.clone();
+    unsigned.manifest_mac = None;
+    let bytes = serde_json::to_vec(&unsigned)
+        .map_err(|error| format!("Could not serialize backup manifest: {error}"))?;
+    let expected = backup_crypto::manifest_tag(key, &bytes);
+    if !backup_crypto::tags_match(recorded, &expected) {
+        return Err(
+            "Backup manifest authentication failed: the manifest was changed or the key is wrong."
+                .to_string(),
+        );
+    }
+    Ok(())
 }
 
 fn verified_backup_manifest(source: &Path) -> Result<BackupManifest, String> {
@@ -1974,12 +2026,32 @@ fn verified_backup_manifest_with_key(
             manifest.schema_version
         ));
     }
-    if manifest.version > 2 {
-        return Err(format!(
-            "unsupported backup format version {}",
-            manifest.version
-        ));
-    }
+    let key: Option<BackupKey> = match manifest.version {
+        // Historical plaintext backup.
+        1 => None,
+        3 => {
+            // Authenticate the manifest before trusting any field or entry.
+            let key = resolve_backup_key(recovery_key)?;
+            let key_id = backup_crypto::key_id(&key);
+            if manifest.key_id.as_deref() != Some(key_id.as_str()) {
+                return Err(
+                    "Backup decryption failed: the backup was changed or the key is wrong."
+                        .to_string(),
+                );
+            }
+            verify_manifest_mac(&manifest, &key)?;
+            Some(key)
+        }
+        2 => {
+            return Err(
+                "Backup format version 2 is not supported: it did not bind files to their paths. Create a new backup with this version of Townlight."
+                    .to_string(),
+            )
+        }
+        other => {
+            return Err(format!("unsupported backup format version {other}"));
+        }
+    };
     if source.join("Data/postgres/PG_VERSION").is_file()
         && manifest.database_consistency.as_deref() != Some("postgres-clean-shutdown-v1")
     {
@@ -1990,18 +2062,24 @@ fn verified_backup_manifest_with_key(
         return Err("backup manifest file count does not match its file list".to_string());
     }
     if manifest.version == 1 {
-        // Historical plaintext backup.
+        // A version 1 manifest claims plaintext files. Refuse one that actually
+        // holds encrypted files, so an encrypted backup cannot be downgraded to
+        // a "plaintext" backup to skip the key and MAC checks.
+        for entry in &actual_files {
+            if !backup_file_is_plaintext(&entry.path)
+                && file_starts_with_backup_magic(&source.join(&entry.path))
+            {
+                return Err(
+                    "This backup manifest claims an unencrypted backup but the files are encrypted; refusing a downgraded manifest."
+                        .to_string(),
+                );
+            }
+        }
         if manifest.file_count != actual_files.len() || manifest.files != actual_files {
             return Err("backup files do not match the recorded SHA-256 manifest".to_string());
         }
     } else {
-        let key = resolve_backup_key(recovery_key)?;
-        let key_id = backup_crypto::key_id(&key);
-        if manifest.key_id.as_deref() != Some(key_id.as_str()) {
-            return Err(
-                "Backup decryption failed: the backup was changed or the key is wrong.".to_string(),
-            );
-        }
+        let key = key.ok_or_else(|| "Backup key is missing.".to_string())?;
         let mut actual_paths = actual_files
             .iter()
             .map(|entry| entry.path.clone())
@@ -2024,7 +2102,7 @@ fn verified_backup_manifest_with_key(
             } else {
                 let ciphertext = fs::read(&path)
                     .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
-                backup_crypto::decrypt_bytes(&key, &ciphertext)?
+                backup_crypto::decrypt_bytes(&key, &entry.path, &ciphertext)?
             };
             let size_bytes = plaintext.len() as u64;
             let sha256 = Sha256::digest(&plaintext)
@@ -4071,6 +4149,20 @@ fn restore_source_with_key(
                     .to_string(),
         });
     }
+    // Resolve the decryption key once. When the admin supplies a recovery key
+    // file (a clean PC), protect it with this PC's DPAPI before the safety
+    // backup is written, so the safety backup and every later backup use the
+    // same key id as the restored backup.
+    let restore_key = if manifest.version >= 2 {
+        Some(resolve_backup_key(recovery_key)?)
+    } else {
+        None
+    };
+    if recovery_key.is_some() {
+        if let Some(key) = restore_key.as_ref() {
+            write_protected_backup_key(key)?;
+        }
+    }
     stop_data_writers_for_snapshot()?;
     let safety_backup = create_backup_with_options(
         "pre-restore",
@@ -4084,8 +4176,7 @@ fn restore_source_with_key(
     // Encrypted backups are decrypted into a temporary plaintext staging
     // folder so the restore swap works on real files. The staging folder is
     // removed however restore finishes.
-    let staging = if manifest.version >= 2 {
-        let key = resolve_backup_key(recovery_key)?;
+    let staging = if let Some(key) = restore_key.as_ref() {
         let staging = env::temp_dir().join(format!(
             "townlight-restore-{}-{}",
             std::process::id(),
@@ -4094,7 +4185,7 @@ fn restore_source_with_key(
         let _ = fs::remove_dir_all(&staging);
         fs::create_dir_all(&staging)
             .map_err(|error| format!("Could not create restore staging folder: {error}"))?;
-        if let Err(error) = decrypt_backup_to_staging(source, &manifest, &key, &staging) {
+        if let Err(error) = decrypt_backup_to_staging(source, &manifest, key, &staging) {
             let _ = fs::remove_dir_all(&staging);
             return Err(error);
         }
@@ -4128,6 +4219,18 @@ fn restore_source_with_key(
                 ..RestoreProfileOptions::default()
             },
         )?);
+        // The config swap copied the source PC's backup-key.dpapi. When the
+        // restore used a recovery key file, re-protect that key with this PC's
+        // DPAPI so the next backup works and keeps the same key id.
+        if recovery_key.is_some() {
+            if let Some(key) = restore_key.as_ref() {
+                write_protected_backup_key(key)?;
+                cleanup_notes.push(
+                    "The backup key from the recovery key file now protects this PC."
+                        .to_string(),
+                );
+            }
+        }
         if content_root.join("Station/manifest.json").is_file() {
             // Pairing paths belong to this installation, never to the backup's machine.
             station_action("setup", None)?;
@@ -6275,7 +6378,7 @@ mod tests {
                 &fs::read_to_string(backup.join("backup-manifest.json")).expect("manifest"),
             )
             .expect("manifest json");
-            assert_eq!(manifest["version"], 2);
+            assert_eq!(manifest["version"], 3);
             assert!(manifest["key_id"].as_str().is_some_and(|id| id.len() == 16));
             let expected_hash = sha256_file(&root.join("Data").join("files").join("record.txt"))
                 .expect("plaintext hash")
@@ -6290,6 +6393,182 @@ mod tests {
                 .expect("mutate data");
             let result = supervisor_action("restore", None).expect("restore response");
             assert!(result.accepted);
+            assert_eq!(
+                fs::read_to_string(root.join("Data").join("files").join("record.txt"))
+                    .expect("restored data"),
+                "agenda"
+            );
+        });
+    }
+
+    #[test]
+    fn backup_file_moved_to_another_path_fails_to_decrypt() {
+        with_temp_state_dir(|root| {
+            fs::create_dir_all(root.join("Data").join("files")).expect("data folder");
+            fs::write(root.join("Data").join("files").join("a.txt"), "alpha").expect("a");
+            fs::write(root.join("Data").join("files").join("b.txt"), "bravo").expect("b");
+            fs::create_dir_all(root.join("config")).expect("config folder");
+            fs::write(root.join("config").join("city.json"), "{}").expect("config file");
+            supervisor_action("backup", None).expect("backup response");
+            let backup = latest_backup_dir()
+                .expect("latest backup lookup")
+                .expect("backup exists");
+
+            // Move a's ciphertext onto b's path without touching the manifest.
+            let moved = fs::read(backup.join("Data").join("files").join("a.txt"))
+                .expect("ciphertext a");
+            fs::write(backup.join("Data").join("files").join("b.txt"), moved)
+                .expect("move ciphertext");
+
+            let error = verified_backup_manifest(&backup)
+                .err()
+                .expect("a file moved to another path must not decrypt");
+            assert!(
+                error.contains("changed or the key is wrong"),
+                "unexpected error: {error}"
+            );
+        });
+    }
+
+    #[test]
+    fn backup_changed_manifest_fails_authentication() {
+        with_temp_state_dir(|root| {
+            fs::create_dir_all(root.join("Data").join("files")).expect("data folder");
+            fs::write(root.join("Data").join("files").join("record.txt"), "agenda")
+                .expect("data file");
+            fs::create_dir_all(root.join("config")).expect("config folder");
+            fs::write(root.join("config").join("city.json"), "{}").expect("config file");
+            supervisor_action("backup", None).expect("backup response");
+            let backup = latest_backup_dir()
+                .expect("latest backup lookup")
+                .expect("backup exists");
+
+            let manifest_path = backup.join("backup-manifest.json");
+            let mut manifest: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(&manifest_path).expect("manifest"))
+                    .expect("manifest json");
+            manifest["created_unix_seconds"] = serde_json::json!(
+                manifest["created_unix_seconds"].as_u64().expect("created") + 1
+            );
+            fs::write(
+                &manifest_path,
+                serde_json::to_string_pretty(&manifest).expect("manifest json"),
+            )
+            .expect("rewrite manifest");
+
+            let error = verified_backup_manifest(&backup)
+                .err()
+                .expect("a changed manifest must not verify");
+            assert!(
+                error.contains("manifest authentication failed"),
+                "unexpected error: {error}"
+            );
+
+            let result = restore_source_with_key(&backup, None, &[]).expect("restore response");
+            assert!(!result.accepted);
+            assert_eq!(result.status, "Backup verification failed");
+        });
+    }
+
+    #[test]
+    fn restore_refuses_version_two_backup() {
+        with_temp_state_dir(|root| {
+            fs::create_dir_all(root.join("Data").join("files")).expect("data folder");
+            fs::write(root.join("Data").join("files").join("record.txt"), "agenda")
+                .expect("data file");
+            fs::create_dir_all(root.join("config")).expect("config folder");
+            fs::write(root.join("config").join("city.json"), "{}").expect("config file");
+            supervisor_action("backup", None).expect("backup response");
+            let backup = latest_backup_dir()
+                .expect("latest backup lookup")
+                .expect("backup exists");
+
+            let manifest_path = backup.join("backup-manifest.json");
+            let mut manifest: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(&manifest_path).expect("manifest"))
+                    .expect("manifest json");
+            manifest["version"] = serde_json::json!(2);
+            fs::write(
+                &manifest_path,
+                serde_json::to_string_pretty(&manifest).expect("manifest json"),
+            )
+            .expect("rewrite manifest");
+
+            let error = verified_backup_manifest(&backup)
+                .err()
+                .expect("a version 2 backup must be refused");
+            assert!(error.contains("version 2"), "unexpected error: {error}");
+        });
+    }
+
+    #[test]
+    fn recovery_key_restore_renews_protected_key_and_next_backup_works() {
+        with_temp_state_dir(|root| {
+            fs::create_dir_all(root.join("Data").join("files")).expect("data folder");
+            fs::write(root.join("Data").join("files").join("record.txt"), "agenda")
+                .expect("data file");
+            fs::create_dir_all(root.join("config")).expect("config folder");
+            fs::write(root.join("config").join("city.json"), "{}").expect("config file");
+            supervisor_action("backup", None).expect("backup response");
+            let backup = latest_backup_dir()
+                .expect("latest backup lookup")
+                .expect("backup exists");
+
+            let protected = fs::read(root.join("config").join("backup-key.dpapi"))
+                .expect("protected key");
+            let key = crate::backup_crypto::unprotect_key(&protected).expect("unprotect key");
+            let original_id = crate::backup_crypto::key_id(&key);
+            let recovery_path = root.join("recovery.key");
+            crate::backup_crypto::export_recovery_key(&key, &recovery_path)
+                .expect("export recovery key");
+
+            // Clean PC: no usable DPAPI blob for this key.
+            fs::remove_file(root.join("config").join("backup-key.dpapi"))
+                .expect("remove protected key for clean profile");
+            fs::write(root.join("Data").join("files").join("record.txt"), "after")
+                .expect("mutate data");
+
+            let runtime_manifest = parse_manifest().expect("runtime manifest");
+            let services = target_services(&runtime_manifest, None).expect("services");
+            let result = restore_source_with_key(&backup, Some(&recovery_path), &services)
+                .expect("restore response");
+            assert!(result.accepted, "{}: {}", result.status, result.message);
+            assert_eq!(
+                fs::read_to_string(root.join("Data").join("files").join("record.txt"))
+                    .expect("restored data"),
+                "agenda"
+            );
+
+            // The restored profile now carries a fresh DPAPI blob for the same key.
+            let renewed = fs::read(root.join("config").join("backup-key.dpapi"))
+                .expect("renewed protected key");
+            let renewed_key = crate::backup_crypto::unprotect_key(&renewed)
+                .expect("unprotect renewed key");
+            assert_eq!(
+                crate::backup_crypto::key_id(&renewed_key),
+                original_id,
+                "the renewed key must keep the backup's key id"
+            );
+
+            // The next backup now succeeds and restores without a recovery key.
+            let second = create_backup("after-recovery").expect("second backup");
+            verified_backup_manifest(&second).expect("second backup verifies with the local key");
+            let second_manifest: serde_json::Value = serde_json::from_str(
+                &fs::read_to_string(second.join("backup-manifest.json")).expect("manifest"),
+            )
+            .expect("manifest json");
+            assert_eq!(second_manifest["version"], 3);
+            assert_eq!(second_manifest["key_id"], original_id);
+
+            fs::write(root.join("Data").join("files").join("record.txt"), "drifted")
+                .expect("mutate again");
+            let restored = restore_source_with_key(&second, None, &services)
+                .expect("second restore response");
+            assert!(
+                restored.accepted,
+                "{}: {}",
+                restored.status, restored.message
+            );
             assert_eq!(
                 fs::read_to_string(root.join("Data").join("files").join("record.txt"))
                     .expect("restored data"),
@@ -6453,6 +6732,7 @@ mod tests {
                 schema_version: 1,
                 version: 1,
                 key_id: None,
+                manifest_mac: None,
                 kind: "manual".to_string(),
                 created_unix_seconds: 1,
                 source_root: root.display().to_string(),
