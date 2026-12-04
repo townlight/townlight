@@ -84,7 +84,7 @@ def signed_manifest_hidden():
         if parent is not None and saved_attr is not None:
             parent.signed_manifest = saved_attr
 
-CITY = "longmont"
+CITY = "fictional-city"
 
 
 def public_pem(private_key):

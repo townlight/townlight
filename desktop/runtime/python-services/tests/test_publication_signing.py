@@ -4,6 +4,7 @@
 import hashlib
 import importlib.util
 import os
+import secrets
 import sys
 import zipfile
 from pathlib import Path
@@ -19,8 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from townlight_runtime import publication_signing, publisher_queue, spine_status
 
 ARTIFACT = b"%PDF-1.7\nfictional packet\n"
-PASSWORD = "fictional-signing-password"
-CITY = "longmont"
+PASSWORD = secrets.token_urlsafe(16)
+CITY = "fictional-city"
 MEETING = "m-1"
 
 
