@@ -2803,6 +2803,11 @@ fn service_environment(service: &ServiceDefinition) -> Result<Vec<(String, Strin
                 .to_string(),
         ));
     }
+    if let Some(self_approval) =
+        crate::first_run::saved_city_profile()?.and_then(|p| p.self_approval)
+    {
+        env.push(("TOWNLIGHT_SELF_APPROVAL".to_string(), self_approval));
+    }
     Ok(env)
 }
 
@@ -5190,6 +5195,43 @@ mod tests {
                 .iter()
                 .any(|(name, value)| name == "TOWNLIGHT_INSPECTIONS_FFMPEG"
                     && value == &ffmpeg.display().to_string()));
+        });
+    }
+
+    #[test]
+    fn service_environment_sets_self_approval_only_when_profile_has_it() {
+        with_temp_state_dir(|root| {
+            let manifest = parse_manifest().unwrap();
+            let service = manifest
+                .services
+                .iter()
+                .find(|s| s.id == "python-services")
+                .unwrap();
+
+            let env_without = service_environment(service).unwrap();
+            assert!(!env_without
+                .iter()
+                .any(|(name, _)| name == "TOWNLIGHT_SELF_APPROVAL"));
+
+            fs::create_dir_all(root.join("config")).unwrap();
+            fs::write(
+                root.join("config").join("city-profile.json"),
+                r#"{
+  "city_name": "Lyons",
+  "state": "Colorado",
+  "time_zone": "America/Denver",
+  "records_contact": "records@lyons.example.gov",
+  "clerk_contact": "clerk@lyons.example.gov",
+  "self_approval": "prohibit"
+}
+"#,
+            )
+            .unwrap();
+
+            let env_with = service_environment(service).unwrap();
+            assert!(env_with
+                .iter()
+                .any(|(name, value)| name == "TOWNLIGHT_SELF_APPROVAL" && value == "prohibit"));
         });
     }
 
