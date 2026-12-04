@@ -2,6 +2,7 @@
 """The city host signs every publication bundle it sends to the portal."""
 
 import hashlib
+import importlib.util
 import os
 import sys
 import zipfile
@@ -21,6 +22,20 @@ ARTIFACT = b"%PDF-1.7\nfictional packet\n"
 PASSWORD = "fictional-signing-password"
 CITY = "longmont"
 MEETING = "m-1"
+
+
+def _signed_manifest_available() -> bool:
+    try:
+        return importlib.util.find_spec("townlight_core.connectors.signed_manifest") is not None
+    except ModuleNotFoundError:
+        return False
+
+
+needs_signed_manifest_core = pytest.mark.skipif(
+    not _signed_manifest_available(),
+    reason="needs the new Townlight Core (townlight_core.connectors.signed_manifest); "
+    "the pinned CI Core predates it",
+)
 
 
 @pytest.fixture()
@@ -126,6 +141,7 @@ def bundle_digest(bundle_path):
     return hashlib.sha256(bundle_path.read_bytes()).hexdigest()
 
 
+@needs_signed_manifest_core
 def test_queue_signed_bundle_passes_the_real_receiver_check(tmp_path, signing_key, captured, portal):
     from townlight_core.connectors.signed_manifest import KeyRing
 
@@ -158,6 +174,7 @@ def test_queue_signed_bundle_passes_the_real_receiver_check(tmp_path, signing_ke
     assert spine_status.status()["publication_signing"]["backend"] == "signed"
 
 
+@needs_signed_manifest_core
 def test_sequence_goes_up_across_a_reopened_queue(tmp_path, signing_key, captured, portal):
     profile = tmp_path / "profile"
     first = publisher_queue.PublisherQueue(profile)
@@ -207,6 +224,7 @@ def test_strict_mode_refuses_to_send_unsigned(tmp_path, captured, monkeypatch):
     assert spine_status.STRICT_ENV in status["last_error"]
 
 
+@needs_signed_manifest_core
 def test_private_key_is_never_written_in_plain_text(tmp_path, signing_key, captured):
     queue = publisher_queue.PublisherQueue(tmp_path / "profile")
     job = enqueue(queue, tmp_path)
@@ -224,6 +242,7 @@ def test_private_key_is_never_written_in_plain_text(tmp_path, signing_key, captu
     assert b"ENCRYPTED PRIVATE KEY" in (tmp_path / "publication-key.pem").read_bytes()
 
 
+@needs_signed_manifest_core
 def test_a_plaintext_key_pem_is_refused(tmp_path, captured, monkeypatch):
     plain = Ed25519PrivateKey.generate().private_bytes(
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,

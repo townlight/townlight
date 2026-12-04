@@ -14,6 +14,7 @@ proves:
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import sys
 from datetime import datetime
@@ -24,11 +25,40 @@ from townlight_runtime import department_pg_switch
 
 PG_URL = os.environ.get("TOWNLIGHT_RUNTIME_TEST_PG_URL")
 
-pytestmark = pytest.mark.skipif(
-    not PG_URL,
-    reason="TOWNLIGHT_RUNTIME_TEST_PG_URL is not set; these tests need a disposable "
-    "PostgreSQL database for upgrade_to_head()",
-)
+
+def _module_available(name: str) -> bool:
+    try:
+        return importlib.util.find_spec(name) is not None
+    except ModuleNotFoundError:
+        return False
+
+
+# The PostgreSQL stores ship with the Phase 2 module release; the pinned module
+# refs predate them, so skip cleanly until that release is installed.
+_MISSING_MODULE_FEATURES = [
+    name
+    for name in (
+        "civiclibrary.publication_pg",
+        "civiclibrary.migrate_sqlite_to_pg",
+        "civicelections.publication_pg",
+        "civicelections.migrate_sqlite_to_pg",
+    )
+    if not _module_available(name)
+]
+
+pytestmark = [
+    pytest.mark.skipif(
+        not PG_URL,
+        reason="TOWNLIGHT_RUNTIME_TEST_PG_URL is not set; these tests need a disposable "
+        "PostgreSQL database for upgrade_to_head()",
+    ),
+    pytest.mark.skipif(
+        bool(_MISSING_MODULE_FEATURES),
+        reason="needs the Phase 2 module release (missing: "
+        + ", ".join(_MISSING_MODULE_FEATURES)
+        + "); the pinned library/elections refs predate it",
+    ),
+]
 
 _TABLES = (
     "townlight_core_source_links",

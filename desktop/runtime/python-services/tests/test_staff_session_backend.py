@@ -11,6 +11,7 @@ memory tests prove the fallback still behaves as before, including the cap.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import sys
@@ -34,6 +35,22 @@ needs_pg = pytest.mark.skipif(
     not PG_URL,
     reason="TOWNLIGHT_RUNTIME_TEST_PG_URL is not set; these tests need a "
     "disposable PostgreSQL database for upgrade_to_head()",
+)
+
+
+def _session_store_available() -> bool:
+    try:
+        return importlib.util.find_spec("townlight_core.auth.session_store") is not None
+    except ModuleNotFoundError:
+        return False
+
+
+# The durable backend needs the new Core session store; the pinned CI Core
+# predates it, so skip cleanly until that release is installed.
+needs_durable_core = pytest.mark.skipif(
+    not _session_store_available(),
+    reason="needs the new Townlight Core (townlight_core.auth.session_store); "
+    "the pinned CI Core predates it",
 )
 
 TABLE = "townlight_core_staff_sessions"
@@ -189,6 +206,7 @@ def _worker(root, engine) -> SharedStaff:
     return SharedStaff(root, session_backend=DurableSessionBackend(StaffSessionStore(engine)))
 
 
+@needs_durable_core
 @needs_pg
 def test_grant_is_seen_by_a_second_worker(tmp_path, engine):
     root = _profile_root(tmp_path)
@@ -199,6 +217,7 @@ def test_grant_is_seen_by_a_second_worker(tmp_path, engine):
     assert principal.email == "clerk@city.example"
 
 
+@needs_durable_core
 @needs_pg
 def test_grant_survives_a_restart(tmp_path, engine):
     root = _profile_root(tmp_path)
@@ -207,6 +226,7 @@ def test_grant_survives_a_restart(tmp_path, engine):
     assert after_restart.resolve(proof) is not None
 
 
+@needs_durable_core
 @needs_pg
 def test_sign_out_on_one_worker_is_seen_by_the_other(tmp_path, engine):
     root = _profile_root(tmp_path)
@@ -217,6 +237,7 @@ def test_sign_out_on_one_worker_is_seen_by_the_other(tmp_path, engine):
     assert second.resolve(proof) is None
 
 
+@needs_durable_core
 @needs_pg
 def test_three_hundred_grants_have_no_cap(tmp_path, engine):
     backend = _worker(_profile_root(tmp_path), engine).sessions
@@ -228,6 +249,7 @@ def test_three_hundred_grants_have_no_cap(tmp_path, engine):
     assert all(backend.get(_digest(f"proof-{index}"), 1_000) is not None for index in range(300))
 
 
+@needs_durable_core
 @needs_pg
 def test_expired_grant_is_refused(tmp_path, engine):
     backend = _worker(_profile_root(tmp_path), engine).sessions
@@ -236,6 +258,7 @@ def test_expired_grant_is_refused(tmp_path, engine):
     assert backend.get(stale, 2_000) is None
 
 
+@needs_durable_core
 @needs_pg
 def test_factory_uses_durable_backend_with_an_engine():
     engine = sa.create_engine(PG_URL)
