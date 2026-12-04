@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 import hashlib
+import importlib.util
 import io
 import json
 import os
 import tempfile
+import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
@@ -13,9 +15,25 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.test import TestCase
 
-from townlight_core.connectors.signed_manifest import KeyRing, PublicationFile, sign_manifest
-
 from .models import Meeting, PublicationCursor
+
+SIGNED_MANIFEST_MODULE = "townlight_core.connectors.signed_manifest"
+
+
+def _core_available():
+    """Whether Townlight Core's signed-manifest module is installed."""
+
+    try:
+        return importlib.util.find_spec(SIGNED_MANIFEST_MODULE) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+CORE_AVAILABLE = _core_available()
+CORE_ONLY = unittest.skipUnless(
+    CORE_AVAILABLE,
+    "townlight_core is not installed; signed-manifest tests run where Core is present",
+)
 
 
 class PublisherReceiverTests(TestCase):
@@ -160,8 +178,10 @@ class SignedManifestReceiverTests(TestCase):
         self.addCleanup(self.settings.stop)
         self.meeting = str(uuid4())
         self.packet = b"%PDF-1.7\nSigned meeting packet"
-        self.private = Ed25519PrivateKey.generate()
-        self.write_trust(self.private)
+        self.private = None
+        if CORE_AVAILABLE:
+            self.private = Ed25519PrivateKey.generate()
+            self.write_trust(self.private)
 
     def public_pem(self, private):
         return private.public_key().public_bytes(
@@ -170,6 +190,8 @@ class SignedManifestReceiverTests(TestCase):
         ).decode("ascii")
 
     def write_trust(self, *keys, revoked=()):
+        from townlight_core.connectors.signed_manifest import KeyRing
+
         ring = KeyRing()
         entries = {}
         for key in keys:
@@ -202,6 +224,11 @@ class SignedManifestReceiverTests(TestCase):
             archive.writestr("manifest.json", manifest_bytes)
             if content is not None:
                 archive.writestr(file_name, content)
+        if not CORE_AVAILABLE:
+            # Only the unsigned-path test runs without Core, and it ignores files.
+            return buffer.getvalue(), []
+        from townlight_core.connectors.signed_manifest import PublicationFile
+
         files = [PublicationFile(
             path="manifest.json", sha256=hashlib.sha256(manifest_bytes).hexdigest())]
         if content is not None:
@@ -210,6 +237,8 @@ class SignedManifestReceiverTests(TestCase):
         return buffer.getvalue(), files
 
     def header(self, files, kind, sequence, *, private=None, city=None, stream=None):
+        from townlight_core.connectors.signed_manifest import sign_manifest
+
         manifest = sign_manifest(
             city_id=city or self.CITY,
             stream=stream or f"{self.meeting}:{kind}",
@@ -230,6 +259,7 @@ class SignedManifestReceiverTests(TestCase):
                                 HTTP_X_TOWNLIGHT_SHA256=digest or hashlib.sha256(data).hexdigest(),
                                 **headers)
 
+    @CORE_ONLY
     def test_signed_publication_is_applied(self):
         data, files = self.bundle("packet", self.packet)
         response = self.post(data, "packet", 1, header=self.header(files, "packet", 1))
@@ -237,6 +267,7 @@ class SignedManifestReceiverTests(TestCase):
         self.assertEqual(response.json()["status"], "applied")
         self.assertTrue(Meeting.objects.get().published)
 
+    @CORE_ONLY
     def test_unsigned_publication_is_refused(self):
         data, _ = self.bundle("packet", self.packet)
         response = self.post(data, "packet", 1)
@@ -245,6 +276,7 @@ class SignedManifestReceiverTests(TestCase):
         self.assertEqual(Meeting.objects.count(), 0)
         self.assertEqual(PublicationCursor.objects.count(), 0)
 
+    @CORE_ONLY
     def test_untrusted_key_is_refused(self):
         other = Ed25519PrivateKey.generate()
         data, files = self.bundle("packet", self.packet)
@@ -253,7 +285,10 @@ class SignedManifestReceiverTests(TestCase):
         self.assertIn("not trusted", response.json()["detail"])
         self.assertFalse(Meeting.objects.exists())
 
+    @CORE_ONLY
     def test_revoked_key_is_refused(self):
+        from townlight_core.connectors.signed_manifest import KeyRing
+
         ring = KeyRing()
         self.write_trust(self.private, revoked=(ring.add_key(self.private.public_key()),))
         data, files = self.bundle("packet", self.packet)
@@ -261,6 +296,7 @@ class SignedManifestReceiverTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("revoked", response.json()["detail"])
 
+    @CORE_ONLY
     def test_wrong_city_is_refused(self):
         data, files = self.bundle("packet", self.packet)
         response = self.post(data, "packet", 1,
@@ -268,6 +304,7 @@ class SignedManifestReceiverTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("city", response.json()["detail"])
 
+    @CORE_ONLY
     def test_wrong_stream_is_refused(self):
         data, files = self.bundle("packet", self.packet)
         response = self.post(data, "packet", 1,
@@ -275,6 +312,7 @@ class SignedManifestReceiverTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("stream", response.json()["detail"])
 
+    @CORE_ONLY
     def test_out_of_sequence_is_refused(self):
         first, first_files = self.bundle("packet", self.packet)
         self.assertEqual(self.post(first, "packet", 1,
@@ -285,7 +323,10 @@ class SignedManifestReceiverTests(TestCase):
         self.assertEqual(response.status_code, 409)
         self.assertIn("sequence", response.json()["detail"])
 
+    @CORE_ONLY
     def test_tampered_artifact_hash_is_refused(self):
+        from townlight_core.connectors.signed_manifest import PublicationFile
+
         data, files = self.bundle("packet", self.packet)
         tampered = [files[0], PublicationFile(path="packet.pdf", sha256="0" * 64)]
         response = self.post(data, "packet", 1,
@@ -293,7 +334,10 @@ class SignedManifestReceiverTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(Meeting.objects.exists())
 
+    @CORE_ONLY
     def test_key_rotation_accepts_the_new_key(self):
+        from townlight_core.connectors.signed_manifest import KeyRing
+
         old = Ed25519PrivateKey.generate()
         new = Ed25519PrivateKey.generate()
         ring = KeyRing()

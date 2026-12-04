@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import tempfile
+import unittest
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -15,12 +16,6 @@ from unittest.mock import patch
 
 from cryptography.hazmat.primitives import serialization
 from django.test import SimpleTestCase
-
-from townlight_core.connectors.signed_manifest import (
-    KeyRing,
-    PublicationFile,
-    sign_manifest,
-)
 
 from . import publication_trust
 from .publication_trust import (
@@ -36,6 +31,28 @@ from .publication_trust import (
 )
 
 SIGNED_MANIFEST_MODULE = "townlight_core.connectors.signed_manifest"
+
+
+def _core_available():
+    """Whether Townlight Core's signed-manifest module is installed."""
+
+    try:
+        return importlib.util.find_spec(SIGNED_MANIFEST_MODULE) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+CORE_AVAILABLE = _core_available()
+CORE_ONLY = unittest.skipUnless(
+    CORE_AVAILABLE,
+    "townlight_core is not installed; signed-manifest tests run where Core is present",
+)
+
+
+def _core():
+    from townlight_core.connectors import signed_manifest
+
+    return signed_manifest
 
 
 @contextmanager
@@ -78,7 +95,7 @@ def public_pem(private_key):
 
 
 def settings_for(private_key, revoked=()):
-    ring = KeyRing()
+    ring = _core().KeyRing()
     key_id = ring.add_key(private_key.public_key())
     pem = public_pem(private_key)
     revoked_entries = [
@@ -99,7 +116,7 @@ def settings_for(private_key, revoked=()):
 
 
 def signed(private_key, *, sequence=1, stream=None, city=CITY, files, base_path=None):
-    return sign_manifest(
+    return _core().sign_manifest(
         city_id=city,
         stream=stream if stream is not None else stream_name("m-1", "packet"),
         revision="r1",
@@ -150,6 +167,7 @@ class TrustSettingsTests(SimpleTestCase):
                 load_trust_settings()
 
 
+@CORE_ONLY
 class VerifyPublicationTests(SimpleTestCase):
     def test_next_sequence_is_accepted(self):
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -237,7 +255,7 @@ class VerifyPublicationTests(SimpleTestCase):
         path.write_bytes(b"%PDF-1.7 signed")
         manifest = signed(
             private_key,
-            files=[PublicationFile(
+            files=[_core().PublicationFile(
                 path="packet.pdf",
                 sha256=hashlib.sha256(b"different bytes").hexdigest(),
             )],
