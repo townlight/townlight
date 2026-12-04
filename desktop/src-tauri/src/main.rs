@@ -8,6 +8,7 @@ mod department_workpapers_client;
 mod domain_client;
 mod domain_files;
 mod first_run;
+mod headless;
 mod inspections_client;
 mod local_paths;
 mod local_shell;
@@ -1885,7 +1886,14 @@ fn main() {
     if let Some(code) = shared_staff::run_host_cli().or_else(shared_staff::run_client_cli) {
         std::process::exit(code);
     }
-    run();
+    match headless::startup_mode(std::env::args().skip(1)) {
+        Ok(headless::StartupMode::Headless) => std::process::exit(headless::run_headless()),
+        Ok(headless::StartupMode::Window) => run(),
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::exit(2);
+        }
+    }
 }
 
 #[cfg(test)]
