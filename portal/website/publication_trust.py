@@ -37,20 +37,18 @@ import os
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.serialization import load_pem_public_key
 from pydantic import ValidationError
 
-from townlight_core.connectors.signed_manifest import (
-    PublicationManifestError,
-    SignedPublicationManifest,
-    verify_manifest,
-)
+if TYPE_CHECKING:  # pragma: no cover - typing only, never imported at runtime
+    from townlight_core.connectors.signed_manifest import SignedPublicationManifest
 
 CITY_ENV = "TOWNLIGHT_PORTAL_CITY_ID"
 KEYS_ENV = "TOWNLIGHT_PORTAL_TRUSTED_KEYS_FILE"
+STRICT_ENV = "TOWNLIGHT_SPINE_STRICT"
 MANIFEST_HEADER = "X-Townlight-Publication-Manifest"
 MAX_MANIFEST_HEADER = 64 * 1024
 
@@ -103,6 +101,42 @@ def _record_token_only(missing: str) -> None:
         spine.record_fallback(spine.PORTAL_TRUST_SCOPE, "token-only", missing)
     except spine.SpineFallbackError as exc:
         raise PublicationTrustConfigurationError(str(exc)) from exc
+
+
+def _strict_enabled() -> bool:
+    """Return whether strict spine mode is on, even without the runtime host."""
+
+    spine = _spine()
+    if spine is not None:
+        return spine.strict_enabled()
+    return os.environ.get(STRICT_ENV, "").strip() == "1"
+
+
+MISSING_CORE = (
+    "the Townlight Core module townlight_core.connectors.signed_manifest is "
+    "not installed"
+)
+
+
+def _require_signed_manifest():
+    """Import the signed-manifest helpers, or refuse with a clear error.
+
+    The import is lazy so the portal starts on an older Core.  When trust is
+    not configured the caller never reaches this helper; when it is, or
+    strict mode is on, a missing Core module is a refusal, not a fallback.
+    """
+
+    try:
+        from townlight_core.connectors import signed_manifest
+    except ImportError as exc:
+        _record_token_only(
+            f"{MISSING_CORE}; publications are trusted by bearer token only"
+        )
+        raise PublicationTrustConfigurationError(
+            f"signed publication manifests need {MISSING_CORE}; install the "
+            "matching Townlight Core, or leave signed manifests unconfigured"
+        ) from exc
+    return signed_manifest
 
 
 @dataclass(frozen=True)
@@ -178,6 +212,8 @@ def load_trust_settings() -> TrustSettings | None:
     city_id = os.environ.get(CITY_ENV, "").strip()
     keys_path = os.environ.get(KEYS_ENV, "").strip()
     if not city_id and not keys_path:
+        if _strict_enabled():
+            _require_signed_manifest()
         _record_token_only(
             f"neither {CITY_ENV} nor {KEYS_ENV} is set; publications are trusted "
             "by bearer token only"
@@ -188,6 +224,7 @@ def load_trust_settings() -> TrustSettings | None:
             "signed manifests are misconfigured: set both "
             f"{CITY_ENV} and {KEYS_ENV}, or neither"
         )
+    _require_signed_manifest()
     path = Path(keys_path)
     if not path.is_absolute():
         raise PublicationTrustConfigurationError(
@@ -248,8 +285,9 @@ def parse_manifest(raw: str | None) -> SignedPublicationManifest:
         )
     if len(raw) > MAX_MANIFEST_HEADER:
         raise PublicationTrustError("publication manifest is too large")
+    manifest_module = _require_signed_manifest()
     try:
-        return SignedPublicationManifest.model_validate_json(raw)
+        return manifest_module.SignedPublicationManifest.model_validate_json(raw)
     except ValidationError as exc:
         raise PublicationTrustError("publication manifest is malformed") from exc
 
@@ -286,8 +324,9 @@ def verify_publication(
     else:
         last_sequence = cursor.sequence if cursor is not None else 0
 
+    manifest_module = _require_signed_manifest()
     try:
-        verify_manifest(
+        manifest_module.verify_manifest(
             manifest,
             settings.trusted_keys,
             city_id=settings.city_id,
@@ -296,7 +335,7 @@ def verify_publication(
             revoked_key_ids=settings.revoked_key_ids,
             base_path=base_path,
         )
-    except PublicationManifestError as exc:
+    except manifest_module.PublicationManifestError as exc:
         status = 409 if "sequence" in str(exc) else 400
         raise PublicationTrustError(str(exc), status) from exc
 
