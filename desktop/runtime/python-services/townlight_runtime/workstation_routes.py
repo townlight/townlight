@@ -333,6 +333,34 @@ PARKS_DATA_ROUTES: tuple[tuple[str, str, Access, QueryPolicy], ...] = (
 )
 
 
+# --- Modules with no workstation route today ------------------------------
+#
+# Every staff-facing department module is accounted for here.  A module whose
+# routes are registered above is reachable from a staff workstation through the
+# shared staff gateway; the modules below are not: their routers are served by
+# the city host only, and the gateway answers "only available on the city host"
+# for their paths.  Listing them with a reason keeps the omission deliberate so
+# the coverage test can catch a module that is silently left out.
+
+HOST_ONLY_REASON = "no workstation route today"
+
+HOST_ONLY_MODULES: tuple[tuple[str, str], ...] = (
+    ("townlight_access", HOST_ONLY_REASON),
+    ("townlight_boards", HOST_ONLY_REASON),
+    ("townlight_budget", HOST_ONLY_REASON),
+    ("townlight_code", HOST_ONLY_REASON),
+    ("townlight_contracts", HOST_ONLY_REASON),
+    ("townlight_data", HOST_ONLY_REASON),
+    ("townlight_grants", HOST_ONLY_REASON),
+    ("townlight_inspections", HOST_ONLY_REASON),
+    ("townlight_notice", HOST_ONLY_REASON),
+    ("townlight_permitting", HOST_ONLY_REASON),
+    ("townlight_planning", HOST_ONLY_REASON),
+    ("townlight_procurement", HOST_ONLY_REASON),
+    ("townlight_zoning", HOST_ONLY_REASON),
+)
+
+
 def build_default_registry() -> WorkstationRouteRegistry:
     # Records, meetings and portal reads share READ_PATTERNS, but each route
     # carries the module that owns it.
