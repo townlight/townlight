@@ -151,6 +151,47 @@ pub fn unprotect_key(protected: &[u8]) -> Result<BackupKey, String> {
     unwrap_local_key(protected)
 }
 
+/// Restricts a key file so only the current user, SYSTEM and the
+/// Administrators group can read or write it. Run right after a key file is
+/// written. On Windows this rewrites the file's ACL with `icacls`, removing
+/// inherited entries; SYSTEM and Administrators are named by SID so the rule
+/// works on any Windows language. On non-Windows hosts this does nothing: the
+/// Unix key file is already 0600.
+#[cfg(windows)]
+pub fn restrict_to_owner(path: &Path) -> Result<(), String> {
+    let user = std::env::var("USERNAME")
+        .map_err(|_| "Could not read USERNAME to restrict the backup key file.".to_string())?;
+    let domain = std::env::var("USERDOMAIN").unwrap_or_default();
+    let account = if domain.is_empty() {
+        user
+    } else {
+        format!("{domain}\\{user}")
+    };
+    let output = std::process::Command::new("icacls")
+        .arg(path)
+        .arg("/inheritance:r")
+        .arg("/grant:r")
+        .arg(format!("{account}:F"))
+        .arg("*S-1-5-18:F")
+        .arg("*S-1-5-32-544:F")
+        .output()
+        .map_err(|error| format!("Could not run icacls on {}: {error}", path.display()))?;
+    if !output.status.success() {
+        return Err(format!(
+            "Could not restrict {} to the owner: {}",
+            path.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    Ok(())
+}
+
+/// Non-Windows hosts keep the key file at 0600, so there is nothing to do.
+#[cfg(not(windows))]
+pub fn restrict_to_owner(_path: &Path) -> Result<(), String> {
+    Ok(())
+}
+
 /// Wraps a key in the local key file format: the [`LOCAL_KEY_MAGIC`] prefix
 /// followed by the 32 raw key bytes. Built the same way on every platform so
 /// the format is testable on Windows.
@@ -479,6 +520,53 @@ mod tests {
         let protected = protect_key(&key).expect("protect");
         assert_ne!(protected, key);
         assert_eq!(unprotect_key(&protected).expect("unprotect"), key);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn restricted_backup_key_file_grants_only_owner_system_and_admins() {
+        let dir = std::env::temp_dir().join(format!(
+            "townlight-backup-key-file-acl-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("dir");
+        let path = dir.join("backup-key.dpapi");
+        fs::write(&path, b"fixture").expect("write");
+
+        restrict_to_owner(&path).expect("restrict");
+
+        let output = std::process::Command::new("icacls")
+            .arg(&path)
+            .output()
+            .expect("run icacls");
+        let text = String::from_utf8_lossy(&output.stdout).to_string();
+        assert!(
+            output.status.success(),
+            "icacls failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        // Matched by name: icacls prints resolved account names, so the
+        // SYSTEM entry ("NT AUTHORITY\SYSTEM") stands in for S-1-5-18.
+        assert!(
+            text.contains("NT AUTHORITY\\SYSTEM"),
+            "no SYSTEM entry: {text}"
+        );
+        assert!(
+            text.contains("BUILTIN\\Administrators"),
+            "no Administrators entry: {text}"
+        );
+        let upper = text.to_uppercase();
+        assert!(
+            !upper.contains("BUILTIN\\USERS"),
+            "Users entry present: {text}"
+        );
+        assert!(
+            !upper.contains("EVERYONE"),
+            "Everyone entry present: {text}"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

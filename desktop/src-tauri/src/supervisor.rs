@@ -487,7 +487,8 @@ fn write_protected_backup_key(key: &BackupKey) -> Result<(), String> {
     #[cfg(not(unix))]
     {
         crate::atomic_io::atomic_write_bytes(&path, &protected)
-            .map_err(|error| format!("Could not write the protected backup key: {error}"))
+            .map_err(|error| format!("Could not write the protected backup key: {error}"))?;
+        backup_crypto::restrict_to_owner(&path)
     }
 }
 
@@ -4397,7 +4398,9 @@ fn path_is_within(path: &Path, root: &Path) -> bool {
 
 /// Saves the raw backup key as a recovery key file at an admin-chosen path.
 /// The caller must have verified the local-admin role. The key file is a
-/// secret, so this refuses paths inside the live data root or backup folder.
+/// secret, so this refuses paths inside the live data root, config folder or
+/// backup folder. The written file is restricted to the owner, SYSTEM and
+/// Administrators.
 pub fn export_recovery_key_file(path: &Path) -> Result<(), String> {
     if !path.is_absolute() {
         return Err("Choose an absolute path for the recovery key file.".to_string());
@@ -4408,14 +4411,18 @@ pub fn export_recovery_key_file(path: &Path) -> Result<(), String> {
     {
         return Err("The recovery key path cannot contain '..'".to_string());
     }
-    if path_is_within(path, &data_root()) || path_is_within(path, &backup_root()) {
+    if path_is_within(path, &data_root())
+        || path_is_within(path, &config_dir())
+        || path_is_within(path, &backup_root())
+    {
         return Err(
-            "Save the recovery key somewhere else, outside the Townlight data folder and backup folder."
+            "Save the recovery key somewhere else, outside the Townlight data folder, config folder and backup folder."
                 .to_string(),
         );
     }
     let key = load_or_create_backup_key()?;
-    backup_crypto::export_recovery_key(&key, path)
+    backup_crypto::export_recovery_key(&key, path)?;
+    backup_crypto::restrict_to_owner(path)
 }
 
 /// Resolves a backup id (the backup folder name) to a backup folder under the
@@ -5338,11 +5345,11 @@ mod tests {
             fs::write(
                 root.join("config").join("city-profile.json"),
                 r#"{
-  "city_name": "Lyons",
+  "city_name": "Cedar Bend",
   "state": "Colorado",
   "time_zone": "America/Denver",
-  "records_contact": "records@lyons.example.gov",
-  "clerk_contact": "clerk@lyons.example.gov",
+  "records_contact": "records@cedar-bend.example.gov",
+  "clerk_contact": "clerk@cedar-bend.example.gov",
   "self_approval": "prohibit"
 }
 "#,
@@ -6890,6 +6897,18 @@ mod tests {
             export_recovery_key_file(&outside).expect("export outside the profile");
             let contents = fs::read_to_string(&outside).expect("recovery key contents");
             assert!(contents.starts_with(crate::backup_crypto::RECOVERY_HEADER));
+        });
+    }
+
+    #[test]
+    fn recovery_key_file_export_refuses_the_config_folder() {
+        with_temp_state_dir(|root| {
+            fs::create_dir_all(root.join("config")).expect("config folder");
+            let inside_config = root.join("config").join("recovery.key");
+            let error = export_recovery_key_file(&inside_config)
+                .expect_err("config folder must be refused");
+            assert!(error.contains("config folder"), "unexpected error: {error}");
+            assert!(!inside_config.exists(), "refused export must write nothing");
         });
     }
 
