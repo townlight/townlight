@@ -178,6 +178,7 @@ class SignedManifestReceiverTests(TestCase):
         self.addCleanup(self.settings.stop)
         self.meeting = str(uuid4())
         self.packet = b"%PDF-1.7\nSigned meeting packet"
+        self.recording = b"\0\0\0\x18ftypisom" + b"Signed recording"
         self.private = None
         if CORE_AVAILABLE:
             self.private = Ed25519PrivateKey.generate()
@@ -352,6 +353,91 @@ class SignedManifestReceiverTests(TestCase):
                           header=self.header(files, "packet", 1, private=new))
         self.assertEqual(fresh.status_code, 200)
         self.assertEqual(fresh.json()["status"], "applied")
+
+    @CORE_ONLY
+    def test_unsigned_repeat_of_the_current_packet_is_refused(self):
+        data, files = self.bundle("packet", self.packet)
+        applied = self.post(data, "packet", 1, header=self.header(files, "packet", 1))
+        self.assertEqual(applied.json()["status"], "applied")
+        response = self.post(data, "packet", 1)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("not signed", response.json()["detail"])
+
+    @CORE_ONLY
+    def test_signed_repeat_of_the_current_packet_is_unchanged(self):
+        data, files = self.bundle("packet", self.packet)
+        self.assertEqual(
+            self.post(data, "packet", 1, header=self.header(files, "packet", 1)).json()["status"],
+            "applied",
+        )
+        repeat = self.post(data, "packet", 1, header=self.header(files, "packet", 1))
+        self.assertEqual(repeat.status_code, 200)
+        self.assertEqual(repeat.json()["status"], "unchanged")
+
+    @CORE_ONLY
+    def test_wrongly_signed_repeat_of_the_current_packet_is_refused(self):
+        other = Ed25519PrivateKey.generate()
+        data, files = self.bundle("packet", self.packet)
+        self.assertEqual(
+            self.post(data, "packet", 1, header=self.header(files, "packet", 1)).json()["status"],
+            "applied",
+        )
+        response = self.post(
+            data, "packet", 1,
+            header=self.header(files, "packet", 1, private=other),
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("not trusted", response.json()["detail"])
+
+    @CORE_ONLY
+    def test_unsigned_repeat_of_the_current_recording_is_refused(self):
+        data, files = self.bundle("recording", self.recording)
+        applied = self.post(data, "recording", 1, header=self.header(files, "recording", 1))
+        self.assertEqual(applied.json()["status"], "applied")
+        response = self.post(data, "recording", 1)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("not signed", response.json()["detail"])
+
+    @CORE_ONLY
+    def test_signed_repeat_of_the_current_recording_is_unchanged(self):
+        data, files = self.bundle("recording", self.recording)
+        self.assertEqual(
+            self.post(data, "recording", 1,
+                      header=self.header(files, "recording", 1)).json()["status"],
+            "applied",
+        )
+        repeat = self.post(data, "recording", 1,
+                           header=self.header(files, "recording", 1))
+        self.assertEqual(repeat.status_code, 200)
+        self.assertEqual(repeat.json()["status"], "unchanged")
+
+    @CORE_ONLY
+    def test_wrongly_signed_repeat_of_the_current_recording_is_refused(self):
+        other = Ed25519PrivateKey.generate()
+        data, files = self.bundle("recording", self.recording)
+        self.assertEqual(
+            self.post(data, "recording", 1,
+                      header=self.header(files, "recording", 1)).json()["status"],
+            "applied",
+        )
+        response = self.post(
+            data, "recording", 1,
+            header=self.header(files, "recording", 1, private=other),
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("not trusted", response.json()["detail"])
+
+    def test_unconfigured_trust_repeat_stays_unchanged(self):
+        from .publication_trust import CITY_ENV, KEYS_ENV
+
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(CITY_ENV, None)
+            os.environ.pop(KEYS_ENV, None)
+            data, _ = self.bundle("packet", self.packet)
+            self.assertEqual(self.post(data, "packet", 1).json()["status"], "applied")
+            repeat = self.post(data, "packet", 1)
+            self.assertEqual(repeat.status_code, 200)
+            self.assertEqual(repeat.json()["status"], "unchanged")
 
     def test_unconfigured_trust_keeps_the_old_behavior(self):
         from .publication_trust import CITY_ENV, KEYS_ENV

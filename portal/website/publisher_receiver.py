@@ -61,6 +61,26 @@ def revision_state(cursor, sequence, digest):
     return None
 
 
+def verify_repeat_header(signed, trust, meeting_id, kind, cursor, digest):
+    """Verify a signed manifest for an exact replay before answering "unchanged".
+
+    No bundle is read on this path, so file contents are not re-hashed; the
+    bundle digest already matches the accepted cursor. Everything that does not
+    need the bundle is still checked: the key is trusted and not revoked, the
+    signature matches its payload, and the city, stream and sequence match.
+    Passing the manifest's own file list keeps the normal path's exact-listing
+    check out of this replay check, which has no staged bundle to compare.
+    """
+    verify_publication(
+        signed, trust,
+        expected_stream=stream_name(meeting_id, kind),
+        cursor=cursor,
+        digest=digest,
+        base_path=None,
+        required_paths={entry.path for entry in signed.files},
+    )
+
+
 def publication_cursor(meeting_id, kind):
     """Return the row that holds this stream's last accepted sequence, if any."""
     if kind == "dataset":
@@ -242,6 +262,11 @@ def receive(request, meeting_id, kind, sequence):
         cursor = PublicationCursor.objects.filter(meeting_id=meeting_id, kind=kind).first()
         known = revision_state(cursor, sequence, digest)
         if known:
+            if trust is not None:
+                try:
+                    verify_repeat_header(signed, trust, meeting_id, kind, cursor, digest)
+                except PublicationTrustError as exc:
+                    return JsonResponse({"detail": str(exc)}, status=exc.status)
             return JsonResponse({"status": known}, status=409 if known == "conflict" else 200)
     limit = (
         MAX_PACKET if kind == "packet" else
