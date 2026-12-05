@@ -1,6 +1,7 @@
 """Records activation must accept the desktop's encrypted backups.
 
-Phase 2 writes every backup file with AES-256-GCM (``TLENC002``) and records
+Phase 2 writes every backup file with AES-256-GCM (``TLENC002``, and chunked
+``TLENC003``) and records
 each file's plaintext size and SHA-256 in an authenticated
 ``backup-manifest.json``. The Records import used to compare the backup file's
 raw bytes with the source, so a correctly preserved encrypted backup was
@@ -58,13 +59,15 @@ def make_profile(tmp_path: Path) -> tuple[Path, Path]:
 
 
 def make_encrypted_backup(tmp_path: Path, *, size: int | None = None,
-                          sha256: str | None = None) -> Path:
+                          sha256: str | None = None,
+                          magic: bytes | None = None) -> Path:
     backup = tmp_path / "backup"
     (backup / "Data" / "workflows").mkdir(parents=True)
     (backup / "README.txt").write_text("Townlight Backup\n", encoding="utf-8")
     path = backup / "Data" / "workflows" / "city-work.json"
     # Format 3 layout: magic + 12-byte nonce + ciphertext.
-    path.write_bytes(records_import_store.BACKUP_FILE_MAGIC + b"\x00" * 12 + b"ciphertext")
+    path.write_bytes((magic or records_import_store.BACKUP_FILE_MAGICS[0])
+                     + b"\x00" * 12 + b"ciphertext")
     (backup / "backup-manifest.json").write_text(json.dumps({
         "schema_version": 1,
         "version": 3,
@@ -96,6 +99,17 @@ def test_plaintext_backup_still_matches(tmp_path):
 
 def test_encrypted_backup_matches_through_the_manifest(tmp_path):
     assert backup_matches_source(make_encrypted_backup(tmp_path), SOURCE, SOURCE_SHA)
+
+
+def test_chunked_encrypted_backup_matches_through_the_manifest(tmp_path):
+    assert backup_matches_source(
+        make_encrypted_backup(tmp_path, magic=records_import_store.BACKUP_FILE_MAGICS[1]),
+        SOURCE, SOURCE_SHA)
+
+
+def test_backup_with_another_header_is_refused(tmp_path):
+    assert not backup_matches_source(
+        make_encrypted_backup(tmp_path, magic=b"TLENC999"), SOURCE, SOURCE_SHA)
 
 
 def test_encrypted_backup_with_changed_hash_is_refused(tmp_path):

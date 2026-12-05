@@ -171,7 +171,7 @@ async def import_record(session, root, view, actor_id, source_id):
         raise ValueError(f"Imported Records projection is not lossless: {', '.join(changed)}")
 
 
-BACKUP_FILE_MAGIC = b"TLENC002"
+BACKUP_FILE_MAGICS = (b"TLENC002", b"TLENC003")
 
 
 def backup_matches_source(backup_path: Path, source_bytes: bytes, expected_sha256: str) -> bool:
@@ -191,7 +191,7 @@ def backup_matches_source(backup_path: Path, source_bytes: bytes, expected_sha25
         return False
     if content == source_bytes:
         return True
-    if not content.startswith(BACKUP_FILE_MAGIC):
+    if not content.startswith(BACKUP_FILE_MAGICS):
         return False
     for parent in backup_path.parents:
         manifest_path = parent / "backup-manifest.json"

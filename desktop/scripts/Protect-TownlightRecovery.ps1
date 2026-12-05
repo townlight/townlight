@@ -63,7 +63,8 @@ if ($manifest.schema_version -ne 1 -or $manifest.database_consistency -ne 'postg
     (Get-LocalAbsolutePath $manifest.source_root) -ine $profile) {
     throw 'Use a verified cold Townlight backup and the same absolute profile location as the original host.'
 }
-# Backup format version: 1 = plaintext (historical), 2 = AES-256-GCM (TLENC002).
+# Backup format version: 1 = plaintext (historical), 2 = AES-256-GCM (TLENC002),
+# 3 = chunked AES-256-GCM (TLENC003).
 # Missing version means the historical plaintext layout.
 $backupVersion = 1
 $versionProperty = $manifest.PSObject.Properties['version']
@@ -95,7 +96,8 @@ if ($backupVersion -ge 2) {
     } finally {
         $stream.Dispose()
     }
-    if ([Text.Encoding]::ASCII.GetString($header) -cne 'TLENC002') {
+    $headerText = [Text.Encoding]::ASCII.GetString($header)
+    if ($headerText -cne 'TLENC002' -and $headerText -cne 'TLENC003') {
         throw 'The encrypted backup control file is not in the Townlight encrypted format.'
     }
     $clusterHash = $control[0].sha256
