@@ -1149,6 +1149,7 @@ function hydrateSetupDraftFromApp() {
     state.setupDraft.timeZone = profile.time_zone || "";
     state.setupDraft.recordsContact = profile.records_contact || "";
     state.setupDraft.clerkContact = profile.clerk_contact || "";
+    state.setupDraft.selfApproval = profile.self_approval || "";
   }
   const admin = (state.app.users || [])[0];
   if (admin) {
@@ -5092,6 +5093,15 @@ function renderModules() {
         <label>Time zone <input type="text" data-setup-field="timeZone" value="${escapeHtml(state.setupDraft.timeZone)}" /></label>
         <label>Records contact <input type="email" data-setup-field="recordsContact" value="${escapeHtml(state.setupDraft.recordsContact)}" autocomplete="email" /></label>
         <label>Clerk contact <input type="email" data-setup-field="clerkContact" value="${escapeHtml(state.setupDraft.clerkContact)}" autocomplete="email" /></label>
+        <label>Self-approval rule
+          <select data-self-approval-select>
+            <option value="" ${state.setupDraft.selfApproval === "" ? "selected" : ""}>Not set (each department keeps its own rule)</option>
+            <option value="allow" ${state.setupDraft.selfApproval === "allow" ? "selected" : ""}>Allow</option>
+            <option value="prohibit" ${state.setupDraft.selfApproval === "prohibit" ? "selected" : ""}>Prohibit</option>
+          </select>
+        </label>
+        <small>The change takes effect when Townlight restarts its services.</small>
+        <button type="button" class="secondary-action" data-self-approval-save>Save Self-Approval Rule</button>
         <button type="button" class="primary-action" data-first-run-action="create-city-profile" data-step-id="city-profile">Save City Profile</button>
       </div>
       <div class="workflow-form">
@@ -5580,6 +5590,16 @@ function bindEvents() {
       await handleFirstRunAction(button.dataset.firstRunAction, button.dataset.stepId);
     });
   });
+  document.querySelectorAll("[data-self-approval-select]").forEach((select) => {
+    select.addEventListener("change", () => {
+      state.setupDraft.selfApproval = select.value;
+    });
+  });
+  document.querySelectorAll("[data-self-approval-save]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      await handleSelfApprovalUpdate();
+    });
+  });
   document.querySelectorAll("[data-access-field]").forEach((input) => {
     input.addEventListener("input", () => {
       state.accessDraft[input.dataset.accessField] = input.value;
@@ -5828,6 +5848,39 @@ async function handleFirstRunAction(action, stepId) {
       status: "Needs attention",
       message: friendly.message,
       next_action: friendly.next_action
+    };
+  }
+  render();
+}
+
+async function handleSelfApprovalUpdate() {
+  const select = document.querySelector("[data-self-approval-select]");
+  const value = select ? select.value : "";
+  if (!hasTauriBridge()) {
+    state.actionResult = {
+      accepted: false,
+      status: "Desktop app required",
+      message: "The self-approval rule is saved by the Windows desktop app, not the browser preview.",
+      next_action: desktopAppRequiredNextAction("change the city self-approval rule")
+    };
+    render();
+    return;
+  }
+  try {
+    await invoke("update_city_self_approval", { value });
+    state.actionResult = {
+      accepted: true,
+      status: "Saved",
+      message: "The city self-approval rule was saved. The change takes effect when Townlight restarts its services.",
+      next_action: "Restart Townlight services from System Health when you are ready for the new rule to apply."
+    };
+    await loadAppState();
+  } catch (error) {
+    state.actionResult = {
+      accepted: false,
+      status: "Needs attention",
+      message: String(error && error.message ? error.message : error),
+      next_action: "Sign in as the Townlight admin, choose a rule, then save again."
     };
   }
   render();

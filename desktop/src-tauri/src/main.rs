@@ -721,6 +721,18 @@ async fn first_run_action(
     .map_err(|error| format!("First-run action could not complete: {error}"))?
 }
 
+fn update_city_self_approval_authorized(
+    value: String,
+) -> Result<first_run::SavedCityProfile, String> {
+    auth::require_admin_session()?;
+    first_run::update_city_self_approval(&value)
+}
+
+#[tauri::command]
+fn update_city_self_approval(value: String) -> Result<first_run::SavedCityProfile, String> {
+    update_city_self_approval_authorized(value)
+}
+
 #[tauri::command]
 async fn auth_action(action: String, payload: Option<Value>) -> Result<AuthActionResult, String> {
     if shared_staff::configured() {
@@ -1790,6 +1802,7 @@ pub fn run() {
         model_action,
         preview_first_run_state,
         first_run_action,
+        update_city_self_approval,
         auth_action,
         supervisor_action,
         station_action,
@@ -1924,7 +1937,7 @@ mod tests {
         first_run::first_run_action("select-modules", Some("modules"), Some(&module_payload))
             .expect("modules saved");
         let city_payload = serde_json::json!({
-            "cityName": "Brookfield",
+            "cityName": "Cedar Bend",
             "state": "CO",
             "timeZone": "America/Denver",
             "recordsContact": "records@example.gov",
@@ -1971,6 +1984,37 @@ mod tests {
             "passcode": passcode
         });
         auth::auth_action("sign-in", Some(&payload)).expect("user signed in");
+    }
+
+    #[test]
+    fn self_approval_update_requires_a_signed_in_local_admin() {
+        with_clean_first_run_state(|_| {
+            create_first_admin();
+
+            let signed_out = update_city_self_approval_authorized("allow".to_string())
+                .expect_err("a signed-out caller is refused");
+            assert!(
+                signed_out.contains("admin"),
+                "unexpected refusal: {signed_out}"
+            );
+
+            sign_in_as_first_admin();
+            let updated = update_city_self_approval_authorized("allow".to_string())
+                .expect("local admin may change the rule");
+            assert_eq!(updated.self_approval.as_deref(), Some("allow"));
+
+            create_staff_user(
+                "Casey Clerk",
+                "casey@example.gov",
+                "clerk",
+                "clerk passcode 123",
+            );
+            auth::auth_action("sign-out", None).expect("admin signed out");
+            sign_in_as_user("casey@example.gov", "clerk passcode 123");
+            let refused = update_city_self_approval_authorized("prohibit".to_string())
+                .expect_err("staff cannot change the rule");
+            assert!(refused.contains("admin"), "unexpected refusal: {refused}");
+        });
     }
 
     #[test]
@@ -2568,7 +2612,7 @@ mod tests {
             create_first_admin();
 
             let city_payload = serde_json::json!({
-                "cityName": "Brookfield",
+                "cityName": "Cedar Bend",
                 "state": "CO",
                 "timeZone": "America/Denver",
                 "recordsContact": "records@example.gov",
@@ -2635,7 +2679,7 @@ mod tests {
             )
             .expect("module selection can bootstrap before admin exists");
             let city_payload = serde_json::json!({
-                "cityName": "Brookfield",
+                "cityName": "Cedar Bend",
                 "state": "CO",
                 "timeZone": "America/Denver",
                 "recordsContact": "records@example.gov",
@@ -2687,7 +2731,7 @@ mod tests {
             let state = app_state().expect("app state");
 
             let profile = state.city_profile.expect("city profile");
-            assert_eq!(profile.city_name, "Brookfield");
+            assert_eq!(profile.city_name, "Cedar Bend");
             assert_eq!(profile.records_contact, "records@example.gov");
             assert_eq!(state.users.len(), 1);
             assert_eq!(state.users[0].email, "alex@example.gov");

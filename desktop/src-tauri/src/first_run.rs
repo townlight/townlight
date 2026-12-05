@@ -143,7 +143,7 @@ struct FirstRunProgress {
     last_updated_unix_seconds: u64,
 }
 
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct SavedCityProfile {
     pub city_name: String,
     pub state: String,
@@ -489,6 +489,37 @@ fn persist_city_profile(payload: Option<&serde_json::Value>) -> Result<(), Strin
         self_approval: parse_self_approval(payload)?,
     };
     write_json_file(config_dir().join("city-profile.json"), &profile)
+}
+
+fn parse_self_approval_value(value: &str) -> Result<Option<String>, String> {
+    let value = value.trim();
+    match value {
+        "" => Ok(None),
+        "allow" | "prohibit" => Ok(Some(value.to_string())),
+        _ => Err(format!(
+            "The self-approval rule must be \"allow\", \"prohibit\", or not set, got \"{value}\""
+        )),
+    }
+}
+
+/// Change only the saved city profile's self-approval rule. Returns the
+/// updated profile. An empty value clears the rule. This does not touch any
+/// other profile field and does not start or restart services; the supervisor
+/// passes the saved value at the next service start.
+pub fn update_city_self_approval(value: &str) -> Result<SavedCityProfile, String> {
+    let self_approval = parse_self_approval_value(value)?;
+    let mut profile = saved_city_profile()?.ok_or_else(|| {
+        "Create the city profile before changing the self-approval rule.".to_string()
+    })?;
+    let previous = profile.self_approval.clone();
+    profile.self_approval = self_approval;
+    write_json_file(config_dir().join("city-profile.json"), &profile)?;
+    eprintln!(
+        "warning: city self-approval rule changed from {} to {}",
+        previous.as_deref().unwrap_or("not set"),
+        profile.self_approval.as_deref().unwrap_or("not set")
+    );
+    Ok(profile)
 }
 
 /// Minimum length for the first Townlight admin passcode.
@@ -1442,11 +1473,11 @@ mod tests {
         with_temp_state_dir(|_| {
             mark_setup_ready_for_city_profile_step();
             let payload = serde_json::json!({
-                "cityName": "Lyons",
+                "cityName": "Cedar Bend",
                 "state": "Colorado",
                 "timeZone": "America/Denver",
-                "recordsContact": "records@lyons.example.gov",
-                "clerkContact": "clerk@lyons.example.gov",
+                "recordsContact": "records@cedar-bend.example.gov",
+                "clerkContact": "clerk@cedar-bend.example.gov",
                 "selfApproval": "allow"
             });
             first_run_action("create-city-profile", Some("city-profile"), Some(&payload))
@@ -1465,11 +1496,11 @@ mod tests {
             fs::write(
                 root.join("config").join("city-profile.json"),
                 r#"{
-  "city_name": "Lyons",
+  "city_name": "Cedar Bend",
   "state": "Colorado",
   "time_zone": "America/Denver",
-  "records_contact": "records@lyons.example.gov",
-  "clerk_contact": "clerk@lyons.example.gov"
+  "records_contact": "records@cedar-bend.example.gov",
+  "clerk_contact": "clerk@cedar-bend.example.gov"
 }
 "#,
             )
@@ -1486,11 +1517,11 @@ mod tests {
         with_temp_state_dir(|root| {
             mark_setup_ready_for_city_profile_step();
             let payload = serde_json::json!({
-                "cityName": "Lyons",
+                "cityName": "Cedar Bend",
                 "state": "Colorado",
                 "timeZone": "America/Denver",
-                "recordsContact": "records@lyons.example.gov",
-                "clerkContact": "clerk@lyons.example.gov",
+                "recordsContact": "records@cedar-bend.example.gov",
+                "clerkContact": "clerk@cedar-bend.example.gov",
                 "selfApproval": "maybe"
             });
             let result =
@@ -1498,6 +1529,80 @@ mod tests {
             assert!(result.is_err());
             assert!(result.err().expect("error text").contains("selfApproval"));
             assert!(!root.join("config").join("city-profile.json").is_file());
+        });
+    }
+
+    fn seed_city_profile_with_self_approval(self_approval: Option<&str>) {
+        fs::create_dir_all(config_dir()).expect("config folder");
+        let mut value = serde_json::json!({
+            "city_name": "Cedar Bend",
+            "state": "Colorado",
+            "time_zone": "America/Denver",
+            "records_contact": "records@cedar-bend.example.gov",
+            "clerk_contact": "clerk@cedar-bend.example.gov"
+        });
+        if let Some(rule) = self_approval {
+            value["self_approval"] = serde_json::Value::String(rule.to_string());
+        }
+        write_json_file(config_dir().join("city-profile.json"), &value).expect("seed profile");
+    }
+
+    #[test]
+    fn self_approval_update_changes_only_that_field() {
+        with_temp_state_dir(|_| {
+            seed_city_profile_with_self_approval(Some("allow"));
+            let before = saved_city_profile()
+                .expect("city profile reads")
+                .expect("city profile exists");
+
+            let updated = update_city_self_approval("prohibit").expect("rule updates");
+            assert_eq!(updated.self_approval.as_deref(), Some("prohibit"));
+
+            let after = saved_city_profile()
+                .expect("city profile reads")
+                .expect("city profile exists");
+            assert_eq!(after.city_name, before.city_name);
+            assert_eq!(after.state, before.state);
+            assert_eq!(after.time_zone, before.time_zone);
+            assert_eq!(after.records_contact, before.records_contact);
+            assert_eq!(after.clerk_contact, before.clerk_contact);
+            assert_eq!(after.self_approval.as_deref(), Some("prohibit"));
+        });
+    }
+
+    #[test]
+    fn self_approval_update_empty_clears_the_rule() {
+        with_temp_state_dir(|_| {
+            seed_city_profile_with_self_approval(Some("allow"));
+            let updated = update_city_self_approval("").expect("rule clears");
+            assert_eq!(updated.self_approval, None);
+
+            let saved = saved_city_profile()
+                .expect("city profile reads")
+                .expect("city profile exists");
+            assert_eq!(saved.self_approval, None);
+        });
+    }
+
+    #[test]
+    fn self_approval_update_refuses_bad_value_and_leaves_file_unchanged() {
+        with_temp_state_dir(|root| {
+            seed_city_profile_with_self_approval(Some("allow"));
+            let path = root.join("config").join("city-profile.json");
+            let before = fs::read_to_string(&path).expect("profile file reads");
+
+            let refused = update_city_self_approval("maybe");
+            assert!(refused.is_err());
+            assert!(refused
+                .err()
+                .expect("error text")
+                .contains("self-approval rule"));
+
+            let after = fs::read_to_string(&path).expect("profile file reads");
+            assert_eq!(
+                before, after,
+                "a refused value must not rewrite the profile"
+            );
         });
     }
 
