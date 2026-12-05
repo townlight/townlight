@@ -17,6 +17,7 @@ include = ["townlight_runtime*"]
 
 [tool.setuptools.package-data]
 townlight_runtime = [
+    "staff_roles.json",
     "NotoSansCJKsc-Regular.ttf",
     "NotoSansCJKsc-OFL.txt",
     "NotoSans-Regular.ttf",

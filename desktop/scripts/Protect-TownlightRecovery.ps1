@@ -63,6 +63,11 @@ if ($manifest.schema_version -ne 1 -or $manifest.database_consistency -ne 'postg
     (Get-LocalAbsolutePath $manifest.source_root) -ine $profile) {
     throw 'Use a verified cold Townlight backup and the same absolute profile location as the original host.'
 }
+# Backup format version: 1 = plaintext (historical), 2 = AES-256-GCM (TLENC002).
+# Missing version means the historical plaintext layout.
+$backupVersion = 1
+$versionProperty = $manifest.PSObject.Properties['version']
+if ($null -ne $versionProperty) { $backupVersion = [int]$versionProperty.Value }
 $dataRoot = Get-LocalAbsolutePath $manifest.data_source
 $configRoot = Join-Path $profile 'config'
 $manifestHash = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash
@@ -70,8 +75,34 @@ $control = @($manifest.files | Where-Object { ($_.path -replace '\\', '/') -ceq 
 if ($control.Count -ne 1 -or $control[0].sha256 -notmatch '^[0-9a-fA-F]{64}$') {
     throw 'The backup does not identify a unique physical PostgreSQL control file.'
 }
-$clusterHash = (Get-FileHash -LiteralPath (Join-Path $backup 'Data\postgres\global\pg_control') -Algorithm SHA256).Hash
-if ($clusterHash -ine $control[0].sha256) { throw 'The backup control file does not match its manifest.' }
+$controlPath = Join-Path $backup 'Data\postgres\global\pg_control'
+if (!(Test-Path -LiteralPath $controlPath -PathType Leaf)) {
+    throw 'The backup is missing its physical PostgreSQL control file.'
+}
+if ($backupVersion -ge 2) {
+    # Encrypted backups cannot be hashed as plaintext here. The Townlight app
+    # holds the DPAPI/recovery key, decrypts each file, checks the GCM tag, and
+    # verifies it against the plaintext SHA-256 in the manifest on restore. Bind
+    # the escrow to that recorded hash and require the encrypted file layout.
+    $keyIdProperty = $manifest.PSObject.Properties['key_id']
+    if ($null -eq $keyIdProperty -or [string]::IsNullOrWhiteSpace([string]$keyIdProperty.Value)) {
+        throw 'The encrypted backup does not record its backup key id.'
+    }
+    $header = New-Object byte[] 8
+    $stream = [IO.File]::OpenRead($controlPath)
+    try {
+        if ($stream.Read($header, 0, 8) -ne 8) { throw 'The encrypted backup control file is truncated.' }
+    } finally {
+        $stream.Dispose()
+    }
+    if ([Text.Encoding]::ASCII.GetString($header) -cne 'TLENC002') {
+        throw 'The encrypted backup control file is not in the Townlight encrypted format.'
+    }
+    $clusterHash = $control[0].sha256
+} else {
+    $clusterHash = (Get-FileHash -LiteralPath $controlPath -Algorithm SHA256).Hash
+    if ($clusterHash -ine $control[0].sha256) { throw 'The backup control file does not match its manifest.' }
+}
 
 $names = @('postgres-password.txt', 'encryption_key.txt')
 foreach ($name in $names) { Confirm-NotReparsePoint (Join-Path $secretRoot $name) }

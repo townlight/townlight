@@ -3,7 +3,8 @@ from __future__ import annotations
 import re
 from dataclasses import asdict
 from datetime import datetime, timezone
-from typing import Annotated, Any
+from decimal import ROUND_HALF_EVEN, Decimal
+from typing import Annotated, Any, Mapping
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -23,6 +24,49 @@ from .municipal_staff import Db, audit, rows
 router = APIRouter(prefix="/desktop/v1/municipal-staff/budget")
 
 _DIGEST_RE = re.compile(r"[0-9a-f]{64}")
+_CENT = Decimal("1")
+
+
+def _cents_from_dollars(value: object) -> int:
+    """Return whole cents for a dollar amount without any float math.
+
+    The installer ships the old Budget (dollar amounts, possibly JSON floats)
+    until the Phase 2 release, so both shapes have to be accepted. A float is
+    parsed through its decimal text form, never used as a binary amount.
+    """
+    if isinstance(value, bool):
+        raise TypeError("budget amount must be a number or decimal string, not bool")
+    if isinstance(value, int):
+        return value * 100
+    amount = Decimal(str(value).strip())
+    if not amount.is_finite():
+        raise ValueError(f"budget amount must be finite, got {value!r}")
+    try:
+        from townlight_core.money import Money
+    except ImportError:  # old Core shipped with the installer
+        return int((amount * 100).quantize(_CENT, rounding=ROUND_HALF_EVEN))
+    return Money.from_decimal(amount).cents
+
+
+def cents_to_dollars(cents: int) -> Decimal:
+    """Render whole cents as an exact dollar ``Decimal`` (never a float)."""
+    try:
+        from townlight_core.money import Money
+    except ImportError:  # old Core shipped with the installer
+        return Decimal(cents) / 100
+    return Money.from_cents(cents).to_decimal()
+
+
+def line_cents(line: Mapping[str, Any], cents_key: str, amount_key: str) -> int:
+    """Read one stored line amount as whole cents from either Budget shape.
+
+    The new Budget stores ``*_cents`` integers; the old one stored dollar
+    ``*_amount`` values. Both are normalized to whole cents exactly.
+    """
+    cents = line.get(cents_key)
+    if isinstance(cents, int) and not isinstance(cents, bool):
+        return cents
+    return _cents_from_dollars(line.get(amount_key, 0))
 
 
 class ImportPayload(BaseModel):
@@ -93,8 +137,12 @@ async def get_revision(revision_id: UUID, session: Db, actor: BudgetReader):
     items = [
         {
             "account": line["account_code"],
-            "prior_amount": line["prior_year_cents"] / 100,
-            "current_amount": line["proposed_cents"] / 100,
+            "prior_amount": cents_to_dollars(
+                line_cents(line, "prior_year_cents", "prior_year_amount")
+            ),
+            "current_amount": cents_to_dollars(
+                line_cents(line, "proposed_cents", "proposed_amount")
+            ),
         }
         for line in revision["lines"]
     ]
