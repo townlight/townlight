@@ -964,6 +964,8 @@ function Install-PythonServicePackages {
         "--no-build-isolation",
         $TownlightCore,
         "psycopg2-binary>=2.9.0,<3.0.0",
+        # opentelemetry-api 1.46.0 breaks fastapi telemetry (get_logger TypeError); remove when fixed upstream
+        "opentelemetry-api<1.46",
         "pypdfium2>=4",
         "pypdf>=7",
         "reportlab>=4"
