@@ -4,9 +4,12 @@
 //! Backup encryption.
 //!
 //! Every new backup encrypts each file with AES-256-GCM under a random
-//! 32-byte backup key. Each file's GCM additional data binds the file magic,
-//! the key id, and the file's backup-relative path, so a ciphertext moved to a
-//! different path no longer decrypts. The backup manifest carries an
+//! 32-byte backup key. Files are written in fixed-size chunks with the STREAM
+//! construction (`TLENC003`), so a large database or model file is encrypted
+//! and restored without ever being held whole in memory; a truncated file or a
+//! reordered chunk fails the chunk tag. Each file's GCM additional data binds
+//! the file magic, the key id, and the file's backup-relative path, so a
+//! ciphertext moved to a different path no longer decrypts. The backup manifest carries an
 //! HMAC-SHA256 tag keyed by a separate MAC key derived from the backup key
 //! under a fixed label (not the file-encryption key use), so the manifest's
 //! version, key id, and file list are authenticated. The key lives next to the
@@ -17,19 +20,38 @@
 //! restore on a clean PC. A wrong key or a changed backup fails the GCM tag or
 //! manifest MAC check and is refused.
 
+use aes_gcm::aead::generic_array::GenericArray;
+use aes_gcm::aead::stream::{DecryptorBE32, EncryptorBE32};
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
 use base64::Engine;
 use sha2::{Digest, Sha256};
-use std::fs;
-use std::path::Path;
+use std::fs::{self, File};
+use std::io::{BufReader, BufWriter, Read, Write};
+use std::path::{Path, PathBuf};
 
 /// Length of the raw backup key in bytes.
 pub const KEY_LEN: usize = 32;
 /// Length of the AES-GCM nonce in bytes.
 pub const NONCE_LEN: usize = 12;
-/// Magic prefix of an encrypted backup file.
-pub const FILE_MAGIC: &[u8; 8] = b"TLENC002";
+/// Magic prefix of a chunked encrypted backup file. New backup files written
+/// by [`encrypt_file`] use this format.
+pub const FILE_MAGIC: &[u8; 8] = b"TLENC003";
+/// Magic prefix of an older whole-buffer encrypted backup file, still written
+/// by [`encrypt_bytes`] for tests and still readable.
+pub const LEGACY_FILE_MAGIC: &[u8; 8] = b"TLENC002";
+/// Length of the random nonce prefix used by the STREAM construction (the
+/// remaining 5 bytes of the AES-GCM nonce carry the chunk counter and the
+/// last-chunk flag).
+pub const STREAM_NONCE_PREFIX_LEN: usize = 7;
+/// Plaintext bytes per chunk in a chunked encrypted backup file (1 MiB).
+pub const STREAM_CHUNK_SIZE: usize = 1024 * 1024;
+/// AES-GCM authentication tag length in bytes.
+const TAG_LEN: usize = 16;
+/// Fixed header of a chunked encrypted file: magic + nonce prefix + chunk size.
+const STREAM_HEADER_LEN: usize = FILE_MAGIC.len() + STREAM_NONCE_PREFIX_LEN + 4;
+/// Marker in the name of the temp file written while encrypting or decrypting.
+const TEMP_MARKER: &str = ".tlenc-tmp-";
 /// Header of a recovery key file.
 pub const RECOVERY_HEADER: &str = "TOWNLIGHT-RECOVERY-KEY-V1";
 /// Magic prefix of the local key file used on non-Windows hosts.
@@ -278,12 +300,17 @@ pub fn tags_match(left: &str, right: &str) -> bool {
 
 /// GCM additional data for a file: magic + key id + backup-relative path.
 /// Binding the path means a ciphertext moved to another path fails the tag.
-fn file_aad(key: &BackupKey, relative_path: &str) -> Vec<u8> {
-    let mut aad = Vec::with_capacity(FILE_MAGIC.len() + 16 + relative_path.len());
-    aad.extend_from_slice(FILE_MAGIC);
+fn file_aad_for(magic: &[u8; 8], key: &BackupKey, relative_path: &str) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(magic.len() + 16 + relative_path.len());
+    aad.extend_from_slice(magic);
     aad.extend_from_slice(key_id(key).as_bytes());
     aad.extend_from_slice(relative_path.as_bytes());
     aad
+}
+
+/// GCM additional data for a whole-buffer (`TLENC002`) backup file.
+fn file_aad(key: &BackupKey, relative_path: &str) -> Vec<u8> {
+    file_aad_for(LEGACY_FILE_MAGIC, key, relative_path)
 }
 
 fn cipher(key: &BackupKey) -> Result<Aes256Gcm, String> {
@@ -293,7 +320,9 @@ fn cipher(key: &BackupKey) -> Result<Aes256Gcm, String> {
 
 /// Encrypts `plaintext`, returning magic + nonce + ciphertext. `relative_path`
 /// is the file's backup-relative path (normalized with `/`) and is bound into
-/// the GCM additional data.
+/// the GCM additional data. This whole-buffer format (`TLENC002`) is kept for
+/// old backups and tests; new backup files use the chunked `TLENC003` format
+/// written by [`encrypt_file`].
 pub fn encrypt_bytes(
     key: &BackupKey,
     relative_path: &str,
@@ -311,26 +340,45 @@ pub fn encrypt_bytes(
             },
         )
         .map_err(|_| "Could not encrypt a backup file.".to_string())?;
-    let mut out = Vec::with_capacity(FILE_MAGIC.len() + NONCE_LEN + ciphertext.len());
-    out.extend_from_slice(FILE_MAGIC);
+    let mut out = Vec::with_capacity(LEGACY_FILE_MAGIC.len() + NONCE_LEN + ciphertext.len());
+    out.extend_from_slice(LEGACY_FILE_MAGIC);
     out.extend_from_slice(&nonce_bytes);
     out.extend_from_slice(&ciphertext);
     Ok(out)
 }
 
-/// Decrypts magic + nonce + ciphertext produced by [`encrypt_bytes`] for a file
-/// at `relative_path`. A ciphertext moved to another path fails the tag.
+/// Decrypts a whole encrypted backup file buffer for a file at
+/// `relative_path`. Understands both the chunked `TLENC003` format written by
+/// [`encrypt_file`] and the older whole-buffer `TLENC002` format written by
+/// [`encrypt_bytes`]. A ciphertext moved to another path fails the tag.
 pub fn decrypt_bytes(key: &BackupKey, relative_path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
-    if data.len() < FILE_MAGIC.len() + NONCE_LEN || &data[..FILE_MAGIC.len()] != FILE_MAGIC {
+    if data.len() < LEGACY_FILE_MAGIC.len() {
         return Err("This backup file is not in the encrypted backup format.".to_string());
     }
-    let nonce = Nonce::from_slice(&data[FILE_MAGIC.len()..FILE_MAGIC.len() + NONCE_LEN]);
+    if &data[..FILE_MAGIC.len()] == FILE_MAGIC {
+        let mut plaintext = Vec::new();
+        decrypt_stream(
+            key,
+            relative_path,
+            &mut &data[FILE_MAGIC.len()..],
+            &mut plaintext,
+            (data.len() - FILE_MAGIC.len()) as u64,
+        )?;
+        return Ok(plaintext);
+    }
+    if data.len() < LEGACY_FILE_MAGIC.len() + NONCE_LEN
+        || &data[..LEGACY_FILE_MAGIC.len()] != LEGACY_FILE_MAGIC
+    {
+        return Err("This backup file is not in the encrypted backup format.".to_string());
+    }
+    let nonce =
+        Nonce::from_slice(&data[LEGACY_FILE_MAGIC.len()..LEGACY_FILE_MAGIC.len() + NONCE_LEN]);
     let aad = file_aad(key, relative_path);
     cipher(key)?
         .decrypt(
             nonce,
             Payload {
-                msg: &data[FILE_MAGIC.len() + NONCE_LEN..],
+                msg: &data[LEGACY_FILE_MAGIC.len() + NONCE_LEN..],
                 aad: &aad,
             },
         )
@@ -339,43 +387,302 @@ pub fn decrypt_bytes(key: &BackupKey, relative_path: &str, data: &[u8]) -> Resul
         })
 }
 
-/// Encrypts a file in place, binding it to `relative_path`.
+/// Builds a temp file path beside `path`. The temp file lives in the same
+/// folder so the final rename stays on one filesystem.
+fn temp_path(path: &Path) -> Result<PathBuf, String> {
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| format!("Could not build a temp name for {}.", path.display()))?;
+    let suffix = hex(&random_bytes(8)?);
+    Ok(path.with_file_name(format!("{name}{TEMP_MARKER}{suffix}")))
+}
+
+/// Reads until `buffer` is full or the reader ends, returning the bytes read.
+fn fill_buffer(reader: &mut impl Read, buffer: &mut [u8]) -> Result<usize, String> {
+    let mut filled = 0;
+    while filled < buffer.len() {
+        match reader.read(&mut buffer[filled..]) {
+            Ok(0) => break,
+            Ok(count) => filled += count,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(format!("Could not read a backup file: {error}")),
+        }
+    }
+    Ok(filled)
+}
+
+fn stream_encrypt_error() -> String {
+    "Could not encrypt a backup file.".to_string()
+}
+
+fn stream_decrypt_error() -> String {
+    "Backup decryption failed: the backup was changed or the key is wrong.".to_string()
+}
+
+/// Writes `reader` to `writer` in the chunked `TLENC003` format, holding at
+/// most one chunk in memory.
+fn encrypt_stream(
+    key: &BackupKey,
+    relative_path: &str,
+    reader: &mut impl Read,
+    writer: &mut impl Write,
+) -> Result<(), String> {
+    let nonce_prefix = random_bytes(STREAM_NONCE_PREFIX_LEN)?;
+    let aad = file_aad_for(FILE_MAGIC, key, relative_path);
+    writer
+        .write_all(FILE_MAGIC)
+        .and_then(|()| writer.write_all(&nonce_prefix))
+        .and_then(|()| writer.write_all(&(STREAM_CHUNK_SIZE as u32).to_be_bytes()))
+        .map_err(|error| format!("Could not write an encrypted backup file: {error}"))?;
+    let mut encryptor = EncryptorBE32::<Aes256Gcm>::new(
+        GenericArray::from_slice(key),
+        GenericArray::from_slice(&nonce_prefix),
+    );
+    // One extra byte tells a full chunk from the last chunk without a second
+    // read pass.
+    let mut buffer = vec![0_u8; STREAM_CHUNK_SIZE + 1];
+    let mut filled = fill_buffer(reader, &mut buffer)?;
+    loop {
+        if filled <= STREAM_CHUNK_SIZE {
+            let sealed = encryptor
+                .encrypt_last(Payload {
+                    msg: &buffer[..filled],
+                    aad: &aad,
+                })
+                .map_err(|_| stream_encrypt_error())?;
+            writer
+                .write_all(&sealed)
+                .map_err(|error| format!("Could not write an encrypted backup file: {error}"))?;
+            return Ok(());
+        }
+        let sealed = encryptor
+            .encrypt_next(Payload {
+                msg: &buffer[..STREAM_CHUNK_SIZE],
+                aad: &aad,
+            })
+            .map_err(|_| stream_encrypt_error())?;
+        writer
+            .write_all(&sealed)
+            .map_err(|error| format!("Could not write an encrypted backup file: {error}"))?;
+        buffer[0] = buffer[STREAM_CHUNK_SIZE];
+        filled = 1 + fill_buffer(reader, &mut buffer[1..])?;
+    }
+}
+
+/// Decrypts the rest of a chunked `TLENC003` file (the magic was already read)
+/// into `writer`, holding at most one chunk in memory.
+fn decrypt_stream(
+    key: &BackupKey,
+    relative_path: &str,
+    reader: &mut impl Read,
+    writer: &mut impl Write,
+    remaining: u64,
+) -> Result<(), String> {
+    let mut header = [0_u8; STREAM_NONCE_PREFIX_LEN + 4];
+    if remaining < header.len() as u64 {
+        return Err(stream_decrypt_error());
+    }
+    reader
+        .read_exact(&mut header)
+        .map_err(|_| stream_decrypt_error())?;
+    let nonce_prefix = &header[..STREAM_NONCE_PREFIX_LEN];
+    let chunk_size =
+        u32::from_be_bytes(header[STREAM_NONCE_PREFIX_LEN..].try_into().unwrap()) as usize;
+    if chunk_size == 0 {
+        return Err(stream_decrypt_error());
+    }
+    let aad = file_aad_for(FILE_MAGIC, key, relative_path);
+    let mut decryptor = DecryptorBE32::<Aes256Gcm>::new(
+        GenericArray::from_slice(key),
+        GenericArray::from_slice(nonce_prefix),
+    );
+    let mut remaining = remaining - header.len() as u64;
+    if remaining == 0 {
+        return Err(stream_decrypt_error());
+    }
+    let mut buffer = vec![0_u8; chunk_size + TAG_LEN];
+    while remaining > (chunk_size + TAG_LEN) as u64 {
+        reader
+            .read_exact(&mut buffer)
+            .map_err(|_| stream_decrypt_error())?;
+        let plaintext = decryptor
+            .decrypt_next(Payload {
+                msg: &buffer[..],
+                aad: &aad,
+            })
+            .map_err(|_| stream_decrypt_error())?;
+        writer
+            .write_all(&plaintext)
+            .map_err(|error| format!("Could not write a decrypted backup file: {error}"))?;
+        remaining -= (chunk_size + TAG_LEN) as u64;
+    }
+    let last_len = remaining as usize;
+    if last_len < TAG_LEN {
+        return Err(stream_decrypt_error());
+    }
+    reader
+        .read_exact(&mut buffer[..last_len])
+        .map_err(|_| stream_decrypt_error())?;
+    let plaintext = decryptor
+        .decrypt_last(Payload {
+            msg: &buffer[..last_len],
+            aad: &aad,
+        })
+        .map_err(|_| stream_decrypt_error())?;
+    writer
+        .write_all(&plaintext)
+        .map_err(|error| format!("Could not write a decrypted backup file: {error}"))
+}
+
+/// Replaces `path` with its encrypted form, binding it to `relative_path`.
+/// The file is streamed in [`STREAM_CHUNK_SIZE`] chunks through a temp file in
+/// the same folder, so a whole file is never held in memory.
 pub fn encrypt_file(key: &BackupKey, relative_path: &str, path: &Path) -> Result<(), String> {
-    let plaintext = fs::read(path)
+    let reader = File::open(path)
         .map_err(|error| format!("Could not read {} for encryption: {error}", path.display()))?;
-    let ciphertext = encrypt_bytes(key, relative_path, &plaintext)?;
-    fs::write(path, ciphertext).map_err(|error| {
+    let mut reader = BufReader::with_capacity(STREAM_CHUNK_SIZE, reader);
+    let temp = temp_path(path)?;
+    let written = (|| -> Result<(), String> {
+        let file = File::create(&temp).map_err(|error| {
+            format!(
+                "Could not write {} after encryption: {error}",
+                path.display()
+            )
+        })?;
+        let mut writer = BufWriter::new(file);
+        encrypt_stream(key, relative_path, &mut reader, &mut writer)?;
+        writer.flush().map_err(|error| {
+            format!(
+                "Could not write {} after encryption: {error}",
+                path.display()
+            )
+        })?;
+        writer.get_ref().sync_all().map_err(|error| {
+            format!(
+                "Could not write {} after encryption: {error}",
+                path.display()
+            )
+        })
+    })();
+    if let Err(error) = written {
+        let _ = fs::remove_file(&temp);
+        return Err(error);
+    }
+    // Close the source before replacing it so the rename works on every host.
+    drop(reader);
+    fs::rename(&temp, path).map_err(|error| {
+        let _ = fs::remove_file(&temp);
         format!(
-            "Could not write {} after encryption: {error}",
+            "Could not replace {} after encryption: {error}",
             path.display()
         )
     })
 }
 
 /// Decrypts a file to a new path, requiring it to live at `relative_path`.
+/// Chunked `TLENC003` files stream through a temp file beside `destination`;
+/// old whole-buffer `TLENC002` files take the direct path. A failure leaves no
+/// partial `destination`.
 pub fn decrypt_file(
     key: &BackupKey,
     relative_path: &str,
     source: &Path,
     destination: &Path,
 ) -> Result<(), String> {
-    let ciphertext = fs::read(source).map_err(|error| {
+    let file = File::open(source).map_err(|error| {
         format!(
             "Could not read {} for decryption: {error}",
             source.display()
         )
     })?;
-    let plaintext = decrypt_bytes(key, relative_path, &ciphertext)?;
-    if let Some(parent) = destination.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|error| format!("Could not create {}: {error}", parent.display()))?;
+    let total_len = file
+        .metadata()
+        .map_err(|error| {
+            format!(
+                "Could not read {} for decryption: {error}",
+                source.display()
+            )
+        })?
+        .len();
+    let mut reader = BufReader::with_capacity(STREAM_CHUNK_SIZE, file);
+    if total_len < FILE_MAGIC.len() as u64 {
+        return Err("This backup file is not in the encrypted backup format.".to_string());
     }
-    fs::write(destination, plaintext).map_err(|error| {
-        format!(
-            "Could not write decrypted file {}: {error}",
-            destination.display()
-        )
-    })
+    let mut magic = [0_u8; 8];
+    reader
+        .read_exact(&mut magic)
+        .map_err(|_| "This backup file is not in the encrypted backup format.".to_string())?;
+    if &magic == LEGACY_FILE_MAGIC {
+        let mut rest = Vec::new();
+        reader.read_to_end(&mut rest).map_err(|error| {
+            format!(
+                "Could not read {} for decryption: {error}",
+                source.display()
+            )
+        })?;
+        let mut ciphertext = Vec::with_capacity(magic.len() + rest.len());
+        ciphertext.extend_from_slice(&magic);
+        ciphertext.extend_from_slice(&rest);
+        let plaintext = decrypt_bytes(key, relative_path, &ciphertext)?;
+        if let Some(parent) = destination.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|error| format!("Could not create {}: {error}", parent.display()))?;
+        }
+        fs::write(destination, plaintext).map_err(|error| {
+            format!(
+                "Could not write decrypted file {}: {error}",
+                destination.display()
+            )
+        })
+    } else if &magic == FILE_MAGIC {
+        if let Some(parent) = destination.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|error| format!("Could not create {}: {error}", parent.display()))?;
+        }
+        let temp = temp_path(destination)?;
+        let written = (|| -> Result<(), String> {
+            let out = File::create(&temp).map_err(|error| {
+                format!(
+                    "Could not write decrypted file {}: {error}",
+                    destination.display()
+                )
+            })?;
+            let mut writer = BufWriter::new(out);
+            decrypt_stream(
+                key,
+                relative_path,
+                &mut reader,
+                &mut writer,
+                total_len - FILE_MAGIC.len() as u64,
+            )?;
+            writer.flush().map_err(|error| {
+                format!(
+                    "Could not write decrypted file {}: {error}",
+                    destination.display()
+                )
+            })?;
+            writer.get_ref().sync_all().map_err(|error| {
+                format!(
+                    "Could not write decrypted file {}: {error}",
+                    destination.display()
+                )
+            })
+        })();
+        if let Err(error) = written {
+            let _ = fs::remove_file(&temp);
+            return Err(error);
+        }
+        fs::rename(&temp, destination).map_err(|error| {
+            let _ = fs::remove_file(&temp);
+            format!(
+                "Could not write decrypted file {}: {error}",
+                destination.display()
+            )
+        })
+    } else {
+        Err("This backup file is not in the encrypted backup format.".to_string())
+    }
 }
 
 /// Writes the raw key to a recovery key file the admin keeps somewhere safe.
@@ -603,5 +910,209 @@ mod tests {
         wrapped.push(0);
         let error = unwrap_local_key(&wrapped).expect_err("long buffer must fail");
         assert!(error.contains("unexpected length"));
+    }
+
+    fn stream_test_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "townlight-backup-stream-{name}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("dir");
+        dir
+    }
+
+    fn pattern_bytes(len: usize) -> Vec<u8> {
+        (0..len).map(|index| (index % 251) as u8).collect()
+    }
+
+    fn temp_entries(dir: &Path) -> Vec<String> {
+        fs::read_dir(dir)
+            .expect("read dir")
+            .map(|entry| {
+                entry
+                    .expect("entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .filter(|name| name.contains(TEMP_MARKER))
+            .collect()
+    }
+
+    fn assert_stream_failure(
+        key: &BackupKey,
+        relative_path: &str,
+        bytes: &[u8],
+        dir: &Path,
+        tag: &str,
+    ) {
+        let source = dir.join(format!("{tag}-cipher.bin"));
+        let destination = dir.join(format!("{tag}-restored.bin"));
+        fs::write(&source, bytes).expect("write ciphertext");
+        let error = decrypt_file(key, relative_path, &source, &destination)
+            .expect_err("a damaged stream backup must fail");
+        assert!(
+            error.contains("changed or the key is wrong"),
+            "unexpected error: {error}"
+        );
+        assert!(
+            !destination.exists(),
+            "a partial destination was left behind"
+        );
+        let leftovers = temp_entries(dir);
+        assert!(
+            leftovers.is_empty(),
+            "temp files left behind: {leftovers:?}"
+        );
+    }
+
+    /// Writes and encrypts a file of exactly two chunks, returning its bytes.
+    fn encrypted_two_chunk_file(key: &BackupKey, dir: &Path, name: &str) -> Vec<u8> {
+        let path = dir.join(name);
+        fs::write(&path, pattern_bytes(STREAM_CHUNK_SIZE * 2)).expect("write");
+        encrypt_file(key, name, &path).expect("encrypt");
+        fs::read(&path).expect("read")
+    }
+
+    #[test]
+    fn backup_stream_round_trips_sizes() {
+        let key = generate_key().expect("key");
+        let dir = stream_test_dir("sizes");
+        let sizes = [
+            0,
+            1,
+            STREAM_CHUNK_SIZE,
+            STREAM_CHUNK_SIZE + 1,
+            STREAM_CHUNK_SIZE * 7 / 2,
+        ];
+        for (index, size) in sizes.iter().enumerate() {
+            let data = pattern_bytes(*size);
+            let name = format!("file-{index}.bin");
+            let source = dir.join(&name);
+            let restored = dir.join(format!("restored-{index}.bin"));
+            fs::write(&source, &data).expect("write");
+            encrypt_file(&key, &name, &source).expect("encrypt");
+            let ciphertext = fs::read(&source).expect("ciphertext");
+            assert_eq!(&ciphertext[..FILE_MAGIC.len()], FILE_MAGIC);
+            assert_ne!(&ciphertext[..], &data[..]);
+            decrypt_file(&key, &name, &source, &restored).expect("decrypt");
+            assert_eq!(fs::read(&restored).expect("plaintext"), data);
+            assert!(
+                temp_entries(&dir).is_empty(),
+                "temp files left behind after a {size}-byte round trip"
+            );
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backup_stream_decrypts_a_tlenc002_file() {
+        let key = generate_key().expect("key");
+        let dir = stream_test_dir("legacy");
+        let data = b"legacy whole-buffer backup".repeat(500);
+        let ciphertext = encrypt_bytes(&key, "Old/data.bin", &data).expect("encrypt");
+        assert_eq!(&ciphertext[..LEGACY_FILE_MAGIC.len()], LEGACY_FILE_MAGIC);
+        let source = dir.join("legacy.bin");
+        let destination = dir.join("legacy-restored.bin");
+        fs::write(&source, &ciphertext).expect("write");
+        decrypt_file(&key, "Old/data.bin", &source, &destination).expect("decrypt");
+        assert_eq!(fs::read(&destination).expect("plaintext"), data);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backup_stream_refuses_a_truncated_file() {
+        let key = generate_key().expect("key");
+        let dir = stream_test_dir("truncated");
+        let bytes = encrypted_two_chunk_file(&key, &dir, "large.bin");
+        let chunk_len = STREAM_CHUNK_SIZE + TAG_LEN;
+        assert_eq!(bytes.len(), STREAM_HEADER_LEN + 2 * chunk_len);
+        // Drop the last chunk but keep the full first one.
+        let mut truncated = bytes.clone();
+        truncated.truncate(STREAM_HEADER_LEN + chunk_len);
+        assert_stream_failure(&key, "large.bin", &truncated, &dir, "truncated");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backup_stream_refuses_a_flipped_byte_in_chunk_two() {
+        let key = generate_key().expect("key");
+        let dir = stream_test_dir("flipped");
+        let mut bytes = encrypted_two_chunk_file(&key, &dir, "large.bin");
+        let second_chunk = STREAM_HEADER_LEN + (STREAM_CHUNK_SIZE + TAG_LEN);
+        bytes[second_chunk + 3] ^= 0x01;
+        assert_stream_failure(&key, "large.bin", &bytes, &dir, "flipped");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backup_stream_refuses_swapped_chunks() {
+        let key = generate_key().expect("key");
+        let dir = stream_test_dir("swapped");
+        let mut bytes = encrypted_two_chunk_file(&key, &dir, "large.bin");
+        let chunk_len = STREAM_CHUNK_SIZE + TAG_LEN;
+        let first = bytes[STREAM_HEADER_LEN..STREAM_HEADER_LEN + chunk_len].to_vec();
+        let second =
+            bytes[STREAM_HEADER_LEN + chunk_len..STREAM_HEADER_LEN + 2 * chunk_len].to_vec();
+        bytes[STREAM_HEADER_LEN..STREAM_HEADER_LEN + chunk_len].copy_from_slice(&second);
+        bytes[STREAM_HEADER_LEN + chunk_len..STREAM_HEADER_LEN + 2 * chunk_len]
+            .copy_from_slice(&first);
+        assert_stream_failure(&key, "large.bin", &bytes, &dir, "swapped");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backup_stream_refuses_a_different_relative_path() {
+        let key = generate_key().expect("key");
+        let dir = stream_test_dir("moved");
+        let bytes = encrypted_two_chunk_file(&key, &dir, "large.bin");
+        assert_stream_failure(&key, "elsewhere/large.bin", &bytes, &dir, "moved");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backup_stream_refuses_a_wrong_key() {
+        let key = generate_key().expect("key");
+        let wrong = generate_key().expect("wrong key");
+        let dir = stream_test_dir("wrong-key");
+        let bytes = encrypted_two_chunk_file(&key, &dir, "large.bin");
+        assert_stream_failure(&wrong, "large.bin", &bytes, &dir, "wrong-key");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backup_stream_leaves_no_temp_file_after_success_or_failure() {
+        let key = generate_key().expect("key");
+        let dir = stream_test_dir("temp-cleanup");
+        let source = dir.join("data.bin");
+        let destination = dir.join("restored.bin");
+        fs::write(&source, pattern_bytes(STREAM_CHUNK_SIZE + 7)).expect("write");
+        assert!(temp_entries(&dir).is_empty());
+
+        encrypt_file(&key, "data.bin", &source).expect("encrypt");
+        assert!(
+            temp_entries(&dir).is_empty(),
+            "encryption left a temp file: {:?}",
+            temp_entries(&dir)
+        );
+
+        decrypt_file(&key, "data.bin", &source, &destination).expect("decrypt");
+        assert!(
+            temp_entries(&dir).is_empty(),
+            "decryption left a temp file: {:?}",
+            temp_entries(&dir)
+        );
+
+        let wrong = generate_key().expect("wrong key");
+        let failed = dir.join("failed.bin");
+        decrypt_file(&wrong, "data.bin", &source, &failed).expect_err("wrong key must fail");
+        assert!(!failed.exists(), "a partial destination was left behind");
+        assert!(
+            temp_entries(&dir).is_empty(),
+            "a failed decryption left a temp file: {:?}",
+            temp_entries(&dir)
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }
