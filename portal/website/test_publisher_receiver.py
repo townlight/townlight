@@ -72,11 +72,15 @@ class PublisherReceiverTests(TestCase):
                 archive.writestr("packet.pdf" if kind == "packet" else "release.bin", content)
         return buffer.getvalue()
 
-    def post(self, data, kind, sequence, token=None, digest=None):
+    def post(self, data, kind, sequence, token=None, digest=None, correlation=None):
+        headers = {}
+        if correlation is not None:
+            headers["HTTP_X_TOWNLIGHT_CORRELATION_ID"] = correlation
         return self.client.post(f"/townlight/v1/publications/{self.meeting}/{kind}/{sequence}/",
                                 data, secure=True, content_type="application/zip",
                                 HTTP_AUTHORIZATION="Bearer " + (token or self.token),
-                                HTTP_X_TOWNLIGHT_SHA256=digest or hashlib.sha256(data).hexdigest())
+                                HTTP_X_TOWNLIGHT_SHA256=digest or hashlib.sha256(data).hexdigest(),
+                                **headers)
 
     def test_independent_correction_and_withdrawal_are_ordered_and_retryable(self):
         packet = self.bundle("packet", self.packet)
@@ -111,6 +115,26 @@ class PublisherReceiverTests(TestCase):
         self.assertEqual(PublicationCursor.objects.count(), 0)
         self.key_file.unlink()
         self.assertEqual(self.post(packet, "packet", 1).status_code, 401)
+
+    def test_receipt_returns_the_correlation_id_and_repeats_on_retry(self):
+        packet = self.bundle("packet", self.packet)
+        applied = self.post(packet, "packet", 1, correlation="portal:job-1").json()
+        self.assertEqual(applied["state"], "accepted")
+        self.assertEqual(applied["correlation_id"], "portal:job-1")
+        self.assertEqual(applied["meeting_id"], self.meeting)
+        self.assertEqual(applied["kind"], "packet")
+        self.assertEqual(applied["sequence"], 1)
+        self.assertEqual(applied["digest"], hashlib.sha256(packet).hexdigest())
+        repeat = self.post(packet, "packet", 1, correlation="portal:job-1").json()
+        self.assertEqual(repeat["state"], "unchanged")
+        self.assertEqual(repeat["receipt_id"], applied["receipt_id"])
+        self.assertEqual(str(PublicationCursor.objects.get().receipt_id), applied["receipt_id"])
+
+    def test_an_old_host_without_a_correlation_id_still_gets_a_receipt(self):
+        applied = self.post(self.bundle("packet", self.packet), "packet", 1).json()
+        self.assertEqual(applied["state"], "accepted")
+        self.assertEqual(applied["correlation_id"], "")
+        self.assertTrue(applied["receipt_id"])
 
     def test_withdrawal_before_arrival_blocks_delayed_publish(self):
         self.assertEqual(self.post(self.bundle("packet"), "packet", 2).status_code, 200)

@@ -106,8 +106,14 @@ def portal_credentials(tmp_path, monkeypatch):
 class FakeResponse:
     status_code = 200
 
+    def __init__(self, payload=None, error=None):
+        self.payload = {"status": "applied"} if payload is None else payload
+        self.error = error
+
     def json(self):
-        return {"status": "applied"}
+        if self.error is not None:
+            raise self.error
+        return self.payload
 
 
 class Sender:
@@ -116,6 +122,7 @@ class Sender:
     def __init__(self):
         self.calls = []
         self.error = None
+        self.response = FakeResponse()
 
     def client(self, **kwargs):
         return _Client(self, **kwargs)
@@ -135,7 +142,7 @@ class _Client:
         self.sender.calls.append({"endpoint": endpoint, "headers": dict(headers or {})})
         if self.sender.error is not None:
             raise self.sender.error
-        return FakeResponse()
+        return self.sender.response
 
 
 @pytest.fixture()
@@ -232,6 +239,42 @@ def test_delivered_job_retry_returns_the_first_receipt(tmp_path, sender):
     assert len(sender.calls) == 1
     assert publisher_handoff.adapter().already_delivered(job) == first
     assert [row["status"] for row in handoff_rows()] == ["delivered"]
+
+
+def test_delivery_sends_the_correlation_id_and_stores_the_portal_receipt(tmp_path, sender):
+    queue = publisher_queue.PublisherQueue(tmp_path / "profile")
+    job = enqueue(queue, tmp_path)
+    receipt = {
+        "receipt_id": "3f1c1d1e-0000-4000-8000-000000000001",
+        "correlation_id": publisher_handoff.correlation_id(job),
+        "meeting_id": MEETING,
+        "kind": "packet",
+        "sequence": job["sequence"],
+        "digest": job["digest"],
+        "state": "accepted",
+    }
+    sender.response = FakeResponse(receipt)
+
+    queue.deliver(job)
+
+    assert sender.calls[0]["headers"]["X-Townlight-Correlation-Id"] == (
+        publisher_handoff.correlation_id(job)
+    )
+    assert stored_receipt(job) == receipt
+    assert queue.status(MEETING)[0]["state"] == "delivered"
+
+
+def test_an_old_portal_without_json_still_marks_the_job_delivered(tmp_path, sender):
+    queue = publisher_queue.PublisherQueue(tmp_path / "profile")
+    job = enqueue(queue, tmp_path)
+    sender.response = FakeResponse(error=ValueError("no JSON body"))
+
+    queue.deliver(job)
+
+    assert queue.status(MEETING)[0]["state"] == "delivered"
+    first = stored_receipt(job)
+    assert first is not None
+    assert first["status"] == "applied"
 
 
 def test_a_failed_job_can_be_retried(tmp_path, sender):

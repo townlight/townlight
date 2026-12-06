@@ -210,6 +210,7 @@ class PublisherQueue:
             "Content-Length": str(path.stat().st_size),
             "Content-Type": "application/zip",
             "X-Townlight-SHA256": job["digest"],
+            "X-Townlight-Correlation-Id": publisher_handoff.correlation_id(job),
             "Authorization": "Bearer " + token,
         }
         if manifest is not None:
@@ -227,18 +228,25 @@ class PublisherQueue:
         if response.status_code == 200:
             try:
                 result = response.json()
-                if result.get("status") in ("applied", "unchanged"):
-                    self.handoff_delivered(job, {
-                        "status": result.get("status"),
-                        "http_status": 200,
-                        "sequence": sequence,
-                        "stream": f"{job['meeting_id']}:{job['kind']}",
-                    })
-                    self.record_delivery(job["meeting_id"], job["kind"], sequence)
-                    self.finish(job, "delivered")
-                    return
             except (AttributeError, ValueError):
-                pass
+                result = None
+            if isinstance(result, dict) and result.get("receipt_id"):
+                # The portal's receipt, exactly as it answered.
+                receipt = result
+            else:
+                # An older portal answered only {"status": ...} or no JSON at
+                # all; keep the receipt the host recorded before receipts.
+                status = result.get("status") if isinstance(result, dict) else None
+                receipt = {
+                    "status": status if status in ("applied", "unchanged") else "applied",
+                    "http_status": 200,
+                    "sequence": sequence,
+                    "stream": f"{job['meeting_id']}:{job['kind']}",
+                }
+            self.handoff_delivered(job, receipt)
+            self.record_delivery(job["meeting_id"], job["kind"], sequence)
+            self.finish(job, "delivered")
+            return
         if response.status_code in (400, 409, 413):
             message = f"Portal rejected the publication (HTTP {response.status_code})"
             self.handoff_failed(job, message)
