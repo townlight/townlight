@@ -76,6 +76,20 @@ async def provision_accounts(session, root):
             user.role, user.is_active, user.full_name = role, item["active"], item["name"]
             await session.execute(accounts.update().where(accounts.c.email == item["email"]).values(native_role=item["role"]))
         result[item["email"]] = user.id
+    from townlight_records.auth.department_grant_sync import sync_user_department_grants
+    from townlight_runtime.authority_scope import authority_scope_id
+
+    scope_id = authority_scope_id(root)
+    for user_id in result.values():
+        user = await session.get(User, user_id)
+        if user is None:
+            raise ValueError("Provisioned native account disappeared before grant sync.")
+        await sync_user_department_grants(
+            session,
+            user,
+            scope_id=scope_id,
+            recorded_by="townlight-native-provisioning",
+        )
     if any(path.read_bytes() != content for path, content in raw.items()):
         raise ValueError("Native accounts changed during provisioning; transaction must roll back.")
     return result

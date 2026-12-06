@@ -95,6 +95,9 @@ def _fernet_key() -> str:
 
 
 def _set_local_secrets() -> None:
+    from townlight_runtime.authority_scope import authority_scope_id
+
+    os.environ.setdefault("AUTHORITY_SCOPE_ID", authority_scope_id(_profile_root()))
     jwt_path = _ensure_secret_file("jwt_secret.txt", lambda: secrets.token_urlsafe(48))
     admin_path = _ensure_secret_file(
         "first_admin_password.txt",

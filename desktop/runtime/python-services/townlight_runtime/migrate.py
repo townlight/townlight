@@ -9,7 +9,8 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 
-from townlight_runtime.services import _product_profile, _set_local_defaults
+from townlight_runtime.authority_scope import authority_scope_id
+from townlight_runtime.services import _product_profile, _profile_root, _set_local_defaults
 
 
 def _sync_database_url(url: str) -> str:
@@ -53,8 +54,41 @@ def _run_alembic(label: str, config_path: Path, script_location: Path, database_
 
 def upgrade_all() -> None:
     _set_local_defaults()
+    scope_id = authority_scope_id(_profile_root())
+    os.environ.setdefault("AUTHORITY_SCOPE_ID", scope_id)
     profile = _product_profile()
     database_url = os.environ["DATABASE_URL"]
+
+    async def _backfill_department_grants() -> int:
+        """Bring the Core grant ledger equal to current Records department access."""
+
+        from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+        from townlight_records.auth.department_grant_sync import (
+            sync_all_department_grants,
+        )
+
+        async_url = (
+            database_url.replace("postgresql+psycopg2", "postgresql+asyncpg")
+            .replace("postgres+psycopg2", "postgresql+asyncpg")
+        )
+        if async_url.startswith("postgresql://"):
+            async_url = "postgresql+asyncpg://" + async_url[len("postgresql://") :]
+        elif async_url.startswith("postgres://"):
+            async_url = "postgresql+asyncpg://" + async_url[len("postgres://") :]
+        engine = create_async_engine(async_url)
+        try:
+            async with AsyncSession(engine) as session:
+                count = await sync_all_department_grants(
+                    session,
+                    scope_id=scope_id,
+                    recorded_by="townlight-upgrade",
+                )
+                await session.commit()
+                return count
+        finally:
+            await engine.dispose()
+
     runtime_root = Path(__file__).resolve().parent
     core_root = _package_root("townlight_core") / "migrations"
     records_root = runtime_root / "townlight_records_alembic"
@@ -74,6 +108,13 @@ def upgrade_all() -> None:
         records_root / "alembic.ini",
         records_root / "alembic",
         database_url,
+    )
+    import asyncio
+
+    synced_users = asyncio.run(_backfill_department_grants())
+    print(
+        f"Townlight Records: department grant ledger synced for {synced_users} users",
+        flush=True,
     )
     if profile in {"city-core", "meetings-beta", "zoning-beta", "planning-preview", "permitting-preview", "inspections-preview"}:
         clerk_root = _package_root("townlight_meetings") / "migrations"
