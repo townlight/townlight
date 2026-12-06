@@ -130,6 +130,19 @@ class PublisherReceiverTests(TestCase):
         self.assertEqual(repeat["receipt_id"], applied["receipt_id"])
         self.assertEqual(str(PublicationCursor.objects.get().receipt_id), applied["receipt_id"])
 
+    def test_each_new_revision_gets_its_own_receipt(self):
+        first = self.post(self.bundle("packet", self.packet), "packet", 1, correlation="portal:a").json()
+        second_bundle = self.bundle("packet", b"%PDF-1.7\nCorrection two")
+        second = self.post(second_bundle, "packet", 2, correlation="portal:b").json()
+        self.assertEqual(first["state"], "accepted")
+        self.assertEqual(second["state"], "accepted")
+        self.assertEqual(second["correlation_id"], "portal:b")
+        self.assertNotEqual(second["receipt_id"], first["receipt_id"])
+        retry = self.post(second_bundle, "packet", 2, correlation="portal:b").json()
+        self.assertEqual(retry["state"], "unchanged")
+        self.assertEqual(retry["receipt_id"], second["receipt_id"])
+        self.assertEqual(retry["correlation_id"], "portal:b")
+
     def test_an_old_host_without_a_correlation_id_still_gets_a_receipt(self):
         applied = self.post(self.bundle("packet", self.packet), "packet", 1).json()
         self.assertEqual(applied["state"], "accepted")

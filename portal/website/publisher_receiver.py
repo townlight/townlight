@@ -64,10 +64,11 @@ def revision_state(cursor, sequence, digest):
 
 
 def publication_receipt(cursor, correlation_id, state):
-    """Store the correlation id and first receipt id, then return the receipt.
+    """Store the correlation id and receipt id, then return the receipt.
 
-    ``cursor`` already holds the answered revision.  The receipt id is set
-    once and repeated on every later answer for this stream.
+    ``cursor`` already holds the answered revision.  A newly accepted revision
+    gets its own receipt id and correlation id; an exact retry repeats the
+    receipt already stored for that revision.
     """
     changed = []
     if correlation_id and not cursor.correlation_id:
@@ -97,9 +98,11 @@ def record_receipt(meeting_id, kind, sequence, digest, correlation_id, status):
         meeting_id=meeting_id, kind=kind, defaults={"sequence": 0, "digest": ""},
     )
     if status != "unchanged":
+        cursor.receipt_id = uuid.uuid4()
+        cursor.correlation_id = correlation_id
         cursor.sequence = sequence
         cursor.digest = digest
-        cursor.save(update_fields=("sequence", "digest"))
+        cursor.save(update_fields=("sequence", "digest", "receipt_id", "correlation_id"))
     return publication_receipt(
         cursor, correlation_id, "accepted" if status == "applied" else "unchanged",
     )
