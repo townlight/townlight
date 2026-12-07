@@ -386,6 +386,13 @@ def create_runtime_app(*, domain_enabled: bool = False):
     from fastapi.responses import JSONResponse
 
     _set_local_defaults()
+    # One city host serves every signed-in staff member. Install a single,
+    # explicitly bounded Records pool before any Records module binds its
+    # session factory. The default matches Records' 10 + 20; P2-S10I measured
+    # a larger default and it did not cut the 100-staff tail.
+    from townlight_runtime.staff_capacity import apply_staff_db_pool
+
+    apply_staff_db_pool()
     from townlight_records.database import engine as domain_engine
     from townlight_records.main import create_app
 
