@@ -386,6 +386,12 @@ def create_runtime_app(*, domain_enabled: bool = False):
     from fastapi.responses import JSONResponse
 
     _set_local_defaults()
+    # One city host serves every signed-in staff member. Records' import-time
+    # pool (10 + 20) saturates at 50-100 staff, so size the shared host's pool
+    # before any Records module binds its session factory.
+    from townlight_runtime.staff_capacity import apply_staff_db_pool
+
+    apply_staff_db_pool()
     from townlight_records.database import engine as domain_engine
     from townlight_records.main import create_app
 
