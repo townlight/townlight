@@ -11,7 +11,7 @@ from typing import Any
 
 from sqlalchemy import create_engine, text
 
-from townlight_runtime import __version__, spine_status
+from townlight_runtime import __version__, single_instance, spine_status
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 15480
@@ -582,6 +582,15 @@ def create_runtime_app(*, domain_enabled: bool = False):
         import asyncio
         from threading import Event, Thread
 
+        try:
+            instance_lock = single_instance.acquire(
+                database_url=os.environ.get("DATABASE_URL"),
+                profile_root=_profile_root(),
+            )
+        except single_instance.SingleInstanceError as exc:
+            print(f"Townlight runtime refused to start: {exc}", flush=True)
+            raise
+
         stop = Event()
         worker = None
         product_threads = []
@@ -681,15 +690,18 @@ def create_runtime_app(*, domain_enabled: bool = False):
         try:
             yield
         finally:
-            stop.set()
-            for thread in product_threads:
-                await asyncio.to_thread(thread.join, 35)
-            if any(thread.is_alive() for thread in product_threads):
-                raise RuntimeError("Townlight runtime worker did not stop cleanly.")
-            sync_engine = getattr(domain_app.state, "desktop_service_requests_engine", None)
-            if sync_engine is not None:
-                await asyncio.to_thread(sync_engine.dispose)
-            await domain_engine.dispose()
+            try:
+                stop.set()
+                for thread in product_threads:
+                    await asyncio.to_thread(thread.join, 35)
+                if any(thread.is_alive() for thread in product_threads):
+                    raise RuntimeError("Townlight runtime worker did not stop cleanly.")
+                sync_engine = getattr(domain_app.state, "desktop_service_requests_engine", None)
+                if sync_engine is not None:
+                    await asyncio.to_thread(sync_engine.dispose)
+                await domain_engine.dispose()
+            finally:
+                single_instance.release(instance_lock)
 
     app = FastAPI(title='Townlight local runtime', lifespan=runtime_lifespan)
 
