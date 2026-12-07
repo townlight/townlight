@@ -8,8 +8,9 @@ others) before uvicorn fails to bind the port, so the guard has to take a
 process-lifetime lock before the application lifespan starts any loop.
 
 With PostgreSQL the guard holds one session-level advisory lock on a fixed
-key.  Without PostgreSQL it falls back to an OS file lock on
-``<profile>/config/runtime.lock``.
+key.  When the database cannot be reached, the guard falls back to an OS file
+lock on ``<profile>/config/runtime.lock`` so the city host still starts as one
+copy on this machine.  Without a PostgreSQL URL it uses that file lock only.
 """
 
 from __future__ import annotations
@@ -21,6 +22,10 @@ from typing import Any
 ADVISORY_KEY = 1_414_883_150  # "TOWN" as a 32-bit integer
 LOCK_FILE_NAME = "runtime.lock"
 BUSY_MESSAGE = "Another Townlight city host is already running for this database"
+FALLBACK_MESSAGE = (
+    "The PostgreSQL instance lock is not available; using the file lock "
+    "for the one-copy guard"
+)
 
 
 class SingleInstanceError(RuntimeError):
@@ -103,11 +108,19 @@ class InstanceLock:
         return False
 
 
-def _acquire_postgres(database_url: str) -> InstanceLock:
+def _acquire_postgres(database_url: str, profile_root: Path) -> InstanceLock:
     from sqlalchemy import create_engine, text
+    from sqlalchemy.exc import InterfaceError, OperationalError
 
     engine = create_engine(_sync_url(database_url), pool_pre_ping=False)
-    connection = engine.connect()
+    try:
+        connection = engine.connect()
+    except (OperationalError, InterfaceError):
+        # No server to hold the advisory lock: still refuse a second copy on
+        # this machine with the file lock, and start instead of crashing.
+        engine.dispose()
+        print(FALLBACK_MESSAGE, flush=True)
+        return _acquire_file(profile_root)
     try:
         acquired = connection.execute(
             text("SELECT pg_try_advisory_lock(:key)"), {"key": ADVISORY_KEY}
@@ -154,9 +167,10 @@ def _acquire_file(profile_root: Path) -> InstanceLock:
 def acquire(database_url: Any = None, profile_root: Any = None) -> InstanceLock:
     """Take the city-host instance lock or raise ``SingleInstanceError``."""
     url = _database_url(database_url)
+    root = _profile_root(profile_root)
     if url.startswith("postgresql") or url.startswith("postgres"):
-        return _acquire_postgres(url)
-    return _acquire_file(_profile_root(profile_root))
+        return _acquire_postgres(url, root)
+    return _acquire_file(root)
 
 
 def release(lock: InstanceLock | None) -> None:

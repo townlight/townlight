@@ -51,6 +51,30 @@ def test_postgres_second_connection_is_refused_and_release_frees_it():
     again.release()
 
 
+def test_unreachable_postgres_falls_back_to_the_file_lock(tmp_path, capsys):
+    import socket
+
+    # A bound but non-listening socket: connections to it are refused.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as closed:
+        closed.bind(("127.0.0.1", 0))
+        port = closed.getsockname()[1]
+        profile = tmp_path / "profile"
+        url = f"postgresql://townlight:townlight@127.0.0.1:{port}/townlight"
+
+        first = single_instance.acquire(database_url=url, profile_root=profile)
+        try:
+            assert first.backend == "file"
+            assert (profile / "config" / "runtime.lock").exists()
+            assert "file lock" in capsys.readouterr().out
+            with pytest.raises(single_instance.SingleInstanceError, match=BUSY):
+                single_instance.acquire(database_url=url, profile_root=profile)
+        finally:
+            first.release()
+
+    again = single_instance.acquire(database_url=url, profile_root=profile)
+    again.release()
+
+
 def test_file_lock_second_acquire_is_refused_and_release_frees_it(tmp_path, monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     profile = tmp_path / "profile"
