@@ -1,27 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) The CivicSuite Authors
-"""Size the shared city host's Records database pool for many staff at once.
+"""Bound the shared city host's Records database pool without regressing it.
 
 Records creates its async engine at import with ``pool_size=10`` and
 ``max_overflow=20``: at most 30 database connections for the whole process.
-One city host is expected to serve 50 to 100 signed-in staff at once (the
-"one copy" rule), so 30 connections is the ceiling a load test hits first:
-requests queue at the pool and the slowest requests wait behind it.
 
-The runtime owns the capacity of the shared host, so it replaces the pool
-with a larger, explicitly bounded one. The bound stays well below
-PostgreSQL's ``max_connections`` (checked at startup) so the pool can never
-exhaust the server, and the size and overflow can be tuned through the
-environment without editing Records.
+P2-S10I measured the P2-S10H 40 + 20 pool against those 10 + 20 defaults on
+one build and one database, alternating A/B three times at 100 staff and
+twice at 50 staff. The larger pool consistently improved list and detail
+p95 but worsened the save p95 in all three 100-staff pairs (saves serialize
+on the audit tail row lock), so overall p95 did not improve and one run hit
+a 30 s save timeout. The default therefore stays at Records' 10 + 20: the
+shared host gains nothing reliable from a bigger default. Operators who
+want to tune it can still raise it through the environment.
+
+The safety parts stay: the requested size is clamped below the server's
+``max_connections`` (read at startup, with a safe fallback), and every
+module that captured a session factory or engine at import is rebound.
 """
 
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-DEFAULT_POOL_SIZE = 40
+# Match Records' import-time pool exactly: P2-S10I found a larger default does
+# not cut the 100-staff tail and makes the save tail worse.
+DEFAULT_POOL_SIZE = 10
 DEFAULT_MAX_OVERFLOW = 20
 POOL_SIZE_ENV = "TOWNLIGHT_STAFF_DB_POOL_SIZE"
 MAX_OVERFLOW_ENV = "TOWNLIGHT_STAFF_DB_MAX_OVERFLOW"
@@ -84,14 +91,39 @@ def postgres_max_connections(database_url: str) -> int:
 
     from sqlalchemy import create_engine, text
 
-    engine = create_engine(database_url, pool_pre_ping=False)
+    engine = None
     try:
+        # ``create_engine`` is lazy but still resolves the driver, so it must
+        # sit inside the try: a non-PostgreSQL URL or a missing psycopg2 must
+        # fall back rather than stop the city host at startup.
+        engine = create_engine(database_url, pool_pre_ping=False)
         with engine.connect() as connection:
             return int(connection.execute(text("SHOW max_connections")).scalar() or 100)
     except Exception:  # noqa: BLE001 - startup must not die if the probe fails
         return 100
     finally:
-        engine.dispose()
+        if engine is not None:
+            engine.dispose()
+
+
+# Modules that captured a session factory or engine by value at import. The
+# default path imports them after ``apply_staff_db_pool`` runs, but a future
+# import-order change (or a test) can import one first; rebinding any module
+# already in ``sys.modules`` keeps every holder on the same pool. A stale
+# holder would open up to 30 more connections against ``max_connections``.
+def _rebind_imported_holders(engine, maker) -> None:
+    holders = (
+        ("townlight_records.main", "engine", engine),
+        (
+            "townlight_runtime.communications_department_sources",
+            "async_session_maker",
+            maker,
+        ),
+    )
+    for module_name, attribute, value in holders:
+        module = sys.modules.get(module_name)
+        if module is not None:
+            setattr(module, attribute, value)
 
 
 def apply_staff_db_pool(
@@ -99,13 +131,17 @@ def apply_staff_db_pool(
     *,
     database_url: str | None = None,
 ) -> PoolSettings:
-    """Replace Records' 30-connection engine with the shared-host pool.
+    """Install one explicitly bounded Records pool for the shared city host.
 
     Records' routes resolve their session factory through
     ``townlight_records.database.async_session_maker`` at call time, so
-    replacing that module attribute is enough for every mounted route. The
-    audit middleware imported the factory by value, so that reference is
+    replacing that module attribute covers every mounted route. The audit
+    middleware imported the factory by value, and a couple of modules import
+    it at call time or (defensively) before startup, so those references are
     updated too.
+
+    An explicit ``settings`` argument is used by tests; otherwise the size is
+    resolved from the environment and clamped to the server.
     """
 
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -137,4 +173,5 @@ def apply_staff_db_pool(
     from townlight_records.audit import middleware as audit_middleware
 
     audit_middleware.async_session_maker = maker
+    _rebind_imported_holders(engine, maker)
     return settings
