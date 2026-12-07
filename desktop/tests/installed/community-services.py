@@ -27,6 +27,7 @@ from datetime import datetime, timedelta, timezone
 from email import policy
 from email.parser import BytesParser
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 sys.dont_write_bytecode = True
 
@@ -257,6 +258,14 @@ class CaptureHandler:
             return "451 Fixture capture failed"
 
 
+def _redact_url(url: str) -> str:
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    if parts.port:
+        host = f"{host}:{parts.port}"
+    return urlunsplit((parts.scheme, host, parts.path, parts.query, ""))
+
+
 def _configure_portal_env(
     root: Path,
     portal_port: int,
@@ -264,7 +273,7 @@ def _configure_portal_env(
     token_path: Path,
     token_sha_path: Path,
     resident_key_path: Path,
-    db_path: Path,
+    database_url: str,
     ca_path: Path,
     portal_scheme: str = "http",
 ) -> dict[str, str]:
@@ -280,7 +289,7 @@ def _configure_portal_env(
             "TOWNLIGHT_ALLOWED_HOSTS": "127.0.0.1,localhost",
             "TOWNLIGHT_CSRF_TRUSTED_ORIGINS": origins,
             "TOWNLIGHT_BASE_URL": origin,
-            "TOWNLIGHT_DB": str(db_path),
+            "TOWNLIGHT_DATABASE_URL": database_url,
             "TOWNLIGHT_MEDIA_ROOT": str(root / "media"),
             "TOWNLIGHT_STATIC_ROOT": str(root / "static"),
             "TOWNLIGHT_PORTAL_RESIDENT_KEY_FILE": str(resident_key_path),
@@ -319,6 +328,12 @@ def main() -> int:
     portal_root = Path(args.portal_root).resolve()
     if not portal_root.is_dir():
         parser.error("--portal-root must be an existing directory")
+    database_url = os.environ.get("TOWNLIGHT_DATABASE_URL", "").strip()
+    if not database_url:
+        parser.error(
+            "set TOWNLIGHT_DATABASE_URL to a PostgreSQL connection URL; "
+            "the resident portal no longer supports SQLite"
+        )
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
 
     mail_dir = root / "mail"
@@ -335,7 +350,6 @@ def main() -> int:
     token_path = root / "publisher.token"
     token_sha_path = root / "publisher-token.sha256"
     resident_key_path = root / "resident.key"
-    db_path = root / "portal.sqlite3"
     _atomic_write(token_path, token.encode("ascii"))
     _atomic_write(
         token_sha_path,
@@ -346,7 +360,7 @@ def main() -> int:
 
     runtime_environment = _configure_portal_env(
         root, args.portal_port, cert_path, token_path, token_sha_path,
-        resident_key_path, db_path, ca_path, args.portal_scheme,
+        resident_key_path, database_url, ca_path, args.portal_scheme,
     )
 
     sys.path.insert(0, str(portal_root))
@@ -429,7 +443,7 @@ def main() -> int:
                     "tls_key": str(key_path),
                     "ca_cert": str(ca_path),
                     "mail": str(mail_dir),
-                    "portal_db": str(db_path),
+                    "portal_database_url": _redact_url(database_url),
                     "publisher_token": str(token_path),
                     "publisher_token_sha256": str(token_sha_path),
                     "resident_key": str(resident_key_path),

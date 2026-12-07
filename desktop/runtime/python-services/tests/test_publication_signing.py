@@ -15,6 +15,12 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 os.environ.setdefault("TESTING", "1")
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "portal.settings")
+# The portal settings refuse to load without a PostgreSQL URL.  This test only
+# imports the portal's trust helpers (django.setup()), it never opens a
+# database connection, so a placeholder URL is enough.
+os.environ.setdefault(
+    "TOWNLIGHT_DATABASE_URL", "postgresql://townlight@127.0.0.1:5432/townlight"
+)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from townlight_runtime import publication_signing, publisher_queue, spine_status
