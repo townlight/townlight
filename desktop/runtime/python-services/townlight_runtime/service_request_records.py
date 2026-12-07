@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import os
 import stat
 from collections.abc import Mapping
@@ -24,6 +25,7 @@ from townlight_records.models.user import User
 from townlight_records.requests import files, service
 from townlight_records.requests.workflow import RecordsActor
 
+from townlight_runtime import service_request_handoff, spine_status
 from townlight_runtime.service_requests import (
     SERVICE_REQUESTS_PREFIX,
     Actor,
@@ -31,6 +33,8 @@ from townlight_runtime.service_requests import (
     Repository,
     call_repository,
 )
+
+LOG = logging.getLogger(__name__)
 
 router = APIRouter(prefix=SERVICE_REQUESTS_PREFIX)
 
@@ -216,6 +220,20 @@ def _advisory_key(identity: str) -> int:
     )
 
 
+def _stored_receipt(stored: Mapping[str, object]) -> ArchiveHandoffRead:
+    """Return the first handoff's receipt in the route's response shape."""
+
+    records_request_id = str(stored["records_request_id"])
+    return ArchiveHandoffRead(
+        records_request_id=records_request_id,
+        tracking=str(stored["tracking"]),
+        attachment_id=str(stored["attachment_id"]),
+        sha256=str(stored["sha256"]),
+        size=int(stored["size"]),
+        path=f"/records?request_id={records_request_id}",
+    )
+
+
 @router.post(
     "/requests/{request_id}/records",
     response_model=ArchiveHandoffRead,
@@ -267,6 +285,23 @@ async def handoff_service_request_to_records(
             detail="The archive could not be staged safely.",
         ) from exc
 
+    job = {
+        "request_id": request_id,
+        "digest": digest,
+        "size": len(content),
+        "revision": payload.expected_revision,
+        "approval_ref": f"{actor.id}:{request.state.native_role}",
+    }
+    try:
+        first = service_request_handoff.already_delivered(job)
+    except spine_status.SpineFallbackError as exc:
+        raise HTTPException(status_code=503, detail=_UNAVAILABLE_DETAIL) from exc
+    if first is not None:
+        try:
+            return _stored_receipt(first)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=503, detail=_UNAVAILABLE_DETAIL) from exc
+
     identity = f"311-archive:{request_id}:{digest}"
     title = f"Townlight 311 archive {request_id}"
     citation = (
@@ -285,6 +320,14 @@ async def handoff_service_request_to_records(
         size_bytes=len(content),
     )
     attachment = AttachDocument(title=title, citation=citation, file=receipt)
+
+    def handoff_failed(reason: str) -> None:
+        """Mark the durable handoff failed; the Records error still decides the response."""
+
+        try:
+            service_request_handoff.failed(job, reason)
+        except Exception:
+            LOG.warning("Could not record the failed 311 archive handoff", exc_info=True)
 
     try:
         await session.execute(
@@ -346,17 +389,31 @@ async def handoff_service_request_to_records(
             size=len(content),
             path=f"/records?request_id={records_request.id}",
         )
+        records_receipt = {
+            "records_request_id": result.records_request_id,
+            "tracking": result.tracking,
+            "attachment_id": result.attachment_id,
+            "sha256": result.sha256,
+            "size": result.size,
+        }
         await session.commit()
+        try:
+            service_request_handoff.delivered(job, records_receipt)
+        except Exception:
+            LOG.warning("Could not record the delivered 311 archive handoff", exc_info=True)
         return result
     except HTTPException:
         await session.rollback()
+        handoff_failed("the handoff request was rejected")
         raise
     except (OSError, TypeError, ValueError) as exc:
         await session.rollback()
+        handoff_failed("Records archive handoff was not saved")
         raise HTTPException(
             status_code=422,
             detail="Records archive handoff was not saved.",
         ) from exc
     except SQLAlchemyError as exc:
         await session.rollback()
+        handoff_failed("Records archive handoff was unavailable")
         raise HTTPException(status_code=503, detail=_UNAVAILABLE_DETAIL) from exc

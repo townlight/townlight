@@ -21,11 +21,12 @@ from townlight_records.models.user import User
 
 from .municipal_staff import Db, audit, rows
 from .native_accounts import accounts
+from .staff_role_policy import allowed_roles
 
 GRANTS_PREFIX: Final = "/desktop/v1/municipal-staff/grants"
 GRANTS_MODULE: Final = "townlight_grants"
 GRANT_CASE_STAGES: Final = ("draft", "reviewed", "awarded", "closed")
-GRANTS_ASSIGNABLE_NATIVE_ROLES: Final = frozenset({"city-staff", "local-admin"})
+GRANTS_ASSIGNABLE_NATIVE_ROLES: Final = allowed_roles(GRANTS_MODULE, "assignable")
 
 router = APIRouter(prefix=GRANTS_PREFIX)
 

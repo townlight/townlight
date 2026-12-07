@@ -29,11 +29,12 @@ from townlight_records.models.user import User
 
 from townlight_runtime.native_accounts import account_snapshot
 from townlight_runtime.native_accounts import accounts as native_account_links
+from townlight_runtime.staff_role_policy import allowed_roles
 
 SERVICE_REQUESTS_PREFIX = "/desktop/v1/service-requests"
 SERVICE_REQUESTS_MODULE = "townlight_311"
 ASSIGNABLE_PRIORITIES = frozenset({"low", "normal", "high", "urgent"})
-_ASSIGNABLE_NATIVE_ROLES = frozenset({"local-admin", "city-staff", "clerk"})
+_ASSIGNABLE_NATIVE_ROLES = allowed_roles(SERVICE_REQUESTS_MODULE, "assignable")
 _MAX_ATTACHMENT_BASE64 = 13_981_016
 _MAX_ASSIGNEE_CANDIDATES = 1000
 _UNAVAILABLE_DETAIL = (

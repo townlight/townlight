@@ -11,6 +11,11 @@ assert.equal(process.platform, 'win32');
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
 const publicOrigin = process.env.TOWNLIGHT_PUBLISHER_PUBLISH_ORIGIN;
 assert.equal(publicOrigin, 'http://127.0.0.1:8871');
+const databaseUrl = process.env.TOWNLIGHT_DATABASE_URL;
+assert.ok(
+  databaseUrl,
+  'TOWNLIGHT_DATABASE_URL must be set to a PostgreSQL URL; the resident portal no longer supports SQLite',
+);
 
 let receiver;
 const browser = await chromium.connectOverCDP('http://127.0.0.1:9222', {timeout: 60_000});
@@ -32,6 +37,7 @@ const native = (command, args = {}) =>
 async function startPortal() {
   receiver = spawn('python', ['manage.py', 'runserver', '127.0.0.1:8871', '--noreload'], {
     cwd: new URL('../../../portal/', import.meta.url), stdio: 'inherit', windowsHide: true,
+    env: {...process.env, TOWNLIGHT_DATABASE_URL: databaseUrl},
   });
   await new Promise((resolve, reject) => {
     receiver.once('spawn', resolve);

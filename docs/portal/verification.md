@@ -14,7 +14,7 @@ For an integration check, use the Wagtail publication lookup with a valid Record
 
 ## Isolated synthetic runner
 
-`scripts/portal-e2e.py` is a Windows-oriented isolated, synthetic real-service test harness. Use a harness Python environment containing `httpx`, `psycopg2` and `cryptography`. From the suite repository root, inspect its current options with:
+`scripts/portal-e2e.py` is a Windows-oriented isolated, synthetic real-service test harness. Use a harness Python environment containing `httpx`, `psycopg` (version 3), `psycopg2` and `cryptography`. The harness starts a throwaway PostgreSQL on a free loopback port and creates the portal's `townlight_portal` database there; pass `--database-url` to point the portal at an existing PostgreSQL instead. From the suite repository root, inspect its current options with:
 
 ```powershell
 python scripts/portal-e2e.py --help

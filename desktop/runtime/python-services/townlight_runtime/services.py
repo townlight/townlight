@@ -11,7 +11,7 @@ from typing import Any
 
 from sqlalchemy import create_engine, text
 
-from townlight_runtime import __version__
+from townlight_runtime import __version__, single_instance, spine_status
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 15480
@@ -206,6 +206,7 @@ def health_payload() -> dict[str, Any]:
         "product_profile": profile,
         "modules": modules,
         "database": database,
+        "spine": spine_status.status(),
         "local_only": True,
     }
 
@@ -385,6 +386,13 @@ def create_runtime_app(*, domain_enabled: bool = False):
     from fastapi.responses import JSONResponse
 
     _set_local_defaults()
+    # One city host serves every signed-in staff member. Install a single,
+    # explicitly bounded Records pool before any Records module binds its
+    # session factory. The default matches Records' 10 + 20; P2-S10I measured
+    # a larger default and it did not cut the 100-staff tail.
+    from townlight_runtime.staff_capacity import apply_staff_db_pool
+
+    apply_staff_db_pool()
     from townlight_records.database import engine as domain_engine
     from townlight_records.main import create_app
 
@@ -581,6 +589,15 @@ def create_runtime_app(*, domain_enabled: bool = False):
         import asyncio
         from threading import Event, Thread
 
+        try:
+            instance_lock = single_instance.acquire(
+                database_url=os.environ.get("DATABASE_URL"),
+                profile_root=_profile_root(),
+            )
+        except single_instance.SingleInstanceError as exc:
+            print(f"Townlight runtime refused to start: {exc}", flush=True)
+            raise
+
         stop = Event()
         worker = None
         product_threads = []
@@ -680,15 +697,18 @@ def create_runtime_app(*, domain_enabled: bool = False):
         try:
             yield
         finally:
-            stop.set()
-            for thread in product_threads:
-                await asyncio.to_thread(thread.join, 35)
-            if any(thread.is_alive() for thread in product_threads):
-                raise RuntimeError("Townlight runtime worker did not stop cleanly.")
-            sync_engine = getattr(domain_app.state, "desktop_service_requests_engine", None)
-            if sync_engine is not None:
-                await asyncio.to_thread(sync_engine.dispose)
-            await domain_engine.dispose()
+            try:
+                stop.set()
+                for thread in product_threads:
+                    await asyncio.to_thread(thread.join, 35)
+                if any(thread.is_alive() for thread in product_threads):
+                    raise RuntimeError("Townlight runtime worker did not stop cleanly.")
+                sync_engine = getattr(domain_app.state, "desktop_service_requests_engine", None)
+                if sync_engine is not None:
+                    await asyncio.to_thread(sync_engine.dispose)
+                await domain_engine.dispose()
+            finally:
+                single_instance.release(instance_lock)
 
     app = FastAPI(title='Townlight local runtime', lifespan=runtime_lifespan)
 

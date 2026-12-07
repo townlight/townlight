@@ -1168,6 +1168,35 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 
+      - name: Start PostgreSQL for the fixture portal
+        if: needs.windows-local-msi.outputs.candidate_profile == 'inspections-preview'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          # The resident website uses PostgreSQL only. Start a throwaway cluster
+          # on the disposable runner and publish its URL to later steps.
+          if (-not $env:PGBIN) { throw 'PGBIN is not set; the Windows runner should provide PostgreSQL.' }
+          $pgRoot = Join-Path $env:RUNNER_TEMP ('townlight-portal-pg-' + [guid]::NewGuid().ToString('N'))
+          $pgData = Join-Path $pgRoot 'data'
+          New-Item -ItemType Directory -Path $pgRoot -Force | Out-Null
+          $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+          $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
+          $password = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+          $pwFile = Join-Path $pgRoot 'password'
+          [IO.File]::WriteAllText($pwFile, $password, [Text.Encoding]::ASCII)
+          & "$env:PGBIN\initdb.exe" -D $pgData -U townlight -A scram-sha-256 --pwfile $pwFile --encoding=UTF8 --locale=C
+          if ($LASTEXITCODE) { throw "initdb failed with exit code $LASTEXITCODE." }
+          Remove-Item -LiteralPath $pwFile -Force
+          $pgLog = Join-Path $pgRoot 'postgres.log'
+          & "$env:PGBIN\pg_ctl.exe" -D $pgData -l $pgLog -o "-h 127.0.0.1 -p $port" -w start
+          if ($LASTEXITCODE) { throw "pg_ctl start failed with exit code $LASTEXITCODE." }
+          $env:PGPASSWORD = $password
+          & "$env:PGBIN\createdb.exe" -h 127.0.0.1 -p $port -U townlight townlight_portal
+          if ($LASTEXITCODE) { throw "createdb failed with exit code $LASTEXITCODE." }
+          "TOWNLIGHT_DATABASE_URL=postgresql://townlight:$password@127.0.0.1:$port/townlight_portal" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "TOWNLIGHT_PG_DATA=$pgData" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Fixture portal PostgreSQL listening on 127.0.0.1:$port."
+
       - name: Launch the installed Townlight application
         shell: pwsh
         env:
@@ -1199,11 +1228,11 @@ jobs:
             $env:TOWNLIGHT_SHARED_STAFF_HOST = '1'
             $env:TOWNLIGHT_PUBLISHER_PUBLISH_ORIGIN = 'http://127.0.0.1:8871'
             $root = Join-Path $env:RUNNER_TEMP ('townlight-portal-' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Path $root -Force | Out-Null
-            $tokenFile = Join-Path $root 'publisher-token'; $shaFile = Join-Path $root 'publisher-token.sha256'; $db = Join-Path $root 'townlight.sqlite3'; $release = Join-Path $root 'release'
+            $tokenFile = Join-Path $root 'publisher-token'; $shaFile = Join-Path $root 'publisher-token.sha256'; $release = Join-Path $root 'release'
             New-Item -ItemType Directory -Path $release -Force | Out-Null
             $bytes = [Text.Encoding]::ASCII.GetBytes(('Z' * 43)); [IO.File]::WriteAllBytes($tokenFile, $bytes)
             $sha = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes))).Replace('-','').ToLowerInvariant(); [IO.File]::WriteAllText($shaFile, $sha, [Text.Encoding]::ASCII)
-            $env:TOWNLIGHT_PORTAL_PUBLISHER_TOKEN_FILE = $tokenFile; $env:TOWNLIGHT_PORTAL_PUBLISHER_TOKEN_SHA256_FILE = $shaFile; $env:TOWNLIGHT_DB = $db; $env:TOWNLIGHT_RELEASE_ROOT = $release
+            $env:TOWNLIGHT_PORTAL_PUBLISHER_TOKEN_FILE = $tokenFile; $env:TOWNLIGHT_PORTAL_PUBLISHER_TOKEN_SHA256_FILE = $shaFile; $env:TOWNLIGHT_RELEASE_ROOT = $release
             python ./townlight/portal/manage.py migrate
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -1243,6 +1272,14 @@ jobs:
               Remove-ItemProperty -LiteralPath $debugPolicy -Name $debugAppName -ErrorAction SilentlyContinue
             }
             $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $previousArguments
+          }
+
+      - name: Stop PostgreSQL for the fixture portal
+        if: always() && needs.windows-local-msi.outputs.candidate_profile == 'inspections-preview'
+        shell: pwsh
+        run: |
+          if ($env:TOWNLIGHT_PG_DATA -and (Test-Path -LiteralPath $env:TOWNLIGHT_PG_DATA)) {
+            & "$env:PGBIN\pg_ctl.exe" -D $env:TOWNLIGHT_PG_DATA -m fast -w stop
           }
 
       - name: Repair the installed Townlight MSI

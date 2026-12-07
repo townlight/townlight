@@ -484,6 +484,9 @@ are read from the `Cargo.toml` inside each `.crate` archive that the lock resolv
 
 <!-- BEGIN TOWNLIGHT RUST MANIFEST -->
 - rust:adler2==2.0.1 | 0BSD OR MIT OR Apache-2.0
+- rust:aead==0.5.2 | MIT OR Apache-2.0
+- rust:aes==0.8.4 | MIT OR Apache-2.0
+- rust:aes-gcm==0.10.3 | Apache-2.0 OR MIT
 - rust:aho-corasick==1.1.4 | Unlicense OR MIT
 - rust:alloc-no-stdlib==2.0.4 | BSD-3-Clause
 - rust:alloc-stdlib==0.2.2 | BSD-3-Clause
@@ -534,6 +537,7 @@ are read from the `Cargo.toml` inside each `.crate` archive that the lock resolv
 - rust:cfg-expr==0.15.8 | MIT OR Apache-2.0
 - rust:cfg-if==1.0.4 | MIT OR Apache-2.0
 - rust:chrono==0.4.45 | MIT OR Apache-2.0
+- rust:cipher==0.4.4 | MIT OR Apache-2.0
 - rust:combine==4.6.7 | MIT
 - rust:concurrent-queue==2.5.0 | Apache-2.0 OR MIT
 - rust:cookie==0.18.1 | MIT OR Apache-2.0
@@ -550,6 +554,7 @@ are read from the `Cargo.toml` inside each `.crate` archive that the lock resolv
 - rust:cssparser-macros==0.6.1 | MPL-2.0
 - rust:ctor==0.8.0 | Apache-2.0 OR MIT
 - rust:ctor-proc-macro==0.0.7 | Apache-2.0 OR MIT
+- rust:ctr==0.9.2 | MIT OR Apache-2.0
 - rust:darling==0.23.0 | MIT
 - rust:darling_core==0.23.0 | MIT
 - rust:darling_macro==0.23.0 | MIT
@@ -618,6 +623,7 @@ are read from the `Cargo.toml` inside each `.crate` archive that the lock resolv
 - rust:getrandom==0.2.17 | MIT OR Apache-2.0
 - rust:getrandom==0.3.4 | MIT OR Apache-2.0
 - rust:getrandom==0.4.2 | MIT OR Apache-2.0
+- rust:ghash==0.5.1 | Apache-2.0 OR MIT
 - rust:gio==0.18.4 | MIT
 - rust:gio-sys==0.18.1 | MIT
 - rust:glib==0.18.5 | MIT
@@ -660,6 +666,7 @@ are read from the `Cargo.toml` inside each `.crate` archive that the lock resolv
 - rust:indexmap==1.9.3 | Apache-2.0 OR MIT
 - rust:indexmap==2.14.0 | Apache-2.0 OR MIT
 - rust:infer==0.19.0 | MIT
+- rust:inout==0.1.4 | MIT OR Apache-2.0
 - rust:ipnet==2.12.0 | MIT OR Apache-2.0
 - rust:itoa==1.0.18 | MIT OR Apache-2.0
 - rust:javascriptcore-rs==1.1.2 | MIT
@@ -716,6 +723,7 @@ are read from the `Cargo.toml` inside each `.crate` archive that the lock resolv
 - rust:objc2-user-notifications==0.3.2 | Zlib OR Apache-2.0 OR MIT
 - rust:objc2-web-kit==0.3.2 | Zlib OR Apache-2.0 OR MIT
 - rust:once_cell==1.21.4 | MIT OR Apache-2.0
+- rust:opaque-debug==0.3.1 | MIT OR Apache-2.0
 - rust:openssl==0.10.82 | Apache-2.0
 - rust:openssl-macros==0.1.1 | MIT/Apache-2.0
 - rust:openssl-probe==0.2.2 | MIT OR Apache-2.0
@@ -742,6 +750,7 @@ are read from the `Cargo.toml` inside each `.crate` archive that the lock resolv
 - rust:png==0.18.1 | MIT OR Apache-2.0
 - rust:polling==3.11.0 | Apache-2.0 OR MIT
 - rust:pollster==0.4.0 | Apache-2.0/MIT
+- rust:polyval==0.6.2 | Apache-2.0 OR MIT
 - rust:potential_utf==0.1.5 | Unicode-3.0
 - rust:powerfmt==0.2.0 | MIT OR Apache-2.0
 - rust:precomputed-hash==0.1.1 | MIT
@@ -878,6 +887,7 @@ are read from the `Cargo.toml` inside each `.crate` archive that the lock resolv
 - rust:unicode-ident==1.0.24 | (MIT OR Apache-2.0) AND Unicode-3.0
 - rust:unicode-segmentation==1.13.3 | MIT OR Apache-2.0
 - rust:unicode-xid==0.2.6 | MIT OR Apache-2.0
+- rust:universal-hash==0.5.1 | MIT OR Apache-2.0
 - rust:url==2.5.8 | MIT OR Apache-2.0
 - rust:urlpattern==0.3.0 | MIT
 - rust:utf-8==0.7.6 | MIT OR Apache-2.0

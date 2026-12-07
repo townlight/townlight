@@ -7,6 +7,7 @@ import os
 import re
 import stat
 import tempfile
+import uuid
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -18,10 +19,20 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from .models import Meeting, PublicationCursor
+from .models import ArticlePublication, DatasetPublication, Meeting, PublicationCursor
+from .publication_trust import (
+    MANIFEST_HEADER,
+    PublicationTrustError,
+    load_trust_settings,
+    parse_manifest,
+    stream_name,
+    verify_publication,
+    warn_if_unconfigured,
+)
 from .townlight import max_release, release_root
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
+CORRELATION_HEADER = "X-Townlight-Correlation-Id"
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43,128}")
 MAX_PACKET = 64 * 1024**2
 MAX_DATASET = 16 * 1024**2
@@ -52,7 +63,81 @@ def revision_state(cursor, sequence, digest):
     return None
 
 
-def stage_bundle(bundle_path, directory, meeting_id, kind):
+def publication_receipt(cursor, correlation_id, state):
+    """Store the correlation id and receipt id, then return the receipt.
+
+    ``cursor`` already holds the answered revision.  A newly accepted revision
+    gets its own receipt id and correlation id; an exact retry repeats the
+    receipt already stored for that revision.
+    """
+    changed = []
+    if correlation_id and not cursor.correlation_id:
+        cursor.correlation_id = correlation_id
+        changed.append("correlation_id")
+    if cursor.receipt_id is None:
+        cursor.receipt_id = uuid.uuid4()
+        changed.append("receipt_id")
+    if changed:
+        cursor.save(update_fields=tuple(changed))
+    return {
+        "receipt_id": str(cursor.receipt_id),
+        "correlation_id": cursor.correlation_id,
+        "meeting_id": str(cursor.meeting_id),
+        "kind": cursor.kind,
+        "sequence": cursor.sequence,
+        "digest": cursor.digest,
+        "state": state,
+        # Old hosts read "status"; keep it until none remain in service.
+        "status": "applied" if state == "accepted" else state,
+    }
+
+
+def record_receipt(meeting_id, kind, sequence, digest, correlation_id, status):
+    """Return the answer for an accepted or unchanged revision of any kind."""
+    cursor, _ = PublicationCursor.objects.get_or_create(
+        meeting_id=meeting_id, kind=kind, defaults={"sequence": 0, "digest": ""},
+    )
+    if status != "unchanged":
+        cursor.receipt_id = uuid.uuid4()
+        cursor.correlation_id = correlation_id
+        cursor.sequence = sequence
+        cursor.digest = digest
+        cursor.save(update_fields=("sequence", "digest", "receipt_id", "correlation_id"))
+    return publication_receipt(
+        cursor, correlation_id, "accepted" if status == "applied" else "unchanged",
+    )
+
+
+def verify_repeat_header(signed, trust, meeting_id, kind, cursor, digest):
+    """Verify a signed manifest for an exact replay before answering "unchanged".
+
+    No bundle is read on this path, so file contents are not re-hashed; the
+    bundle digest already matches the accepted cursor. Everything that does not
+    need the bundle is still checked: the key is trusted and not revoked, the
+    signature matches its payload, and the city, stream and sequence match.
+    Passing the manifest's own file list keeps the normal path's exact-listing
+    check out of this replay check, which has no staged bundle to compare.
+    """
+    verify_publication(
+        signed, trust,
+        expected_stream=stream_name(meeting_id, kind),
+        cursor=cursor,
+        digest=digest,
+        base_path=None,
+        required_paths={entry.path for entry in signed.files},
+    )
+
+
+def publication_cursor(meeting_id, kind):
+    """Return the row that holds this stream's last accepted sequence, if any."""
+    if kind == "dataset":
+        return DatasetPublication.objects.filter(id=meeting_id).first()
+    if kind == "article":
+        return ArticlePublication.objects.filter(id=meeting_id).first()
+    return PublicationCursor.objects.filter(meeting_id=meeting_id, kind=kind).first()
+
+
+def stage_bundle(bundle_path, directory, meeting_id, kind, *, keep_manifest=False):
     if kind == "packet":
         file_name, size_limit = "packet.pdf", MAX_PACKET
     elif kind == "dataset":
@@ -70,7 +155,10 @@ def stage_bundle(bundle_path, directory, meeting_id, kind):
             raise ValueError("Invalid bundle members")
         if bundle.getinfo("manifest.json").file_size > MAX_MANIFEST:
             raise ValueError("Manifest too large")
-        data = json.loads(bundle.read("manifest.json"))
+        manifest_bytes = bundle.read("manifest.json")
+        data = json.loads(manifest_bytes)
+        if keep_manifest:
+            (directory / "manifest.json").write_bytes(manifest_bytes)
         if (not isinstance(data, dict) or data.get("version") != 2 or data.get("kind") != kind
                 or data.get("meeting_id") != str(meeting_id)):
             raise ValueError("Publication identity mismatch")
@@ -202,14 +290,34 @@ def receive(request, meeting_id, kind, sequence):
         return JsonResponse({"detail": "HTTPS required"}, status=403)
     if not service_allowed(request):
         return JsonResponse({"detail": "Publisher authorization required"}, status=401)
+    try:
+        trust = load_trust_settings()
+    except PublicationTrustError as exc:
+        return JsonResponse({"detail": str(exc)}, status=exc.status)
+    if trust is None:
+        warn_if_unconfigured()
     digest = request.headers.get("X-Townlight-SHA256", "")
     if kind not in ("packet", "recording", "dataset", "article") or not 0 < sequence < 2**63 or not SHA256.fullmatch(digest):
         return JsonResponse({"detail": "Invalid publication identity"}, status=400)
+    correlation_id = request.headers.get(CORRELATION_HEADER, "")[:200]
+    signed = None
+    if trust is not None:
+        try:
+            signed = parse_manifest(request.headers.get(MANIFEST_HEADER))
+        except PublicationTrustError as exc:
+            return JsonResponse({"detail": str(exc)}, status=exc.status)
     if kind not in ("dataset", "article"):
         cursor = PublicationCursor.objects.filter(meeting_id=meeting_id, kind=kind).first()
         known = revision_state(cursor, sequence, digest)
         if known:
-            return JsonResponse({"status": known}, status=409 if known == "conflict" else 200)
+            if trust is not None:
+                try:
+                    verify_repeat_header(signed, trust, meeting_id, kind, cursor, digest)
+                except PublicationTrustError as exc:
+                    return JsonResponse({"detail": str(exc)}, status=exc.status)
+            if known == "conflict":
+                return JsonResponse({"status": known}, status=409)
+            return JsonResponse(publication_receipt(cursor, correlation_id, "unchanged"))
     limit = (
         MAX_PACKET if kind == "packet" else
         MAX_DATASET if kind == "dataset" else
@@ -235,7 +343,20 @@ def receive(request, meeting_id, kind, sequence):
                     dst.write(chunk)
             if received != length or not hmac.compare_digest(digest, checksum.hexdigest()):
                 raise ValueError("Bundle digest mismatch")
-            data, artifact = stage_bundle(path, directory, meeting_id, kind)
+            data, artifact = stage_bundle(path, directory, meeting_id, kind, keep_manifest=trust is not None)
+            if trust is not None:
+                required = {"manifest.json"} | (set() if artifact is None else {artifact.name})
+                try:
+                    verify_publication(
+                        signed, trust,
+                        expected_stream=stream_name(meeting_id, kind),
+                        cursor=publication_cursor(meeting_id, kind),
+                        digest=digest,
+                        base_path=directory,
+                        required_paths=required,
+                    )
+                except PublicationTrustError as exc:
+                    return JsonResponse({"detail": str(exc)}, status=exc.status)
             if kind == "dataset":
                 from .datasets import project_dataset
                 status = project_dataset(meeting_id, sequence, digest, data, artifact)
@@ -248,4 +369,8 @@ def receive(request, meeting_id, kind, sequence):
         return JsonResponse({"detail": "Invalid publication bundle"}, status=400)
     except (OSError, OperationalError):
         return JsonResponse({"detail": "Publication storage unavailable"}, status=503)
-    return JsonResponse({"status": status}, status=409 if status == "conflict" else 200)
+    if status == "conflict":
+        return JsonResponse({"status": status}, status=409)
+    return JsonResponse(
+        record_receipt(meeting_id, kind, sequence, digest, correlation_id, status),
+    )

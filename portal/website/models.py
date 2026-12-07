@@ -123,6 +123,12 @@ class PublicationCursor(models.Model):
     kind = models.CharField(max_length=9)
     sequence = models.PositiveBigIntegerField()
     digest = models.CharField(max_length=64)
+    # The job's correlation id from the host; empty for revisions accepted
+    # before the host sent one.
+    correlation_id = models.CharField(max_length=200, blank=True, default="")
+    # Stable receipt for this stream's accepted revision; the portal sets it
+    # once on first acceptance and repeats it on an exact retry.
+    receipt_id = models.UUIDField(null=True, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=("meeting_id", "kind"), name="unique_publication_stream")]  # noqa: RUF012

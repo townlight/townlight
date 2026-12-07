@@ -8,6 +8,8 @@ import tempfile
 from pathlib import Path
 from uuid import uuid4
 from django.test import TestCase
+from django.core.signals import request_finished
+from django.db import close_old_connections
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.urls import reverse
@@ -96,7 +98,13 @@ class NativeBundleTests(TestCase):
             path.return_value.open.return_value = stream
             response = self.client.head(f'/meetings/{item.pk}/release/')
             self.assertEqual(response.status_code, 200)
-            response.close()
+            # Close like the test client does, without letting request_finished
+            # close the PostgreSQL connection inside the test's atomic block.
+            request_finished.disconnect(close_old_connections)
+            try:
+                response.close()
+            finally:
+                request_finished.connect(close_old_connections)
         self.assertTrue(stream.closed)
 
     def test_staff_lookup_prefills_selection_without_approving(self):

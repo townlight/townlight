@@ -780,6 +780,7 @@ const state = {
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
     recordsContact: "",
     clerkContact: "",
+    selfApproval: "",
     adminName: "",
     adminEmail: "",
     adminPasscode: ""
@@ -1148,6 +1149,7 @@ function hydrateSetupDraftFromApp() {
     state.setupDraft.timeZone = profile.time_zone || "";
     state.setupDraft.recordsContact = profile.records_contact || "";
     state.setupDraft.clerkContact = profile.clerk_contact || "";
+    state.setupDraft.selfApproval = profile.self_approval || "";
   }
   const admin = (state.app.users || [])[0];
   if (admin) {
@@ -1563,6 +1565,12 @@ function renderSetupFields(step, actionLocked = false) {
         <label>Time zone <input type="text" data-setup-field="timeZone" value="${escapeHtml(state.setupDraft.timeZone)}" /></label>
         <label>Records contact <input type="email" data-setup-field="recordsContact" value="${escapeHtml(state.setupDraft.recordsContact)}" autocomplete="email" /></label>
         <label>Clerk contact <input type="email" data-setup-field="clerkContact" value="${escapeHtml(state.setupDraft.clerkContact)}" autocomplete="email" /></label>
+        <fieldset class="setup-radio-group">
+          <legend>Can one person write and approve the same item?</legend>
+          <label><input type="radio" name="selfApproval" value="allow" data-setup-field="selfApproval" ${state.setupDraft.selfApproval === "allow" ? "checked" : ""} /> Yes - one person may write and approve. Each self-approval is marked in the record.</label>
+          <label><input type="radio" name="selfApproval" value="prohibit" data-setup-field="selfApproval" ${state.setupDraft.selfApproval === "prohibit" ? "checked" : ""} /> No - a second person must approve.</label>
+          <small>Skip this to keep each department's current rule.</small>
+        </fieldset>
       </div>
     `;
   }
@@ -5085,6 +5093,15 @@ function renderModules() {
         <label>Time zone <input type="text" data-setup-field="timeZone" value="${escapeHtml(state.setupDraft.timeZone)}" /></label>
         <label>Records contact <input type="email" data-setup-field="recordsContact" value="${escapeHtml(state.setupDraft.recordsContact)}" autocomplete="email" /></label>
         <label>Clerk contact <input type="email" data-setup-field="clerkContact" value="${escapeHtml(state.setupDraft.clerkContact)}" autocomplete="email" /></label>
+        <label>Self-approval rule
+          <select data-self-approval-select>
+            <option value="" ${state.setupDraft.selfApproval === "" ? "selected" : ""}>Not set (each department keeps its own rule)</option>
+            <option value="allow" ${state.setupDraft.selfApproval === "allow" ? "selected" : ""}>Allow</option>
+            <option value="prohibit" ${state.setupDraft.selfApproval === "prohibit" ? "selected" : ""}>Prohibit</option>
+          </select>
+        </label>
+        <small>The change takes effect when Townlight restarts its services.</small>
+        <button type="button" class="secondary-action" data-self-approval-save>Save Self-Approval Rule</button>
         <button type="button" class="primary-action" data-first-run-action="create-city-profile" data-step-id="city-profile">Save City Profile</button>
       </div>
       <div class="workflow-form">
@@ -5176,6 +5193,8 @@ function renderHealth() {
       </div>
       <div class="health-actions lifecycle-actions">
         <button type="button" class="secondary-action" data-supervisor-action="backup" ${adminDisabled}>Backup Now</button>
+        <button type="button" class="secondary-action" data-save-recovery-key ${adminDisabled}>Save Recovery Key</button>
+        <small>Keep this file somewhere safe, off this PC. Without it, backups cannot be restored on a new PC.</small>
         ${state.app.domain_authority !== "python-records" ? `<button type="button" class="secondary-action" data-supervisor-action="activate-records" ${adminDisabled}>Prepare Records</button>` : ""}
         <button type="button" class="secondary-action" data-supervisor-action="open-backup-folder" ${adminDisabled}>Open Backup Folder</button>
         <button type="button" class="secondary-action" data-supervisor-action="support-bundle" ${adminDisabled}>Create Support Bundle</button>
@@ -5571,6 +5590,16 @@ function bindEvents() {
       await handleFirstRunAction(button.dataset.firstRunAction, button.dataset.stepId);
     });
   });
+  document.querySelectorAll("[data-self-approval-select]").forEach((select) => {
+    select.addEventListener("change", () => {
+      state.setupDraft.selfApproval = select.value;
+    });
+  });
+  document.querySelectorAll("[data-self-approval-save]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      await handleSelfApprovalUpdate();
+    });
+  });
   document.querySelectorAll("[data-access-field]").forEach((input) => {
     input.addEventListener("input", () => {
       state.accessDraft[input.dataset.accessField] = input.value;
@@ -5596,6 +5625,12 @@ function bindEvents() {
   document.querySelectorAll("[data-supervisor-action]").forEach((button) => {
     button.addEventListener("click", async () => {
       await handleSupervisorAction(button.dataset.supervisorAction, button.dataset.serviceId);
+    });
+  });
+  document.querySelectorAll("[data-save-recovery-key]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      await handleSaveRecoveryKey();
     });
   });
   document.querySelectorAll("[data-station-action]").forEach((button) => {
@@ -5723,7 +5758,8 @@ function setupPayloadForStep(stepId) {
       state: state.setupDraft.state,
       timeZone: state.setupDraft.timeZone,
       recordsContact: state.setupDraft.recordsContact,
-      clerkContact: state.setupDraft.clerkContact
+      clerkContact: state.setupDraft.clerkContact,
+      selfApproval: state.setupDraft.selfApproval
     };
   }
   if (stepId === "first-admin") {
@@ -5812,6 +5848,39 @@ async function handleFirstRunAction(action, stepId) {
       status: "Needs attention",
       message: friendly.message,
       next_action: friendly.next_action
+    };
+  }
+  render();
+}
+
+async function handleSelfApprovalUpdate() {
+  const select = document.querySelector("[data-self-approval-select]");
+  const value = select ? select.value : "";
+  if (!hasTauriBridge()) {
+    state.actionResult = {
+      accepted: false,
+      status: "Desktop app required",
+      message: "The self-approval rule is saved by the Windows desktop app, not the browser preview.",
+      next_action: desktopAppRequiredNextAction("change the city self-approval rule")
+    };
+    render();
+    return;
+  }
+  try {
+    await invoke("update_city_self_approval", { value });
+    state.actionResult = {
+      accepted: true,
+      status: "Saved",
+      message: "The city self-approval rule was saved. The change takes effect when Townlight restarts its services.",
+      next_action: "Restart Townlight services from System Health when you are ready for the new rule to apply."
+    };
+    await loadAppState();
+  } catch (error) {
+    state.actionResult = {
+      accepted: false,
+      status: "Needs attention",
+      message: String(error && error.message ? error.message : error),
+      next_action: "Sign in as the Townlight admin, choose a rule, then save again."
     };
   }
   render();
@@ -5951,10 +6020,23 @@ async function handleSupervisorAction(action, serviceId, { confirmed = false } =
     return;
   }
   try {
-    state.supervisorActionResult = await invoke("supervisor_action", {
+    const result = await invoke("supervisor_action", {
       action,
       serviceId: normalizedServiceId
     });
+    state.supervisorActionResult = result;
+    if (
+      action === "restore" &&
+      result &&
+      !result.accepted &&
+      /recovery key/i.test(result.message || "")
+    ) {
+      state.supervisorActionResult.next_action =
+        "Townlight has no backup key on this PC. Choose the backup folder and its recovery key file to finish the restore.";
+      render();
+      await handleRestoreWithRecoveryKey();
+      return;
+    }
     render();
     await loadAppState();
   } catch (error) {
@@ -5964,6 +6046,85 @@ async function handleSupervisorAction(action, serviceId, { confirmed = false } =
       status: "Needs attention",
       message: String(error),
       next_action: "Review System Health and try the action again."
+    };
+  }
+  render();
+}
+
+async function handleSaveRecoveryKey() {
+  if (!hasTauriBridge()) {
+    state.supervisorActionResult = {
+      accepted: false,
+      action: "save-recovery-key",
+      status: "Desktop app required",
+      message: "The recovery key is saved by the Windows desktop app, not the browser preview.",
+      next_action: desktopAppRequiredNextAction("save the backup recovery key")
+    };
+    render();
+    return;
+  }
+  try {
+    const path = await invoke("choose_recovery_key_save_path");
+    if (!path) {
+      render();
+      return;
+    }
+    state.supervisorActionResult = await invoke("export_backup_recovery_key", { path });
+  } catch (error) {
+    state.supervisorActionResult = {
+      accepted: false,
+      action: "save-recovery-key",
+      status: "Needs attention",
+      message: String(error),
+      next_action: "Sign in as the Townlight admin and choose a location that is not the data or backup folder."
+    };
+  }
+  render();
+}
+
+async function handleRestoreWithRecoveryKey() {
+  try {
+    const backupFolder = await invoke("choose_folder_path");
+    if (!backupFolder) {
+      render();
+      return;
+    }
+    const recoveryKeyPath = await invoke("choose_file_path");
+    if (!recoveryKeyPath) {
+      render();
+      return;
+    }
+    const backupId = backupFolder.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+    if (
+      !backupId ||
+      !window.confirm(
+        `Restore ${backupId} using the recovery key file? A recovery backup of current data is made first, and local services stay stopped until Start.`
+      )
+    ) {
+      render();
+      return;
+    }
+    state.supervisorActionResult = {
+      accepted: true,
+      action: "restore",
+      status: "Working",
+      message: `Restoring ${backupId} with the recovery key file.`,
+      next_action: "Keep Townlight open while the restore completes."
+    };
+    render();
+    state.supervisorActionResult = await invoke("restore_backup_with_recovery_key", {
+      backupId,
+      recoveryKeyPath
+    });
+    render();
+    await loadAppState();
+  } catch (error) {
+    state.supervisorActionResult = {
+      accepted: false,
+      action: "restore",
+      status: "Needs attention",
+      message: String(error),
+      next_action: "Check the backup folder and the recovery key file, then try the restore again."
     };
   }
   render();

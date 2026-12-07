@@ -1,5 +1,6 @@
 mod atomic_io;
 mod auth;
+mod backup_crypto;
 mod code_client;
 mod communications_client;
 mod demo_fixture;
@@ -7,6 +8,7 @@ mod department_workpapers_client;
 mod domain_client;
 mod domain_files;
 mod first_run;
+mod headless;
 mod inspections_client;
 mod local_paths;
 mod local_shell;
@@ -719,6 +721,18 @@ async fn first_run_action(
     .map_err(|error| format!("First-run action could not complete: {error}"))?
 }
 
+fn update_city_self_approval_authorized(
+    value: String,
+) -> Result<first_run::SavedCityProfile, String> {
+    auth::require_admin_session()?;
+    first_run::update_city_self_approval(&value)
+}
+
+#[tauri::command]
+fn update_city_self_approval(value: String) -> Result<first_run::SavedCityProfile, String> {
+    update_city_self_approval_authorized(value)
+}
+
 #[tauri::command]
 async fn auth_action(action: String, payload: Option<Value>) -> Result<AuthActionResult, String> {
     if shared_staff::configured() {
@@ -882,6 +896,81 @@ fn choose_folder_path() -> Result<Option<String>, String> {
         return Err("Sign in as the Townlight admin before choosing folders.".to_string());
     }
     picked_folder_path_for_desktop()
+}
+
+fn picked_save_path_for_desktop() -> Result<Option<String>, String> {
+    if let Ok(path) = std::env::var("TOWNLIGHT_TEST_SAVE_PICKER_PATH") {
+        let trimmed = path.trim();
+        return Ok(if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        });
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        Ok(rfd::FileDialog::new()
+            .set_title("Save Townlight recovery key")
+            .set_file_name("townlight-recovery-key.txt")
+            .save_file()
+            .map(|path| path.display().to_string()))
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("Saving the recovery key is only available in the Windows desktop app.".to_string())
+    }
+}
+
+#[tauri::command]
+fn choose_recovery_key_save_path() -> Result<Option<String>, String> {
+    let access = auth::access_state()?;
+    if access.configured && !access_is_local_admin(&access) {
+        return Err("Sign in as the Townlight admin before saving a recovery key.".to_string());
+    }
+    picked_save_path_for_desktop()
+}
+
+fn export_backup_recovery_key_authorized(path: String) -> Result<Value, String> {
+    auth::require_admin_session()?;
+    supervisor::export_recovery_key_file(std::path::Path::new(&path))?;
+    Ok(serde_json::json!({
+        "accepted": true,
+        "status": "Recovery key saved",
+        "message": format!("The Townlight backup recovery key was saved to {path}."),
+        "next_action": "Keep this file somewhere safe, off this PC. Without it, backups cannot be restored on a new PC."
+    }))
+}
+
+#[tauri::command]
+async fn export_backup_recovery_key(path: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || export_backup_recovery_key_authorized(path))
+        .await
+        .map_err(|error| format!("Saving the recovery key could not complete: {error}"))?
+}
+
+fn restore_backup_with_recovery_key_authorized(
+    backup_id: String,
+    recovery_key_path: String,
+) -> Result<SupervisorActionResult, String> {
+    auth::require_admin_session()?;
+    supervisor::restore_backup_with_recovery_key_file(
+        &backup_id,
+        std::path::Path::new(&recovery_key_path),
+    )
+}
+
+#[tauri::command]
+async fn restore_backup_with_recovery_key(
+    backup_id: String,
+    recovery_key_path: String,
+) -> Result<SupervisorActionResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        restore_backup_with_recovery_key_authorized(backup_id, recovery_key_path)
+    })
+    .await
+    .map_err(|error| format!("Restore with the recovery key could not complete: {error}"))?
 }
 
 #[tauri::command]
@@ -1713,11 +1802,15 @@ pub fn run() {
         model_action,
         preview_first_run_state,
         first_run_action,
+        update_city_self_approval,
         auth_action,
         supervisor_action,
         station_action,
         choose_file_path,
         choose_folder_path,
+        choose_recovery_key_save_path,
+        export_backup_recovery_key,
+        restore_backup_with_recovery_key,
         download_records_attachment,
         module_action,
         get_city_work_state,
@@ -1806,7 +1899,14 @@ fn main() {
     if let Some(code) = shared_staff::run_host_cli().or_else(shared_staff::run_client_cli) {
         std::process::exit(code);
     }
-    run();
+    match headless::startup_mode(std::env::args().skip(1)) {
+        Ok(headless::StartupMode::Headless) => std::process::exit(headless::run_headless()),
+        Ok(headless::StartupMode::Window) => run(),
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::exit(2);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1837,7 +1937,7 @@ mod tests {
         first_run::first_run_action("select-modules", Some("modules"), Some(&module_payload))
             .expect("modules saved");
         let city_payload = serde_json::json!({
-            "cityName": "Brookfield",
+            "cityName": "Cedar Bend",
             "state": "CO",
             "timeZone": "America/Denver",
             "recordsContact": "records@example.gov",
@@ -1884,6 +1984,77 @@ mod tests {
             "passcode": passcode
         });
         auth::auth_action("sign-in", Some(&payload)).expect("user signed in");
+    }
+
+    #[test]
+    fn self_approval_update_requires_a_signed_in_local_admin() {
+        with_clean_first_run_state(|_| {
+            create_first_admin();
+
+            let signed_out = update_city_self_approval_authorized("allow".to_string())
+                .expect_err("a signed-out caller is refused");
+            assert!(
+                signed_out.contains("admin"),
+                "unexpected refusal: {signed_out}"
+            );
+
+            sign_in_as_first_admin();
+            let updated = update_city_self_approval_authorized("allow".to_string())
+                .expect("local admin may change the rule");
+            assert_eq!(updated.self_approval.as_deref(), Some("allow"));
+
+            create_staff_user(
+                "Casey Clerk",
+                "casey@example.gov",
+                "clerk",
+                "clerk passcode 123",
+            );
+            auth::auth_action("sign-out", None).expect("admin signed out");
+            sign_in_as_user("casey@example.gov", "clerk passcode 123");
+            let refused = update_city_self_approval_authorized("prohibit".to_string())
+                .expect_err("staff cannot change the rule");
+            assert!(refused.contains("admin"), "unexpected refusal: {refused}");
+        });
+    }
+
+    #[test]
+    fn recovery_key_export_is_allowed_for_admin_and_refused_for_staff() {
+        with_clean_first_run_state(|root| {
+            let path = root.join("recovery.key");
+            let unconfigured = export_backup_recovery_key_authorized(path.display().to_string());
+            assert!(unconfigured.is_err(), "setup is required before export");
+
+            create_first_admin();
+            sign_in_as_first_admin();
+            let saved = export_backup_recovery_key_authorized(path.display().to_string())
+                .expect("local admin may save the recovery key");
+            assert_eq!(saved["accepted"], true);
+            assert!(path.is_file(), "recovery key file was written");
+            let contents = fs::read_to_string(&path).expect("read recovery key");
+            assert!(contents.starts_with("TOWNLIGHT-RECOVERY-KEY-V1"));
+
+            create_staff_user(
+                "Casey Clerk",
+                "casey@example.gov",
+                "clerk",
+                "clerk passcode 123",
+            );
+            auth::auth_action("sign-out", None).expect("admin signed out");
+            sign_in_as_user("casey@example.gov", "clerk passcode 123");
+            let refused = export_backup_recovery_key_authorized(
+                root.join("staff-recovery.key").display().to_string(),
+            )
+            .expect_err("staff cannot export the recovery key");
+            assert!(refused.contains("admin"), "unexpected refusal: {refused}");
+
+            auth::auth_action("sign-out", None).expect("staff signed out");
+            sign_in_as_first_admin();
+            let inside_backup = root.join("Backups").join("recovery.key");
+            assert!(
+                export_backup_recovery_key_authorized(inside_backup.display().to_string()).is_err(),
+                "recovery key never lands in the backup folder"
+            );
+        });
     }
 
     #[test]
@@ -2441,7 +2612,7 @@ mod tests {
             create_first_admin();
 
             let city_payload = serde_json::json!({
-                "cityName": "Brookfield",
+                "cityName": "Cedar Bend",
                 "state": "CO",
                 "timeZone": "America/Denver",
                 "recordsContact": "records@example.gov",
@@ -2508,7 +2679,7 @@ mod tests {
             )
             .expect("module selection can bootstrap before admin exists");
             let city_payload = serde_json::json!({
-                "cityName": "Brookfield",
+                "cityName": "Cedar Bend",
                 "state": "CO",
                 "timeZone": "America/Denver",
                 "recordsContact": "records@example.gov",
@@ -2560,7 +2731,7 @@ mod tests {
             let state = app_state().expect("app state");
 
             let profile = state.city_profile.expect("city profile");
-            assert_eq!(profile.city_name, "Brookfield");
+            assert_eq!(profile.city_name, "Cedar Bend");
             assert_eq!(profile.records_contact, "records@example.gov");
             assert_eq!(state.users.len(), 1);
             assert_eq!(state.users[0].email, "alex@example.gov");

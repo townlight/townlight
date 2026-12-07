@@ -2,13 +2,14 @@
 """Isolated real-service portal acceptance. Inputs are local source roots only."""
 import argparse, ctypes, hashlib, hmac, io, json, os, secrets, shutil, socket, subprocess, sys, time, uuid, zipfile
 from pathlib import Path
-import httpx, psycopg2
+import httpx, psycopg, psycopg2
 from cryptography.fernet import Fernet
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--task-root', type=Path, help='Optional legacy root for default local input paths')
 parser.add_argument('--station-root', type=Path, required=True)
 parser.add_argument('--output', type=Path, required=True)
+parser.add_argument('--database-url', help='Optional existing PostgreSQL URL for the portal instead of the throwaway cluster')
 for option in ('modules-root', 'native-runtime-root', 'services-python', 'media-python', 'portal-python', 'postgres-bin', 'media-source', 'ffmpeg', 'ffprobe', 'node', 'playwright', 'chromium'):
     parser.add_argument('--' + option, type=Path)
 a = parser.parse_args()
@@ -83,7 +84,7 @@ def request(client,method,path,headers=None,data=None,status=200):
     return response
 
 env={k:v for k,v in os.environ.items() if not k.startswith(('CIVIC','TOWNLIGHT','DATABASE','PG','OLLAMA'))}
-env.update(PYTHONDONTWRITEBYTECODE='1',TESTING='1',JWT_SECRET=secrets.token_hex(32),ENCRYPTION_KEY=Fernet.generate_key().decode(),PORTAL_MODE='private',TOWNLIGHT_PRODUCT_PROFILE='meetings-beta',TOWNLIGHT_PROFILE_ROOT=str(root/'suite-profile'),TOWNLIGHT_DEBUG='1',TOWNLIGHT_DB=str(root/'portal.sqlite3'),TOWNLIGHT_RELEASE_ROOT=str(root/'portal-private'),TOWNLIGHT_DISPLAY_TIMEZONE='America/Denver')
+env.update(PYTHONDONTWRITEBYTECODE='1',TESTING='1',JWT_SECRET=secrets.token_hex(32),ENCRYPTION_KEY=Fernet.generate_key().decode(),PORTAL_MODE='private',TOWNLIGHT_PRODUCT_PROFILE='meetings-beta',TOWNLIGHT_PROFILE_ROOT=str(root/'suite-profile'),TOWNLIGHT_DEBUG='1',TOWNLIGHT_RELEASE_ROOT=str(root/'portal-private'),TOWNLIGHT_DISPLAY_TIMEZONE='America/Denver')
 password=secrets.token_hex(20); key=secrets.token_bytes(32)
 users={role:{'email':role+'@example.invalid','role':role,'active':True,'display_name':'Synthetic '+role,'passcode_hash':secrets.token_hex(24)} for role in ('city-staff','clerk','records-staff')}
 def login(role):
@@ -118,9 +119,11 @@ try:
     admin.autocommit=True
     with admin.cursor() as cursor:
         cursor.execute('CREATE DATABASE townlight_suite');cursor.execute('CREATE ROLE station_app LOGIN PASSWORD %s',(password,));cursor.execute('CREATE DATABASE townlight_station OWNER station_app')
+        if not a.database_url: cursor.execute('CREATE DATABASE townlight_portal')
     admin.close()
     base=f'127.0.0.1:{pgport}'
-    env.update(DATABASE_URL=f'postgresql+asyncpg://test_admin:{password}@{base}/townlight_suite',TOWNLIGHT_STATION_DATA_ROOT=str(root/'station-data'),TOWNLIGHT_STATION_DATABASE_URL=f'postgresql+psycopg2://station_app:{password}@{base}/townlight_station',TOWNLIGHT_STATION_SUITE_URL=f'http://127.0.0.1:{suiteport}',TOWNLIGHT_STATION_URL=f'http://127.0.0.1:{stationport}',TOWNLIGHT_STATION_MEDIA_SOURCE=str(media),TOWNLIGHT_STATION_MEDIA_PYTHON=str(media_python),TOWNLIGHT_STATION_MEDIA_RUNTIME=str(media_python.parent),TOWNLIGHT_STATION_FFPROBE=ffprobe,TOWNLIGHT_STATION_MAX_SECONDS='45',TOWNLIGHT_STATION_WIDTH='640',TOWNLIGHT_STATION_HEIGHT='360',TOWNLIGHT_STATION_BITRATE_KBPS='2000',TOWNLIGHT_NATIVE_ORIGIN=f'http://127.0.0.1:{suiteport}',TOWNLIGHT_NATIVE_PROOF_FILE=str(root/'publisher-proof.txt'))
+    portal_url = a.database_url or f'postgresql://test_admin:{password}@{base}/townlight_portal'
+    env.update(TOWNLIGHT_DATABASE_URL=portal_url,DATABASE_URL=f'postgresql+asyncpg://test_admin:{password}@{base}/townlight_suite',TOWNLIGHT_STATION_DATA_ROOT=str(root/'station-data'),TOWNLIGHT_STATION_DATABASE_URL=f'postgresql+psycopg2://station_app:{password}@{base}/townlight_station',TOWNLIGHT_STATION_SUITE_URL=f'http://127.0.0.1:{suiteport}',TOWNLIGHT_STATION_URL=f'http://127.0.0.1:{stationport}',TOWNLIGHT_STATION_MEDIA_SOURCE=str(media),TOWNLIGHT_STATION_MEDIA_PYTHON=str(media_python),TOWNLIGHT_STATION_MEDIA_RUNTIME=str(media_python.parent),TOWNLIGHT_STATION_FFPROBE=ffprobe,TOWNLIGHT_STATION_MAX_SECONDS='45',TOWNLIGHT_STATION_WIDTH='640',TOWNLIGHT_STATION_HEIGHT='360',TOWNLIGHT_STATION_BITRATE_KBPS='2000',TOWNLIGHT_NATIVE_ORIGIN=f'http://127.0.0.1:{suiteport}',TOWNLIGHT_NATIVE_PROOF_FILE=str(root/'publisher-proof.txt'))
     with psycopg2.connect(host='127.0.0.1',port=pgport,user='test_admin',password=password,dbname='townlight_suite') as conn:
         with conn.cursor() as c: c.execute('CREATE EXTENSION vector')
     cmd('records-migrations',boot("import runpy;sys.argv=['alembic','upgrade','head'];runpy.run_module('alembic',run_name='__main__')"),cwd=backend)
@@ -227,9 +230,9 @@ try:
         portal_proc=start('portal-http',[portal_python,'manage.py','runserver',f'127.0.0.1:{portalport}','--noreload'],cwd=repo/'portal')
         portal_base=f'http://127.0.0.1:{portalport}'
         ready(portal_base+'/meetings/',portal_proc)
-        import sqlite3
-        with sqlite3.connect(env['TOWNLIGHT_DB']) as conn:
-            rows=conn.execute("SELECT id FROM website_meeting WHERE vendor='townlight'").fetchall();assert len(rows)==1
+        with psycopg.connect(portal_url) as conn:
+            with conn.cursor() as c:
+                c.execute("SELECT id FROM website_meeting WHERE vendor='townlight'");rows=c.fetchall();assert len(rows)==1
         pk=rows[0][0]
         page=httpx.get(f'{portal_base}/meetings/{pk}/',trust_env=False);assert page.status_code==200
         for secret in ('Private Synthetic Resident','Private Synthetic Request','PRIVATE INTERNAL MEETING SENTINEL',str(root),publisher['X-Townlight-Session']): assert secret not in page.text
@@ -265,8 +268,9 @@ try:
         env['PORTAL_TEST_PASSWORD']=admin_password
         create_admin="import os;from django.contrib.auth import get_user_model;get_user_model().objects.create_superuser('publisher','publisher@example.invalid',os.environ['PORTAL_TEST_PASSWORD'])"
         cmd('portal-admin',[portal_python,'manage.py','shell','-c',create_admin],cwd=repo/'portal')
-        with sqlite3.connect(env['TOWNLIGHT_DB']) as conn:
-            service_pk=conn.execute("SELECT page_ptr_id FROM website_servicepage WHERE kind='records'").fetchone()[0]
+        with psycopg.connect(portal_url) as conn:
+            with conn.cursor() as c:
+                c.execute("SELECT page_ptr_id FROM website_servicepage WHERE kind='records'");service_pk=c.fetchone()[0]
         browser_env={'base':portal_base,'pk':pk,'service_pk':service_pk,'selection':selection,'password':admin_password}
         (root/'browser-input.json').write_text(json.dumps(browser_env),encoding='utf-8')
         cmd('browser',[node,repo/'scripts/portal-e2e-browser.cjs',playwright,root/'browser-input.json',root/'browser-result.json',chromium],timeout=90)

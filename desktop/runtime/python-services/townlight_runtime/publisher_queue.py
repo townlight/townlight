@@ -18,6 +18,8 @@ from uuid import uuid4
 
 import httpx
 
+from townlight_runtime import publication_signing, publisher_handoff, spine_status
+
 LOG = logging.getLogger(__name__)
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43,128}")
 CHUNK = 1024**2
@@ -37,6 +39,12 @@ class PublisherQueue:
             created_at INTEGER NOT NULL, action TEXT NOT NULL, state TEXT NOT NULL,
             attempts INTEGER NOT NULL DEFAULT 0, retry_at INTEGER NOT NULL DEFAULT 0, last_error TEXT,
             PRIMARY KEY (meeting_id, kind, sequence)
+        )""")
+        # The signed sequence counts deliveries the portal accepted.  It never
+        # skips a number the sender did not send, and it survives a restart.
+        db.execute("""CREATE TABLE IF NOT EXISTS publication_sequence (
+            meeting_id TEXT NOT NULL, kind TEXT NOT NULL, sequence INTEGER NOT NULL,
+            PRIMARY KEY (meeting_id, kind)
         )""")
         return db
 
@@ -75,6 +83,11 @@ class PublisherQueue:
                                (meeting_id, kind, prior["sequence"]))
                 result = db.execute("SELECT * FROM jobs WHERE meeting_id=? AND kind=? AND sequence=?",
                                     (meeting_id, kind, sequence)).fetchone()
+            # Record the exact job in Core's durable handoff store first, so a
+            # lost response and an exact retry can return the first receipt.
+            # Without that store the queue keeps its own SQLite state; strict
+            # spine mode raises here and the job is never sent.
+            publisher_handoff.record(result)
             self.remove_finished()
             return job_status(result)
         finally:
@@ -135,42 +148,128 @@ class PublisherQueue:
                 with db:
                     db.execute("UPDATE jobs SET blob='' WHERE blob=?", (row["blob"],))
 
+    def delivery_sequence(self, meeting_id, kind):
+        """Return the signed sequence for the next delivery on this stream.
+
+        It is the last accepted delivery plus one, so a queued job that was
+        superseded and never sent does not leave a gap the portal's signed
+        sequence check would refuse.  It is recomputed per attempt: a retry
+        after a lost response reuses the same number, and the portal answers
+        the exact replay as ``unchanged``.
+        """
+        with closing(self.connect()) as db:
+            row = db.execute(
+                "SELECT sequence FROM publication_sequence WHERE meeting_id=? AND kind=?",
+                (str(meeting_id), kind)).fetchone()
+        return (row["sequence"] if row else 0) + 1
+
+    def record_delivery(self, meeting_id, kind, sequence):
+        """Record a delivery the portal accepted for this stream."""
+        with closing(self.connect()) as db, db:
+            db.execute("""INSERT INTO publication_sequence (meeting_id, kind, sequence)
+                VALUES (?,?,?) ON CONFLICT(meeting_id, kind) DO UPDATE SET
+                sequence=MAX(publication_sequence.sequence, excluded.sequence)""",
+                (str(meeting_id), kind, sequence))
+
     def deliver(self, job):
+        try:
+            receipt = publisher_handoff.already_delivered(job)
+        except spine_status.SpineFallbackError as exc:
+            self.finish(job, "retrying", f"Refusing to publish without the durable handoff store: {exc}")
+            return
+        if receipt is not None:
+            # The first receipt wins.  Nothing is sent a second time.
+            self.finish(job, "delivered")
+            return
         try:
             origin, token = publisher_config()
         except (ValueError, OSError, UnicodeError):
+            self.handoff_failed(job, "Portal destination or service credential is unavailable")
             self.finish(job, "retrying", "Portal destination or service credential is unavailable")
             return
         path = self.root / job["blob"]
-        endpoint = f"/townlight/v1/publications/{job['meeting_id']}/{job['kind']}/{job['sequence']}/"
         if not path.is_file():
+            self.handoff_failed(job, "Approved outbound bundle is missing")
             self.finish(job, "rejected", "Approved outbound bundle is missing")
             return
+        sequence = self.delivery_sequence(job["meeting_id"], job["kind"])
+        endpoint = f"/townlight/v1/publications/{job['meeting_id']}/{job['kind']}/{sequence}/"
+        try:
+            manifest = publication_signing.manifest_header(
+                path, stream=f"{job['meeting_id']}:{job['kind']}",
+                sequence=sequence, revision=job["digest"])
+        except spine_status.SpineFallbackError as exc:
+            self.handoff_failed(job, f"Refusing to send an unsigned publication: {exc}")
+            self.finish(job, "retrying", f"Refusing to send an unsigned publication: {exc}")
+            return
+        except publication_signing.PublicationSigningError as exc:
+            self.handoff_failed(job, f"Publication signing is not usable: {exc}")
+            self.finish(job, "retrying", f"Publication signing is not usable: {exc}")
+            return
+        headers = {
+            "Content-Length": str(path.stat().st_size),
+            "Content-Type": "application/zip",
+            "X-Townlight-SHA256": job["digest"],
+            "X-Townlight-Correlation-Id": publisher_handoff.correlation_id(job),
+            "Authorization": "Bearer " + token,
+        }
+        if manifest is not None:
+            headers[publication_signing.MANIFEST_HEADER] = manifest
         try:
             with path.open("rb") as source, httpx.Client(
                 base_url=origin, verify=ssl.create_default_context(), follow_redirects=False,
                 trust_env=False, timeout=httpx.Timeout(120, connect=10),
             ) as client:
-                response = client.post(endpoint, content=iter(lambda: source.read(CHUNK), b""), headers={
-                    "Content-Length": str(path.stat().st_size),
-                    "Content-Type": "application/zip",
-                    "X-Townlight-SHA256": job["digest"],
-                    "Authorization": "Bearer " + token,
-                })
+                response = client.post(endpoint, content=iter(lambda: source.read(CHUNK), b""), headers=headers)
         except (httpx.HTTPError, OSError):
+            self.handoff_failed(job, "Portal connection or transfer failed")
             self.finish(job, "retrying", "Portal connection or transfer failed")
             return
         if response.status_code == 200:
             try:
-                if response.json().get("status") in ("applied", "unchanged"):
-                    self.finish(job, "delivered")
-                    return
+                result = response.json()
             except (AttributeError, ValueError):
-                pass
+                result = None
+            if isinstance(result, dict) and result.get("receipt_id"):
+                # The portal's receipt, exactly as it answered.
+                receipt = result
+            else:
+                # An older portal answered only {"status": ...} or no JSON at
+                # all; keep the receipt the host recorded before receipts.
+                status = result.get("status") if isinstance(result, dict) else None
+                receipt = {
+                    "status": status if status in ("applied", "unchanged") else "applied",
+                    "http_status": 200,
+                    "sequence": sequence,
+                    "stream": f"{job['meeting_id']}:{job['kind']}",
+                }
+            self.handoff_delivered(job, receipt)
+            self.record_delivery(job["meeting_id"], job["kind"], sequence)
+            self.finish(job, "delivered")
+            return
         if response.status_code in (400, 409, 413):
-            self.finish(job, "rejected", f"Portal rejected the publication (HTTP {response.status_code})")
+            message = f"Portal rejected the publication (HTTP {response.status_code})"
+            self.handoff_failed(job, message)
+            self.finish(job, "rejected", message)
         else:
-            self.finish(job, "retrying", f"Portal unavailable or credential rejected (HTTP {response.status_code})")
+            message = f"Portal unavailable or credential rejected (HTTP {response.status_code})"
+            self.handoff_failed(job, message)
+            self.finish(job, "retrying", message)
+
+    def handoff_failed(self, job, reason):
+        """Mark the durable handoff failed so a later attempt can retry it."""
+        try:
+            publisher_handoff.failed(job, reason)
+        except Exception:
+            # The queue's own SQLite state still retries the job.
+            LOG.warning("Could not record the failed portal handoff; will retry", exc_info=True)
+
+    def handoff_delivered(self, job, receipt):
+        """Record the portal receipt in the durable handoff store."""
+        try:
+            publisher_handoff.delivered(job, receipt)
+        except Exception:
+            LOG.warning("Could not record the delivered portal handoff", exc_info=True)
 
     def run(self, stop: threading.Event):
         while not stop.is_set():
