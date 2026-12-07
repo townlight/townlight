@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import hashlib
+import os
 import uuid
 
 import httpx
@@ -8,7 +9,6 @@ from cryptography.fernet import Fernet
 from django.core.wsgi import get_wsgi_application
 from django.utils import timezone
 from sqlalchemy import create_engine
-from sqlalchemy.pool import StaticPool
 
 import townlight_311.store
 from townlight_311.workflow import ServiceRequestRepository
@@ -33,9 +33,9 @@ def resident_key(tmp_path, monkeypatch):
 @pytest.fixture
 def repository():
     engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
+        os.environ["TOWNLIGHT_DATABASE_URL"].replace(
+            "postgresql://", "postgresql+psycopg://", 1
+        )
     )
     repo = ServiceRequestRepository(engine)
     repo.save_category("roads", "Roads", "Works", True, "admin")

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -59,8 +60,12 @@ def body(response):
 
 
 @pytest.fixture
-def repo(tmp_path):
-    engine = create_engine(f"sqlite:///{tmp_path / 'parks.sqlite3'}")
+def repo():
+    engine = create_engine(
+        os.environ["TOWNLIGHT_DATABASE_URL"].replace(
+            "postgresql://", "postgresql+psycopg://", 1
+        )
+    )
     migrations.upgrade(engine)
     repository = ParksRepository(engine)
     try:

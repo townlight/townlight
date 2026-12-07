@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import hashlib
 import json
+import os
 import re
 
 import httpx
@@ -9,7 +10,6 @@ from cryptography.fernet import Fernet
 from django.core.wsgi import get_wsgi_application
 from django.test import Client
 from sqlalchemy import create_engine, select
-from sqlalchemy.pool import StaticPool
 
 import townlight_comms.migrations as comms_migrations
 import townlight_parks.migrations as parks_migrations
@@ -50,21 +50,12 @@ def resident_key(tmp_path, monkeypatch):
 
 @pytest.fixture
 def runtime(resident_key):
-    service_engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
+    database_url = os.environ["TOWNLIGHT_DATABASE_URL"].replace(
+        "postgresql://", "postgresql+psycopg://", 1
     )
-    comms_engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    parks_engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    service_engine = create_engine(database_url)
+    comms_engine = create_engine(database_url)
+    parks_engine = create_engine(database_url)
     comms_migrations.upgrade(comms_engine)
     parks_migrations.upgrade(parks_engine)
     service_requests = ServiceRequestRepository(service_engine)

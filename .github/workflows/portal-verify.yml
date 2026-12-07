@@ -10,6 +10,20 @@ jobs:
   django:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: townlight
+          POSTGRES_PASSWORD: townlight
+          POSTGRES_DB: townlight
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U townlight -d townlight"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v5
       # Test-only fixture: checkout the actual townlight/comms producer at the pinned ref so the cross-repo publication test exercises real producer code.
@@ -29,7 +43,10 @@ jobs:
         working-directory: portal
         env:
           PYTHONPATH: ${{ github.workspace }}/test-components/comms
+          TOWNLIGHT_DATABASE_URL: postgresql://townlight:townlight@localhost:5432/townlight
       - run: python manage.py makemigrations --check --dry-run
         working-directory: portal
+        env:
+          TOWNLIGHT_DATABASE_URL: postgresql://townlight:townlight@localhost:5432/townlight
       - run: python -m py_compile desktop/runtime/python-services/townlight_runtime/portal_publication.py
 

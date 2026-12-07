@@ -20,22 +20,6 @@ from website.parks_catalog import receive_catalog
 from website.models import ResidentCommand
 
 
-@pytest.fixture(scope="session")
-def django_db_modify_db_settings(tmp_path_factory):
-    # File-backed WAL mirrors the hosted fixture and permits the live server
-    # and command pump to write without shared-memory SQLite table locks.
-    from django.conf import settings
-
-    settings.DATABASES["default"]["TEST"]["NAME"] = str(
-        tmp_path_factory.mktemp("parks-browser-db") / "portal.sqlite3"
-    )
-    settings.DATABASES["default"]["OPTIONS"] = {
-        "timeout": 30,
-        "init_command": "PRAGMA journal_mode=WAL;",
-        "transaction_mode": "IMMEDIATE",
-    }
-
-
 @pytest.fixture
 def browser_runner():
     # Match the portal's existing opt-in headless-browser regression contract.

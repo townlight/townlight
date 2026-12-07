@@ -1,5 +1,7 @@
 import os
 from pathlib import Path
+from urllib.parse import unquote, urlparse
+
 from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get("TOWNLIGHT_SECRET_KEY", "local-demo-only-change-before-deployment")
@@ -21,7 +23,30 @@ MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "django.contrib.s
 ROOT_URLCONF = "portal.urls"
 TEMPLATES = [{"BACKEND":"django.template.backends.django.DjangoTemplates", "DIRS":[BASE_DIR / "website/templates"], "APP_DIRS":True, "OPTIONS":{"context_processors":["django.template.context_processors.request", "django.contrib.auth.context_processors.auth", "django.contrib.messages.context_processors.messages", "website.context_processors.brand"]}}]
 WSGI_APPLICATION = "portal.wsgi.application"
-DATABASES = {"default":{"ENGINE":"django.db.backends.sqlite3", "NAME":os.environ.get("TOWNLIGHT_DB", str(BASE_DIR / "db.sqlite3"))}}
+_DATABASE_URL = os.environ.get("TOWNLIGHT_DATABASE_URL", "").strip()
+if not _DATABASE_URL:
+    raise ImproperlyConfigured(
+        "Set TOWNLIGHT_DATABASE_URL to a PostgreSQL connection URL, for example "
+        "postgresql://townlight:password@localhost:5432/townlight"
+    )
+_DATABASE = urlparse(_DATABASE_URL)
+if _DATABASE.scheme not in ("postgresql", "postgres"):
+    raise ImproperlyConfigured(
+        "TOWNLIGHT_DATABASE_URL must be a PostgreSQL connection URL starting with "
+        f"postgresql:// (got scheme {_DATABASE.scheme!r})"
+    )
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": unquote(_DATABASE.path.lstrip("/")),
+        "USER": unquote(_DATABASE.username or ""),
+        "PASSWORD": unquote(_DATABASE.password or ""),
+        "HOST": _DATABASE.hostname or "",
+        "PORT": str(_DATABASE.port or ""),
+        "CONN_MAX_AGE": 60,
+        "CONN_HEALTH_CHECKS": True,
+    }
+}
 STATIC_URL = "/static/"
 STATIC_ROOT = Path(os.environ.get("TOWNLIGHT_STATIC_ROOT", str(BASE_DIR / "static-collected")))
 MEDIA_URL = "/media/"

@@ -39,7 +39,11 @@ class CommunicationsPublicationTests(TestCase):
         environment.start()
         self.addCleanup(environment.stop)
 
-        self.engine = create_engine(f"sqlite:///{self.root / 'comms.sqlite3'}")
+        self.engine = create_engine(
+            os.environ["TOWNLIGHT_DATABASE_URL"].replace(
+                "postgresql://", "postgresql+psycopg://", 1
+            )
+        )
         self.addCleanup(self.engine.dispose)
         upgrade(self.engine)
         self.repository = CommunicationsRepository(self.engine)
