@@ -100,7 +100,7 @@ class PublisherReceiverTests(TestCase):
         self.assertEqual(self.client.get(base + "/release/").status_code, 404)
         remaining_packet = self.client.get(base + "/packet.pdf")
         self.assertEqual(remaining_packet.status_code, 200)
-        remaining_packet.close()
+        b"".join(remaining_packet.streaming_content)
         self.assertEqual(self.post(self.bundle("packet"), "packet", 3).status_code, 200)
         self.assertEqual(self.client.get(base + "/packet.pdf").status_code, 404)
         self.assertEqual(self.client.get(base + "/").status_code, 404)
