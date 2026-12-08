@@ -4,7 +4,7 @@ These versions are bundled with [Windows x64 beta 1.8.0.1](https://github.com/to
 
 | Distribution | Repository | Bundled version |
 | --- | --- | --- |
-| `townlight-core` | [townlight/core](https://github.com/townlight/core) | 1.3.0.dev2 |
+| `townlight-core` | [townlight/core](https://github.com/townlight/core) | 1.3.0.dev3 |
 | `townlight-records` | [townlight/sunshine](https://github.com/townlight/sunshine) | 1.8.0.dev2 |
 | `townlight-meetings` | [townlight/meetings](https://github.com/townlight/meetings) | 1.0.5 |
 | `townlight-code` | [townlight/ordinances](https://github.com/townlight/ordinances) | 1.0.9 |

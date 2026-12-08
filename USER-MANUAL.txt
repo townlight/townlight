@@ -59,7 +59,7 @@ A hosted fresh exercise observed all three products plus backup and restore. A f
 
 | Component | Distribution | Installed version |
 |---|---|---|
-| Core | townlight-core | 1.3.0.dev2 |
+| Core | townlight-core | 1.3.0.dev3 |
 | Records | townlight-records | 1.8.0.dev7 |
 | Meetings | townlight-meetings | 1.0.6 |
 | Code | townlight-code | 1.0.9 |

@@ -6,11 +6,11 @@ Townlight Core installs first. Townlight Records and Townlight Meetings are sele
 
 | Component | Distribution | Candidate version |
 |---|---|---|
-| Core | townlight-core | 1.3.0.dev2 |
+| Core | townlight-core | 1.3.0.dev3 |
 | Records | townlight-records | 1.8.0.dev2 |
 | Meetings | townlight-meetings | 1.0.5 |
 
-Townlight Meetings reports version 1.0.5 with Townlight Core 1.3.0.dev2 through `/health`. Install the matching exact local Core wheel first; these renamed packages are not yet published on an index. Principal imports are `townlight_core`, `townlight_records` and `townlight_meetings`. Use the coordinated source pins, not moving branch heads or renamed historical release URLs.
+Townlight Meetings reports version 1.0.5 with Townlight Core 1.3.0.dev3 through `/health`. Install the matching exact local Core wheel first; these renamed packages are not yet published on an index. Principal imports are `townlight_core`, `townlight_records` and `townlight_meetings`. Use the coordinated source pins, not moving branch heads or renamed historical release URLs.
 
 The exact signed Windows installed acceptance remains pending. The intended MSI is 1.7.0.1 with native source1.7.0-1 and runtime0.2.0. Package workflow proof and source-only checks do not certify an installer. The suite candidate checker binds the actual MSI, corresponding source, component wheels and acceptance to hashes; the old starter-set archive helper is not a substitute for that check.
 
