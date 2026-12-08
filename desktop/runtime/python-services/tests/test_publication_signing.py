@@ -8,8 +8,10 @@ import secrets
 import sys
 import zipfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
+import sqlalchemy as sa
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
@@ -29,6 +31,7 @@ ARTIFACT = b"%PDF-1.7\nfictional packet\n"
 PASSWORD = secrets.token_urlsafe(16)
 CITY = "fictional-city"
 MEETING = "m-1"
+HANDOFF_TABLES = ("townlight_core_handoff_receipts", "townlight_core_handoffs")
 
 
 def _signed_manifest_available() -> bool:
@@ -43,6 +46,53 @@ needs_signed_manifest_core = pytest.mark.skipif(
     reason="needs the new Townlight Core (townlight_core.connectors.signed_manifest); "
     "the pinned CI Core predates it",
 )
+
+
+def _is_disposable_test_database(database_url: str) -> bool:
+    """Return whether the URL points at a disposable loopback test database."""
+
+    parsed = urlsplit(database_url)
+    if parsed.scheme.split("+")[0] not in ("postgres", "postgresql"):
+        return False
+    return (
+        parsed.hostname in ("127.0.0.1", "::1", "localhost")
+        and (parsed.path or "/").lstrip("/").endswith("_test")
+    )
+
+
+@pytest.fixture(autouse=True)
+def isolated_handoff_store():
+    """Give each test its own durable handoff records.
+
+    Core's handoff store deduplicates on the job's idempotency key (meeting,
+    kind, queue sequence and bundle digest).  Every test here builds the same
+    bundle for the same meeting at sequence 1, so a receipt an earlier test
+    left in a shared PostgreSQL handoff table would make this test's delivery
+    look already done and nothing would be sent.  Clear that store first, as
+    test_publisher_handoff does.  Only a disposable loopback test database is
+    touched; any other ``DATABASE_URL`` is a real store and is left alone.
+    """
+
+    database_url = os.environ.get("DATABASE_URL", "").strip()
+    if _is_disposable_test_database(database_url):
+        engine = sa.create_engine(database_url)
+        try:
+            with engine.begin() as connection:
+                present = [
+                    table
+                    for table in HANDOFF_TABLES
+                    if connection.execute(
+                        sa.text("SELECT to_regclass(:name)"), {"name": table}
+                    ).scalar()
+                    is not None
+                ]
+                if present:
+                    connection.execute(
+                        sa.text("TRUNCATE TABLE " + ", ".join(present) + " CASCADE")
+                    )
+        finally:
+            engine.dispose()
+    yield
 
 
 @pytest.fixture()
