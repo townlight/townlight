@@ -831,7 +831,7 @@ pub fn first_run_action(
                         .to_string(),
             });
         }
-        let bootstrap = supervisor::bootstrap_required_runtime()?;
+        let bootstrap = supervisor::bootstrap_required_runtime(progress.local_ai_deferred)?;
         if !bootstrap.accepted {
             return Ok(FirstRunActionResult {
                 accepted: false,
