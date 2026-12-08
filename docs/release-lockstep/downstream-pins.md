@@ -1,5 +1,40 @@
 # Downstream Pin Lockstep Record
 
+## December 8, 2026 — Phase 2 installer source-pin refresh
+
+All 22 module `source_commit` pins in `installer/modules.json` and
+`config/suite-state.json` move from the Phase 1 commits to each repo's Phase 2
+default-branch commit. The pinned Core package version moves from
+`1.3.0.dev2` to `1.3.0.dev3`. Townlight Station stays at
+`15a8c3b35f2c6b1afe58e5cff86cfc2d116772c3` (0.4.4). No module package version
+changes. No module release, signing, tag or publication is performed, and no
+new release claim is made.
+
+| Repo | Module | Old source pin | New source pin |
+|---|---|---|---|
+| townlight/core | townlight_core | `6fff0c2283f766556ecccce4d4581dece5517d7c` | `1df4f23a6b5a548049374fe2a11f7573cb9c663a` |
+| townlight/sunshine | townlight_records | `d038725774a086b9b74ce25bf8c76cb58c3b00d6` | `d264c6cf456f3b289d6728b736b3e9c92217ca54` |
+| townlight/meetings | townlight_meetings | `1995b2c22d8afa7c96966be1cdcc26901163d967` | `8a0dae54c42381f0f4ce76a9ba8e4caf1b170b8e` |
+| townlight/ordinances | townlight_code | `241a051e2bd8eec72745b75e678b2fc3e9a14aca` | `a08d6f13ed636d1f5d652bfff496be73e4ceb947` |
+| townlight/zone | townlight_zoning | `4d258e8b00adcfbc9a496fadfb86b3192c0828c7` | `7796f8c69e8d0011f3832ef0471364971f9a1aa8` |
+| townlight/plan | townlight_planning | `e43e1d304ccacc0c48b7198f8c9be47d5f6125c3` | `3a9e09d1ae88241b71443302ea012cf9ad473599` |
+| townlight/notice | townlight_notice | `07b947ed2fe26644e4786979a43e09deb382f441` | `067e1568ec5c73f929305c3c1c4da0877c325c96` |
+| townlight/access | townlight_access | `04b054e0cd3ee67024b9693345faad3ee6fc9050` | `ce6d47493ecb0cbe15252e4acc7e642619360a1a` |
+| townlight/permit | townlight_permitting | `fbdc4de7b7ee52ca15f6a71ef7b671854ff34838` | `c1557a19bdf8e40ec7656996fda89a92eed92b19` |
+| townlight/inspect | townlight_inspections | `dc5037d84468ec8b1a4df9bd81a958b67701bf36` | `87ac99f5df32fdaaf6fc8a14ee5ff18f15abfe4a` |
+| townlight/boards | townlight_boards | `4095ad962b3dd7b442aa9abb37651bfc6d5c689f` | `aea9e3ca096795bcbce85cf2dce5518664d38f85` |
+| townlight/contracts | townlight_contracts | `8fdd02ab27f40e6590e842d3caee7022589eb44f` | `cd4d9b6156f57ff2f3d482b4e7afa2c6efbf7a47` |
+| townlight/procure | townlight_procurement | `1abbc39e245f14c98eabd015b98514565165d394` | `8866272101b7c160460afa09d840851f10644620` |
+| townlight/data | townlight_data | `c12802c38b330a6dff33dc2e99e39cb9d263ddf5` | `5d5595c61c5cb5a9db9b22d9b4d7b111b9f38275` |
+| townlight/budget | townlight_budget | `0099cda756f79f01433ccbefdd224257eee01369` | `7a94c34183c210d7694e017d7a97a20f7dd2e9b3` |
+| townlight/grants | townlight_grants | `177110e329ff60ed00bce0a9ea2f133e53ce4de5` | `d7164330a4a56ffd98f608b8897f5caa58a1a8c2` |
+| townlight/311 | townlight_311 | `52634f162ca65478af752ab160ac6a598d7f0d49` | `2829468c42af2badf81041a627bcbf29f3f6a5b8` |
+| townlight/comms | townlight_comms | `66281b84072f9c5aa34677946a611fea1df91d9c` | `17783c5cb2fecc6eacde86ce907b02faaef0f7f3` |
+| townlight/parks | townlight_parks | `fa1f87a48c8d5cff46d4ad7a3a75018558849d87` | `9371661a32d41741dc6008365d39a87830e25304` |
+| townlight/utility | townlight_utilities | `fd53beb833c3600edd0878738c7a58f09cb2d15a` | `5f743b5cf43c056e8f87984c4d5c2542775596b3` |
+| townlight/library | townlight_library | `7a64c3abdd9786da135e39038a13e41037a27eeb` | `f66765527ffb97d713032b9dcffc935ea6f934d4` |
+| townlight/elections | townlight_elections | `4a3a1ff284c4469b881b2eef47472d8c55d5b8a2` | `2ab0abc4bfa9536cd14be5346494166767b20710` |
+
 ## December 3, 2026 — Apache-2.0 installer source-pin refresh
 
 All 23 module `source_commit` pins in `installer/modules.json` and

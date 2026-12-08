@@ -240,10 +240,10 @@
         "manifest_path": "pyproject.toml"
       },
       "versions": {
-        "development": "1.3.0.dev2",
+        "development": "1.3.0.dev3",
         "released": null,
-        "installer": "1.3.0.dev2",
-        "public_status": "1.3.0.dev2"
+        "installer": "1.3.0.dev3",
+        "public_status": "1.3.0.dev3"
       },
       "release": {
         "tag": null,
@@ -267,7 +267,7 @@
         "tier": 0,
         "role": "shared platform",
         "status": "naming_candidate_acceptance_pending",
-        "source_commit": "6fff0c2283f766556ecccce4d4581dece5517d7c"
+        "source_commit": "1df4f23a6b5a548049374fe2a11f7573cb9c663a"
       }
     },
     "records": {
@@ -300,9 +300,9 @@
         "asset_policy": "python-attested"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core"
@@ -318,7 +318,7 @@
         "tier": 1,
         "role": "records workflow",
         "status": "naming_candidate_acceptance_pending",
-        "source_commit": "d038725774a086b9b74ce25bf8c76cb58c3b00d6"
+        "source_commit": "d264c6cf456f3b289d6728b736b3e9c92217ca54"
       }
     },
     "meetings": {
@@ -351,9 +351,9 @@
         "asset_policy": "python-attested"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core"
@@ -369,7 +369,7 @@
         "tier": 1,
         "role": "meetings workflow",
         "status": "naming_candidate_acceptance_pending",
-        "source_commit": "1995b2c22d8afa7c96966be1cdcc26901163d967"
+        "source_commit": "8a0dae54c42381f0f4ce76a9ba8e4caf1b170b8e"
       }
     },
     "code": {
@@ -402,9 +402,9 @@
         "asset_policy": "python-attested"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core",
@@ -421,7 +421,7 @@
         "tier": 1,
         "role": "municipal code",
         "status": "naming_candidate_acceptance_pending",
-        "source_commit": "241a051e2bd8eec72745b75e678b2fc3e9a14aca"
+        "source_commit": "a08d6f13ed636d1f5d652bfff496be73e4ceb947"
       }
     },
     "access": {
@@ -454,9 +454,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core"
@@ -472,7 +472,7 @@
         "tier": 3,
         "role": "accessibility + records-ready export",
         "status": "naming_candidate_acceptance_pending",
-        "source_commit": "04b054e0cd3ee67024b9693345faad3ee6fc9050"
+        "source_commit": "ce6d47493ecb0cbe15252e4acc7e642619360a1a"
       }
     },
     "notice": {
@@ -505,9 +505,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core"
@@ -523,7 +523,7 @@
         "tier": 3,
         "role": "public notice workflow",
         "status": "naming_candidate_acceptance_pending",
-        "source_commit": "07b947ed2fe26644e4786979a43e09deb382f441"
+        "source_commit": "067e1568ec5c73f929305c3c1c4da0877c325c96"
       }
     },
     "zoning": {
@@ -556,9 +556,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core",
@@ -575,7 +575,7 @@
         "tier": 2,
         "role": "zoning and land use",
         "status": "naming_candidate_acceptance_pending",
-        "source_commit": "4d258e8b00adcfbc9a496fadfb86b3192c0828c7"
+        "source_commit": "7796f8c69e8d0011f3832ef0471364971f9a1aa8"
       }
     },
     "planning": {
@@ -608,9 +608,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core",
@@ -628,7 +628,7 @@
         "tier": 2,
         "role": "planning policy lookup",
         "status": "naming_candidate_acceptance_pending",
-        "source_commit": "e43e1d304ccacc0c48b7198f8c9be47d5f6125c3"
+        "source_commit": "3a9e09d1ae88241b71443302ea012cf9ad473599"
       }
     },
     "permitting": {
@@ -661,9 +661,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core",
@@ -681,7 +681,7 @@
         "tier": 2,
         "role": "permit intake readiness",
         "status": "naming_candidate_acceptance_pending",
-        "source_commit": "fbdc4de7b7ee52ca15f6a71ef7b671854ff34838"
+        "source_commit": "c1557a19bdf8e40ec7656996fda89a92eed92b19"
       }
     },
     "inspections": {
@@ -714,9 +714,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core",
@@ -734,7 +734,7 @@
         "tier": 2,
         "role": "inspection workflow",
         "status": "naming_candidate_acceptance_pending",
-        "source_commit": "dc5037d84468ec8b1a4df9bd81a958b67701bf36"
+        "source_commit": "87ac99f5df32fdaaf6fc8a14ee5ff18f15abfe4a"
       }
     },
     "station": {
@@ -767,9 +767,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core",
@@ -820,9 +820,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core",
@@ -839,7 +839,7 @@
         "tier": 3,
         "role": "board roster and attendance",
         "status": "windows_candidate_acceptance_pending",
-        "source_commit": "4095ad962b3dd7b442aa9abb37651bfc6d5c689f"
+        "source_commit": "aea9e3ca096795bcbce85cf2dce5518664d38f85"
       }
     },
     "contracts": {
@@ -872,9 +872,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core"
@@ -890,7 +890,7 @@
         "tier": 3,
         "role": "contract register and renewal queue",
         "status": "windows_candidate_acceptance_pending",
-        "source_commit": "8fdd02ab27f40e6590e842d3caee7022589eb44f"
+        "source_commit": "cd4d9b6156f57ff2f3d482b4e7afa2c6efbf7a47"
       }
     },
     "procurement": {
@@ -923,9 +923,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core",
@@ -942,7 +942,7 @@
         "tier": 3,
         "role": "RFP drafts, proposal review and staff awards",
         "status": "windows_candidate_acceptance_pending",
-        "source_commit": "1abbc39e245f14c98eabd015b98514565165d394"
+        "source_commit": "8866272101b7c160460afa09d840851f10644620"
       }
     },
     "data": {
@@ -975,9 +975,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core",
@@ -994,7 +994,7 @@
         "tier": 3,
         "role": "Signed-contract dataset selection, review, publication and withdrawal",
         "status": "windows_candidate_acceptance_pending",
-        "source_commit": "c12802c38b330a6dff33dc2e99e39cb9d263ddf5"
+        "source_commit": "5d5595c61c5cb5a9db9b22d9b4d7b111b9f38275"
       }
     },
     "budget": {
@@ -1027,9 +1027,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core",
@@ -1047,7 +1047,7 @@
         "tier": 3,
         "role": "Budget review, adoption and publication",
         "status": "windows_candidate_acceptance_pending",
-        "source_commit": "0099cda756f79f01433ccbefdd224257eee01369"
+        "source_commit": "7a94c34183c210d7694e017d7a97a20f7dd2e9b3"
       }
     },
     "grants": {
@@ -1080,9 +1080,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core",
@@ -1101,7 +1101,7 @@
         "tier": 3,
         "role": "Grants review, awards and closeout",
         "status": "windows_candidate_acceptance_pending",
-        "source_commit": "177110e329ff60ed00bce0a9ea2f133e53ce4de5"
+        "source_commit": "d7164330a4a56ffd98f608b8897f5caa58a1a8c2"
       }
     },
     "311": {
@@ -1134,9 +1134,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core",
@@ -1153,7 +1153,7 @@
         "tier": 3,
         "role": "Resident service requests and staff casework",
         "status": "windows_candidate_acceptance_pending",
-        "source_commit": "52634f162ca65478af752ab160ac6a598d7f0d49"
+        "source_commit": "2829468c42af2badf81041a627bcbf29f3f6a5b8"
       }
     },
     "comms": {
@@ -1186,9 +1186,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core",
@@ -1205,7 +1205,7 @@
         "tier": 3,
         "role": "communications workflow",
         "status": "windows_candidate_acceptance_pending",
-        "source_commit": "66281b84072f9c5aa34677946a611fea1df91d9c"
+        "source_commit": "17783c5cb2fecc6eacde86ce907b02faaef0f7f3"
       }
     },
     "parks": {
@@ -1238,9 +1238,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core",
@@ -1259,7 +1259,7 @@
         "tier": 3,
         "role": "parks workflow",
         "status": "windows_candidate_acceptance_pending",
-        "source_commit": "fa1f87a48c8d5cff46d4ad7a3a75018558849d87"
+        "source_commit": "9371661a32d41741dc6008365d39a87830e25304"
       }
     },
     "utilities": {
@@ -1292,9 +1292,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core",
@@ -1312,7 +1312,7 @@
         "tier": 3,
         "role": "utilities workflow",
         "status": "windows_candidate_acceptance_pending",
-        "source_commit": "fd53beb833c3600edd0878738c7a58f09cb2d15a"
+        "source_commit": "5f743b5cf43c056e8f87984c4d5c2542775596b3"
       }
     },
     "library": {
@@ -1345,9 +1345,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core",
@@ -1365,7 +1365,7 @@
         "tier": 3,
         "role": "library workflow",
         "status": "windows_candidate_acceptance_pending",
-        "source_commit": "7a64c3abdd9786da135e39038a13e41037a27eeb"
+        "source_commit": "f66765527ffb97d713032b9dcffc935ea6f934d4"
       }
     },
     "elections": {
@@ -1398,9 +1398,9 @@
         "asset_policy": "python-package"
       },
       "compatibility": {
-        "development_core": "1.3.0.dev2",
-        "installer_core": "1.3.0.dev2",
-        "public_status_core": "1.3.0.dev2"
+        "development_core": "1.3.0.dev3",
+        "installer_core": "1.3.0.dev3",
+        "public_status_core": "1.3.0.dev3"
       },
       "dependencies": [
         "core",
@@ -1418,7 +1418,7 @@
         "tier": 3,
         "role": "elections workflow",
         "status": "windows_candidate_acceptance_pending",
-        "source_commit": "4a3a1ff284c4469b881b2eef47472d8c55d5b8a2"
+        "source_commit": "2ab0abc4bfa9536cd14be5346494166767b20710"
       }
     }
   }

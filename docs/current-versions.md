@@ -4,7 +4,7 @@ Townlight Windows 1.11.0.1 is a signed public beta, desktop build 1.11.0-1, with
 
 | Product | Distribution | Windows 1.11.0.1 version |
 |---|---|---|
-| Townlight Core | townlight-core | 1.3.0.dev2 |
+| Townlight Core | townlight-core | 1.3.0.dev3 |
 | Townlight Records | townlight-records | 1.8.0.dev7 |
 | Townlight Meetings | townlight-meetings | 1.0.6 |
 | Townlight Code | townlight-code | 1.0.9 |

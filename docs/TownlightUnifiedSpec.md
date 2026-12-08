@@ -1118,6 +1118,8 @@ As of 2026-05-27, `installer/modules.json` is also the source-of-truth for city-
 
 As of 2026-12-03, every module `source_commit` in `installer/modules.json` points at that repo's current Apache-2.0 default-branch commit. The pins moved off the pre-Phase-1 commits, whose package metadata still declared AGPL-3.0-only; the exact old -> new pairs are recorded in `docs/release-lockstep/downstream-pins.md`. Pinned package versions otherwise match the new commits, with Townlight Station advancing from 0.4.0 to 0.4.4.
 
+As of 2026-12-08, all 22 module `source_commit` pins move from the Phase 1 commits to each repo's Phase 2 default-branch commit, and the pinned Core package version moves from `1.3.0.dev2` to `1.3.0.dev3`. No module package version changes, and Townlight Station stays at `15a8c3b35f2c` (0.4.4). The exact old -> new pairs are recorded in `docs/release-lockstep/downstream-pins.md`.
+
 As of 2026-08-20, the active release lane is the Townlight Records beta candidate: Townlight Core 1.2.1 plus Records 1.7.3, Notice 0.2.0, and Access 0.4.0. The exact candidate sources below are pinned in `installer/modules.json`. This is an unsigned, non-publishable candidate until the separate main-only signing and signed clean-machine publication gates pass.
 
 The suite launcher currently records local browser/runtime session state for installed services. That shared launcher session is an operator orientation and QA surface, not a completed municipal SSO, identity-federation, or managed cloud-session claim.

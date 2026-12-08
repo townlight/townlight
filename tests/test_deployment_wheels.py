@@ -60,7 +60,7 @@ def test_preparation_is_not_release_source_evidence(tmp_path, field, value):
     assert demo_wheels.inspect_wheels(tmp_path, allow_working_tree=True) == []
 
 
-@pytest.mark.parametrize("requirement", ["townlight-core>=1", "townlight-core==0.1", "townlight-core==1.3.0.dev2; python_version<'3.11'", "townlight-core @ https://example.invalid/core.whl"])
+@pytest.mark.parametrize("requirement", ["townlight-core>=1", "townlight-core==0.1", "townlight-core==1.3.0.dev3; python_version<'3.11'", "townlight-core @ https://example.invalid/core.whl"])
 def test_rejects_wrong_or_conditional_core_dependency(tmp_path, requirement):
     make_wheels(tmp_path, core_requirement=requirement)
     assert "Core dependency must be unconditional and pinned" in ";".join(demo_wheels.inspect_wheels(tmp_path))

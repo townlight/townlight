@@ -3946,10 +3946,20 @@ fn support_bundle_action(
 }
 
 fn health_action(service_id: Option<&str>) -> Result<SupervisorActionResult, String> {
+    health_action_excluding(service_id, &[])
+}
+
+/// Health over the selected services, ignoring services the caller deliberately
+/// left out of this check (for example the model runtime when local AI is deferred).
+fn health_action_excluding(
+    service_id: Option<&str>,
+    excluded: &[&str],
+) -> Result<SupervisorActionResult, String> {
     let health = runtime_health()?;
     let relevant: Vec<&RuntimeHealthItem> = health
         .iter()
         .filter(|item| item.id != "desktop-shell")
+        .filter(|item| !excluded.contains(&item.id.as_str()))
         .filter(|item| service_id.map(|id| item.id == id).unwrap_or(true))
         .collect();
     let ok = relevant.iter().all(|item| item.ok);
@@ -4002,10 +4012,35 @@ fn rewrite_service_state_after_restore(services: &[&ServiceDefinition]) -> Resul
     write_state(&state)
 }
 
-pub(crate) fn bootstrap_required_runtime() -> Result<SupervisorActionResult, String> {
+/// The services first-run health must install, start and verify.
+///
+/// A deferred local AI means the bundled model runtime (and its multi-gigabyte
+/// payload) is out of scope for setup; every other required service stays in.
+fn bootstrap_services<'a>(
+    manifest: &'a RuntimeManifest,
+    local_ai_deferred: bool,
+) -> Vec<&'a ServiceDefinition> {
+    manifest
+        .services
+        .iter()
+        .filter(|service| !(local_ai_deferred && service.id == "model-runtime"))
+        .collect()
+}
+
+pub(crate) fn bootstrap_required_runtime(
+    local_ai_deferred: bool,
+) -> Result<SupervisorActionResult, String> {
     let manifest = parse_manifest()?;
     validate_manifest(&manifest)?;
-    let services = target_services(&manifest, None)?;
+    // Local AI is optional. When the operator deferred it, do not install or
+    // start the bundled model runtime during first-run health: that service
+    // carries the multi-gigabyte runtime payload and must not gate setup.
+    let excluded: &[&str] = if local_ai_deferred {
+        &["model-runtime"]
+    } else {
+        &[]
+    };
+    let services = bootstrap_services(&manifest, local_ai_deferred);
 
     let install = install_or_repair("install", &manifest, &services)?;
     if !install.accepted {
@@ -4038,14 +4073,14 @@ pub(crate) fn bootstrap_required_runtime() -> Result<SupervisorActionResult, Str
     }
 
     wait_for_services_health(&services)?;
-    let mut health = health_action(None)?;
+    let mut health = health_action_excluding(None, excluded)?;
     // The HTTP listener can respond before its database readiness check.
     for _ in 0..30 {
         if health.accepted {
             break;
         }
         thread::sleep(Duration::from_secs(1));
-        health = health_action(None)?;
+        health = health_action_excluding(None, excluded)?;
     }
     if !health.accepted {
         return Ok(SupervisorActionResult {
@@ -4611,6 +4646,32 @@ fn supervisor_action_under_gate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deferred_local_ai_skips_the_model_runtime_and_its_payload() {
+        let manifest = parse_manifest().expect("runtime manifest parses");
+        let deferred = bootstrap_services(&manifest, true);
+        let deferred_ids: Vec<&str> = deferred.iter().map(|service| service.id.as_str()).collect();
+        assert!(!deferred_ids.contains(&"model-runtime"));
+        for required in ["postgres", "python-services", "task-queue", "file-storage"] {
+            assert!(
+                deferred_ids.contains(&required),
+                "deferred bootstrap must keep {required}"
+            );
+        }
+
+        let all = bootstrap_services(&manifest, false);
+        assert!(all.iter().any(|service| service.id == "model-runtime"));
+
+        let payloads = parse_payload_manifest().expect("runtime payload manifest parses");
+        let deferred_payloads: Vec<&str> = payloads_for_services(&payloads, &deferred)
+            .iter()
+            .map(|payload| payload.id.as_str())
+            .collect();
+        assert!(!deferred_payloads.contains(&"ollama-runtime"));
+        assert!(deferred_payloads.contains(&"cpython-services"));
+        assert!(deferred_payloads.contains(&"postgres-17-pgvector"));
+    }
 
     #[test]
     fn refused_removal_does_not_create_backup_or_stop_services() {
