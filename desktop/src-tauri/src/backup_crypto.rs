@@ -27,8 +27,9 @@ use aes_gcm::{Aes256Gcm, Nonce};
 use base64::Engine;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
-use std::io::{BufReader, BufWriter, Read, Write};
+use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// Length of the raw backup key in bytes.
 pub const KEY_LEN: usize = 32;
@@ -398,6 +399,77 @@ fn temp_path(path: &Path) -> Result<PathBuf, String> {
     Ok(path.with_file_name(format!("{name}{TEMP_MARKER}{suffix}")))
 }
 
+/// Tries a replace this many times on Windows before returning the error.
+#[cfg(windows)]
+const REPLACE_ATTEMPTS: u32 = 10;
+/// First backoff between replace attempts on Windows.
+#[cfg(windows)]
+const REPLACE_INITIAL_DELAY: Duration = Duration::from_millis(50);
+/// Longest backoff between replace attempts on Windows.
+#[cfg(windows)]
+const REPLACE_MAX_DELAY: Duration = Duration::from_millis(1000);
+
+/// True for the two errors Windows reports while another process still holds
+/// the destination open: "Access is denied" (5) and a sharing violation (32).
+fn is_transient_replace_error(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::PermissionDenied
+        || matches!(error.raw_os_error(), Some(5) | Some(32))
+}
+
+/// Replaces `dest` with `temp`, retrying the rename while Windows holds the
+/// destination open right after it is written (antivirus or the search indexer
+/// usually release it within a fraction of a second). Any other error, or the
+/// last attempt, is returned exactly as the rename reported it.
+fn replace_file_with(
+    attempts: u32,
+    initial_delay: Duration,
+    max_delay: Duration,
+    rename: &mut dyn FnMut(&Path, &Path) -> io::Result<()>,
+    temp: &Path,
+    dest: &Path,
+) -> io::Result<()> {
+    let mut delay = initial_delay;
+    let mut remaining = attempts.max(1);
+    loop {
+        remaining -= 1;
+        match rename(temp, dest) {
+            Ok(()) => return Ok(()),
+            Err(error) if remaining > 0 && is_transient_replace_error(&error) => {
+                std::thread::sleep(delay);
+                delay = (delay * 2).min(max_delay);
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+/// Replaces `dest` with `temp`. Windows retries the transient hold-open errors
+/// with bounded backoff; every other host tries the rename once.
+fn replace_file(temp: &Path, dest: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        replace_file_with(
+            REPLACE_ATTEMPTS,
+            REPLACE_INITIAL_DELAY,
+            REPLACE_MAX_DELAY,
+            &mut |from, to| fs::rename(from, to),
+            temp,
+            dest,
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        replace_file_with(
+            1,
+            Duration::from_millis(50),
+            Duration::from_millis(1000),
+            &mut |from, to| fs::rename(from, to),
+            temp,
+            dest,
+        )
+    }
+}
+
 /// Reads until `buffer` is full or the reader ends, returning the bytes read.
 fn fill_buffer(reader: &mut impl Read, buffer: &mut [u8]) -> Result<usize, String> {
     let mut filled = 0;
@@ -571,7 +643,7 @@ pub fn encrypt_file(key: &BackupKey, relative_path: &str, path: &Path) -> Result
     }
     // Close the source before replacing it so the rename works on every host.
     drop(reader);
-    fs::rename(&temp, path).map_err(|error| {
+    replace_file(&temp, path).map_err(|error| {
         let _ = fs::remove_file(&temp);
         format!(
             "Could not replace {} after encryption: {error}",
@@ -673,7 +745,7 @@ pub fn decrypt_file(
             let _ = fs::remove_file(&temp);
             return Err(error);
         }
-        fs::rename(&temp, destination).map_err(|error| {
+        replace_file(&temp, destination).map_err(|error| {
             let _ = fs::remove_file(&temp);
             format!(
                 "Could not write decrypted file {}: {error}",
@@ -818,6 +890,69 @@ mod tests {
         assert_eq!(imported, key);
         assert_eq!(id, key_id(&key));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backup_crypto_replace_retries_a_transient_hold_open() {
+        let mut calls = 0;
+        let mut rename = |_from: &Path, _to: &Path| {
+            calls += 1;
+            if calls <= 2 {
+                Err(io::Error::from_raw_os_error(32))
+            } else {
+                Ok(())
+            }
+        };
+        let result = replace_file_with(
+            10,
+            Duration::from_millis(1),
+            Duration::from_millis(4),
+            &mut rename,
+            Path::new("temp"),
+            Path::new("dest"),
+        );
+        assert!(result.is_ok());
+        assert_eq!(calls, 3);
+    }
+
+    #[test]
+    fn backup_crypto_replace_returns_the_error_after_the_limit() {
+        let mut calls = 0;
+        let mut rename = |_from: &Path, _to: &Path| {
+            calls += 1;
+            Err(io::Error::from_raw_os_error(5))
+        };
+        let error = replace_file_with(
+            3,
+            Duration::from_millis(1),
+            Duration::from_millis(4),
+            &mut rename,
+            Path::new("temp"),
+            Path::new("dest"),
+        )
+        .expect_err("persistent hold-open must fail");
+        assert_eq!(error.raw_os_error(), Some(5));
+        assert_eq!(calls, 3);
+    }
+
+    #[test]
+    fn backup_crypto_replace_does_not_retry_other_errors() {
+        let mut calls = 0;
+        let mut rename = |_from: &Path, _to: &Path| {
+            calls += 1;
+            Err(io::Error::from(io::ErrorKind::NotFound))
+        };
+        let error = replace_file_with(
+            10,
+            Duration::from_millis(1),
+            Duration::from_millis(4),
+            &mut rename,
+            Path::new("temp"),
+            Path::new("dest"),
+        )
+        .expect_err("missing temp must fail");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert_eq!(calls, 1);
     }
 
     #[cfg(windows)]
