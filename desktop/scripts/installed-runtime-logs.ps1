@@ -59,7 +59,10 @@ function Copy-InstalledRuntimeLogs {
             Write-Warning "Runtime log configuration could not be read: $($_.Exception.Message)"
         }
     }
-    foreach ($fallback in @((Join-Path $ProfileRoot 'Data/logs'), (Join-Path $ProfileRoot 'logs'))) {
+    # The meeting recorder keeps its private PostgreSQL, serve and worker logs
+    # beside its settings under Data/station (see Station setup_windows.py
+    # provision: "Review its private PostgreSQL, serve and worker logs").
+    foreach ($fallback in @((Join-Path $ProfileRoot 'Data/logs'), (Join-Path $ProfileRoot 'Data/station'), (Join-Path $ProfileRoot 'logs'))) {
         if (-not $folders.Contains($fallback)) { $folders.Add($fallback) }
     }
     $copied = [System.Collections.Generic.List[string]]::new()

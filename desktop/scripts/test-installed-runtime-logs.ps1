@@ -36,14 +36,21 @@ $logLines = @(
     'publisher_token=deadbeefdeadbeef'
 )
 [IO.File]::WriteAllLines((Join-Path $logs 'python-services.log'), $logLines)
+# The meeting recorder writes its own PostgreSQL, serve and worker logs under
+# Data/station; they must land in the evidence root for a failed exit run.
+$stationLogs = Join-Path $profileRoot 'Data/station'
+[IO.Directory]::CreateDirectory($stationLogs) | Out-Null
+[IO.File]::WriteAllText((Join-Path $stationLogs 'serve.log'), "serve starting`n" + 'DATABASE_URL=postgresql://station_app:s3cret@127.0.0.1:15435/townlight_station' + "`n")
 [IO.Directory]::CreateDirectory((Join-Path $profileRoot 'logs')) | Out-Null
 [IO.File]::WriteAllText((Join-Path $profileRoot 'logs/extra.log'), "api_key=topsecret`n")
 
 Copy-InstalledRuntimeLogs -ProfileRoot $profileRoot -EvidenceRoot $evidenceRoot -RuntimeConfigPath $configPath
 
 $serviceLog = Join-Path $evidenceRoot 'runtime-logs/runtime-logs-python-services.log'
+$stationLog = Join-Path $evidenceRoot 'runtime-logs/runtime-station-serve.log'
 $extraLog = Join-Path $evidenceRoot 'runtime-logs/runtime-logs-extra.log'
 Assert-True 'python-services log was copied' (Test-Path -LiteralPath $serviceLog -PathType Leaf)
+Assert-True 'Station recorder log was copied' (Test-Path -LiteralPath $stationLog -PathType Leaf)
 Assert-True 'fallback profile log folder was copied' (Test-Path -LiteralPath $extraLog -PathType Leaf)
 Assert-True 'copy manifest was written' (Test-Path -LiteralPath (Join-Path $evidenceRoot 'runtime-logs-copied.json') -PathType Leaf)
 
@@ -54,6 +61,11 @@ if (Test-Path -LiteralPath $serviceLog -PathType Leaf) {
     Assert-True 'a password assignment is redacted' ($text -notmatch 'hunter2' -and $text -match 'password=\[REDACTED\]')
     Assert-True 'a bearer token is redacted' ($text -notmatch 'abcdefghijklmnopqrstuvwxyz012345' -and $text -match 'Bearer \[REDACTED\]')
     Assert-True 'a token assignment is redacted' ($text -notmatch 'deadbeefdeadbeef')
+}
+if (Test-Path -LiteralPath $stationLog -PathType Leaf) {
+    $text = Get-Content -LiteralPath $stationLog -Raw
+    Assert-True 'the Station log keeps its benign line' ($text -match 'serve starting')
+    Assert-True 'the Station database URL is redacted' ($text -notmatch 's3cret' -and $text -match '\[REDACTED_DB_URI\]')
 }
 if (Test-Path -LiteralPath $extraLog -PathType Leaf) {
     Assert-True 'a key assignment is redacted' ((Get-Content -LiteralPath $extraLog -Raw) -notmatch 'topsecret')
