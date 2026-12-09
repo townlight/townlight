@@ -36,6 +36,7 @@ from cryptography import x509
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 HOST = "127.0.0.1"
@@ -266,6 +267,37 @@ def _redact_url(url: str) -> str:
     return urlunsplit((parts.scheme, host, parts.path, parts.query, ""))
 
 
+def _write_publication_signing_material(root: Path) -> tuple[Path, Path, Path, str]:
+    """Create an encrypted Ed25519 signing key and the matching trust file.
+
+    Strict spine mode refuses an unsigned publication, so the installed app
+    needs the same signing setup a real city host has: an encrypted PKCS#8 PEM,
+    its password file, the city id, and (for the portal) the public key it
+    trusts.  The key is fixture-owned and lives under the fixture root.
+    """
+    city_id = "fictional-city"
+    password = secrets.token_urlsafe(24)
+    key = Ed25519PrivateKey.generate()
+    key_path = root / "publication-signing-key.pem"
+    password_path = root / "publication-signing-key.pass"
+    trust_path = root / "publication-trusted-keys.json"
+    _atomic_write(
+        key_path,
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.BestAvailableEncryption(password.encode("ascii")),
+        ),
+    )
+    _atomic_write(password_path, (password + "\n").encode("ascii"))
+    public_pem = key.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    ).decode("ascii")
+    _write_json(trust_path, {"keys": {"fixture-2026": public_pem}, "revoked": []})
+    return key_path, password_path, trust_path, city_id
+
+
 def _configure_portal_env(
     root: Path,
     portal_port: int,
@@ -278,6 +310,9 @@ def _configure_portal_env(
     portal_scheme: str = "http",
 ) -> dict[str, str]:
     secret_key = secrets.token_urlsafe(64)
+    signing_key_path, signing_password_path, _trust_path, city_id = (
+        _write_publication_signing_material(root)
+    )
     origin = f"{portal_scheme}://127.0.0.1:{portal_port}"
     origins = f"{origin},{portal_scheme}://localhost:{portal_port}"
     debug = "0" if portal_scheme == "https" else "1"
@@ -309,6 +344,16 @@ def _configure_portal_env(
         "SSL_CERT_FILE": str(ca_path),
         "NODE_EXTRA_CA_CERTS": str(ca_path),
         "TOWNLIGHT_COMMUNITY_PORTAL_URL": origin,
+        # Strict spine mode refuses an unsigned outbound publication, so the
+        # installed app must be able to sign exactly as a real city host does.
+        # Portal-side trust (TOWNLIGHT_PORTAL_CITY_ID and
+        # TOWNLIGHT_PORTAL_TRUSTED_KEYS_FILE) stays unset on purpose: this
+        # fixture must also accept the unsigned fallback of a non-strict run
+        # on a Core that predates signed manifests, and trust configured on the
+        # portal would turn that tolerated fallback into a refusal.
+        "TOWNLIGHT_PUBLICATION_SIGNING_KEY_FILE": str(signing_key_path),
+        "TOWNLIGHT_PUBLICATION_SIGNING_KEY_PASSWORD_FILE": str(signing_password_path),
+        "TOWNLIGHT_CITY_ID": city_id,
     }
 
 
@@ -447,6 +492,9 @@ def main() -> int:
                     "publisher_token": str(token_path),
                     "publisher_token_sha256": str(token_sha_path),
                     "resident_key": str(resident_key_path),
+                    "publication_signing_key": str(root / "publication-signing-key.pem"),
+                    "publication_signing_password": str(root / "publication-signing-key.pass"),
+                    "publication_trusted_keys": str(root / "publication-trusted-keys.json"),
                 },
                 "runtime_environment": runtime_environment,
                 "acceptance": False,

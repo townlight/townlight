@@ -250,6 +250,8 @@ jobs:
           path: |
             ${{ runner.temp }}/installed-ule-${{ inputs.mode }}/**
             !${{ runner.temp }}/installed-ule-${{ inputs.mode }}/**/community-fixture/publisher.token
+            !${{ runner.temp }}/installed-ule-${{ inputs.mode }}/**/community-fixture/publication-signing-key.pem
+            !${{ runner.temp }}/installed-ule-${{ inputs.mode }}/**/community-fixture/publication-signing-key.pass
             !${{ runner.temp }}/installed-ule-${{ inputs.mode }}/**/resident.key
             !${{ runner.temp }}/installed-ule-${{ inputs.mode }}/**/tls/localhost.key
           retention-days: 7

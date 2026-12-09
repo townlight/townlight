@@ -18,6 +18,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'installed-ule-portal-source.ps1')
 . (Join-Path $PSScriptRoot 'ule-preservation.ps1')
 . (Join-Path $PSScriptRoot 'installed-ule-spine.ps1')
+. (Join-Path $PSScriptRoot 'installed-runtime-logs.ps1')
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') { throw 'Disposable GitHub-hosted Windows only.' }
 $MsiPath = (Resolve-Path -LiteralPath $MsiPath).Path
 if ($UnsignedRecorderCandidate) {
@@ -396,20 +397,27 @@ try {
     }
   }
   Install-Candidate $MsiPath ('candidate-'+$candidateVersion)
-  $registered=@(Product-Registration)
-  if ($registered.Count -ne 1 -or $registered[0].DisplayVersion -ne $candidateVersion) { throw 'Candidate registration/version or upgrade replacement failed.' }
-  Run-Installed $Mode
-  if ($Mode -eq 'community') {
-    foreach ($relative in @('community-setup.json','community-workflows.json','community-readback.json','community-outcome.json','backup-restore.json','community-fixture/fixture-state.json')) {
-      if (-not (Test-Path -LiteralPath (Join-Path $EvidenceRoot $relative))) { throw "Community acceptance evidence absent: $relative" }
+  try {
+    $registered=@(Product-Registration)
+    if ($registered.Count -ne 1 -or $registered[0].DisplayVersion -ne $candidateVersion) { throw 'Candidate registration/version or upgrade replacement failed.' }
+    Run-Installed $Mode
+    if ($Mode -eq 'community') {
+      foreach ($relative in @('community-setup.json','community-workflows.json','community-readback.json','community-outcome.json','backup-restore.json','community-fixture/fixture-state.json')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $EvidenceRoot $relative))) { throw "Community acceptance evidence absent: $relative" }
+      }
     }
-  }
-  foreach ($entry in $retained) {
-    if ((Get-FileHash -LiteralPath (Join-Path $profile $entry.path) -Algorithm SHA256).Hash -ne $entry.sha256) { throw "Upgrade changed retained $($entry.path)" }
-  }
-  if ($Mode -in @('ule','ule-upgrade')) {
-    $ulePreservation = Get-UlePreservationManifest -ProfileRoot $profile
-    $ulePreservation | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $EvidenceRoot 'ule-preservation-before-uninstall.json') -Encoding utf8
+    foreach ($entry in $retained) {
+      if ((Get-FileHash -LiteralPath (Join-Path $profile $entry.path) -Algorithm SHA256).Hash -ne $entry.sha256) { throw "Upgrade changed retained $($entry.path)" }
+    }
+    if ($Mode -in @('ule','ule-upgrade')) {
+      $ulePreservation = Get-UlePreservationManifest -ProfileRoot $profile
+      $ulePreservation | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $EvidenceRoot 'ule-preservation-before-uninstall.json') -Encoding utf8
+    }
+  } finally {
+    # The installed runtime's own service logs are the only place its
+    # background publisher records why a publication stayed queued.  Keep them
+    # in the evidence root whether acceptance passed or failed, before uninstall.
+    Copy-InstalledRuntimeLogs -ProfileRoot $profile -EvidenceRoot $EvidenceRoot
   }
   $uninstallLog=Join-Path $EvidenceRoot 'uninstall.log'
   $p=Start-Process msiexec.exe -ArgumentList @('/x',('"'+$MsiPath+'"'),'/qn','/norestart','/l*v',('"'+$uninstallLog+'"')) -WindowStyle Hidden -Wait -PassThru
