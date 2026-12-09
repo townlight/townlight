@@ -267,6 +267,17 @@ fn read_progress() -> Result<FirstRunProgress, String> {
         .map_err(|error| format!("Could not parse first-run progress: {error}"))
 }
 
+/// Whether the operator deferred the bundled local AI runtime during first run.
+///
+/// Start-all paths (shared host, headless, System Health, repair) use this so a
+/// deferred setup does not require the model runtime. A missing or unreadable
+/// progress file means "not deferred", which keeps today's behaviour.
+pub(crate) fn local_ai_deferred() -> bool {
+    read_progress()
+        .map(|progress| progress.local_ai_deferred)
+        .unwrap_or(false)
+}
+
 fn write_json_file<T: Serialize>(path: PathBuf, value: &T) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
