@@ -1509,6 +1509,34 @@ jobs:
         if: matrix.mode == 'fresh' || matrix.mode == 'community'
         shell: pwsh
         run: ./townlight/desktop/scripts/prepare-installer-test-volume.ps1
+      - name: Start PostgreSQL for the fixture portal
+        if: matrix.mode == 'community'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          # The resident website uses PostgreSQL only. Start a throwaway cluster
+          # on the disposable runner and publish its URL to later steps.
+          if (-not $env:PGBIN) { throw 'PGBIN is not set; the Windows runner should provide PostgreSQL.' }
+          $pgRoot = Join-Path $env:RUNNER_TEMP ('townlight-portal-pg-' + [guid]::NewGuid().ToString('N'))
+          $pgData = Join-Path $pgRoot 'data'
+          New-Item -ItemType Directory -Path $pgRoot -Force | Out-Null
+          $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+          $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
+          $password = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+          $pwFile = Join-Path $pgRoot 'password'
+          [IO.File]::WriteAllText($pwFile, $password, [Text.Encoding]::ASCII)
+          & "$env:PGBIN\initdb.exe" -D $pgData -U townlight -A scram-sha-256 --pwfile $pwFile --encoding=UTF8 --locale=C
+          if ($LASTEXITCODE) { throw "initdb failed with exit code $LASTEXITCODE." }
+          Remove-Item -LiteralPath $pwFile -Force
+          $pgLog = Join-Path $pgRoot 'postgres.log'
+          & "$env:PGBIN\pg_ctl.exe" -D $pgData -l $pgLog -o "-h 127.0.0.1 -p $port" -w start
+          if ($LASTEXITCODE) { throw "pg_ctl start failed with exit code $LASTEXITCODE." }
+          $env:PGPASSWORD = $password
+          & "$env:PGBIN\createdb.exe" -h 127.0.0.1 -p $port -U townlight townlight_portal
+          if ($LASTEXITCODE) { throw "createdb failed with exit code $LASTEXITCODE." }
+          "TOWNLIGHT_DATABASE_URL=postgresql://townlight:$password@127.0.0.1:$port/townlight_portal" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "TOWNLIGHT_PG_DATA=$pgData" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Fixture portal PostgreSQL listening on 127.0.0.1:$port."
       - name: Verify installed workflows and exact signed candidate
         shell: pwsh
         env:
@@ -1517,6 +1545,13 @@ jobs:
           $msis=@(Get-ChildItem -LiteralPath msi-artifact -Filter '*.msi' -Recurse -File)
           if ($msis.Count -ne 1) { throw 'Expected exactly one signed candidate MSI.' }
           ./townlight/desktop/scripts/test-installed-maintenance.ps1 -MsiPath $msis[0].FullName -Mode '${{ matrix.mode }}' -EvidenceRoot "$env:RUNNER_TEMP/installed-evidence"
+      - name: Stop PostgreSQL for the fixture portal
+        if: always() && matrix.mode == 'community'
+        shell: pwsh
+        run: |
+          if ($env:TOWNLIGHT_PG_DATA -and (Test-Path -LiteralPath $env:TOWNLIGHT_PG_DATA)) {
+            & "$env:PGBIN\pg_ctl.exe" -D $env:TOWNLIGHT_PG_DATA -m fast -w stop
+          }
       - name: Preserve installed acceptance evidence
         if: always()
         uses: actions/upload-artifact@v4
