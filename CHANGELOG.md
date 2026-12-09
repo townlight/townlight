@@ -202,6 +202,8 @@ This changelog will be split going forward: (a) doc / governance / spec changes 
 
 ### Changed
 
+- **2026-12-09.** build(installer): move the Townlight Station `source_commit` pin in `installer/modules.json` and `config/suite-state.json` from `15a8c3b35f2c6b1afe58e5cff86cfc2d116772c3` to `9ba1aa3d74bb9750ca0c9abf5faba3b91a9e141e` (0.4.4, no version change) so the installed recorder adopts storage made before the Apache-2.0 relicense and accepts its own storage after upgrade. The pair is recorded in `docs/release-lockstep/downstream-pins.md`. This changes the Station source pin only and makes no new release claim.
+
 - **2026-12-08.** build(installer): move all 22 module `source_commit` pins in `installer/modules.json` and `config/suite-state.json` from the Phase 1 commits to each module repo's Phase 2 default-branch commit, and move the pinned Core package version from `1.3.0.dev2` to `1.3.0.dev3`. No module package version changes, and Townlight Station stays at `15a8c3b35f2c` (0.4.4). The exact old -> new pairs are recorded in `docs/release-lockstep/downstream-pins.md`. This changes the source pins and the Core package version they require only and makes no new release claim.
 
 - **2026-12-03.** build(installer): move all 23 module `source_commit` pins in `installer/modules.json` and `config/suite-state.json` off the pre-Phase-1 commits, whose package metadata still declared AGPL-3.0-only, to each module repo's current Apache-2.0 default-branch commit. Pinned package versions otherwise match the new commits; Townlight Station advances from 0.4.0 to 0.4.4. The exact old -> new pairs are recorded in `docs/release-lockstep/downstream-pins.md`. This changes the source pins and the license state they carry only and makes no new release claim.

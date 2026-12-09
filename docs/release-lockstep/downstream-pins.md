@@ -1,5 +1,16 @@
 # Downstream Pin Lockstep Record
 
+## December 9, 2026 — Station recorder storage source-pin refresh
+
+The Townlight Station `source_commit` pin in `installer/modules.json` and
+`config/suite-state.json` moves from
+`15a8c3b35f2c6b1afe58e5cff86cfc2d116772c3` to
+`9ba1aa3d74bb9750ca0c9abf5faba3b91a9e141e` (0.4.4, no version change). The new
+pin adopts the recorder storage fix made before the Apache-2.0 relicense, which
+lets an upgraded Station accept its own storage. No module package version
+changes. No module release, signing, tag or publication is performed, and no
+new release claim is made.
+
 ## December 8, 2026 — Phase 2 installer source-pin refresh
 
 All 22 module `source_commit` pins in `installer/modules.json` and

@@ -1025,7 +1025,7 @@
         "release_artifacts"
       ],
       "current_version": "0.4.4",
-      "source_commit": "15a8c3b35f2c6b1afe58e5cff86cfc2d116772c3",
+      "source_commit": "9ba1aa3d74bb9750ca0c9abf5faba3b91a9e141e",
       "routes": [
         {
           "id": "station-operator",
