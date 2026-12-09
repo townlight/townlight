@@ -3945,8 +3945,19 @@ fn support_bundle_action(
     })
 }
 
-fn health_action(service_id: Option<&str>) -> Result<SupervisorActionResult, String> {
-    health_action_excluding(service_id, &[])
+/// Mark an accepted all-services result so a deferred local AI reads as
+/// deferred rather than as a silently missing service.
+fn note_deferred_model_runtime(
+    mut result: SupervisorActionResult,
+    deferred: bool,
+) -> SupervisorActionResult {
+    if deferred && result.accepted {
+        result.message = format!(
+            "{} The local AI model runtime is deferred, so it was not started.",
+            result.message
+        );
+    }
+    result
 }
 
 /// Health over the selected services, ignoring services the caller deliberately
@@ -4600,24 +4611,53 @@ fn supervisor_action_under_gate(
         return Err(format!("Unsupported supervisor action: {action}"));
     }
 
+    // A deferred local AI takes the bundled model runtime out of every
+    // start-all, install-all, repair-all and health-all action, exactly as
+    // first-run bootstrap does. An explicit model-runtime request is untouched.
+    let deferred_all = service_id.is_none()
+        && matches!(action, "install" | "repair" | "start" | "health")
+        && crate::first_run::local_ai_deferred();
+
     match action {
         "install" => {
-            let services = target_services(&manifest, service_id)?;
+            let services = match service_id {
+                Some(_) => target_services(&manifest, service_id)?,
+                None => bootstrap_services(&manifest, deferred_all),
+            };
             install_or_repair(action, &manifest, &services)
         }
         "repair" => {
-            let services = target_services_with_start_dependencies(&manifest, service_id)?;
-            repair_services(&manifest, &services)
+            let services = match service_id {
+                Some(_) => target_services_with_start_dependencies(&manifest, service_id)?,
+                None => bootstrap_services(&manifest, deferred_all),
+            };
+            Ok(note_deferred_model_runtime(
+                repair_services(&manifest, &services)?,
+                deferred_all,
+            ))
         }
         "start" => {
-            let services = target_services_with_start_dependencies(&manifest, service_id)?;
-            start_services(&services, false)
+            let services = match service_id {
+                Some(_) => target_services_with_start_dependencies(&manifest, service_id)?,
+                None => bootstrap_services(&manifest, deferred_all),
+            };
+            Ok(note_deferred_model_runtime(
+                start_services(&services, false)?,
+                deferred_all,
+            ))
         }
         "stop" => {
             let services = target_services(&manifest, service_id)?;
             stop_services(&services)
         }
-        "health" => health_action(service_id),
+        "health" => {
+            let excluded: &[&str] = if deferred_all {
+                &["model-runtime"]
+            } else {
+                &[]
+            };
+            health_action_excluding(service_id, excluded)
+        }
         "logs" => {
             let services = target_services(&manifest, service_id)?;
             log_action(&services)
@@ -4671,6 +4711,104 @@ mod tests {
         assert!(!deferred_payloads.contains(&"ollama-runtime"));
         assert!(deferred_payloads.contains(&"cpython-services"));
         assert!(deferred_payloads.contains(&"postgres-17-pgvector"));
+    }
+
+    /// A two-service manifest where the only startable service is file-storage,
+    /// so a start-all only succeeds when the model runtime is left out.
+    fn model_runtime_test_manifest() -> RuntimeManifest {
+        let service = |id: &str, kind: &str, binary: &str| ServiceDefinition {
+            id: id.to_string(),
+            label: id.to_string(),
+            admin_label: id.to_string(),
+            kind: kind.to_string(),
+            required: true,
+            binary: binary.to_string(),
+            args: Vec::new(),
+            health: HealthDefinition::Filesystem {
+                path: format!("{{local_app_data}}/CivicSuite/runtime/never-{id}"),
+            },
+            log_path: format!("{{local_app_data}}/CivicSuite/logs/{id}.log"),
+            next_action: String::new(),
+        };
+        RuntimeManifest {
+            schema_version: 1,
+            profile: "test".to_string(),
+            local_only: true,
+            operator_path: OperatorPath {
+                requires_docker: false,
+                requires_wsl: false,
+                requires_terminal: false,
+            },
+            lifecycle_actions: vec!["start".to_string()],
+            services: vec![
+                service(
+                    "model-runtime",
+                    "ollama",
+                    "Runtime/runtime/ollama/ollama.exe",
+                ),
+                service("file-storage", "file-storage", ""),
+            ],
+        }
+    }
+
+    #[test]
+    fn start_all_with_deferred_local_ai_skips_the_model_runtime_and_accepts() {
+        with_temp_state_dir(|_root| {
+            let manifest = model_runtime_test_manifest();
+            let services = bootstrap_services(&manifest, true);
+            let ids: Vec<&str> = services.iter().map(|service| service.id.as_str()).collect();
+            assert!(!ids.contains(&"model-runtime"));
+            assert!(ids.contains(&"file-storage"));
+
+            let result = start_services(&services, false).expect("start response");
+            assert!(
+                result.accepted,
+                "deferred start-all must accept: {}",
+                result.message
+            );
+            let noted = note_deferred_model_runtime(result, true);
+            assert!(
+                noted.message.contains("deferred"),
+                "deferred model runtime must be reported as deferred: {}",
+                noted.message
+            );
+        });
+    }
+
+    #[test]
+    fn start_all_without_deferred_local_ai_still_requires_the_model_runtime() {
+        with_temp_state_dir(|_root| {
+            let manifest = model_runtime_test_manifest();
+            let services = bootstrap_services(&manifest, false);
+            assert!(services.iter().any(|service| service.id == "model-runtime"));
+
+            let result = start_services(&services, false).expect("start response");
+            assert!(!result.accepted, "missing model runtime must still fail");
+            assert_eq!(result.service_id.as_deref(), Some("model-runtime"));
+            assert_eq!(result.status, "Needs install");
+        });
+    }
+
+    #[test]
+    fn explicit_model_runtime_start_is_unchanged_when_local_ai_is_deferred() {
+        with_temp_state_dir(|root| {
+            fs::create_dir_all(root.join("config")).unwrap();
+            fs::write(
+                root.join("config/first-run-progress.json"),
+                r#"{"local_ai_deferred":true,"completed_step_ids":[],"last_action":null,"last_updated_unix_seconds":0}"#,
+            )
+            .unwrap();
+            assert!(crate::first_run::local_ai_deferred());
+
+            let result = supervisor_action("start", Some("model-runtime"))
+                .expect("explicit start returns a structured response");
+            assert!(
+                !result.accepted,
+                "explicit model runtime start may need install"
+            );
+            assert_eq!(result.service_id.as_deref(), Some("model-runtime"));
+            assert_eq!(result.status, "Needs install");
+        });
     }
 
     #[test]
