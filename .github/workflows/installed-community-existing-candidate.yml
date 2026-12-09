@@ -3,9 +3,17 @@ name: Installed ULE signed candidate
 on:
   workflow_dispatch:
     inputs:
-      signing_run_id:
-        description: Signing workflow run ID
+      candidate_source:
+        description: Where the signed installer comes from
         required: true
+        type: choice
+        options:
+          - private-intake
+          - publication-build
+        default: private-intake
+      signing_run_id:
+        description: Signing workflow run ID (private-intake only)
+        required: false
         type: string
       build_run_id:
         description: Build workflow run ID
@@ -16,12 +24,12 @@ on:
         required: true
         type: string
       intake_sha256:
-        description: Intake SHA-256
-        required: true
+        description: Intake SHA-256 (private-intake only)
+        required: false
         type: string
       unsigned_msi_sha256:
-        description: Unsigned MSI SHA-256
-        required: true
+        description: Unsigned MSI SHA-256 (private-intake only)
+        required: false
         type: string
       msi_sha256:
         description: Signed MSI SHA-256
@@ -39,6 +47,11 @@ on:
           - ule
           - ule-upgrade
         default: ule
+      spine_strict:
+        description: Run the installed app with TOWNLIGHT_SPINE_STRICT=1 and check /health spine
+        required: false
+        type: boolean
+        default: false
       portal_commit:
         description: Portal commit
         required: false
@@ -71,13 +84,37 @@ jobs:
           path: portal-source
           fetch-depth: 0
 
+      - name: Require private-intake signing inputs
+        if: ${{ inputs.candidate_source == 'private-intake' }}
+        shell: pwsh
+        env:
+          ULE_SIGN_RUN: ${{ inputs.signing_run_id }}
+          ULE_INTAKE: ${{ inputs.intake_sha256 }}
+          ULE_UNSIGNED: ${{ inputs.unsigned_msi_sha256 }}
+        run: |
+          foreach ($name in @('ULE_SIGN_RUN', 'ULE_INTAKE', 'ULE_UNSIGNED')) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name, 'Process'))) {
+              throw "$name is required for candidate_source=private-intake."
+            }
+          }
+
       - name: Download signed native payload
+        if: ${{ inputs.candidate_source == 'private-intake' }}
         uses: actions/download-artifact@v4
         with:
           name: signed-native-payload
           run-id: ${{ inputs.signing_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: signed-artifact
+
+      - name: Download publication-signed MSI
+        if: ${{ inputs.candidate_source == 'publication-build' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: townlight-windows-local-msi-SIGNED
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: publication-artifact
 
       - name: Set up Node.js
         uses: actions/setup-node@v6
@@ -121,23 +158,42 @@ jobs:
           ULE_EXE: ${{ inputs.exe_sha256 }}
           ULE_MODE: ${{ inputs.mode }}
           ULE_PORTAL: ${{ inputs.portal_commit }}
+          ULE_CANDIDATE_SOURCE: ${{ inputs.candidate_source }}
+          ULE_SPINE_STRICT: ${{ inputs.spine_strict }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $null = & ./desktop/scripts/verify-ule-build-provenance.ps1 `
-            -BuildRun $env:ULE_BUILD_RUN `
-            -SigningRun $env:ULE_SIGN_RUN `
-            -SourceCommit $env:ULE_SOURCE
-          $verified = & ./desktop/scripts/verify-ule-signed-artifact.ps1 `
-            -SignedArtifactRoot ../signed-artifact `
-            -ExpectedSigningRun $env:ULE_SIGN_RUN `
-            -ExpectedIntakeSha256 $env:ULE_INTAKE `
-            -ExpectedUnsignedMsiSha256 $env:ULE_UNSIGNED `
-            -ExpectedMsiSha256 $env:ULE_MSI `
-            -ExpectedExeSha256 $env:ULE_EXE
+          if ($env:ULE_CANDIDATE_SOURCE -eq 'publication-build') {
+            $verified = & ./desktop/scripts/verify-ule-publication-build.ps1 `
+              -SignedArtifactRoot ../publication-artifact `
+              -BuildRun $env:ULE_BUILD_RUN `
+              -SourceCommit $env:ULE_SOURCE `
+              -ExpectedMsiSha256 $env:ULE_MSI `
+              -ExpectedExeSha256 $env:ULE_EXE
+          } else {
+            foreach ($required in @('ULE_SIGN_RUN', 'ULE_INTAKE', 'ULE_UNSIGNED')) {
+              if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($required, 'Process'))) {
+                throw "$required is required for candidate_source=private-intake."
+              }
+            }
+            $null = & ./desktop/scripts/verify-ule-build-provenance.ps1 `
+              -BuildRun $env:ULE_BUILD_RUN `
+              -SigningRun $env:ULE_SIGN_RUN `
+              -SourceCommit $env:ULE_SOURCE
+            $verified = & ./desktop/scripts/verify-ule-signed-artifact.ps1 `
+              -SignedArtifactRoot ../signed-artifact `
+              -ExpectedSigningRun $env:ULE_SIGN_RUN `
+              -ExpectedIntakeSha256 $env:ULE_INTAKE `
+              -ExpectedUnsignedMsiSha256 $env:ULE_UNSIGNED `
+              -ExpectedMsiSha256 $env:ULE_MSI `
+              -ExpectedExeSha256 $env:ULE_EXE
+          }
           $evidenceRoot = Join-Path $env:RUNNER_TEMP ('installed-ule-' + $env:ULE_MODE)
           New-Item -ItemType Directory -Force -Path $evidenceRoot | Out-Null
           $verified | ConvertTo-Json -Depth 10 | Set-Content -Path (Join-Path $evidenceRoot 'candidate-identity.json') -Encoding utf8
           $maintenanceArgs = @{}
+          if ($env:ULE_SPINE_STRICT -eq 'true') {
+            $maintenanceArgs.SpineStrict = $true
+          }
           if (-not [string]::IsNullOrWhiteSpace($env:ULE_PORTAL)) {
             $maintenanceArgs.PortalCheckout = [System.IO.Path]::GetFullPath((Join-Path (Get-Location) '../portal-source'))
             $maintenanceArgs.ExpectedPortalCommit = $env:ULE_PORTAL

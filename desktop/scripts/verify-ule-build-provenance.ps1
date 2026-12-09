@@ -2,7 +2,10 @@ param(
     [long]$BuildRun,
     [long]$SigningRun,
     [ValidatePattern('^[0-9a-f]{40}$')]
-    [string]$SourceCommit
+    [string]$SourceCommit,
+    # publication-build mode: the signed MSI comes from the build run itself,
+    # so there is no separate signing run to check.
+    [switch]$SigningRunIsBuildRun
 )
 
 $ErrorActionPreference = 'Stop'
@@ -18,15 +21,21 @@ if ($LASTEXITCODE -ne 0 -or
     throw "Build run $BuildRun does not satisfy required build preconditions."
 }
 
-$signing = gh run view $SigningRun --repo townlight/townlight --json status,conclusion,headBranch,workflowName,event | ConvertFrom-Json
+if ($SigningRunIsBuildRun) {
+    if ($SigningRun -ne $BuildRun) {
+        throw 'Publication-build signing run must be the build run itself.'
+    }
+} else {
+    $signing = gh run view $SigningRun --repo townlight/townlight --json status,conclusion,headBranch,workflowName,event | ConvertFrom-Json
 
-if ($LASTEXITCODE -ne 0 -or
-    $signing.status -ne 'completed' -or
-    $signing.conclusion -ne 'success' -or
-    $signing.headBranch -ne 'main' -or
-    $signing.workflowName -ne 'Sign private native payload' -or
-    $signing.event -ne 'workflow_dispatch') {
-    throw "Signing run $SigningRun does not satisfy required signing preconditions."
+    if ($LASTEXITCODE -ne 0 -or
+        $signing.status -ne 'completed' -or
+        $signing.conclusion -ne 'success' -or
+        $signing.headBranch -ne 'main' -or
+        $signing.workflowName -ne 'Sign private native payload' -or
+        $signing.event -ne 'workflow_dispatch') {
+        throw "Signing run $SigningRun does not satisfy required signing preconditions."
+    }
 }
 
 git merge-base --is-ancestor $SourceCommit HEAD

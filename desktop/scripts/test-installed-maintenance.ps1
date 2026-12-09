@@ -6,7 +6,8 @@ param(
   [string]$PortalCheckout,
   [ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedPortalCommit,
   [switch]$UnsignedRecorderCandidate,
-  [ValidatePattern('^[0-9a-f]{64}$')][string]$ExpectedMsiSha256
+  [ValidatePattern('^[0-9a-f]{64}$')][string]$ExpectedMsiSha256,
+  [switch]$SpineStrict
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'installed-foreground-process.ps1')
@@ -16,6 +17,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'installed-ule-reopen.ps1')
 . (Join-Path $PSScriptRoot 'installed-ule-portal-source.ps1')
 . (Join-Path $PSScriptRoot 'ule-preservation.ps1')
+. (Join-Path $PSScriptRoot 'installed-ule-spine.ps1')
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') { throw 'Disposable GitHub-hosted Windows only.' }
 $MsiPath = (Resolve-Path -LiteralPath $MsiPath).Path
 if ($UnsignedRecorderCandidate) {
@@ -250,6 +252,17 @@ function Run-Installed([string]$Phase) {
         fixture_is_acceptance = $false
       }
     }
+    if ($SpineStrict) {
+      # The desktop supervisor spawns the bundled Python runtime with the
+      # inherited process environment plus its own additions (see
+      # desktop/src-tauri/src/supervisor.rs service_environment), so an env var
+      # set here reaches the runtime.
+      $environmentRestore['TOWNLIGHT_SPINE_STRICT'] = [pscustomobject]@{
+        present = Test-Path -LiteralPath 'Env:TOWNLIGHT_SPINE_STRICT'
+        value = [Environment]::GetEnvironmentVariable('TOWNLIGHT_SPINE_STRICT', 'Process')
+      }
+      [Environment]::SetEnvironmentVariable('TOWNLIGHT_SPINE_STRICT', '1', 'Process')
+    }
     $env:TOWNLIGHT_SUPPRESS_OPEN_BROWSER = '1'
     try { $script:ownedApp = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru }
     finally { Remove-Item Env:TOWNLIGHT_SUPPRESS_OPEN_BROWSER }
@@ -277,6 +290,14 @@ function Run-Installed([string]$Phase) {
           $script:ownedApp = Start-UleOwnedDesktop -Exe $exe
           node tests/installed/maintenance.mjs 'ule-recovery' $EvidenceRoot
           if ($LASTEXITCODE -ne 0) { throw 'Installed ule-recovery acceptance failed.' }
+          if ($SpineStrict) {
+            # The ULE cases have passed and the installed app is still running.
+            # Read the runtime's read-only spine record before uninstall.
+            $spineHealth = Get-InstalledSpineHealth
+            $spineHealth | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $EvidenceRoot 'spine-health.json') -Encoding utf8
+            $spineResult = Assert-SpineHealthPayload -Payload $spineHealth
+            $spineResult | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $EvidenceRoot 'spine-health-result.json') -Encoding utf8
+          }
         } else {
           node tests/installed/maintenance.mjs $Phase $EvidenceRoot
           if ($LASTEXITCODE -ne 0) { throw "Installed $Phase acceptance failed." }
