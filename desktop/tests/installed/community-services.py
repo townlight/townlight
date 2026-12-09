@@ -294,7 +294,16 @@ def _write_publication_signing_material(root: Path) -> tuple[Path, Path, Path, s
         serialization.Encoding.PEM,
         serialization.PublicFormat.SubjectPublicKeyInfo,
     ).decode("ascii")
-    _write_json(trust_path, {"keys": {"fixture-2026": public_pem}, "revoked": []})
+    # The manifest key id is Core's rule: the first 16 hex characters of
+    # SHA-256 over the raw public key (townlight_core.audit.checkpoint
+    # _key_id_for_public_key).  A trust map keyed by anything else would
+    # refuse the installed app's manifest as an untrusted key.
+    raw_public = key.public_key().public_bytes(
+        serialization.Encoding.Raw,
+        serialization.PublicFormat.Raw,
+    )
+    key_id = hashlib.sha256(raw_public).hexdigest()[:16]
+    _write_json(trust_path, {"keys": {key_id: public_pem}, "revoked": []})
     return key_path, password_path, trust_path, city_id
 
 
@@ -308,9 +317,10 @@ def _configure_portal_env(
     database_url: str,
     ca_path: Path,
     portal_scheme: str = "http",
-) -> dict[str, str]:
+    require_signed_publications: bool = False,
+) -> tuple[dict[str, str], dict[str, str] | None]:
     secret_key = secrets.token_urlsafe(64)
-    signing_key_path, signing_password_path, _trust_path, city_id = (
+    signing_key_path, signing_password_path, trust_path, city_id = (
         _write_publication_signing_material(root)
     )
     origin = f"{portal_scheme}://127.0.0.1:{portal_port}"
@@ -337,7 +347,24 @@ def _configure_portal_env(
             "PYTHONDONTWRITEBYTECODE": "1",
         }
     )
-    return {
+    portal_trust_state: dict[str, str] | None = None
+    if require_signed_publications:
+        # Strict spine runs make the fixture portal trust exactly the key the
+        # installed app signs with, so an unsigned publication is refused here
+        # just as it is on a real city host.  These two variables are read only
+        # by the portal process (this one); they are deliberately left out of
+        # runtime_environment so the installed app keeps signing, not trusting.
+        os.environ.update(
+            {
+                "TOWNLIGHT_PORTAL_CITY_ID": city_id,
+                "TOWNLIGHT_PORTAL_TRUSTED_KEYS_FILE": str(trust_path),
+            }
+        )
+        portal_trust_state = {
+            "city_id": city_id,
+            "trusted_keys": str(trust_path),
+        }
+    runtime_environment = {
         "TOWNLIGHT_PUBLISHER_PUBLISH_ORIGIN": origin,
         "TOWNLIGHT_PORTAL_PUBLISHER_TOKEN_FILE": str(token_path),
         "TOWNLIGHT_SHARED_STAFF_HOST": "1",
@@ -347,14 +374,120 @@ def _configure_portal_env(
         # Strict spine mode refuses an unsigned outbound publication, so the
         # installed app must be able to sign exactly as a real city host does.
         # Portal-side trust (TOWNLIGHT_PORTAL_CITY_ID and
-        # TOWNLIGHT_PORTAL_TRUSTED_KEYS_FILE) stays unset on purpose: this
-        # fixture must also accept the unsigned fallback of a non-strict run
-        # on a Core that predates signed manifests, and trust configured on the
-        # portal would turn that tolerated fallback into a refusal.
+        # TOWNLIGHT_PORTAL_TRUSTED_KEYS_FILE) is configured only on the portal
+        # process, never through this environment: a non-strict run must keep
+        # accepting the unsigned fallback of an older Core, while a strict run
+        # enables it through --require-signed-publications.
         "TOWNLIGHT_PUBLICATION_SIGNING_KEY_FILE": str(signing_key_path),
         "TOWNLIGHT_PUBLICATION_SIGNING_KEY_PASSWORD_FILE": str(signing_password_path),
         "TOWNLIGHT_CITY_ID": city_id,
     }
+    return runtime_environment, portal_trust_state
+
+
+PUBLICATION_PATH_PREFIX = "/townlight/v1/publications/"
+
+
+def _publication_response(body: bytes) -> dict[str, object]:
+    """Return the small, secret-free part of a publisher receive response."""
+
+    try:
+        parsed = json.loads(body[:2048].decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return {"body_bytes": len(body)}
+    if not isinstance(parsed, dict):
+        return {"body_bytes": len(body)}
+    keep = ("status", "state", "sequence", "digest", "receipt_id", "detail")
+    return {key: parsed[key] for key in keep if key in parsed}
+
+
+class _PortalSpineRecorder:
+    """Write the portal process's own publication-trust result to evidence.
+
+    The portal process is the only place ``portal_trust`` is ever recorded
+    (``portal/website/publication_trust.py``): it runs inside this fixture
+    process, so ``townlight_runtime.spine_status`` here is the portal's own
+    record.  The recorder snapshots that record after every publisher request
+    and after any request once trust is no longer pending, and stores the
+    response receipt so the harness can prove the accepted publication was
+    signed and verified against the trusted key.
+    """
+
+    def __init__(self, application, evidence_path: Path) -> None:
+        self.application = application
+        self.evidence_path = evidence_path
+        self.pid = os.getpid()
+        self._lock = threading.Lock()
+        self._publications: list[dict[str, object]] = []
+        self._last_trust: dict[str, object] | None = None
+
+    @staticmethod
+    def _portal_trust() -> dict[str, object]:
+        try:
+            from townlight_runtime import spine_status
+        except Exception as exc:  # noqa: BLE001 - report why, never assume
+            return {
+                "backend": "unavailable",
+                "reason": (
+                    "townlight_runtime.spine_status is not importable in the "
+                    f"portal process ({type(exc).__name__})"
+                ),
+            }
+        record = spine_status.status().get("portal_trust")
+        return dict(record) if isinstance(record, dict) else {}
+
+    def _write(self) -> None:
+        _write_json(
+            self.evidence_path,
+            {
+                "pid": self.pid,
+                "captured_at": datetime.now(timezone.utc).isoformat(),
+                "portal_trust": self._last_trust,
+                "publications": self._publications[-50:],
+            },
+        )
+
+    def __call__(self, environ, start_response):
+        method = environ.get("REQUEST_METHOD", "")
+        path = environ.get("PATH_INFO", "")
+        is_publication = method == "POST" and path.startswith(PUBLICATION_PATH_PREFIX)
+        captured: dict[str, str] = {}
+
+        def _capture(status, headers, exc_info=None):
+            captured["status"] = status
+            return start_response(status, headers, exc_info)
+
+        iterable = self.application(environ, _capture)
+        body = b""
+        if is_publication:
+            try:
+                body = b"".join(iterable)
+            finally:
+                close = getattr(iterable, "close", None)
+                if close is not None:
+                    close()
+            iterable = [body]
+        trust = self._portal_trust()
+        with self._lock:
+            self._last_trust = trust
+            if is_publication:
+                self._publications.append(
+                    {
+                        "path": path,
+                        "status": captured.get("status", ""),
+                        "manifest_present": bool(
+                            environ.get("HTTP_X_TOWNLIGHT_PUBLICATION_MANIFEST")
+                        ),
+                        "portal_trust": trust,
+                        "response": _publication_response(body),
+                    }
+                )
+            if is_publication or trust.get("backend") not in (None, "pending"):
+                try:
+                    self._write()
+                except OSError:
+                    pass
+        return iterable
 
 
 def main() -> int:
@@ -364,6 +497,21 @@ def main() -> int:
     parser.add_argument("--portal-port", type=int, default=24680)
     parser.add_argument("--portal-scheme", choices=("http", "https"), default="http")
     parser.add_argument("--smtp-port", type=int, default=24681)
+    parser.add_argument(
+        "--require-signed-publications",
+        action="store_true",
+        help=(
+            "configure the fixture portal to trust the installed app's "
+            "publication signing key and refuse unsigned publications"
+        ),
+    )
+    parser.add_argument(
+        "--runtime-services",
+        help=(
+            "directory holding the townlight_runtime package; putting it on "
+            "sys.path lets the portal process record its own portal_trust"
+        ),
+    )
     args = parser.parse_args()
 
     root = Path(args.root)
@@ -403,9 +551,20 @@ def main() -> int:
     )
     _atomic_write(resident_key_path, Fernet.generate_key())
 
-    runtime_environment = _configure_portal_env(
+    runtime_services: Path | None = None
+    if args.runtime_services:
+        candidate = Path(args.runtime_services).resolve()
+        if not (candidate / "townlight_runtime" / "spine_status.py").is_file():
+            parser.error(
+                "--runtime-services must contain townlight_runtime/spine_status.py"
+            )
+        runtime_services = candidate
+        sys.path.insert(0, str(runtime_services))
+
+    runtime_environment, portal_trust_state = _configure_portal_env(
         root, args.portal_port, cert_path, token_path, token_sha_path,
         resident_key_path, database_url, ca_path, args.portal_scheme,
+        require_signed_publications=args.require_signed_publications,
     )
 
     sys.path.insert(0, str(portal_root))
@@ -417,6 +576,10 @@ def main() -> int:
 
     from portal.wsgi import application
     from waitress import create_server
+
+    spine_evidence_path = root / "portal-spine.json"
+    if args.require_signed_publications:
+        application = _PortalSpineRecorder(application, spine_evidence_path)
 
     server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     server_context.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -474,33 +637,36 @@ def main() -> int:
                 application, host=HOST, port=args.portal_port, threads=8
             )
         state_path = root / "fixture-state.json"
-        _write_json(
-            state_path,
-            {
-                "pid": os.getpid(),
-                "root": str(root),
-                "ports": {"portal": args.portal_port, "smtp": args.smtp_port},
-                "portal_scheme": args.portal_scheme,
-                "portal_url": f"{args.portal_scheme}://127.0.0.1:{args.portal_port}",
-                "paths": {
-                    "fixture_state": str(state_path),
-                    "cert": str(cert_path),
-                    "tls_key": str(key_path),
-                    "ca_cert": str(ca_path),
-                    "mail": str(mail_dir),
-                    "portal_database_url": _redact_url(database_url),
-                    "publisher_token": str(token_path),
-                    "publisher_token_sha256": str(token_sha_path),
-                    "resident_key": str(resident_key_path),
-                    "publication_signing_key": str(root / "publication-signing-key.pem"),
-                    "publication_signing_password": str(root / "publication-signing-key.pass"),
-                    "publication_trusted_keys": str(root / "publication-trusted-keys.json"),
-                },
-                "runtime_environment": runtime_environment,
-                "acceptance": False,
-                "note": "Fixture only; actual candidate workflows are required for acceptance.",
+        state: dict[str, object] = {
+            "pid": os.getpid(),
+            "root": str(root),
+            "ports": {"portal": args.portal_port, "smtp": args.smtp_port},
+            "portal_scheme": args.portal_scheme,
+            "portal_url": f"{args.portal_scheme}://127.0.0.1:{args.portal_port}",
+            "paths": {
+                "fixture_state": str(state_path),
+                "cert": str(cert_path),
+                "tls_key": str(key_path),
+                "ca_cert": str(ca_path),
+                "mail": str(mail_dir),
+                "portal_database_url": _redact_url(database_url),
+                "publisher_token": str(token_path),
+                "publisher_token_sha256": str(token_sha_path),
+                "resident_key": str(resident_key_path),
+                "publication_signing_key": str(root / "publication-signing-key.pem"),
+                "publication_signing_password": str(root / "publication-signing-key.pass"),
+                "publication_trusted_keys": str(root / "publication-trusted-keys.json"),
             },
-        )
+            "runtime_environment": runtime_environment,
+            "acceptance": False,
+            "note": "Fixture only; actual candidate workflows are required for acceptance.",
+        }
+        if args.require_signed_publications and portal_trust_state is not None:
+            # The portal process records its own trust decision here; the
+            # harness reads it as the strict-spine portal_trust result.
+            state["paths"]["portal_spine"] = str(spine_evidence_path)
+            state["publication_trust"] = dict(portal_trust_state)
+        _write_json(state_path, state)
         waitress_server.run()
     except KeyboardInterrupt:
         pass

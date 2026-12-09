@@ -132,6 +132,22 @@ jobs:
         run: npm ci
         working-directory: townlight/desktop
 
+      - name: Install Townlight Core for strict portal trust
+        if: ${{ inputs.spine_strict }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The fixture portal verifies signed publication manifests with the
+          # same Townlight Core the installed app signs with.  A strict run
+          # configures portal trust, so the portal process must be able to
+          # import townlight_core.connectors.signed_manifest or every
+          # publication is refused as misconfigured.
+          $config = Get-Content 'townlight/config/suite-state.json' -Raw | ConvertFrom-Json
+          $coreRef = $config.modules.core.installer.source_commit
+          if ($coreRef -notmatch '^[0-9a-f]{40}$') { throw 'Suite state has no Townlight Core source commit.' }
+          python -m pip install "git+https://github.com/townlight/core.git@$coreRef"
+          python -c "from townlight_core.connectors import signed_manifest; print('Townlight Core signed manifests: ' + signed_manifest.PUBLICATION_MANIFEST_FORMAT)"
+
       - name: Install portal locked dependencies
         run: pip install --require-hashes -r requirements.lock
         working-directory: townlight/portal

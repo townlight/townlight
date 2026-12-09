@@ -11,6 +11,11 @@
     backend reports {"backend":"pending","reason":"not selected yet"} and must
     fail the run by name.
 
+    ``portal_trust`` is the exception: it is recorded only inside the portal
+    process, never in the installed runtime, so it is supplied separately from
+    the fixture portal's own record (portal-spine.json) and a missing record
+    fails the run.
+
     The functions are dot-sourced by test-installed-maintenance.ps1 and by the
     unit test.
 #>
@@ -42,7 +47,10 @@ function Get-InstalledSpineHealth {
 
 function Assert-SpineHealthPayload {
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Payload)
+    param(
+        [Parameter(Mandatory)]$Payload,
+        $PortalRecord
+    )
     $spine = $Payload.spine
     if ($null -eq $spine) {
         throw 'Runtime /health payload has no spine field.'
@@ -51,12 +59,13 @@ function Assert-SpineHealthPayload {
         throw 'Runtime spine.strict is not true; TOWNLIGHT_SPINE_STRICT=1 did not reach the runtime.'
     }
 
+    # Every runtime-owned scope.  portal_trust is recorded only by the portal
+    # process, so it is checked from its own record below, not from /health.
     $expected = [ordered]@{
         'library'             = 'postgres'
         'elections'           = 'postgres'
         'utilities'           = 'postgres'
         'sessions'            = 'durable'
-        'portal_trust'        = 'signed'
         'publication_signing' = 'signed'
         'publisher_handoff'   = 'postgres'
     }
@@ -65,7 +74,7 @@ function Assert-SpineHealthPayload {
     foreach ($name in @('library', 'elections', 'utilities')) {
         $entries[$name] = $spine.departments.$name
     }
-    foreach ($name in @('sessions', 'portal_trust', 'publication_signing', 'publisher_handoff')) {
+    foreach ($name in @('sessions', 'publication_signing', 'publisher_handoff')) {
         $entries[$name] = $spine.$name
     }
 
@@ -87,6 +96,27 @@ function Assert-SpineHealthPayload {
         }
     }
 
+    $portalTrust = $null
+    if ($null -eq $PortalRecord) {
+        $failures.Add('portal_trust is missing: the fixture portal recorded no portal_trust result (portal-spine.json was absent)')
+    } else {
+        $portalTrust = $PortalRecord.portal_trust
+        if ($null -eq $portalTrust) {
+            $failures.Add('portal_trust is missing from the fixture portal record')
+        } else {
+            $portalBackend = [string]$portalTrust.backend
+            if ($portalBackend -ne 'signed') {
+                $reason = [string]$portalTrust.reason
+                $lastDetail = ''
+                $publications = @($PortalRecord.publications)
+                if ($publications.Count -gt 0 -and $publications[-1].response -and $publications[-1].response.detail) {
+                    $lastDetail = "; last publication response: $($publications[-1].response.detail)"
+                }
+                $failures.Add("portal_trust uses backend '$portalBackend' in the portal process, expected 'signed'$(if ($reason) { ": $reason" })$lastDetail")
+            }
+        }
+    }
+
     if ($failures.Count -gt 0) {
         throw ('Strict spine health failed: ' + ($failures -join '; ') + '.')
     }
@@ -95,5 +125,10 @@ function Assert-SpineHealthPayload {
         passed = $true
         strict = $true
         scopes = $expected
+        portal_trust = [ordered]@{
+            backend = [string]$portalTrust.backend
+            reason = [string]$portalTrust.reason
+            source = 'fixture portal process record'
+        }
     }
 }

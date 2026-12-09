@@ -82,7 +82,7 @@ function Assert-CommunityTestTools([string]$Python) {
     if ($LASTEXITCODE -ne 0) { throw 'Community acceptance requires aiosmtpd and the portal test tools installed for the selected Python.' }
   } finally { Pop-Location }
 }
-function Start-CommunityFixture([string]$Python) {
+function Start-CommunityFixture([string]$Python, [switch]$RequireSignedPublications) {
   $fixtureRoot = Join-Path $EvidenceRoot 'community-fixture'
   New-Item -ItemType Directory -Force -Path $fixtureRoot | Out-Null
   $portalRoot = $script:communityPortalRoot
@@ -97,6 +97,13 @@ function Start-CommunityFixture([string]$Python) {
   $stdout = Join-Path $EvidenceRoot 'community-fixture.stdout.log'
   $stderr = Join-Path $EvidenceRoot 'community-fixture.stderr.log'
   $arguments = @(('"'+$scriptPath+'"'),'--root',('"'+$fixtureRoot+'"'),'--portal-root',('"'+$portalRoot+'"'),'--portal-scheme','https','--portal-port',[string]$portalPort,'--smtp-port',[string]$smtpPort)
+  if ($RequireSignedPublications) {
+    # The portal process records its own portal_trust through spine_status, so
+    # only strict runs put the runtime package on its path.
+    $runtimeServices = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\runtime\python-services'))
+    if (-not (Test-Path -LiteralPath (Join-Path $runtimeServices 'townlight_runtime\spine_status.py') -PathType Leaf)) { throw "Runtime services path is absent: $runtimeServices" }
+    $arguments += @('--runtime-services',('"'+$runtimeServices+'"'),'--require-signed-publications')
+  }
   $process = Start-Process -FilePath $Python -ArgumentList $arguments -WorkingDirectory $repo -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
   return [pscustomobject]@{
     Process = $process
@@ -104,6 +111,7 @@ function Start-CommunityFixture([string]$Python) {
     PortalPort = $portalPort
     SmtpPort = $smtpPort
     StatePath = Join-Path $fixtureRoot 'fixture-state.json'
+    SpineEvidencePath = Join-Path $fixtureRoot 'portal-spine.json'
     OwnedCertificate = $null
   }
 }
@@ -239,7 +247,7 @@ function Run-Installed([string]$Phase) {
     if ($Phase -in @('community','ule','ule-upgrade') -or ($Phase -eq 'seed' -and $env:TOWNLIGHT_ULE_UPGRADE_SEED -eq '1')) {
       $python = Resolve-CommunityPython
       Assert-CommunityTestTools $python
-      $fixture = Start-CommunityFixture $python
+      $fixture = Start-CommunityFixture $python -RequireSignedPublications:$SpineStrict
       $fixtureState = Wait-CommunityFixture $fixture
       Set-CommunityRuntimeEnvironment $fixture $fixtureState $environmentRestore
       $script:communityFixture = [ordered]@{
@@ -296,8 +304,23 @@ function Run-Installed([string]$Phase) {
             # Read the runtime's read-only spine record before uninstall.
             $spineHealth = Get-InstalledSpineHealth
             $spineHealth | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $EvidenceRoot 'spine-health.json') -Encoding utf8
-            $spineResult = Assert-SpineHealthPayload -Payload $spineHealth
-            $spineResult | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $EvidenceRoot 'spine-health-result.json') -Encoding utf8
+
+            # portal_trust is recorded only inside the fixture portal process,
+            # so read its own record (portal-spine.json).  An absent file is
+            # passed through as $null and fails the assertion by name.
+            $portalRecord = $null
+            if (Test-Path -LiteralPath $fixture.SpineEvidencePath -PathType Leaf) {
+              $portalRecord = Get-Content -LiteralPath $fixture.SpineEvidencePath -Raw | ConvertFrom-Json
+              Copy-Item -LiteralPath $fixture.SpineEvidencePath -Destination (Join-Path $EvidenceRoot 'portal-spine.json') -Force
+            } else {
+              Write-Host "Spine strict: the fixture portal wrote no portal record at $($fixture.SpineEvidencePath)."
+            }
+            $spineResult = Assert-SpineHealthPayload -Payload $spineHealth -PortalRecord $portalRecord
+            [ordered]@{
+              runtime_spine = $spineHealth
+              portal_record = $portalRecord
+              result = $spineResult
+            } | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $EvidenceRoot 'spine-health-result.json') -Encoding utf8
           }
         } else {
           node tests/installed/maintenance.mjs $Phase $EvidenceRoot
