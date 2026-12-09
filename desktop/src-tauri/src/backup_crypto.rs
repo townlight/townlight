@@ -443,6 +443,20 @@ fn replace_file_with(
     }
 }
 
+/// Clears the Windows read-only attribute on `path` when it is set. The backup
+/// copy inherits the source file's attributes through `fs::copy`, and Windows
+/// refuses to replace a read-only destination with ERROR_ACCESS_DENIED. This
+/// only ever runs on the copy inside the backup folder, never on the live file.
+#[cfg(windows)]
+fn clear_readonly_attribute(path: &Path) -> io::Result<()> {
+    let mut permissions = fs::metadata(path)?.permissions();
+    if permissions.readonly() {
+        permissions.set_readonly(false);
+        fs::set_permissions(path, permissions)?;
+    }
+    Ok(())
+}
+
 /// Replaces `dest` with `temp`. Windows retries the transient hold-open errors
 /// with bounded backoff; every other host tries the rename once.
 fn replace_file(temp: &Path, dest: &Path) -> io::Result<()> {
@@ -643,6 +657,16 @@ pub fn encrypt_file(key: &BackupKey, relative_path: &str, path: &Path) -> Result
     }
     // Close the source before replacing it so the rename works on every host.
     drop(reader);
+    // A read-only live file (Records activation marks city-work.json read-only)
+    // is copied with that attribute, and Windows refuses to replace it.
+    #[cfg(windows)]
+    if let Err(error) = clear_readonly_attribute(path) {
+        let _ = fs::remove_file(&temp);
+        return Err(format!(
+            "Could not replace {} after encryption: {error}",
+            path.display()
+        ));
+    }
     replace_file(&temp, path).map_err(|error| {
         let _ = fs::remove_file(&temp);
         format!(
@@ -834,6 +858,57 @@ mod tests {
         assert_ne!(fs::read(&source).expect("ciphertext"), b"agenda packet");
         decrypt_file(&key, "plain.txt", &source, &restored).expect("decrypt");
         assert_eq!(fs::read(&restored).expect("plaintext"), b"agenda packet");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Records activation marks the live `city-work.json` read-only. The backup
+    /// copy inherits that attribute, so `encrypt_file` must still replace it.
+    #[cfg(windows)]
+    #[test]
+    fn backup_crypto_encrypts_a_read_only_backup_copy() {
+        let key = generate_key().expect("key");
+        let dir = std::env::temp_dir().join(format!(
+            "townlight-backup-crypto-readonly-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("dir");
+        let live = dir.join("city-work.json");
+        let copy = dir.join("backup").join("city-work.json");
+        fs::create_dir_all(copy.parent().expect("copy parent")).expect("backup dir");
+        fs::write(&live, br#"{"schema_version":1}"#).expect("write live");
+        let mut permissions = fs::metadata(&live).expect("live metadata").permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&live, permissions).expect("mark live read-only");
+
+        // The backup's copy step inherits the read-only attribute.
+        fs::copy(&live, &copy).expect("copy");
+        assert!(
+            fs::metadata(&copy)
+                .expect("copy metadata")
+                .permissions()
+                .readonly(),
+            "the copied file must start read-only to reproduce the failure"
+        );
+
+        encrypt_file(&key, "Data/workflows/city-work.json", &copy).expect("encrypt read-only copy");
+        assert!(
+            !fs::metadata(&copy)
+                .expect("copy metadata")
+                .permissions()
+                .readonly(),
+            "the encrypted backup copy must no longer be read-only"
+        );
+        let restored = dir.join("restored.json");
+        decrypt_file(&key, "Data/workflows/city-work.json", &copy, &restored).expect("decrypt");
+        assert_eq!(
+            fs::read(&restored).expect("plaintext"),
+            br#"{"schema_version":1}"#
+        );
+
+        let mut permissions = fs::metadata(&live).expect("live metadata").permissions();
+        permissions.set_readonly(false);
+        fs::set_permissions(&live, permissions).expect("clear live read-only");
         let _ = fs::remove_dir_all(&dir);
     }
 
