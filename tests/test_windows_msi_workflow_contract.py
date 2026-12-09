@@ -57,6 +57,41 @@ def test_checkout_pins_match_the_accepted_installer_source(module_id: str, repos
             assert f"ref: {expected_pin}" in checkout_inputs, path.name
 
 
+def test_postgis_bundle_is_cached_with_the_pinned_hash() -> None:
+    workflow = _read(BUILD_WORKFLOW)
+    sources = json.loads(_read(ROOT / "desktop" / "runtime" / "windows-runtime-sources.json"))
+    postgis = sources["sources"]["postgis"]
+    expected_sha256 = postgis["download_sha256"]
+    zip_name = postgis["download_url"].rsplit("/", 1)[-1]
+    assert zip_name == "postgis-bundle-pg17-3.6.2x64.zip"
+    # Every job that prepares the runtime payload must restore the bundle first.
+    jobs = {
+        "windows-local-msi": workflow.split("  windows-local-msi:", 1)[1].split(
+            "\n  desktop-townlight_core-integration:", 1
+        )[0],
+        "desktop-townlight_core-integration": workflow.split(
+            "  desktop-townlight_core-integration:", 1
+        )[1].split("\n  windows-msi-lifecycle:", 1)[0],
+    }
+    for job, body in jobs.items():
+        assert "npm run prepare-runtime-payload" in body, job
+        cache_step = body.split("- name: Restore the hash-pinned PostGIS bundle", 1)
+        assert len(cache_step) == 2, f"{job} does not restore the PostGIS bundle cache"
+        restore = cache_step[1].split("\n      - ", 1)[0]
+        assert "uses: actions/cache@" in restore
+        assert "path: townlight/.runtime-cache/windows-local-1.0/" + zip_name in restore
+        key = re.search(r"key:\s*(\S+)", restore).group(1)
+        assert key == f"postgis-bundle-pg17-3.6.2x64-{expected_sha256}", (
+            f"{job} cache key must carry the windows-runtime-sources.json sha256"
+        )
+        # The cache step must precede the prepare step, and the download stays as
+        # the miss fallback (only the zip is cached, never the expanded folder).
+        assert body.index("- name: Restore the hash-pinned PostGIS bundle") < body.index(
+            "npm run prepare-runtime-payload"
+        ), job
+        assert "restore-keys" not in restore, f"{job} must not fall back to a stale key"
+
+
 def test_planning_candidate_pins_are_explicit_and_confined_to_development() -> None:
     import re
 
