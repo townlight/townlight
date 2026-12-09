@@ -1120,6 +1120,8 @@ As of 2026-12-03, every module `source_commit` in `installer/modules.json` point
 
 As of 2026-12-08, all 22 module `source_commit` pins move from the Phase 1 commits to each repo's Phase 2 default-branch commit, and the pinned Core package version moves from `1.3.0.dev2` to `1.3.0.dev3`. No module package version changes, and Townlight Station stays at `15a8c3b35f2c` (0.4.4). The exact old -> new pairs are recorded in `docs/release-lockstep/downstream-pins.md`.
 
+As of 2026-12-09, the Townlight Station `source_commit` pin in `installer/modules.json` and `config/suite-state.json` moves from `15a8c3b35f2c6b1afe58e5cff86cfc2d116772c3` to `9ba1aa3d74bb9750ca0c9abf5faba3b91a9e141e` (0.4.4, no version change) to adopt the recorder storage fix made before the Apache-2.0 relicense. The pair is recorded in `docs/release-lockstep/downstream-pins.md`. This changes the Station source pin only and makes no new release claim.
+
 As of 2026-08-20, the active release lane is the Townlight Records beta candidate: Townlight Core 1.2.1 plus Records 1.7.3, Notice 0.2.0, and Access 0.4.0. The exact candidate sources below are pinned in `installer/modules.json`. This is an unsigned, non-publishable candidate until the separate main-only signing and signed clean-machine publication gates pass.
 
 The suite launcher currently records local browser/runtime session state for installed services. That shared launcher session is an operator orientation and QA surface, not a completed municipal SSO, identity-federation, or managed cloud-session claim.
