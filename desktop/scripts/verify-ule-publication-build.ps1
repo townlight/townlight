@@ -26,10 +26,6 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-$script:BuildRepo = 'townlight/townlight'
-$script:BuildWorkflow = 'desktop-windows-msi'
-$script:SignMsiStep = 'Sign MSI (Azure Trusted Signing)'
-
 function Assert-PublicationMsiIdentity {
     [CmdletBinding()]
     param(
@@ -145,29 +141,6 @@ function Invoke-UlePublicationBuildVerification {
         -SigningRun $BuildRun `
         -SourceCommit $SourceCommit `
         -SigningRunIsBuildRun
-
-    $build = gh run view $BuildRun --repo $script:BuildRepo --json headBranch,status,conclusion,workflowName,event | ConvertFrom-Json
-    if ($LASTEXITCODE -ne 0 -or
-        $build.status -ne 'completed' -or
-        $build.conclusion -ne 'success' -or
-        $build.headBranch -ne 'main' -or
-        $build.workflowName -ne $script:BuildWorkflow -or
-        $build.event -ne 'workflow_dispatch') {
-        throw "Build run $BuildRun does not satisfy required publication-build preconditions."
-    }
-
-    $jobs = gh run view $BuildRun --repo $script:BuildRepo --json jobs | ConvertFrom-Json
-    if ($LASTEXITCODE -ne 0) {
-        throw "Unable to read the jobs of build run $BuildRun."
-    }
-    $msiJob = @($jobs.jobs | Where-Object { $_.name -eq 'build Windows Local MSI' })
-    if ($msiJob.Count -ne 1) {
-        throw "Build run $BuildRun has no single windows-local-msi job."
-    }
-    $signSteps = @($msiJob[0].steps | Where-Object { $_.name -eq $script:SignMsiStep })
-    if ($signSteps.Count -ne 1 -or $signSteps[0].conclusion -ne 'success') {
-        throw "Build run $BuildRun did not run '$($script:SignMsiStep)' successfully; the MSI was not publication-signed."
-    }
 
     $artifactRoot = (Resolve-Path -LiteralPath $SignedArtifactRoot).ProviderPath
     $msi = Assert-PublicationMsiIdentity -ArtifactRoot $artifactRoot -ExpectedMsiSha256 $ExpectedMsiSha256
