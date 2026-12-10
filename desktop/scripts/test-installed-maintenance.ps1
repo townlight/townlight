@@ -300,12 +300,13 @@ function Run-Installed([string]$Phase) {
           node tests/installed/maintenance.mjs 'ule-recovery' $EvidenceRoot
           if ($LASTEXITCODE -ne 0) { throw 'Installed ule-recovery acceptance failed.' }
           if ($SpineStrict) {
-            # ule-hosted-recovery.mjs reads the runtime's spine record while the
-            # restored services are ready, then stops them, so /health is no
-            # longer served here.  Use the record it saved.
+            # ule-hosted-run.mjs saved the runtime's spine record from the
+            # process that ran the ULE publications (publication scopes are
+            # recorded in memory on first publish), and recovery has since
+            # stopped the services, so /health is no longer served here.
             $spineHealthPath = Join-Path $EvidenceRoot 'spine-health.json'
             if (-not (Test-Path -LiteralPath $spineHealthPath -PathType Leaf)) {
-              throw "Strict spine health failed: ule-recovery saved no runtime spine record at $spineHealthPath."
+              throw "Strict spine health failed: the ULE run saved no runtime spine record at $spineHealthPath."
             }
             $spineHealth = Get-Content -LiteralPath $spineHealthPath -Raw | ConvertFrom-Json
 
