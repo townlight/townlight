@@ -300,10 +300,14 @@ function Run-Installed([string]$Phase) {
           node tests/installed/maintenance.mjs 'ule-recovery' $EvidenceRoot
           if ($LASTEXITCODE -ne 0) { throw 'Installed ule-recovery acceptance failed.' }
           if ($SpineStrict) {
-            # The ULE cases have passed and the installed app is still running.
-            # Read the runtime's read-only spine record before uninstall.
-            $spineHealth = Get-InstalledSpineHealth
-            $spineHealth | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $EvidenceRoot 'spine-health.json') -Encoding utf8
+            # ule-hosted-recovery.mjs reads the runtime's spine record while the
+            # restored services are ready, then stops them, so /health is no
+            # longer served here.  Use the record it saved.
+            $spineHealthPath = Join-Path $EvidenceRoot 'spine-health.json'
+            if (-not (Test-Path -LiteralPath $spineHealthPath -PathType Leaf)) {
+              throw "Strict spine health failed: ule-recovery saved no runtime spine record at $spineHealthPath."
+            }
+            $spineHealth = Get-Content -LiteralPath $spineHealthPath -Raw | ConvertFrom-Json
 
             # portal_trust is recorded only inside the fixture portal process,
             # so read its own record (portal-spine.json).  An absent file is
