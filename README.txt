@@ -1,6 +1,6 @@
-## Townlight for Windows 1.11.0.1
+## Townlight for Windows 1.12.0.1
 
-Townlight Windows 1.11.0.1 is a signed public beta, desktop build 1.11.0-1, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows.
+Townlight Windows 1.12.0.1 is a signed public beta, desktop build 1.12.0-1, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows.
 
 - **Utilities** sends a cited policy reply to the original 311 case and resident tracker.
 - **Library** publishes approved program announcements through Communications and links the archived revision in Records.
@@ -8,7 +8,7 @@ Townlight Windows 1.11.0.1 is a signed public beta, desktop build 1.11.0-1, with
 
 Named staff permissions, a configured HTTPS portal, SMTP, Records, and host services are required. See the [Utilities, Library, and Elections operator guide](docs/windows-utilities-library-elections.md) and the [311, Communications, and Parks operator guide](docs/windows-311-communications-parks.md).
 
-[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.11.0.1/Townlight-Windows-x64-1.11.0.1.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.11.0.1) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.11.0.1/ACCEPTANCE-Windows-1.11.0.1.md)
+[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/Townlight-Windows-x64-1.12.0.1.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.12.0.1) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/ACCEPTANCE-Windows-1.12.0.1.md)
 
 <p align="center">
   <picture>
@@ -17,9 +17,9 @@ Named staff permissions, a configured HTTPS portal, SMTP, Records, and host serv
   </picture>
 </p>
 
-[Download Windows beta 1.11.0.1](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.11.0.1/Townlight-Windows-x64-1.11.0.1.msi) · [Public announcement](https://townlight.github.io/announcement.html) · [Support and feedback](https://townlight.github.io/support.html) · [Maintainer handoff](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.11.0.1/HANDOFF-Windows-1.11.0.1.md)
+[Download Windows beta 1.12.0.1](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/Townlight-Windows-x64-1.12.0.1.msi) · [Public announcement](https://townlight.github.io/announcement.html) · [Support and feedback](https://townlight.github.io/support.html) · [Maintainer handoff](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/HANDOFF-Windows-1.12.0.1.md)
 
-Windows x64 Beta 1 · MSI 1.11.0.1
+Windows x64 Beta 1 · MSI 1.12.0.1
 
 Windows 1.8.1.1 adds shared meeting imports for 31 source families, with 34 supported source/format pairs. Installed Windows Sandbox checks exercised preview, save and durable readback using public captures and fixtures, plus the documented Townlight handoffs. These checks do not establish automatic discovery on every live portal or a complete retest of every module.
 
@@ -59,14 +59,14 @@ Staff should start with First run and Connected workflows. Administrators should
 | Identity | Value |
 |---|---|
 | Public documentation identity | Townlight Beta 1 |
-| Windows MSI version | 1.11.0.1 |
-| Native desktop source version | 1.11.0-1 |
-| Released artifact identity | [SHA-256 checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.11.0.1/SHA256SUMS-Windows-1.11.0.1.txt) and [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.11.0.1/ACCEPTANCE-Windows-1.11.0.1.md) |
-| Corresponding source | [Windows x64 beta release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.11.0.1) |
+| Windows MSI version | 1.12.0.1 |
+| Native desktop source version | 1.12.0-1 |
+| Released artifact identity | [SHA-256 checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/SHA256SUMS-Windows-1.12.0.1.txt) and [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/ACCEPTANCE-Windows-1.12.0.1.md) |
+| Corresponding source | [Windows x64 beta release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.12.0.1) |
 | Current owned software license | Apache-2.0 (code); CC BY 4.0 (documents) |
-| Supported acceptance profile | Signed hosted fresh workflows and backup/restore, plus scoped two-PC verification. |
+| Supported acceptance profile | Hosted fresh and upgrade workflows with backup and recovery on a signed pre-release build; two-PC acceptance not repeated for 1.12.0.1. |
 
-A hosted fresh exercise observed all three products plus backup and restore. A follow-up on two physical Windows PCs passed Utilities, Library publication after desktop exit and readback after reopening, and Elections publication and correction. It also verified backup and restore and read the restored records from the workstation. See release/ACCEPTANCE-Windows-1.11.0.1-two-pc.md. The signed upgrade from 1.10.0.1 retained city records and passed Library and Elections publication. Final uninstall preserved all 3,601 tracked city data and configuration files. See release/ACCEPTANCE-Windows-1.11.0.1-hosted-upgrade.md.
+Windows 1.12.0.1 keeps Utilities, Library, and Elections records, their handoffs to other products, and staff sign-in sessions in the city's PostgreSQL database. Website publications are queued for the portal in the same database. When a publication signing key is configured, they carry a signature, and a portal set up with the city's trusted keys refuses publications without a valid one. Before release, two hosted runs used a signed pre-release build: a [fresh installation](https://github.com/townlight/townlight/actions/runs/48582615181) and an [upgrade from signed 1.10.0.1](https://github.com/townlight/townlight/actions/runs/48582635795). Both passed the Utilities, Library, and Elections workflows, website publication, backup, and recovery, and both confirmed the database storage and, with signing keys configured for the test, signed publications. An upgrade from 1.11.0.1, two-PC acceptance, and long Station live recording were not checked for 1.12.0.1. Earlier results apply only to their own release; see release/ACCEPTANCE-Windows-1.11.0.1-two-pc.md.
 
 ### Component versions
 
@@ -99,14 +99,14 @@ A hosted fresh exercise observed all three products plus backup and restore. A f
 
 ## First run
 
-See the [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.11.0.1/ACCEPTANCE-Windows-1.11.0.1.md) for the exact installed checks and their scope.
+See the [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/ACCEPTANCE-Windows-1.12.0.1.md) for the exact installed checks and their scope.
 
 ### Fresh installation
 
-Run the signed Windows 1.11.0.1 MSI and use an empty database and a new Townlight profile for first run.
+Run the signed Windows 1.12.0.1 MSI and use an empty database and a new Townlight profile for first run.
 
-1. Download the signed MSI, corresponding source, and checksums from the [Windows x64 beta 1.11.0.1](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.11.0.1) release.
-2. Verify the MSI hash and Authenticode publisher before installation. See the [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.11.0.1/ACCEPTANCE-Windows-1.11.0.1.md) for the tested setup.
+1. Download the signed MSI, corresponding source, and checksums from the [Windows x64 beta 1.12.0.1](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.12.0.1) release.
+2. Verify the MSI hash and Authenticode publisher before installation. See the [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/ACCEPTANCE-Windows-1.12.0.1.md) for the tested setup.
 3. Launch Townlight under the intended Windows account and choose storage folders. In setup, choose the full bundled profile labeled **Townlight Inspections candidate**. See [component versions](#component-versions) for its workspaces.
 4.  Enter the city profile, time zone and contacts. Create the first named local administrator, sign in and choose protected backup storage. **Continue without local AI** is valid for the deterministic workflows.
 5.  Select **Run Health Check**, then choose **Finish setup**; in System Health, if **Prepare Records** appears, choose it and follow its prompts, otherwise skip it.
@@ -115,7 +115,7 @@ Run the signed Windows 1.11.0.1 MSI and use an empty database and a new Townligh
 
 ### Existing installation
 
-**Evaluating an upgrade.** For an existing city, make and verify a backup before testing an upgrade. The signed upgrade from 1.10.0.1 verified retained data, Library, and Elections publication and correction. Uninstall preserved the tracked city data and configuration. See release/ACCEPTANCE-Windows-1.11.0.1-hosted-upgrade.md. Use an isolated copy for evaluation.
+**Evaluating an upgrade.** For an existing city, make and verify a backup before testing an upgrade. This release installs over Windows 1.11.0.1; that upgrade was not checked before release. A hosted run upgraded signed 1.10.0.1 to a signed pre-release build and passed the Utilities, Library, and Elections workflows, backup, and recovery. Uninstall preservation was last checked for 1.11.0.1; see release/ACCEPTANCE-Windows-1.11.0.1-hosted-upgrade.md. Use an isolated copy for evaluation.
 
 ## Daily workflow
 
@@ -297,11 +297,11 @@ This write requires Meetings to be enabled and the signed-in staff role to permi
 
 ### Complete technical contract
 
-The [Suite API catalogue](https://townlight.github.io/api/suite.html) and [Suite API JSON](https://townlight.github.io/api/suite-openapi.json) describe the historical Windows 1.8.2.1 schema. For the current department workflows, use the [Windows 1.11.0.1 operator guide](docs/windows-utilities-library-elections.md), the [shared staff guide](docs/installer/windows-shared-staff.md), and the [reference directory](https://townlight.github.io/reference/index.html). Station has a separate service API documented in its [product manual](https://townlight.github.io/manuals/station.html).
+The [Suite API catalogue](https://townlight.github.io/api/suite.html) and [Suite API JSON](https://townlight.github.io/api/suite-openapi.json) describe the historical Windows 1.8.2.1 schema. For the current department workflows, use the [Windows 1.12.0.1 operator guide](docs/windows-utilities-library-elections.md), the [shared staff guide](docs/installer/windows-shared-staff.md), and the [reference directory](https://townlight.github.io/reference/index.html). Station has a separate service API documented in its [product manual](https://townlight.github.io/manuals/station.html).
 
 ### Windows Suite workflows
 
-The signed Windows 1.11.0.1 Suite retains Data, Budget, and Grants, which were first bundled in Windows 1.9.3.1. See the [operator manual](USER-MANUAL.md) for the workflows.
+The signed Windows 1.12.0.1 Suite retains Data, Budget, and Grants, which were first bundled in Windows 1.9.3.1. See the [operator manual](USER-MANUAL.md) for the workflows.
 
 ## MCP and automation boundary
 

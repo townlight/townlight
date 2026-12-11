@@ -1,12 +1,18 @@
 # Townlight Windows beta status
 
-## Windows 1.11.0.1 signed public beta
+## Windows 1.12.0.1 signed public beta
 
-Townlight Windows 1.11.0.1 is a signed public beta, desktop build 1.11.0-1, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows.
+Townlight Windows 1.12.0.1 is a signed public beta, desktop build 1.12.0-1, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows.
+
+Windows 1.12.0.1 keeps Utilities, Library, and Elections records, their handoffs to other products, and staff sign-in sessions in the city's PostgreSQL database. Website publications are queued for the portal in the same database. When a publication signing key is configured, they carry a signature, and a portal set up with the city's trusted keys refuses publications without a valid one. Before release, two hosted runs used a signed pre-release build: a [fresh installation](https://github.com/townlight/townlight/actions/runs/48582615181) and an [upgrade from signed 1.10.0.1](https://github.com/townlight/townlight/actions/runs/48582635795). Both passed the Utilities, Library, and Elections workflows, website publication, backup, and recovery, and both confirmed the database storage and, with signing keys configured for the test, signed publications. An upgrade from 1.11.0.1, two-PC acceptance, and long Station live recording were not checked for 1.12.0.1. Earlier results apply only to their own release; see the [1.11.0.1 two-PC report](release/ACCEPTANCE-Windows-1.11.0.1-two-pc.md).
+
+[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/Townlight-Windows-x64-1.12.0.1.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.12.0.1) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/ACCEPTANCE-Windows-1.12.0.1.md) · [Department workflow guide](docs/windows-utilities-library-elections.md)
+
+## Windows 1.11.0.1 · Previous Utilities, Library, and Elections release
 
 A hosted fresh exercise observed all three products plus backup and restore. A follow-up on two physical Windows PCs passed Utilities, Library publication after desktop exit and readback after reopening, and Elections publication and correction. It also verified backup and restore and read the restored records from the workstation. See the [two-PC acceptance report](release/ACCEPTANCE-Windows-1.11.0.1-two-pc.md). The signed upgrade from 1.10.0.1 retained city records and passed Library and Elections publication. Final uninstall preserved all 3,601 tracked city data and configuration files. See the [hosted upgrade and uninstall results](release/ACCEPTANCE-Windows-1.11.0.1-hosted-upgrade.md).
 
-[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.11.0.1/Townlight-Windows-x64-1.11.0.1.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.11.0.1) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.11.0.1/ACCEPTANCE-Windows-1.11.0.1.md) · [Department workflow guide](docs/windows-utilities-library-elections.md)
+See its [release and installed acceptance](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.11.0.1).
 
 ## Windows 1.10.0.1 · Previous 311, Communications, and Parks release
 

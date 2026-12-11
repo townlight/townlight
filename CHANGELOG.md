@@ -1,5 +1,18 @@
 # Changelog
 
+## Windows 1.12.0.1 public beta
+
+- Utilities, Library, and Elections keep their records and handoffs to other products in the city's PostgreSQL database.
+- Staff sign-in sessions are stored in PostgreSQL through Townlight Core 1.3.0.dev3.
+- Website publications reach the portal through a PostgreSQL publication queue. When a publication signing key is configured, each carries a signed manifest, and a portal set up with the city's trusted keys refuses publications without a valid signature.
+- Encrypted backup clears the read-only mark on its own copy of the city work file, so a backup taken after Records activation completes ([#388](https://github.com/townlight/townlight/pull/388)).
+- Townlight starts when local AI setup is deferred; start, repair, and health checks skip the model runtime until it is set up ([#385](https://github.com/townlight/townlight/pull/385)).
+- Townlight Station accepts recording storage created before its license change, so a recorder set up in an earlier release starts after an upgrade ([station#54](https://github.com/townlight/station/pull/54)).
+
+Windows 1.12.0.1 keeps Utilities, Library, and Elections records, their handoffs to other products, and staff sign-in sessions in the city's PostgreSQL database. Website publications are queued for the portal in the same database. When a publication signing key is configured, they carry a signature, and a portal set up with the city's trusted keys refuses publications without a valid one. Before release, two hosted runs used a signed pre-release build: a [fresh installation](https://github.com/townlight/townlight/actions/runs/48582615181) and an [upgrade from signed 1.10.0.1](https://github.com/townlight/townlight/actions/runs/48582635795). Both passed the Utilities, Library, and Elections workflows, website publication, backup, and recovery, and both confirmed the database storage and, with signing keys configured for the test, signed publications. An upgrade from 1.11.0.1, two-PC acceptance, and long Station live recording were not checked for 1.12.0.1. Earlier results apply only to their own release; see the [1.11.0.1 two-PC report](release/ACCEPTANCE-Windows-1.11.0.1-two-pc.md).
+
+[Release and corresponding source](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.12.0.1) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/ACCEPTANCE-Windows-1.12.0.1.md)
+
 ## Windows 1.11.0.1 public beta
 
 License note: versions already released keep the license they shipped with (AGPL-3.0-only); new versions are Apache-2.0 for code and CC BY 4.0 for documents.
