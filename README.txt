@@ -113,6 +113,8 @@ Run the signed Windows 1.12.0.1 MSI and use an empty database and a new Townligh
 6.  Create named staff through Settings. Import authorized sources using each product’s source library. All examples in this package are synthetic; they are not municipal authority.
 7.  Set up Station during first run with the full profile or with Meetings and Records selected. On an existing installation, open Settings → Modules → Townlight Station → Set up meeting recording. Configure vision explicitly only if automatic photo drafting is selected.
 
+**Station needs a fast PC.** Station records meetings at 1080p and 30 frames per second, and it encodes the video on the processor; it does not use a graphics card. On GitHub's standard Windows test machine, which has no graphics card, live recording fell behind within about 30 seconds in 3 of 4 runs, and Station stopped the recording. Run Station on a faster PC with more processor cores, and make a test recording of at least a few minutes before you rely on it for a meeting.
+
 ### Existing installation
 
 **Evaluating an upgrade.** For an existing city, make and verify a backup before testing an upgrade. This release installs over Windows 1.11.0.1; that upgrade was not checked before release. A hosted run upgraded signed 1.10.0.1 to a signed pre-release build and passed the Utilities, Library, and Elections workflows, backup, and recovery. Uninstall preservation was last checked for 1.11.0.1; see release/ACCEPTANCE-Windows-1.11.0.1-hosted-upgrade.md. Use an isolated copy for evaluation.
