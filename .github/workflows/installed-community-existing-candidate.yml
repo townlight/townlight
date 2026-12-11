@@ -100,7 +100,7 @@ jobs:
 
       - name: Download signed native payload
         if: ${{ inputs.candidate_source == 'private-intake' }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: signed-native-payload
           run-id: ${{ inputs.signing_run_id }}
@@ -109,7 +109,7 @@ jobs:
 
       - name: Download publication-signed MSI
         if: ${{ inputs.candidate_source == 'publication-build' }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: townlight-windows-local-msi-SIGNED
           run-id: ${{ inputs.build_run_id }}
