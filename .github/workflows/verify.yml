@@ -15,7 +15,7 @@ jobs:
     outputs:
       relevant: ${{ steps.diff.outputs.relevant }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Compute whether this diff touches verify-relevant paths
@@ -52,7 +52,7 @@ jobs:
       contents: read
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -170,45 +170,45 @@ jobs:
       TOWNLIGHT_RUNTIME_TEST_PG_URL: postgresql://postgres:postgres@localhost:5432/townlight_test
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Check out Townlight Records runtime source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: townlight/sunshine
           ref: d264c6cf456f3b289d6728b736b3e9c92217ca54
           path: townlight_records
 
       - name: Check out Townlight Utilities source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: townlight/utility
           ref: 5f743b5cf43c056e8f87984c4d5c2542775596b3
           path: utility
 
       - name: Check out Townlight Library source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: townlight/library
           ref: f66765527ffb97d713032b9dcffc935ea6f934d4
           path: library
 
       - name: Check out Townlight Elections source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: townlight/elections
           ref: 2ab0abc4bfa9536cd14be5346494166767b20710
           path: elections
 
       - name: Check out Townlight 311 source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: townlight/311
           ref: 2829468c42af2badf81041a627bcbf29f3f6a5b8
           path: "311"
 
       - name: Check out Townlight Communications source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: townlight/comms
           ref: 17783c5cb2fecc6eacde86ce907b02faaef0f7f3
