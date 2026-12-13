@@ -1,10 +1,10 @@
 # Windows staff workflows
 
-## Windows 1.11.0.1
+## Windows 1.12.0.1
 
-Townlight Windows 1.11.0.1 is a signed public beta, desktop build 1.11.0-1, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows. Read the [department workflow guide](../windows-utilities-library-elections.md) and [installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.11.0.1/ACCEPTANCE-Windows-1.11.0.1.md).
+Townlight Windows 1.12.0.1 is a signed public beta, desktop build 1.12.0-1, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows. Read the [department workflow guide](../windows-utilities-library-elections.md) and [installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/ACCEPTANCE-Windows-1.12.0.1.md).
 
-For an existing city, make and verify a backup before testing an upgrade. The signed upgrade from 1.10.0.1 verified retained data, Library, and Elections publication and correction. Uninstall preserved the tracked city data and configuration. See the [hosted upgrade and uninstall results](../../release/ACCEPTANCE-Windows-1.11.0.1-hosted-upgrade.md). Use an isolated copy for evaluation.
+For an existing city, make and verify a backup before testing an upgrade. This release installs over Windows 1.11.0.1; that upgrade was not checked before release. A hosted run upgraded signed 1.10.0.1 to a signed pre-release build and passed the Utilities, Library, and Elections workflows, backup, and recovery. Uninstall preservation was last checked for 1.11.0.1; see the [hosted upgrade and uninstall results](../../release/ACCEPTANCE-Windows-1.11.0.1-hosted-upgrade.md). Use an isolated copy for evaluation.
 
 ## Staff access
 
@@ -50,4 +50,4 @@ Authorized Records staff signed into the shared Windows workstation should open 
 
 ## Release and support
 
-[Download Windows 1.11.0.1](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.11.0.1) and read its [acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.11.0.1/ACCEPTANCE-Windows-1.11.0.1.md). The same release includes the corresponding source, hashes, signing receipt, and installed evidence.
+[Download Windows 1.12.0.1](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.12.0.1) and read its [acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/ACCEPTANCE-Windows-1.12.0.1.md). The same release includes the corresponding source, hashes, signing receipt, and installed evidence.

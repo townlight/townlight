@@ -6,8 +6,12 @@ import {createHash} from 'node:crypto';
 import {spawn,execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import path from 'node:path';
-import {tmpdir} from 'node:os';
+import {availableParallelism,cpus,tmpdir,totalmem} from 'node:os';
 import {chromium} from '@playwright/test';
+
+// Diagnostic only: Station records with software openh264 at 1080p30, so whether a
+// hosted runner keeps real time depends on its CPU. Record which CPU ran the capture.
+const hostDiagnostic=()=>({cpu_model:cpus()[0]?.model??null,logical_cpus:availableParallelism(),total_memory_bytes:totalmem()});
 
 export async function stationRecorder({native, save, admin, longCapture = false, meetingId = null,
   disposableFixture = false, profileRoot = null, payloadRoot = null}) {
@@ -171,7 +175,7 @@ export async function stationRecorder({native, save, admin, longCapture = false,
       '-map','0:v:0','-map','0:a:0','-t','4','-f','null','-'],{windowsHide:true,timeout:90000});
     await save('station-recording-handoff',{passed:true,record,handoff,source_hash_verified:true,
       playback_decoded_near_end:true,renewal,reconnected_same_recording:true,configured_limits:capacity,
-      actual_capture_over_2_gib:longCapture,fixture:'Paced synthetic UDP video and audio'});
+      actual_capture_over_2_gib:longCapture,fixture:'Paced synthetic UDP video and audio',host_diagnostic:hostDiagnostic()});
     await native('auth_action',{action:'sign-out',payload:null});
     const revoked=await page.evaluate(async()=>{const r=await fetch('/operator/renew',{method:'POST',headers:{'X-Station-UI':'1'}});return r.status;});
     assert([401,403].includes(revoked),'Signed-out authority renewed');
@@ -185,7 +189,7 @@ export async function stationRecorder({native, save, admin, longCapture = false,
       if(/^[a-f0-9-]{36}$/i.test(rid)&&/^[a-f0-9-]{36}$/i.test(attempt)){
         workerLog=await readFile(path.join(data,'recordings',rid,attempt+'.log'),'utf8').then(log=>log.slice(-12000),()=>undefined);
       }
-      await save('station-recording-failure',{error:String(error),latest,workerLog,senderError,senderExitCode:sender?.exitCode});
+      await save('station-recording-failure',{error:String(error),latest,workerLog,senderError,senderExitCode:sender?.exitCode,host_diagnostic:hostDiagnostic()});
     } catch(diagnosticError) {
       console.error('Station failure evidence could not be saved:',diagnosticError);
     }
