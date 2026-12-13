@@ -438,7 +438,7 @@ def check_cleanroom_workflow(data: dict[str, object]) -> list[str]:
         "run-installer-package-cleanroom.py",
         "--skip-install",
         "ci-linux-package-lifecycle",
-        "actions/upload-artifact@v4",
+        "actions/upload-artifact@v7",
         "retention-days:",
         "--profile \"${{ matrix.profile }}\"",
         "Townlight-city-core-linux-0.1.2.tar.gz",
