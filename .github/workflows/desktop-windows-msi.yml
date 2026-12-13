@@ -441,7 +441,7 @@ jobs:
       # prepare step still re-verifies its sha256 and falls back to a download on a
       # cache miss. Never cache the expanded folder or any signed/built output.
       - name: Restore the hash-pinned PostGIS bundle
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: townlight/.runtime-cache/windows-local-1.0/postgis-bundle-pg17-3.6.2x64.zip
           key: postgis-bundle-pg17-3.6.2x64-7ba180ee2a352987b9a2f194673652c59483b55852295ccf401dceccd8765425
@@ -967,7 +967,7 @@ jobs:
       # Same hash-pinned PostGIS bundle cache as the MSI job: reuse the verified
       # zip, re-verify it in the prepare step, and fall back to a download on a miss.
       - name: Restore the hash-pinned PostGIS bundle
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: townlight/.runtime-cache/windows-local-1.0/postgis-bundle-pg17-3.6.2x64.zip
           key: postgis-bundle-pg17-3.6.2x64-7ba180ee2a352987b9a2f194673652c59483b55852295ccf401dceccd8765425
