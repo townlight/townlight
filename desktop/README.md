@@ -1,6 +1,6 @@
 # Townlight desktop
 
-Candidate **1.11.0-1** (MSI **1.11.0.1**) is unpublished. The public signed baseline remains **1.10.0.1**, and candidate signed installed acceptance is pending. See the [candidate guide](../docs/windows-utilities-library-elections.md).
+Desktop build **1.12.0-1** (MSI **1.12.0.1**) is the Windows 1.12.0.1 release source. The previous public signed release is **1.11.0.1**. The [release page](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.12.0.1) carries the signed installer and its acceptance. See the [department workflow guide](../docs/windows-utilities-library-elections.md).
 
 ## Historical planning notes
 

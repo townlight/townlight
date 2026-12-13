@@ -83,3 +83,12 @@ The maintainer-level enforcement of §4 is real, not aspirational.
 Per `docs/process/` standards (PR #125 added this rule), every push that touches code, docs, or status artifacts runs a hostile 5-lens self-audit on the actual diff: Engineering (grep every claim/path/SHA), UX (read every user-visible string cold; respect the UI/UX prototype), Tests (real assertions not just exercise), Docs (CHANGELOG/HANDOFF/spec moved where they should), QA (cross-file consistency, no forbidden status words). Report format goes in the push body.
 
 This rule is the implementation-side counterpart to the cross-agent verification protocol at `C:\dev\Claude\TOWNLIGHT_AUDIT_PROTOCOL.md`.
+
+## CHECK TESTS TWICE RULE (Scott, Dec 10 2026) - every project, every agent, every time
+
+Check every test twice before you run it, dispatch it, or build on it. Every time. No exceptions.
+- Check 1: re-read the test against the code it tests. At each step: what process is running, what state exists, what happened just before (stops, restarts, in-memory vs saved state, timing, machine load).
+- Check 2: confirm it another way before spending CI time, a long run, or money: a local run, a fixture test, or a written step-by-step trace.
+- Only then run it. In your report, say what each check covered.
+- Why: bad tests cost Scott time, usage, effort and money (Dec 10 2026: two rounds of hour-long CI exit runs failed only because of test mistakes a careful trace would have caught).
+- Put this rule in every brief, handoff and prompt that you give to another agent.

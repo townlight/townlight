@@ -12,3 +12,12 @@ Scott removed OIDC migration from the November 2026 cleanup and instructed that 
 
 - Use DeepSeek V4.1 Flash 1017 through Ollama as the implementation worker for Townlight code, tests, and substantial documentation edits. Set `think: "low"` for direct Ollama calls, or `model_reasoning_effort="low"` in the existing DeepSeek Codex integration. Keep assignments bounded and follow the authorized data-sharing scope.
 - Codex coordinates, plans, makes architecture decisions, handles authorized administrative work, and audits diffs and evidence. Codex may write implementation code only after it has inspected three failed DeepSeek attempts on the same problem. If DeepSeek is unavailable or cannot receive the material, report the blocker and get Scott's approval before assigning the work to an OpenAI worker. Never silently fall back.
+
+## CHECK TESTS TWICE RULE (Scott, Dec 10 2026) - every project, every agent, every time
+
+Check every test twice before you run it, dispatch it, or build on it. Every time. No exceptions.
+- Check 1: re-read the test against the code it tests. At each step: what process is running, what state exists, what happened just before (stops, restarts, in-memory vs saved state, timing, machine load).
+- Check 2: confirm it another way before spending CI time, a long run, or money: a local run, a fixture test, or a written step-by-step trace.
+- Only then run it. In your report, say what each check covered.
+- Why: bad tests cost Scott time, usage, effort and money (Dec 10 2026: two rounds of hour-long CI exit runs failed only because of test mistakes a careful trace would have caught).
+- Put this rule in every brief, handoff and prompt that you give to another agent.
