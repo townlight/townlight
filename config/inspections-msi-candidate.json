@@ -1,8 +1,8 @@
 {
   "profile": "inspections-preview",
   "source_branch": "feat/utilities-library-elections-20261126",
-  "desktop_version": "1.11.0-1",
-  "windows_product_version": "1.11.0.1",
+  "desktop_version": "1.12.0-1",
+  "windows_product_version": "1.12.0.1",
   "permitting_package_version": "0.3.0+dev.2",
   "planning_package_version": "0.4.0.dev2",
   "records_package_version": "1.8.0.dev7",
