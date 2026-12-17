@@ -21,8 +21,6 @@ Named staff permissions, a configured HTTPS portal, SMTP, Records, and host serv
 
 Windows x64 Beta 1 · MSI 1.12.0.1
 
-Windows 1.8.1.1 adds shared meeting imports for 31 source families, with 34 supported source/format pairs. Installed Windows Sandbox checks exercised preview, save and durable readback using public captures and fixtures, plus the documented Townlight handoffs. These checks do not establish automatic discovery on every live portal or a complete retest of every module.
-
 - <a href="https://townlight.github.io/manuals/suite.html#townlight-suite-manual" id="toc-townlight-suite-manual">Townlight Suite Manual</a>
   - <a href="https://townlight.github.io/manuals/suite.html#using-this-manual" id="toc-using-this-manual">Using this manual</a>
   - <a href="https://townlight.github.io/manuals/suite.html#beta-identity" id="toc-beta-identity">Beta identity</a>
