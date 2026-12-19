@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 $KitRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $VenvPath = Join-Path $KitRoot ".venv"
-$WheelPath = "C:/dev/Codex/townlight_core/dist/townlight_core-1.2.0-py3-none-any.whl"
+$WheelPath = "C:/Users/scott/Documents/Codex/2026-11-02/rea/work/combined-candidate/repos/core/dist/townlight_core-1.3.0.dev2-py3-none-any.whl"
 
 function Invoke-Step {
     param([scriptblock]$Command)

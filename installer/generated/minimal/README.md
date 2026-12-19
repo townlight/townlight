@@ -2,7 +2,7 @@
 
 Profile: `minimal`
 
-This generated kit installs Townlight Core only. It does not install Docker, WSL,
+This generated kit installs TownlightCore only. It does not install Docker, WSL,
 Python, or other baseline system dependencies. It does not start services or
 containers.
 
@@ -26,12 +26,12 @@ bash reset-townlight_core.sh
 ```
 
 The install scripts create a local `.venv` inside this generated kit and install
-Townlight Core from the local wheel artifact:
+TownlightCore from the local wheel artifact:
 
 Windows artifact path:
 
-`C:/dev/Codex/townlight_core/dist/townlight_core-1.2.0-py3-none-any.whl`
+`C:/Users/scott/Documents/Codex/2026-11-02/rea/work/combined-candidate/repos/core/dist/townlight_core-1.3.0.dev2-py3-none-any.whl`
 
 macOS/Linux/WSL artifact path:
 
-`/mnt/c/dev/Codex/townlight_core/dist/townlight_core-1.2.0-py3-none-any.whl`
+`/mnt/c/Users/scott/Documents/Codex/2026-11-02/rea/work/combined-candidate/repos/core/dist/townlight_core-1.3.0.dev2-py3-none-any.whl`

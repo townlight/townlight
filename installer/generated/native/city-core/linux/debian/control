@@ -1,10 +1,10 @@
-Package: civicsuite-city-core
+Package: townlight-city-core
 Version: 0.1.2
 Section: admin
 Priority: optional
 Architecture: all
-Maintainer: CivicSuite <support@civicsuite.local>
+Maintainer: Townlight <support@townlight.local>
 Depends: python3
-Description: CivicSuite city-core installer package
- Operator-facing CivicSuite installer package with readiness, plan, verify,
+Description: Townlight city-core installer package
+ Operator-facing Townlight installer package with readiness, plan, verify,
  repair, uninstall, and cleanroom gate entrypoints.

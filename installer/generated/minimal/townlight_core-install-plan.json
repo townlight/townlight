@@ -1,11 +1,4 @@
 {
-  "townlight_core": {
-    "local_artifact": "C:/dev/Codex/townlight_core/dist/townlight_core-1.2.0-py3-none-any.whl",
-    "local_artifact_posix": "/mnt/c/dev/Codex/townlight_core/dist/townlight_core-1.2.0-py3-none-any.whl",
-    "repo_path": "C:\\dev\\Codex\\townlight_core",
-    "verify_command": "python -c \"import townlight_core; print(townlight_core.__version__)\"",
-    "version": "1.2.0"
-  },
   "generated_by": "scripts/plan-installer.py --generate-install-kit",
   "modules": [
     "townlight_core"
@@ -17,5 +10,12 @@
     "generator_mutates_host": false,
     "installer_scripts_mutate_when_operator_runs_them": true
   },
-  "profile": "minimal"
+  "profile": "minimal",
+  "townlight_core": {
+    "local_artifact": "C:/Users/scott/Documents/Codex/2026-11-02/rea/work/combined-candidate/repos/core/dist/townlight_core-1.3.0.dev2-py3-none-any.whl",
+    "local_artifact_posix": "/mnt/c/Users/scott/Documents/Codex/2026-11-02/rea/work/combined-candidate/repos/core/dist/townlight_core-1.3.0.dev2-py3-none-any.whl",
+    "repo_path": "C:\\Users\\scott\\Documents\\Codex\\2026-11-02\\rea\\work\\combined-candidate\\repos\\core",
+    "verify_command": "python -c \"import townlight_core; print(townlight_core.__version__)\"",
+    "version": "1.3.0.dev2"
+  }
 }

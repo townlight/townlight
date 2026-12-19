@@ -1,3 +1,5 @@
+<a id="townlight-suite-launcher"></a>
+
 # Townlight Suite Launcher
 
 This directory contains the first suite-level static launcher for the

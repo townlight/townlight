@@ -101,7 +101,7 @@ resources for the profile.
 - townlight_access
 
 The default package selection installs this package profile on top of the
-Townlight Core base contract. Operators can choose one module or the whole profile:
+TownlightCore base contract. Operators can choose one module or the whole profile:
 
 ```text
 bash ./start-townlight-installer.sh plan --module townlight_records
@@ -116,7 +116,7 @@ When a module is selected explicitly, plan/readiness use the same selection
 and install/verify/repair/backup/restore/uninstall pass it through to the
 lifecycle runner.
 
-For a mutating workflow proof, use bearer staff mode so Townlight Meetings writes are
+For a mutating workflow proof, use bearer staff mode so TownlightMeetings writes are
 protected while the proof creates real starter-set test records:
 
 ```text
@@ -129,11 +129,11 @@ bash ./start-townlight-installer.sh install --staff-mode bearer --workflow-proof
 - Install/repair mode is mutating: it builds and starts the selected modules
   from the bundled source tree.
 - Verify mode checks live service endpoints. `--workflow-proof` /
-  `-WorkflowProof` also creates live Townlight Records request/search/review/
-  response proof records, Townlight Meetings agenda/packet/minutes/vote/notice/
-  archive proof records, Townlight Code health/public lookup proof when
-  Townlight Code is selected, and a Townlight Access accessibility-review record
-  round-trip proof when Townlight Access is selected.
+  `-WorkflowProof` also creates live TownlightRecords request/search/review/
+  response proof records, TownlightMeetings agenda/packet/minutes/vote/notice/
+  archive proof records, TownlightCode health/public lookup proof when
+  TownlightCode is selected, and a TownlightAccess accessibility-review record
+  round-trip proof when TownlightAccess is selected.
 - Backup mode writes per-module PostgreSQL custom dumps plus a manifest under
   the installer runtime backup directory.
 - Restore mode verifies the latest backup by restoring each dump into a

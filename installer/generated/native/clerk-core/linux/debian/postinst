@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 set -euo pipefail
-echo "CivicSuite package installed. Run /opt/civicsuite/*/start-civicsuite-installer.sh readiness"
+echo "Townlight package installed. Run /opt/townlight/*/start-townlight-installer.sh readiness"
