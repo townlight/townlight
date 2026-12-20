@@ -1,12 +1,12 @@
 # Townlight Windows beta status
 
-## Windows 1.12.0.1 signed public beta
+## Windows 1.13.0.1 signed public beta
 
-Townlight Windows 1.12.0.1 is a signed public beta, desktop build 1.12.0-1, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows.
+Townlight Windows 1.13.0.1 is a signed public beta, desktop build 1.13.0-1, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows.
 
 Windows 1.12.0.1 keeps Utilities, Library, and Elections records, their handoffs to other products, and staff sign-in sessions in the city's PostgreSQL database. Website publications are queued for the portal in the same database. When a publication signing key is configured, they carry a signature, and a portal set up with the city's trusted keys refuses publications without a valid one. Before release, two hosted runs used a signed pre-release build: a [fresh installation](https://github.com/townlight/townlight/actions/runs/48582615181) and an [upgrade from signed 1.10.0.1](https://github.com/townlight/townlight/actions/runs/48582635795). Both passed the Utilities, Library, and Elections workflows, website publication, backup, and recovery, and both confirmed the database storage and, with signing keys configured for the test, signed publications. An upgrade from 1.11.0.1, two-PC acceptance, and long Station live recording were not checked for 1.12.0.1. Station records 1080p video on the processor only and needs a fast PC: on GitHub's standard Windows test machine, with no graphics card, live recording fell behind and stopped in 3 of 4 runs. Earlier results apply only to their own release; see the [1.11.0.1 two-PC report](release/ACCEPTANCE-Windows-1.11.0.1-two-pc.md).
 
-[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/Townlight-Windows-x64-1.12.0.1.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.12.0.1) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/ACCEPTANCE-Windows-1.12.0.1.md) · [Department workflow guide](docs/windows-utilities-library-elections.md)
+[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) · [Department workflow guide](docs/windows-utilities-library-elections.md)
 
 ## Windows 1.11.0.1 · Previous Utilities, Library, and Elections release
 
@@ -58,7 +58,7 @@ Status labels below are the suite's shared status set, generated from
 
 | Module | Version | Status | Released | Note |
 |---|---|---|---|---|
-| Townlight Core | 1.3.0.dev3 | Shared platform | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |
+| Townlight Core | 1.3.0.dev4 | Shared platform | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |
 | Townlight Records | 1.8.0.dev7 | Published beta capability | 2026-12-11 | Included in Townlight for Windows 1.12.0.1. See the release for installed acceptance. |
 | Townlight Meetings | 1.0.6 | Published beta capability | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |
 | Townlight Code | 1.0.9 | Published beta capability | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |

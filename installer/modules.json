@@ -238,8 +238,8 @@
         "windows_local_contracts",
         "task_queue_worker"
       ],
-      "current_version": "1.3.0.dev3",
-      "source_commit": "1df4f23a6b5a548049374fe2a11f7573cb9c663a",
+      "current_version": "1.3.0.dev4",
+      "source_commit": "c1e2bbc9d27ca725f900e447ac6ac61ac5776135",
       "routes": [
         {
           "id": "system-health",
@@ -314,7 +314,7 @@
       "role": "records workflow",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "dependencies": [
         "townlight_core"
       ],
@@ -328,8 +328,8 @@
         "backup",
         "restore"
       ],
-      "current_version": "1.8.0.dev7",
-      "source_commit": "d264c6cf456f3b289d6728b736b3e9c92217ca54",
+      "current_version": "1.8.3",
+      "source_commit": "0f3a1fda610b3ffd648d543138b0995d7ffd0e55",
       "routes": [
         {
           "id": "records-requests",
@@ -398,7 +398,7 @@
       "role": "meetings workflow",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "dependencies": [
         "townlight_core"
       ],
@@ -412,8 +412,8 @@
         "backup",
         "restore"
       ],
-      "current_version": "1.0.6",
-      "source_commit": "8a0dae54c42381f0f4ce76a9ba8e4caf1b170b8e",
+      "current_version": "1.0.9",
+      "source_commit": "a6571b42ea5c5a406ef3676b2aec68fafce80cb7",
       "routes": [
         {
           "id": "meetings-notices",
@@ -483,7 +483,7 @@
       "role": "municipal code",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "dependencies": [
         "townlight_core",
         "townlight_meetings"
@@ -499,8 +499,8 @@
         "release_artifacts",
         "release_attestation"
       ],
-      "current_version": "1.0.9",
-      "source_commit": "a08d6f13ed636d1f5d652bfff496be73e4ceb947",
+      "current_version": "1.0.11",
+      "source_commit": "ad60be29575c38adc320760e825ae665360681d7",
       "routes": [
         {
           "id": "code-ordinances",
@@ -569,14 +569,14 @@
       "role": "zoning and land use",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "dependencies": [
         "townlight_core",
         "townlight_code"
       ],
       "default_port": 8030,
       "installer_status": "naming_candidate_acceptance_pending",
-      "source_commit": "7796f8c69e8d0011f3832ef0471364971f9a1aa8",
+      "source_commit": "4aa06a2dba4692a31d13119c08aea923e1d8ef85",
       "current_version": "0.2.3",
       "routes": [
         {
@@ -638,7 +638,7 @@
       "role": "planning policy lookup",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "dependencies": [
         "townlight_core",
         "townlight_zoning",
@@ -657,7 +657,7 @@
       ],
       "current_version": "0.4.0.dev2",
       "development_version": "0.4.0.dev2",
-      "development_townlight_core_requirement": "1.3.0.dev3",
+      "development_townlight_core_requirement": "1.3.0.dev4",
       "routes": [
         {
           "id": "planning",
@@ -696,7 +696,7 @@
         "disable": "allowed-after-backup",
         "uninstall": "backup-first-profile-removal"
       },
-      "source_commit": "3a9e09d1ae88241b71443302ea012cf9ad473599"
+      "source_commit": "4ee15fc61b34c58460d272d34a33352f1fd1b8cd"
     },
     {
       "id": "townlight_permitting",
@@ -706,7 +706,7 @@
       "role": "permit intake readiness",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "dependencies": [
         "townlight_core",
         "townlight_code",
@@ -725,7 +725,7 @@
       ],
       "current_version": "0.3.0+dev.2",
       "development_version": "0.3.0+dev.2",
-      "development_townlight_core_requirement": "1.3.0.dev3",
+      "development_townlight_core_requirement": "1.3.0.dev4",
       "routes": [
         {
           "id": "permitting",
@@ -763,7 +763,7 @@
         "disable": "profile-selection",
         "uninstall": "backup-first-profile-removal"
       },
-      "source_commit": "c1557a19bdf8e40ec7656996fda89a92eed92b19"
+      "source_commit": "7abd573f8909563c1d0c5174c69984364a734352"
     },
     {
       "id": "townlight_access",
@@ -773,7 +773,7 @@
       "role": "accessibility + records-ready export",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "dependencies": [
         "townlight_core"
       ],
@@ -792,7 +792,7 @@
         "export_correctness"
       ],
       "current_version": "0.5.0",
-      "source_commit": "ce6d47493ecb0cbe15252e4acc7e642619360a1a",
+      "source_commit": "006349e2139868fa4ab878d0fb17b4cd3575afa2",
       "routes": [
         {
           "id": "accessibility-staff",
@@ -859,7 +859,7 @@
       "role": "inspection workflow",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "dependencies": [
         "townlight_core",
         "townlight_code",
@@ -878,7 +878,7 @@
       ],
       "current_version": "0.3.0+dev.2",
       "development_version": "0.3.0+dev.2",
-      "development_townlight_core_requirement": "1.3.0.dev3",
+      "development_townlight_core_requirement": "1.3.0.dev4",
       "routes": [
         {
           "id": "inspections",
@@ -916,7 +916,7 @@
         "Data/postgres",
         "Data/exports/inspections"
       ],
-      "source_commit": "87ac99f5df32fdaaf6fc8a14ee5ff18f15abfe4a"
+      "source_commit": "95c2245115648fe69dbbfc4de226e62a8cfc44ef"
     },
     {
       "id": "townlight_notice",
@@ -926,7 +926,7 @@
       "role": "public notice workflow",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "dependencies": [
         "townlight_core"
       ],
@@ -943,7 +943,7 @@
         "release_artifacts"
       ],
       "current_version": "0.3.0",
-      "source_commit": "067e1568ec5c73f929305c3c1c4da0877c325c96",
+      "source_commit": "c6e9231c0d085f3efbd821decb7b2db312d3140c",
       "routes": [
         {
           "id": "notice-workbench",
@@ -1006,7 +1006,7 @@
       "role": "meeting media and proceedings handoff",
       "selectable": false,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "dependencies": [
         "townlight_core",
         "townlight_records",
@@ -1071,7 +1071,7 @@
       "role": "board roster and attendance",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "current_version": "0.2.1",
       "installer_status": "windows_candidate_acceptance_pending",
       "dependencies": [
@@ -1114,7 +1114,7 @@
         "disable": "profile-selection",
         "uninstall": "backup-first-profile-removal"
       },
-      "source_commit": "aea9e3ca096795bcbce85cf2dce5518664d38f85",
+      "source_commit": "73ab72a3cc10232d7a97d111f9545d3afc640709",
       "proof_required": [
         "windows_installed_staff_workflow",
         "existing_staff_roles",
@@ -1129,7 +1129,7 @@
       "role": "contract register and renewal queue",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "current_version": "0.2.1",
       "installer_status": "windows_candidate_acceptance_pending",
       "dependencies": [
@@ -1171,7 +1171,7 @@
         "disable": "profile-selection",
         "uninstall": "backup-first-profile-removal"
       },
-      "source_commit": "cd4d9b6156f57ff2f3d482b4e7afa2c6efbf7a47",
+      "source_commit": "4520eadf5b0bc75b78ad5ac71c4a0f453a90a515",
       "proof_required": [
         "windows_installed_staff_workflow",
         "existing_staff_roles",
@@ -1186,7 +1186,7 @@
       "role": "RFP drafts, proposal review and staff awards",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "current_version": "0.3.1",
       "installer_status": "windows_candidate_acceptance_pending",
       "dependencies": [
@@ -1230,7 +1230,7 @@
         "disable": "profile-selection",
         "uninstall": "backup-first-profile-removal"
       },
-      "source_commit": "8866272101b7c160460afa09d840851f10644620",
+      "source_commit": "98a75f6a2ed8512e216d5cbba339335a0e3d4c54",
       "proof_required": [
         "windows_installed_staff_workflow",
         "existing_staff_roles",
@@ -1245,7 +1245,7 @@
       "role": "Signed-contract dataset selection, review, publication and withdrawal",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "current_version": "0.2.0",
       "installer_status": "windows_candidate_acceptance_pending",
       "dependencies": [
@@ -1290,7 +1290,7 @@
         "disable": "profile-selection",
         "uninstall": "backup-first-profile-removal"
       },
-      "source_commit": "5d5595c61c5cb5a9db9b22d9b4d7b111b9f38275",
+      "source_commit": "a587f01acdd865828f9b3993b2aa6e9540348b7a",
       "proof_required": [
         "installed_data_workflow"
       ]
@@ -1303,7 +1303,7 @@
       "role": "Budget review, adoption and publication",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "current_version": "0.2.0",
       "installer_status": "windows_candidate_acceptance_pending",
       "dependencies": [
@@ -1348,7 +1348,7 @@
         "disable": "profile-selection",
         "uninstall": "backup-first-profile-removal"
       },
-      "source_commit": "7a94c34183c210d7694e017d7a97a20f7dd2e9b3",
+      "source_commit": "b75364d3ac222be37888beafd0c0d177d3bca2fd",
       "proof_required": [
         "installed_budget_workflow"
       ]
@@ -1361,7 +1361,7 @@
       "role": "Grants review, awards and closeout",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "current_version": "0.3.0",
       "installer_status": "windows_candidate_acceptance_pending",
       "dependencies": [
@@ -1406,7 +1406,7 @@
         "disable": "profile-selection",
         "uninstall": "backup-first-profile-removal"
       },
-      "source_commit": "d7164330a4a56ffd98f608b8897f5caa58a1a8c2",
+      "source_commit": "d8df286c36d4abddf3ad4c21595eb32016e29844",
       "proof_required": [
         "installed_grants_workflow"
       ]
@@ -1419,7 +1419,7 @@
       "role": "Resident service requests and staff casework",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "current_version": "0.2.0",
       "installer_status": "windows_candidate_acceptance_pending",
       "dependencies": [
@@ -1468,7 +1468,7 @@
         "disable": "profile-selection",
         "uninstall": "backup-first-profile-removal"
       },
-      "source_commit": "2829468c42af2badf81041a627bcbf29f3f6a5b8",
+      "source_commit": "072af2a1722d82bcb21e40a92502632c8ea341c1",
       "proof_required": [
         "installed_service_requests_workflow"
       ]
@@ -1481,7 +1481,7 @@
       "role": "communications workflow",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "current_version": "0.2.1",
       "installer_status": "windows_candidate_acceptance_pending",
       "dependencies": [
@@ -1523,7 +1523,7 @@
         "disable": "profile-selection",
         "uninstall": "backup-first-profile-removal"
       },
-      "source_commit": "17783c5cb2fecc6eacde86ce907b02faaef0f7f3",
+      "source_commit": "3ad0b7dbb3675b2fd83d5aeff6e3fab9da66d6b8",
       "proof_required": [
         "installed_communications_workflow"
       ]
@@ -1536,7 +1536,7 @@
       "role": "parks workflow",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "current_version": "0.2.0",
       "installer_status": "windows_candidate_acceptance_pending",
       "dependencies": [
@@ -1580,7 +1580,7 @@
         "disable": "profile-selection",
         "uninstall": "backup-first-profile-removal"
       },
-      "source_commit": "9371661a32d41741dc6008365d39a87830e25304",
+      "source_commit": "2dd53169965901f6e33c09e705ac31e7e2b99cc4",
       "proof_required": [
         "installed_parks_workflow"
       ]
@@ -1593,7 +1593,7 @@
       "role": "utilities workflow",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "current_version": "0.2.0",
       "installer_status": "windows_candidate_acceptance_pending",
       "dependencies": [
@@ -1635,7 +1635,7 @@
         "disable": "profile-selection",
         "uninstall": "backup-first-profile-removal"
       },
-      "source_commit": "5f743b5cf43c056e8f87984c4d5c2542775596b3",
+      "source_commit": "ba200b47eea594e248a9851089c3903f35652c03",
       "proof_required": [
         "installed_utilities_workflow"
       ]
@@ -1648,7 +1648,7 @@
       "role": "library workflow",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "current_version": "0.2.0",
       "installer_status": "windows_candidate_acceptance_pending",
       "dependencies": [
@@ -1690,7 +1690,7 @@
         "disable": "profile-selection",
         "uninstall": "backup-first-profile-removal"
       },
-      "source_commit": "f66765527ffb97d713032b9dcffc935ea6f934d4",
+      "source_commit": "fb87eacfdb008637efa44fc338cda43b60d8dd8f",
       "proof_required": [
         "installed_library_workflow"
       ]
@@ -1703,7 +1703,7 @@
       "role": "elections workflow",
       "selectable": true,
       "required": false,
-      "townlight_core_requirement": "1.3.0.dev3",
+      "townlight_core_requirement": "1.3.0.dev4",
       "current_version": "0.2.0",
       "installer_status": "windows_candidate_acceptance_pending",
       "dependencies": [
@@ -1746,7 +1746,7 @@
         "disable": "profile-selection",
         "uninstall": "backup-first-profile-removal"
       },
-      "source_commit": "2ab0abc4bfa9536cd14be5346494166767b20710",
+      "source_commit": "0132311d95b38e0fb89fa38860d9da881956f88a",
       "proof_required": [
         "installed_elections_workflow"
       ]

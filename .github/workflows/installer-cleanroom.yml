@@ -55,35 +55,35 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: townlight/sunshine
-          ref: d264c6cf456f3b289d6728b736b3e9c92217ca54
+          ref: 0f3a1fda610b3ffd648d543138b0995d7ffd0e55
           path: modules/townlight_records
 
       - name: Check out TownlightMeetings bundle source
         uses: actions/checkout@v7
         with:
           repository: townlight/meetings
-          ref: 8a0dae54c42381f0f4ce76a9ba8e4caf1b170b8e
+          ref: a6571b42ea5c5a406ef3676b2aec68fafce80cb7
           path: modules/townlight_meetings
 
       - name: Check out TownlightCode bundle source
         uses: actions/checkout@v7
         with:
           repository: townlight/ordinances
-          ref: a08d6f13ed636d1f5d652bfff496be73e4ceb947
+          ref: ad60be29575c38adc320760e825ae665360681d7
           path: modules/townlight_code
 
       - name: Check out Townlight Notice bundle source
         uses: actions/checkout@v7
         with:
           repository: townlight/notice
-          ref: 067e1568ec5c73f929305c3c1c4da0877c325c96
+          ref: c6e9231c0d085f3efbd821decb7b2db312d3140c
           path: modules/townlight_notice
 
       - name: Check out Townlight Access bundle source
         uses: actions/checkout@v7
         with:
           repository: townlight/access
-          ref: ce6d47493ecb0cbe15252e4acc7e642619360a1a
+          ref: 006349e2139868fa4ab878d0fb17b4cd3575afa2
           path: modules/townlight_access
 
       - name: Set up Python
@@ -140,35 +140,35 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: townlight/sunshine
-          ref: d264c6cf456f3b289d6728b736b3e9c92217ca54
+          ref: 0f3a1fda610b3ffd648d543138b0995d7ffd0e55
           path: modules/townlight_records
 
       - name: Check out TownlightMeetings bundle source
         uses: actions/checkout@v7
         with:
           repository: townlight/meetings
-          ref: 8a0dae54c42381f0f4ce76a9ba8e4caf1b170b8e
+          ref: a6571b42ea5c5a406ef3676b2aec68fafce80cb7
           path: modules/townlight_meetings
 
       - name: Check out TownlightCode bundle source
         uses: actions/checkout@v7
         with:
           repository: townlight/ordinances
-          ref: a08d6f13ed636d1f5d652bfff496be73e4ceb947
+          ref: ad60be29575c38adc320760e825ae665360681d7
           path: modules/townlight_code
 
       - name: Check out Townlight Notice bundle source
         uses: actions/checkout@v7
         with:
           repository: townlight/notice
-          ref: 067e1568ec5c73f929305c3c1c4da0877c325c96
+          ref: c6e9231c0d085f3efbd821decb7b2db312d3140c
           path: modules/townlight_notice
 
       - name: Check out Townlight Access bundle source
         uses: actions/checkout@v7
         with:
           repository: townlight/access
-          ref: ce6d47493ecb0cbe15252e4acc7e642619360a1a
+          ref: 006349e2139868fa4ab878d0fb17b4cd3575afa2
           path: modules/townlight_access
 
       - name: Set up Python

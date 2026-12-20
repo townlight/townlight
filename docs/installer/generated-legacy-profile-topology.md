@@ -15,10 +15,10 @@ Generated from `installer/modules.json`.
 
 | Module | Version | Role | Dependencies | Source commit | Installer status |
 |---|---:|---|---|---|---|
-| Townlight Core | 1.3.0.dev3 | shared platform | none | `1df4f23a6b5a` | `naming_candidate_acceptance_pending` |
-| Townlight Records | 1.8.0.dev7 | records workflow | `townlight_core` | `d264c6cf456f` | `naming_candidate_acceptance_pending` |
-| Townlight Notice | 0.3.0 | public notice workflow | `townlight_core` | `067e1568ec5c` | `naming_candidate_acceptance_pending` |
-| Townlight Access | 0.5.0 | accessibility + records-ready export | `townlight_core` | `ce6d47493ecb` | `naming_candidate_acceptance_pending` |
+| Townlight Core | 1.3.0.dev4 | shared platform | none | `c1e2bbc9d27c` | `naming_candidate_acceptance_pending` |
+| Townlight Records | 1.8.3 | records workflow | `townlight_core` | `0f3a1fda610b` | `naming_candidate_acceptance_pending` |
+| Townlight Notice | 0.3.0 | public notice workflow | `townlight_core` | `c6e9231c0d08` | `naming_candidate_acceptance_pending` |
+| Townlight Access | 0.5.0 | accessibility + records-ready export | `townlight_core` | `006349e21398` | `naming_candidate_acceptance_pending` |
 
 Disabled profiles:
 - `land-use` (Land Use): queued - depends on Tier 2 module work after city-core ships

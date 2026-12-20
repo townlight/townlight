@@ -1,5 +1,11 @@
 # Changelog
 
+## Windows 1.13.0.1 public beta
+
+- Townlight Core 1.3.0.dev4 (core#121 `sharepoint`/`m365_mail` source types; core#122 collation-independent catalog import).
+- Townlight Records 1.8.3, Townlight Meetings 1.0.9, and Townlight Code 1.0.11.
+- All other modules re-pinned to Townlight Core 1.3.0.dev4 with no version change.
+
 ## Windows 1.12.0.1 public beta
 
 - Utilities, Library, and Elections keep their records and handoffs to other products in the city's PostgreSQL database.

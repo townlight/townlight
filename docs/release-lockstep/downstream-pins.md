@@ -1,5 +1,40 @@
 # Downstream Pin Lockstep Record
 
+## December 20, 2026 — Core 1.3.0.dev4 and module source-pin refresh
+
+The pinned Townlight Core package version moves to `1.3.0.dev4`, Townlight
+Records moves to `1.8.3`, Townlight Meetings to `1.0.9`, and Townlight Code to
+`1.0.11`. Every module `source_commit` pin in `installer/modules.json` and
+`config/suite-state.json` moves to the commits below; the other modules are
+re-pinned with no package version change, and Townlight Station stays at
+`9ba1aa3d74bb9750ca0c9abf5faba3b91a9e141e` (0.4.4). No module release, signing,
+tag or publication is performed, and no new release claim is made.
+
+| Repo | Module | New source pin |
+|---|---|---|
+| townlight/core | townlight_core | `c1e2bbc9d27ca725f900e447ac6ac61ac5776135` |
+| townlight/sunshine | townlight_records | `0f3a1fda610b3ffd648d543138b0995d7ffd0e55` |
+| townlight/meetings | townlight_meetings | `a6571b42ea5c5a406ef3676b2aec68fafce80cb7` |
+| townlight/ordinances | townlight_code | `ad60be29575c38adc320760e825ae665360681d7` |
+| townlight/zone | townlight_zoning | `4aa06a2dba4692a31d13119c08aea923e1d8ef85` |
+| townlight/plan | townlight_planning | `4ee15fc61b34c58460d272d34a33352f1fd1b8cd` |
+| townlight/notice | townlight_notice | `c6e9231c0d085f3efbd821decb7b2db312d3140c` |
+| townlight/access | townlight_access | `006349e2139868fa4ab878d0fb17b4cd3575afa2` |
+| townlight/permit | townlight_permitting | `7abd573f8909563c1d0c5174c69984364a734352` |
+| townlight/inspect | townlight_inspections | `95c2245115648fe69dbbfc4de226e62a8cfc44ef` |
+| townlight/boards | townlight_boards | `73ab72a3cc10232d7a97d111f9545d3afc640709` |
+| townlight/contracts | townlight_contracts | `4520eadf5b0bc75b78ad5ac71c4a0f453a90a515` |
+| townlight/procure | townlight_procurement | `98a75f6a2ed8512e216d5cbba339335a0e3d4c54` |
+| townlight/data | townlight_data | `a587f01acdd865828f9b3993b2aa6e9540348b7a` |
+| townlight/budget | townlight_budget | `b75364d3ac222be37888beafd0c0d177d3bca2fd` |
+| townlight/grants | townlight_grants | `d8df286c36d4abddf3ad4c21595eb32016e29844` |
+| townlight/311 | townlight_311 | `072af2a1722d82bcb21e40a92502632c8ea341c1` |
+| townlight/comms | townlight_comms | `3ad0b7dbb3675b2fd83d5aeff6e3fab9da66d6b8` |
+| townlight/parks | townlight_parks | `2dd53169965901f6e33c09e705ac31e7e2b99cc4` |
+| townlight/utility | townlight_utilities | `ba200b47eea594e248a9851089c3903f35652c03` |
+| townlight/library | townlight_library | `fb87eacfdb008637efa44fc338cda43b60d8dd8f` |
+| townlight/elections | townlight_elections | `0132311d95b38e0fb89fa38860d9da881956f88a` |
+
 ## December 9, 2026 — Station recorder storage source-pin refresh
 
 The Townlight Station `source_commit` pin in `installer/modules.json` and

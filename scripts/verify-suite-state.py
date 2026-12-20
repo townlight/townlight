@@ -7,6 +7,9 @@ As of 2026-12-08 the 22 module pins point at their Phase 2 default-branch commit
 and the pinned Core package version is 1.3.0.dev3.
 As of 2026-12-09 the Townlight Station pin is the storage-fix commit
 9ba1aa3d74bb9750ca0c9abf5faba3b91a9e141e (0.4.4, no version change).
+As of 2026-12-20 the pinned Core package version is 1.3.0.dev4; Records is
+1.8.3, Meetings 1.0.9 and Code 1.0.11, and the other modules are re-pinned with
+no version change.
 """
 from candidate_verifier import main
 

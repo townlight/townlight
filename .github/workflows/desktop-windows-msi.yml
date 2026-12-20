@@ -155,7 +155,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: townlight/core
-          ref: 1df4f23a6b5a548049374fe2a11f7573cb9c663a
+          ref: c1e2bbc9d27ca725f900e447ac6ac61ac5776135
           path: townlight_core
 
       - name: Check out Townlight Records runtime source
@@ -193,35 +193,35 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: townlight/meetings
-          ref: 8a0dae54c42381f0f4ce76a9ba8e4caf1b170b8e
+          ref: a6571b42ea5c5a406ef3676b2aec68fafce80cb7
           path: townlight_meetings
 
       - name: Check out Townlight Code runtime source
         uses: actions/checkout@v7
         with:
           repository: townlight/ordinances
-          ref: a08d6f13ed636d1f5d652bfff496be73e4ceb947
+          ref: ad60be29575c38adc320760e825ae665360681d7
           path: townlight_code
 
       - name: Check out Townlight Zoning runtime source
         uses: actions/checkout@v7
         with:
           repository: townlight/zone
-          ref: 7796f8c69e8d0011f3832ef0471364971f9a1aa8
+          ref: 4aa06a2dba4692a31d13119c08aea923e1d8ef85
           path: zone
 
       - name: Check out Townlight Notice runtime source
         uses: actions/checkout@v7
         with:
           repository: townlight/notice
-          ref: 067e1568ec5c73f929305c3c1c4da0877c325c96
+          ref: c6e9231c0d085f3efbd821decb7b2db312d3140c
           path: townlight_notice
 
       - name: Check out Townlight Access runtime source
         uses: actions/checkout@v7
         with:
           repository: townlight/access
-          ref: ce6d47493ecb0cbe15252e4acc7e642619360a1a
+          ref: 006349e2139868fa4ab878d0fb17b4cd3575afa2
           path: townlight_access
 
       - name: Check out exact Station Beta 1 source
@@ -766,7 +766,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: townlight/core
-          ref: 1df4f23a6b5a548049374fe2a11f7573cb9c663a
+          ref: c1e2bbc9d27ca725f900e447ac6ac61ac5776135
           path: townlight_core
 
       - name: Check out Townlight Records runtime source
@@ -780,21 +780,21 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: townlight/meetings
-          ref: 8a0dae54c42381f0f4ce76a9ba8e4caf1b170b8e
+          ref: a6571b42ea5c5a406ef3676b2aec68fafce80cb7
           path: townlight_meetings
 
       - name: Check out Townlight Code runtime source
         uses: actions/checkout@v7
         with:
           repository: townlight/ordinances
-          ref: a08d6f13ed636d1f5d652bfff496be73e4ceb947
+          ref: ad60be29575c38adc320760e825ae665360681d7
           path: townlight_code
 
       - name: Check out Townlight Zoning runtime source
         uses: actions/checkout@v7
         with:
           repository: townlight/zone
-          ref: 7796f8c69e8d0011f3832ef0471364971f9a1aa8
+          ref: 4aa06a2dba4692a31d13119c08aea923e1d8ef85
           path: zone
 
       - name: Check out Townlight Planning development source
@@ -824,14 +824,14 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: townlight/notice
-          ref: 067e1568ec5c73f929305c3c1c4da0877c325c96
+          ref: c6e9231c0d085f3efbd821decb7b2db312d3140c
           path: townlight_notice
 
       - name: Check out Townlight Access runtime source
         uses: actions/checkout@v7
         with:
           repository: townlight/access
-          ref: ce6d47493ecb0cbe15252e4acc7e642619360a1a
+          ref: 006349e2139868fa4ab878d0fb17b4cd3575afa2
           path: townlight_access
 
       - name: Check out exact Station Beta 1 source

@@ -1,6 +1,6 @@
-## Townlight for Windows 1.12.0.1
+## Townlight for Windows 1.13.0.1
 
-Townlight Windows 1.12.0.1 is a signed public beta, desktop build 1.12.0-1, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows.
+Townlight Windows 1.13.0.1 is a signed public beta, desktop build 1.13.0-1, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows.
 
 - **Utilities** sends a cited policy reply to the original 311 case and resident tracker.
 - **Library** publishes approved program announcements through Communications and links the archived revision in Records.
@@ -8,7 +8,7 @@ Townlight Windows 1.12.0.1 is a signed public beta, desktop build 1.12.0-1, with
 
 Named staff permissions, a configured HTTPS portal, SMTP, Records, and host services are required. See the [Utilities, Library, and Elections operator guide](docs/windows-utilities-library-elections.md) and the [311, Communications, and Parks operator guide](docs/windows-311-communications-parks.md).
 
-[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/Townlight-Windows-x64-1.12.0.1.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.12.0.1) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/ACCEPTANCE-Windows-1.12.0.1.md)
+[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md)
 
 - <a href="https://townlight.github.io/manuals/suite.html#townlight-suite-manual" id="toc-townlight-suite-manual">Townlight Suite Manual</a>
   - <a href="https://townlight.github.io/manuals/suite.html#using-this-manual" id="toc-using-this-manual">Using this manual</a>
@@ -46,10 +46,10 @@ Staff should start with First run and Connected workflows. Administrators should
 | Identity | Value |
 |---|---|
 | Public documentation identity | Townlight Beta 1 |
-| Windows MSI version | 1.12.0.1 |
-| Native desktop source version | 1.12.0-1 |
-| Released artifact identity | [SHA-256 checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/SHA256SUMS-Windows-1.12.0.1.txt) and [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/ACCEPTANCE-Windows-1.12.0.1.md) |
-| Corresponding source | [Windows x64 beta release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.12.0.1) |
+| Windows MSI version | 1.13.0.1 |
+| Native desktop source version | 1.13.0-1 |
+| Released artifact identity | [SHA-256 checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/SHA256SUMS-Windows-1.13.0.1.txt) and [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) |
+| Corresponding source | [Windows x64 beta release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) |
 | Current owned software license | Apache-2.0 (code); CC BY 4.0 (documents) |
 | Supported acceptance profile | Hosted fresh and upgrade workflows with backup and recovery on a signed pre-release build; two-PC acceptance not repeated for 1.12.0.1. |
 
@@ -59,10 +59,10 @@ Windows 1.12.0.1 keeps Utilities, Library, and Elections records, their handoffs
 
 | Component | Distribution | Installed version |
 |---|---|---|
-| Core | townlight-core | 1.3.0.dev3 |
-| Records | townlight-records | 1.8.0.dev7 |
-| Meetings | townlight-meetings | 1.0.6 |
-| Code | townlight-code | 1.0.9 |
+| Core | townlight-core | 1.3.0.dev4 |
+| Records | townlight-records | 1.8.3 |
+| Meetings | townlight-meetings | 1.0.9 |
+| Code | townlight-code | 1.0.11 |
 | Zoning | townlight-zoning | 0.2.3 |
 | Planning | townlight-planning | 0.4.0.dev2 |
 | Permitting | townlight-permitting | 0.3.0+dev.2 |
@@ -86,14 +86,14 @@ Windows 1.12.0.1 keeps Utilities, Library, and Elections records, their handoffs
 
 ## First run
 
-See the [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/ACCEPTANCE-Windows-1.12.0.1.md) for the exact installed checks and their scope.
+See the [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) for the exact installed checks and their scope.
 
 ### Fresh installation
 
 Run the signed Windows 1.12.0.1 MSI and use an empty database and a new Townlight profile for first run.
 
-1. Download the signed MSI, corresponding source, and checksums from the [Windows x64 beta 1.12.0.1](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.12.0.1) release.
-2. Verify the MSI hash and Authenticode publisher before installation. See the [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.12.0.1/ACCEPTANCE-Windows-1.12.0.1.md) for the tested setup.
+1. Download the signed MSI, corresponding source, and checksums from the [Windows x64 beta 1.13.0.1](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) release.
+2. Verify the MSI hash and Authenticode publisher before installation. See the [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) for the tested setup.
 3. Launch Townlight under the intended Windows account and choose storage folders. In setup, choose the full bundled profile labeled **Townlight Inspections candidate**. See [component versions](#component-versions) for its workspaces.
 4.  Enter the city profile, time zone and contacts. Create the first named local administrator, sign in and choose protected backup storage. **Continue without local AI** is valid for the deterministic workflows.
 5.  Select **Run Health Check**, then choose **Finish setup**; in System Health, if **Prepare Records** appears, choose it and follow its prompts, otherwise skip it.
@@ -163,7 +163,7 @@ Core provides shared contracts, named account/session support, ingestion/task he
 
 ### Shared Windows staff and approved portal publication
 
-Shared Windows staff access and approved portal publication were introduced in 1.9.2.1 and remain available in 1.12.0.1; earlier test scope is version-specific. In shared mode, named Windows workstations use Meetings and Records through the city's private HTTPS endpoint, while the host owns the database, managed files and Station capture. Townlight Clerk and Records Staff remain separate named roles; existing City Staff and Local Admin retain only the actions their previous permissions allow, and Code Staff gains no Meetings or Records authority. On a workstation, clerks can prepare council packets and send a reviewed correction; the host verifies copied files and records the operator. Station capture and administration remain on the host.
+Shared Windows staff access and approved portal publication were introduced in 1.9.2.1 and remain available in 1.13.0.1; earlier test scope is version-specific. In shared mode, named Windows workstations use Meetings and Records through the city's private HTTPS endpoint, while the host owns the database, managed files and Station capture. Townlight Clerk and Records Staff remain separate named roles; existing City Staff and Local Admin retain only the actions their previous permissions allow, and Code Staff gains no Meetings or Records authority. On a workstation, clerks can prepare council packets and send a reviewed correction; the host verifies copied files and records the operator. Station capture and administration remain on the host.
 
 Fulfilling a Records request does not publish its contents. Staff must separately review and approve the exact council packet revision or eligible Records release copy for the portal. The shared host queues approved actions, retries after sign-out, outage or restart, and reports the confirmed status in Meetings. A packet correction replaces that packet only; packet and recording withdrawals are separate. Read the [Windows staff workflow guide](https://townlight.github.io/manuals/windows-staff-workflows.html), [shared staff guide](docs/installer/windows-shared-staff.md), and [Portal guide](https://github.com/townlight/townlight/blob/1bc45be5a14aa969e53b87b1cef1f278dadc79a4/docs/portal/guide.md). The historical Windows 1.9.2.1 acceptance used synthetic data and a test portal on the physical host with a clean Windows Sandbox guest on the same PC; it does not establish two physical PCs, a different computer or account, or a production portal or city network.
 
@@ -553,7 +553,7 @@ The resident portal is deployed separately. See the [Townlight Portal Guide](htt
 6. Visit `/datasets/` at the configured portal for CSV, JSON and dictionary.
 7. To correct, prepare and publish a new revision. To take offline, confirm Withdraw and wait for delivery.
 
-The Windows 1.12.0.1 beta retains Data, Budget, and Grants, which were first bundled in Windows 1.9.3.1.
+The Windows 1.13.0.1 beta retains Data, Budget, and Grants, which were first bundled in Windows 1.9.3.1.
 
 ## Townlight Budget (Windows Suite)
 
@@ -564,7 +564,7 @@ The Windows 1.12.0.1 beta retains Data, Budget, and Grants, which were first bun
 5. As a clerk or local administrator, select the saved evidence in Budget and record the carried result and resident summary.
 6. With a configured publisher, a local administrator selects **Queue adopted budget for publication** and checks the public Portal Datasets view for the CSV and summary.
 
-The Windows 1.12.0.1 beta retains Data, Budget, and Grants, which were first bundled in Windows 1.9.3.1.
+The Windows 1.13.0.1 beta retains Data, Budget, and Grants, which were first bundled in Windows 1.9.3.1.
 
 
 ## Townlight Grants (Windows Suite)

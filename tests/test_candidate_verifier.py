@@ -44,14 +44,14 @@ def test_pinned_metadata_rejects_stale_state_and_ignores_new_branch_head(tmp_pat
     core.mkdir()
     git(core, "init")
     manifest = core / "pyproject.toml"
-    manifest.write_text('[project]\nname="townlight-core"\nversion="1.3.0.dev3"\n')
+    manifest.write_text('[project]\nname="townlight-core"\nversion="1.3.0.dev4"\n')
     original = commit(core)
     manifest.write_text('[project]\nname="townlight-core"\nversion="9.0.0"\n')
     commit(core)
     module = {"repository": {"name": "townlight/core", "manifest_path": "pyproject.toml"},
               "installer": {"source_commit": original},
               "legacy": {"package_names": ["townlight-core"]},
-              "versions": {field: "1.3.0.dev3" for field in ("development", "installer", "public_status")}}
+              "versions": {field: "1.3.0.dev4" for field in ("development", "installer", "public_status")}}
     state = {"modules": {"core": module}, "desktop_release": {"version": "1.7.0-1", "runtime_version": "0.2.0", "commit": "a" * 40}}
     def read(repository, pin, name):
         if repository == "townlight/core":
@@ -99,7 +99,7 @@ def test_built_documentation_rejects_old_meetings_table():
                    for m in state["modules"].values())
     rows += f'<tr><td>townlight-runtime</td><td>{state["desktop_release"]["runtime_version"]}</td></tr>'
     assert verify_documentation(state, lambda name: rows.encode()) == []
-    errors = verify_documentation(state, lambda name: (rows.replace(state['modules']['meetings']['versions']['development'], '1.0.4') if name == 'manuals/meetings.html' else rows).encode())
+    errors = verify_documentation(state, lambda name: (rows.replace(state['modules']['meetings']['versions']['public_status'], '1.0.4') if name == 'manuals/meetings.html' else rows).encode())
     assert len(errors) == 1 and "manuals/meetings.html" in errors[0]
 
 

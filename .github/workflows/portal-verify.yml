@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: townlight/comms
-          ref: 17783c5cb2fecc6eacde86ce907b02faaef0f7f3
+          ref: 3ad0b7dbb3675b2fd83d5aeff6e3fab9da66d6b8
           path: test-components/comms
       - uses: actions/setup-python@v7
         with:
