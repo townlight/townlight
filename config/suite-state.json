@@ -12,11 +12,11 @@
     "legacy_organizations": []
   },
   "desktop_release": {
-    "version": "1.12.0-1",
-    "tag": "townlight-windows-v1.12.0.1",
-    "commit": "d9cf961b3f67a6c9e0bdc72d0b91534fe28f4338",
+    "version": "1.13.0-1",
+    "tag": "townlight-windows-v1.13.0.1",
+    "commit": "b8fd2c3049bf67ae479e8cc2a48d8c970cd6b53c",
     "channel": "public-beta",
-    "published_at": "2026-12-11",
+    "published_at": "2026-12-20",
     "asset_policy": "windows-msi",
     "runtime_version": "0.5.0"
   },
@@ -292,7 +292,7 @@
         "development": "1.8.3",
         "released": null,
         "installer": "1.8.3",
-        "public_status": "1.8.0.dev7"
+        "public_status": "1.8.3"
       },
       "release": {
         "tag": null,
@@ -312,7 +312,7 @@
         "availability": "runtime",
         "arch_tier": 1,
         "legacy_grade": "released",
-        "public_status_released_at": "2026-12-11"
+        "public_status_released_at": "2026-12-20"
       },
       "installer": {
         "tier": 1,
@@ -343,7 +343,7 @@
         "development": "1.0.9",
         "released": null,
         "installer": "1.0.9",
-        "public_status": "1.0.6"
+        "public_status": "1.0.9"
       },
       "release": {
         "tag": null,
@@ -363,7 +363,7 @@
         "availability": "runtime",
         "arch_tier": 1,
         "legacy_grade": "released",
-        "public_status_released_at": "2026-11-09"
+        "public_status_released_at": "2026-12-20"
       },
       "installer": {
         "tier": 1,
@@ -394,7 +394,7 @@
         "development": "1.0.11",
         "released": null,
         "installer": "1.0.11",
-        "public_status": "1.0.9"
+        "public_status": "1.0.11"
       },
       "release": {
         "tag": null,
@@ -415,7 +415,7 @@
         "availability": "runtime",
         "arch_tier": 1,
         "legacy_grade": "released",
-        "public_status_released_at": "2026-11-09"
+        "public_status_released_at": "2026-12-20"
       },
       "installer": {
         "tier": 1,

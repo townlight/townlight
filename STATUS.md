@@ -59,9 +59,9 @@ Status labels below are the suite's shared status set, generated from
 | Module | Version | Status | Released | Note |
 |---|---|---|---|---|
 | Townlight Core | 1.3.0.dev4 | Shared platform | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |
-| Townlight Records | 1.8.0.dev7 | Published beta capability | 2026-12-11 | Included in Townlight for Windows 1.12.0.1. See the release for installed acceptance. |
-| Townlight Meetings | 1.0.6 | Published beta capability | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |
-| Townlight Code | 1.0.9 | Published beta capability | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |
+| Townlight Records | 1.8.3 | Published beta capability | 2026-12-20 | Included in Townlight for Windows 1.13.0.1. See the release for installed acceptance. |
+| Townlight Meetings | 1.0.9 | Published beta capability | 2026-12-20 | Included in Townlight for Windows 1.13.0.1. See the release for installed acceptance. |
+| Townlight Code | 1.0.11 | Published beta capability | 2026-12-20 | Included in Townlight for Windows 1.13.0.1. See the release for installed acceptance. |
 | Townlight Access | 0.5.0 | Published beta capability | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |
 | Townlight Zoning | 0.2.3 | Published beta capability | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |
 | Townlight Planning | 0.4.0.dev2 | Published beta capability | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |
