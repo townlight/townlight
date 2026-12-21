@@ -2,7 +2,7 @@
 
 ## Windows 1.13.0.1 current release
 
-Windows 1.13.0.1 is the current Windows signed public beta. It is desktop build 1.13.0-1 on Townlight Core 1.3.0.dev4. It adds Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows.
+Windows 1.13.0.1 is the current Windows signed public beta. It is desktop build 1.13.0-1 on Townlight Core 1.3.0.dev4. It ships Townlight Core 1.3.0.dev4, Records 1.8.3, Meetings 1.0.9 and Code 1.0.11.
 
 [Release and downloads](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) · [Signed Windows MSI](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi) · [Checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/SHA256SUMS-Windows-1.13.0.1.txt) · [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) · [Maintainer handoff](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/HANDOFF-Windows-1.13.0.1.md)
 
