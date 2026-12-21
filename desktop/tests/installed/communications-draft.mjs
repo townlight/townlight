@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { SERVER_ROUND_TRIP_TIMEOUT_MS } from "./ui-waits.mjs";
 
 const SHA256 = /^[0-9a-f]{64}$/;
 
@@ -64,6 +65,7 @@ async function waitStatus(page, expected) {
   await page.waitForFunction(
     (text) => document.querySelector("[data-status]")?.textContent === text,
     expected,
+    { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS },
   );
 }
 
@@ -103,7 +105,7 @@ export async function createApprovedCommunication({ page, native, meetingId }) {
   await page.waitForFunction(() => {
     const root = document.querySelector("[data-comms-view]");
     return Boolean(root?.dataset.currentId);
-  });
+  }, undefined, { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS });
   const id = await page.locator("[data-comms-view]").getAttribute("data-current-id");
   assert.ok(id, "created article id must be available after save");
 

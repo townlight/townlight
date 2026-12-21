@@ -3,6 +3,7 @@ export function createLibraryView(invoke: any, options: any = {}) {
   let latestRevision = 0;
   let root: HTMLElement | null = null;
   let generation = 0;
+  let loadSeq = 0;
   let ac: AbortController | null = null;
 
   const setStatus = (message: string) => {
@@ -242,11 +243,12 @@ export function createLibraryView(invoke: any, options: any = {}) {
 
   const loadCurrent = async (id: string, revision?: number) => {
     const g = generation;
+    const seq = ++loadSeq;
     try {
       const request: any = { operation: 'get', id };
       if (revision) request.revision = revision;
       const res = await invoke('library_request', { request });
-      if (g !== generation) return;
+      if (g !== generation || seq !== loadSeq) return;
       current = unwrap(res) ?? null;
       if (!revision) latestRevision = Number(current?.revision ?? 0);
       fillCurrent();
@@ -266,16 +268,17 @@ export function createLibraryView(invoke: any, options: any = {}) {
       }
       syncAdminControls();
     } catch {
-      if (g === generation) setStatus('Failed to load record');
+      if (g === generation && seq === loadSeq) setStatus('Failed to load record');
     }
   };
 
   const loadList = async (preferredId?: string) => {
     const g = generation;
+    const seq = ++loadSeq;
     setStatus('Loading…');
     try {
       const res = await invoke('library_request', { request: { operation: 'list' } });
-      if (g !== generation) return;
+      if (g !== generation || seq !== loadSeq) return;
       const data = unwrap(res);
       const items = Array.isArray(data) ? data : data?.items ?? [];
       const select = root?.querySelector('[data-library-list]') as HTMLSelectElement | null;
@@ -303,7 +306,7 @@ export function createLibraryView(invoke: any, options: any = {}) {
       if (g !== generation) return;
       syncAdminControls();
     } catch {
-      if (g === generation) setStatus('Failed to load library');
+      if (g === generation && seq === loadSeq) setStatus('Failed to load library');
     }
   };
 
@@ -349,6 +352,8 @@ export function createLibraryView(invoke: any, options: any = {}) {
       if (current) void loadCurrent(String(current.id), Number((event.target as HTMLSelectElement).value));
     }, { signal });
     section.querySelector('[data-library-new]')?.addEventListener('click', () => {
+      // A new draft wins over any list or record load still in flight.
+      loadSeq += 1;
       current = null;
       latestRevision = 0;
       clearForm();

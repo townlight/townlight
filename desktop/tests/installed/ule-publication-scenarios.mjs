@@ -4,6 +4,7 @@ import {
   approvePublicationCommunication, linkPublicationReceipt, readPublicationHistory,
 } from './ule-publication.mjs';
 import { deliverApprovedCommunicationVersion, readPublic } from './communications-delivery.mjs';
+import { SERVER_ROUND_TRIP_TIMEOUT_MS } from './ui-waits.mjs';
 
 /** Caller owns fixtures, identity provisioning, process lifetime, and restart/backup. */
 export async function installedUlePublications({
@@ -50,7 +51,7 @@ export async function installedUlePublications({
     await page.waitForFunction(() => {
       const message = document.querySelector('[data-elections-status]')?.textContent;
       return Boolean(message && !['Approved', 'Loaded', 'Saved'].includes(message));
-    });
+    }, undefined, { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS });
     assert.equal((await read('elections', source.id)).approval, null, 'unauthorized/incomplete approval denied');
   };
   const comms = async (kind, source, expectedArticleId) => {
@@ -85,7 +86,7 @@ export async function installedUlePublications({
   await page.waitForFunction(() => {
     const message = document.querySelector('[data-library-status]')?.textContent;
     return Boolean(message && message !== 'Saved');
-  });
+  }, undefined, { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS });
   assert.equal(await page.locator('[data-townlight-library]').isVisible(), true, 'unapproved source cannot hand off');
   assert.equal((await read('library', program.id)).approval, null);
   await actor('administrator');
@@ -111,7 +112,7 @@ export async function installedUlePublications({
   await page.locator(`[data-elections-candidates] input[value="${officialId}"]`).check();
   await page.locator('[data-elections-save-settings]').click();
   await page.waitForFunction(() => document.querySelector('[data-elections-status]')?.textContent ===
-    'Designated official settings saved');
+    'Designated official settings saved', undefined, { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS });
   const designatedResult = await native('elections_request', { request: { operation: 'settings' } });
   assert.ok((designatedResult?.result ?? designatedResult).elections_official_ids.includes(officialId));
 

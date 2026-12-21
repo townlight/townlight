@@ -1,3 +1,5 @@
+import { SERVER_ROUND_TRIP_TIMEOUT_MS } from './ui-waits.mjs';
+
 export async function createUtilityCategory(page, categoryCode) {
   await page.evaluate(async () => {
     const a = window.audit;
@@ -15,8 +17,8 @@ export async function createUtilityCategory(page, categoryCode) {
   await form.locator('button[type=submit]').click();
 
   await page.waitForFunction(() =>
-    document.querySelector('[data-service-requests-view] [data-status]')?.textContent?.includes('Category saved.')
-  );
+    document.querySelector('[data-service-requests-view] [data-status]')?.textContent?.includes('Category saved.'),
+  undefined, { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS });
 
   return categoryCode;
 }
@@ -43,8 +45,8 @@ export async function registerUtilityPolicy(page, policy) {
   await form.locator('button[data-action=register]').click();
 
   await page.waitForFunction(() =>
-    document.querySelector('[data-utilities-view] [data-role=status]')?.textContent?.includes('Policy registered.')
-  );
+    document.querySelector('[data-utilities-view] [data-role=status]')?.textContent?.includes('Policy registered.'),
+  undefined, { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS });
 
   return { policyId: policy.policy_id, policyVersion: policy.version, citation: policy.citation };
 }
