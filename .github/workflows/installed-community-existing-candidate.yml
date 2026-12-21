@@ -47,6 +47,15 @@ on:
           - ule
           - ule-upgrade
         default: ule
+      baseline_version:
+        description: Public release installed before the candidate (ule-upgrade only)
+        required: false
+        type: choice
+        options:
+          - 1.10.0.1
+          - 1.11.0.1
+          - 1.12.0.1
+        default: 1.10.0.1
       spine_strict:
         description: Run the installed app with TOWNLIGHT_SPINE_STRICT=1 and check /health spine
         required: false
@@ -201,6 +210,7 @@ jobs:
           ULE_MSI: ${{ inputs.msi_sha256 }}
           ULE_EXE: ${{ inputs.exe_sha256 }}
           ULE_MODE: ${{ inputs.mode }}
+          ULE_BASELINE: ${{ inputs.baseline_version }}
           ULE_PORTAL: ${{ inputs.portal_commit }}
           ULE_CANDIDATE_SOURCE: ${{ inputs.candidate_source }}
           ULE_SPINE_STRICT: ${{ inputs.spine_strict }}
@@ -237,6 +247,9 @@ jobs:
           $maintenanceArgs = @{}
           if ($env:ULE_SPINE_STRICT -eq 'true') {
             $maintenanceArgs.SpineStrict = $true
+          }
+          if ($env:ULE_MODE -eq 'ule-upgrade' -and -not [string]::IsNullOrWhiteSpace($env:ULE_BASELINE)) {
+            $maintenanceArgs.BaselineVersion = $env:ULE_BASELINE
           }
           if (-not [string]::IsNullOrWhiteSpace($env:ULE_PORTAL)) {
             $maintenanceArgs.PortalCheckout = [System.IO.Path]::GetFullPath((Join-Path (Get-Location) '../portal-source'))
