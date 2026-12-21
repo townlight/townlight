@@ -5,6 +5,9 @@ name: release-windows-msi
 # successful manual main `desktop-windows-msi` publication-signing run whose
 # head SHA equals the tag target. Routine PR/main artifacts are visibly marked
 # UNSIGNED and can never satisfy this workflow's artifact or signature gates.
+# `townlight-windows-v<A.B.C.D>` suite releases stage a draft titled
+# "Townlight Windows public beta <A.B.C.D>" with the MSI and signing receipt
+# renamed; acceptance, handoff, checksums and corresponding source stay manual.
 # This workflow never makes the draft public; publication remains a separate
 # human-approved action after signed clean-machine acceptance.
 on:
@@ -15,6 +18,7 @@ on:
         required: true
   push:
     tags:
+      - "townlight-windows-v*"
       - "townlight-windows-local-v*"
       - "townlight-records-v*"
       - "townlight-records-meetings-v*"
@@ -43,6 +47,14 @@ jobs:
           $ErrorActionPreference = "Stop"
           $tag = "${{ github.event.inputs.tag || github.ref_name }}"
           if ([string]::IsNullOrWhiteSpace($tag)) { throw "A release tag is required." }
+          $isWindowsPublicBeta = $tag -like 'townlight-windows-v*'
+          $windowsReleaseVersion = $null
+          if ($isWindowsPublicBeta) {
+            if ($tag -notmatch '^townlight-windows-v(\d+\.\d+\.\d+\.\d+)$') {
+              throw 'Windows release tag must be townlight-windows-v<A.B.C.D>.'
+            }
+            $windowsReleaseVersion = $Matches[1]
+          }
           $isPlanning = $tag -like 'townlight-records-meetings-code-zoning-planning-v*'
           $isPermitting = $tag -like 'townlight-records-meetings-code-zoning-planning-permitting-v*'
           $isInspections = $tag -like 'townlight-records-meetings-code-zoning-planning-permitting-inspections-v*'
@@ -75,10 +87,15 @@ jobs:
             }
           }
           # Published history and existing assets are immutable, including drafts.
+          # A Windows suite release that already carries the renamed assets is
+          # verified digest-for-digest once the signed artifact gates pass below.
+          $existingRelease = $null
           $existingText = gh release view $tag --json isDraft,assets 2>$null
           if ($LASTEXITCODE -eq 0) {
             $existing = $existingText | ConvertFrom-Json
-            if (-not $existing.isDraft -or @($existing.assets).Count -gt 0) {
+            if ($isWindowsPublicBeta) {
+              $existingRelease = $existing
+            } elseif (-not $existing.isDraft -or @($existing.assets).Count -gt 0) {
               throw 'Refusing to modify a published release or replace existing release assets.'
             }
           }
@@ -261,21 +278,68 @@ jobs:
             }
           }
 
+          $msiUploadPath = $msi.FullName
+          $receiptUploadPath = $receiptFiles[0].FullName
+          if ($isWindowsPublicBeta) {
+            $windowsMsiName = "Townlight-Windows-x64-$windowsReleaseVersion.msi"
+            $windowsReceiptName = "Townlight-Windows-$windowsReleaseVersion-signing-receipt.json"
+            if ($existingRelease) {
+              $existingAssets = @($existingRelease.assets)
+              $hasMsi = @($existingAssets | Where-Object { $_.name -eq $windowsMsiName }).Count -eq 1
+              $hasReceipt = @($existingAssets | Where-Object { $_.name -eq $windowsReceiptName }).Count -eq 1
+              if ($hasMsi -and $hasReceipt) {
+                $receiptSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $receiptFiles[0].FullName).Hash.ToLowerInvariant()
+                $existingDir = Join-Path $env:RUNNER_TEMP "townlight-existing-release-$windowsReleaseVersion"
+                if (Test-Path -LiteralPath $existingDir) { Remove-Item -LiteralPath $existingDir -Recurse -Force }
+                New-Item -ItemType Directory -Path $existingDir | Out-Null
+                foreach ($expected in @(@($windowsMsiName, $signedSha), @($windowsReceiptName, $receiptSha))) {
+                  $assetName = $expected[0]
+                  $expectedSha = $expected[1]
+                  gh release download $tag --pattern $assetName --dir $existingDir
+                  if ($LASTEXITCODE -ne 0) { throw "Failed to download existing release asset $assetName." }
+                  $existingFile = Join-Path $existingDir $assetName
+                  if (-not (Test-Path -LiteralPath $existingFile)) { throw "Existing release asset $assetName is missing after download." }
+                  $existingSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $existingFile).Hash.ToLowerInvariant()
+                  if ($existingSha -ne $expectedSha) { throw "Existing release asset $assetName does not match the signed artifact digest." }
+                }
+                Write-Host "Release $tag already holds $windowsMsiName and $windowsReceiptName with matching digests; leaving it untouched."
+                exit 0
+              }
+              if (-not $existingRelease.isDraft -or $existingAssets.Count -gt 0) {
+                throw 'Refusing to modify a published release or replace existing release assets.'
+              }
+            }
+            $uploadDir = Join-Path $env:RUNNER_TEMP "townlight-release-upload-$windowsReleaseVersion"
+            if (Test-Path -LiteralPath $uploadDir) { Remove-Item -LiteralPath $uploadDir -Recurse -Force }
+            New-Item -ItemType Directory -Path $uploadDir | Out-Null
+            $msiUploadPath = Join-Path $uploadDir $windowsMsiName
+            $receiptUploadPath = Join-Path $uploadDir $windowsReceiptName
+            Copy-Item -LiteralPath $msi.FullName -Destination $msiUploadPath
+            Copy-Item -LiteralPath $receiptFiles[0].FullName -Destination $receiptUploadPath
+          }
+
           # The annotated tag is expected to already exist (see RELEASING.md). If the
           # release object does not exist yet, create it from the tag as a DRAFT
           # prerelease for a human to finalize and explicitly publish only after
           # signed clean-machine acceptance.
           gh release view $tag *> $null
           if ($LASTEXITCODE -ne 0) {
-            $scope = if ($isInspections) { 'Townlight connected staff Inspections beta' } elseif ($isPermitting) { 'Townlight connected staff Permitting beta' } elseif ($isPlanning) { 'Townlight Records + Meetings + Code + Zoning + opt-in staff Planning beta' } else { 'Townlight Windows Local' }
-            gh release create $tag --draft --prerelease --title "$scope $tag" --notes "Signed $scope MSI from main build run $($run.databaseId). Finalize notes and publish only after exact signed-byte installation and upgrade acceptance."
+            if ($isWindowsPublicBeta) {
+              $title = "Townlight Windows public beta $windowsReleaseVersion"
+              $notes = "Signed Townlight Windows public beta $windowsReleaseVersion MSI from main build run $($run.databaseId). Finalize notes and publish only after exact signed-byte installation and upgrade acceptance."
+            } else {
+              $scope = if ($isInspections) { 'Townlight connected staff Inspections beta' } elseif ($isPermitting) { 'Townlight connected staff Permitting beta' } elseif ($isPlanning) { 'Townlight Records + Meetings + Code + Zoning + opt-in staff Planning beta' } else { 'Townlight Windows Local' }
+              $title = "$scope $tag"
+              $notes = "Signed $scope MSI from main build run $($run.databaseId). Finalize notes and publish only after exact signed-byte installation and upgrade acceptance."
+            }
+            gh release create $tag --draft --prerelease --title $title --notes $notes
             if ($LASTEXITCODE -ne 0) { throw "Failed to create the draft prerelease." }
           }
           $destinationText = gh release view $tag --json isDraft,assets
           if ($LASTEXITCODE -ne 0) { throw 'Could not verify the draft destination before upload.' }
           $destination = $destinationText | ConvertFrom-Json
           if (-not $destination.isDraft -or @($destination.assets).Count -gt 0) { throw 'Release destination must be an empty draft; historical assets cannot be replaced.' }
-          $releaseAssets = @($msi.FullName, $evidenceFiles[0].FullName, $receiptFiles[0].FullName)
+          $releaseAssets = @($msiUploadPath, $evidenceFiles[0].FullName, $receiptUploadPath)
           if ($isPlanning -or $isPermitting -or $isInspections) { $releaseAssets += $proofFiles[0].FullName }
           gh release upload $tag @releaseAssets
           if ($LASTEXITCODE -ne 0) { throw "Failed to upload the signed MSI release assets." }

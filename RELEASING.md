@@ -1,16 +1,28 @@
 # Current Windows release
 
-## Windows 1.9.3.1 current release
+## Windows 1.13.0.1 current release
 
-Windows 1.9.3.1 is the current explicit Suite release. It includes Data reviewed Contract datasets, Budget adoption, Grants award/report and archive workflows.
+Windows 1.13.0.1 is the current Windows signed public beta. It is desktop build 1.13.0-1 on Townlight Core 1.3.0.dev4. It adds Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows.
 
-[Release and downloads](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.9.3.1) · [Signed Windows MSI](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.3.1/Townlight-Windows-x64-1.9.3.1.msi) · [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.3.1/ACCEPTANCE-Windows-1.9.3.1.md) · [Maintainer handoff](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.3.1/HANDOFF-Windows-1.9.3.1.md)
+[Release and downloads](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) · [Signed Windows MSI](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi) · [Checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/SHA256SUMS-Windows-1.13.0.1.txt) · [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) · [Maintainer handoff](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/HANDOFF-Windows-1.13.0.1.md)
 
-Windows 1.9.2.1 is the previous published Windows beta. Its release tag targets the exact accepted Suite source `1bc45be5a14aa969e53b87b1cef1f278dadc79a4`; the package includes Records source `3d1291a9bdc382b2fc09666a25ce82de6939c55d`. The signed MSI SHA-256 is `3242792ad6c825a5057d96c5e1d9d45fb5726ccbfba7ab24a2b428a54e63b0bf`.
+Windows 1.12.0.1 is the previous published Windows beta. Its [release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.12.0.1) and acceptance remain available under their original identity.
 
-[Release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.9.2.1) · [Signed MSI](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/Townlight-Windows-x64-1.9.2.1.msi) · [Checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/SHA256SUMS-Windows-1.9.2.1.txt) · [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/ACCEPTANCE-Windows-1.9.2.1.md) · [Maintainer handoff](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/HANDOFF-Windows-1.9.2.1.md). The prior [Windows 1.9.1.1 release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.9.1.1) and its acceptance remain available under their original identities.
+## Windows release process
 
-## Historical release procedure records
+Windows suite releases use the annotated tag `townlight-windows-v<A.B.C.D>`. For example, `townlight-windows-v1.13.0.1`.
+
+1. Run `desktop-windows-msi.yml` manually on the release commit with `sign_for_publication=true` and `product_profile=automatic`. It builds and signs the installer. The `townlight-windows-local-msi-SIGNED` artifact holds `Townlight_<desktop version>_x64_en-US.msi`, `Townlight-signing-receipt.json`, `Townlight-msi-evidence.txt`, and `inspections-candidate-provenance.json`.
+2. Run strict `installed-community-existing-candidate.yml` checks on that signed build with `candidate_source=publication-build`, `spine_strict=true`, in modes `ule` and `ule-upgrade`.
+3. Create the annotated tag `townlight-windows-v<A.B.C.D>` on the release commit with message `Townlight Windows public beta <A.B.C.D>`, then push it.
+4. `release-windows-msi.yml` checks the signed build for the tag commit and stages a draft release titled `Townlight Windows public beta <A.B.C.D>`. It renames the MSI to `Townlight-Windows-x64-<A.B.C.D>.msi` and the signing receipt to `Townlight-Windows-<A.B.C.D>-signing-receipt.json`. It also attaches the MSI evidence file.
+5. The workflow never publishes and never overwrites. If a release for the tag already has those renamed asset names, it checks their digests match the signed build and stops.
+6. Add the remaining assets by hand: `SHA256SUMS-Windows-<A.B.C.D>.txt`, `ACCEPTANCE-Windows-<A.B.C.D>.md`, `HANDOFF-Windows-<A.B.C.D>.md`, and `Townlight-Windows-<A.B.C.D>-Corresponding-Source.zip`. Check each asset digest against `SHA256SUMS`.
+7. Publish the draft by hand and mark it Latest.
+8. Commit the publish to `config/suite-state.json`.
+
+The workflow stages the renamed MSI, the renamed signing receipt, and the MSI evidence file. The acceptance summary, handoff, checksums, corresponding source zip, publication, Latest flag, and `config/suite-state.json` update stay manual.
+
 ## Historical release procedure records
 
 # Releasing the Townlight Records Windows MSI

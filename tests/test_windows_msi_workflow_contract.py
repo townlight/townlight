@@ -282,6 +282,50 @@ def test_release_stages_a_draft_before_human_publication() -> None:
     assert "gh release edit" not in workflow
 
 
+def test_windows_suite_tag_stages_a_renamed_draft_from_the_signed_build() -> None:
+    workflow = _read(RELEASE_WORKFLOW)
+
+    assert '- "townlight-windows-v*"' in workflow
+    assert "$isWindowsPublicBeta = $tag -like 'townlight-windows-v*'" in workflow
+    assert "$tag -notmatch '^townlight-windows-v(\\d+\\.\\d+\\.\\d+\\.\\d+)$'" in workflow
+    assert 'Townlight-Windows-x64-$windowsReleaseVersion.msi' in workflow
+    assert 'Townlight-Windows-$windowsReleaseVersion-signing-receipt.json' in workflow
+    assert 'Townlight Windows public beta $windowsReleaseVersion' in workflow
+    assert "--draft --prerelease --title $title --notes $notes" in workflow
+    assert "gh release upload $tag @releaseAssets" in workflow
+    # A rerun over an existing Windows release never overwrites it: it verifies
+    # the renamed asset digests and stops.
+    assert "$hasMsi -and $hasReceipt" in workflow
+    assert "gh release download $tag --pattern $assetName --dir $existingDir" in workflow
+    assert "$existingSha -ne $expectedSha" in workflow
+    assert 'leaving it untouched.' in workflow
+    assert "gh release edit" not in workflow
+    assert "--clobber" not in workflow
+
+
+def test_windows_suite_tag_keeps_existing_tag_forms_and_gates() -> None:
+    workflow = _read(RELEASE_WORKFLOW)
+
+    for tag in (
+        "townlight-windows-v*",
+        "townlight-windows-local-v*",
+        "townlight-records-v*",
+        "townlight-records-meetings-v*",
+        "townlight-records-meetings-code-v*",
+        "townlight-records-meetings-code-zoning-v*",
+        "townlight-records-meetings-code-zoning-planning-v*",
+        "townlight-records-meetings-code-zoning-planning-permitting-v*",
+        "townlight-records-meetings-code-zoning-planning-permitting-inspections-v*",
+    ):
+        assert f'- "{tag}"' in workflow
+    # Existing tag forms keep the empty-draft-only refusal and the signed-artifact gates.
+    assert "Refusing to modify a published release or replace existing release assets." in workflow
+    assert "--event workflow_dispatch" in workflow
+    assert "$_.headSha -eq $tagSha" in workflow
+    assert "SignatureState=Valid" in workflow
+    assert "PublicationAllowed=true" in workflow
+
+
 def test_signing_comments_do_not_repeat_the_false_subscription_claim() -> None:
     workflow = _read(BUILD_WORKFLOW)
 
