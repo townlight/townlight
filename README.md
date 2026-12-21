@@ -447,7 +447,7 @@ Staff verify the jurisdiction, source currency, permissions, citations and propo
 
 ### Beta operation and recovery
 
-Windows 1.13.0.1 was tested for fresh installation and in-place upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1. Upgrade paths from versions older than 1.10.0.1 are unverified. Station is configured during Townlight first run. Keep backups and original evidence. Test your physical equipment and network and service configuration before relying on them. See the [acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) for the tested paths.
+Windows 1.13.0.1 was tested for fresh installation and in-place upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1. Upgrade paths from versions older than 1.10.0.1 are unverified. Station is configured during Townlight first run. Keep backups and original evidence. Test your physical equipment and network and service configuration before relying on them. See the [acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) for the tested paths.
 
 ### Warranty and liability
 
