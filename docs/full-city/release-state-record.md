@@ -34,7 +34,6 @@ One concise record of where the release stands. It comes from section 5 of the b
 ## Public evidence behind the starting point
 
 - Signed Windows 1.11.0.1 release and installer: https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.11.0.1
-- Merged physical two-PC acceptance, restart and recovery: https://github.com/townlight/townlight/pull/364
 - Current suite product catalog: https://github.com/townlight/townlight/blob/main/installer/modules.public-status.json
 - Hosted signed upgrade and uninstall run: https://github.com/townlight/townlight/actions/runs/46360998969 (its terminal results belong to the 1.11.0.1 release record)
 
