@@ -132,7 +132,7 @@ def main():
                 module = state['modules'][slug]
                 identity = module['legacy']['package_names'][0] + ' ' + module['versions']['installer']
             owner = ROOT.parent / repo
-            for path in (owner / 'docs/index.html', owner / 'docs/beta-1/index.html',
+            for path in (owner / 'docs/index.html',
                          args.site_root / ('index.html' if slug == 'suite' else f'products/{slug}/index.html')):
                 refresh_landing(path, identity)
     if args.pdf:
@@ -197,17 +197,6 @@ def main():
                 target = owner / f'USER-MANUAL.{extension}'
                 if target.exists():
                     shutil.copyfile(generated, target)
-            beta = owner / 'docs/beta-1'
-            if beta.is_dir():
-                for relative in (f'manuals/{slug}.html',
-                                 f'docx/Townlight-{slug.title()}-Manual-Beta-1.docx',
-                                 f'pdf/Townlight-{slug.title()}-Manual-Beta-1.pdf',
-                                 'versions.html'):
-                    generated = args.site_root / relative
-                    target = beta / relative
-                    if generated.is_file() and (target.exists() or relative == 'versions.html'):
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copyfile(generated, target)
     return 0
 
 

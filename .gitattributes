@@ -4,4 +4,3 @@
 *.sh text eol=lf
 
 docs/brand/** -text whitespace=cr-at-eol
-docs/beta-1/brand/** -text whitespace=cr-at-eol

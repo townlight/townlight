@@ -1,7 +1,7 @@
 from pathlib import Path
 import subprocess,tempfile
 import re
-base=Path(__file__).resolve().parents[2];site=base/'docs/beta-1';assets=base/'scripts/docs/portal-assets';guide=base/'docs/portal/guide.md';html=site/'manuals/portal.html'
+base=Path(__file__).resolve().parents[2];site=base.parent/'townlight.github.io';assets=base/'scripts/docs/portal-assets';guide=base/'docs/portal/guide.md';html=site/'manuals/portal.html'
 subprocess.run(['pandoc',str(guide),'-s','--toc','--toc-depth=2','--template',str(assets/'template.html'),'-M','title=Townlight Portal Guide','-M','description=Townlight public meeting portal guide','-o',str(html)],check=True)
 t=html.read_text(encoding='utf8').replace('href="../beta-1/terms.html"','href="../terms.html"').replace('src="../beta-1/assets/portal-architecture.svg"','src="../assets/portal-architecture.svg"')
 t=t.replace('href="verification.md"','href="../reference/portal-verification.html"')

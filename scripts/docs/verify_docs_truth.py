@@ -113,9 +113,16 @@ def main() -> int:
         for value in ("Townlight Beta 1", "1.8.0.1", "1.3.0.dev4", "1.8.0.dev2", "Station", "Apache-2.0"):
             if value not in manual:
                 errors.append(f"{filename}: missing accepted beta identity {value}")
-    for filename in ("docs/beta-1/pdf/Townlight-Suite-Manual-Beta-1.pdf", "docs/beta-1/docx/Townlight-Suite-Manual-Beta-1.docx", "release/BETA-1-PROVENANCE.json"):
-        if not (ROOT / filename).is_file():
-            errors.append(f"Missing accepted beta artifact: {filename}")
+    if not (ROOT / "release/BETA-1-PROVENANCE.json").is_file():
+        errors.append("Missing accepted beta artifact: release/BETA-1-PROVENANCE.json")
+    # The Suite manual PDF and Word files are published on the website only;
+    # their old copy under docs/beta-1/ was removed. Check them in the website
+    # checkout when it sits next to this repository.
+    site = ROOT.parent / "townlight.github.io"
+    if site.is_dir():
+        for relative in ("pdf/Townlight-Suite-Manual-Beta-1.pdf", "docx/Townlight-Suite-Manual-Beta-1.docx"):
+            if not (site / relative).is_file():
+                errors.append(f"Missing published beta artifact on the website: {relative}")
 
     if errors:
         print("FAIL: docs truth checks failed")

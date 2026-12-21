@@ -96,12 +96,6 @@ def main():
             'source': [describe(repo, path) for path in files]}
     preserve_original(SITE, 'reference/source-inventory.json')
     destinations = [SITE / 'reference']
-    for name in [value[0] for value in PACKAGES.values()]:
-        repo = REPOS / name
-        destination = repo / 'docs/beta-1/reference'
-        if destination.is_dir() and destination not in destinations:
-            preserve_original(repo, 'docs/beta-1/reference/source-inventory.json')
-            destinations.append(destination)
     text = json.dumps(inventory, indent=2, ensure_ascii=False) + '\n'
     rows = ''.join(f'<tr><td>Townlight {html.escape(slug.title())}</td><td><a href="../api/{slug if slug != "runtime" else "suite"}.html">API reference</a></td><td>{len(product["source"])} source files</td></tr>'
                    for slug, product in inventory['products'].items())
