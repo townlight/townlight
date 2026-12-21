@@ -7,10 +7,10 @@
 <link rel="apple-touch-icon" href="https://townlight.github.io/brand/png/townlight-hall-app-icon-180.png">
 </head><body><a class="skip" href="#main">Skip to content</a>
 <header><a class="brand" href="../index.html"><img src="../brand/svg/townlight-hall-lockup.svg" alt="Townlight" width="217" height="45"></a>
-<span class="edition">Windows 1.10.0.1</span>
+<span class="edition">Windows 1.13.0.1</span>
 <nav aria-label="Main"><a href="../index.html#products">Products</a><a href="suite.html">Suite manual</a>
 <a href="../reference/index.html">Technical reference</a><a href="../versions.html">Versions and release</a></nav></header>
-<main id="main" class="reading wrap"><p class="edition">Windows 1.10.0.1</p>
+<main id="main" class="reading wrap"><p class="edition">Windows 1.13.0.1</p>
 <p class="docmeta"><a href="https://townlight.github.io/pdf/Townlight-Windows-Community-Modules-Candidate.pdf">Printable PDF</a> · <a href="https://townlight.github.io/docx/Townlight-Windows-Community-Modules-Candidate.docx">Editable Word</a></p>
 <article class="docbody">
 <nav id="TOC" role="doc-toc">
@@ -53,16 +53,14 @@ id="townlight-311-communications-and-parks-operator-admin-and-integration-guide"
 311, Communications, and Parks — Operator, Admin, and Integration
 Guide</h1>
 <h2 id="status-and-scope">Status and scope</h2>
-<p><strong>Release</strong> Windows <code>1.10.0.1</code>, runtime
-<code>0.4.0</code>.</p>
+<p><strong>Release</strong> Windows <code>1.13.0.1</code>, runtime
+<code>0.5.0</code>.</p>
 <p>This guide covers setup and daily use of Townlight 311,
 Communications and Parks on Windows.</p>
 <p><a
-href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.10.0.1/Townlight-Windows-x64-1.10.0.1.msi">Download
+href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi">Download
 the signed Windows installer</a>.</p>
-<p>See the <a
-href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.10.0.1/ACCEPTANCE-Windows-1.10.0.1.md">Windows
-acceptance record</a> for hosted Windows and two-PC results.</p>
+<p>Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. See the <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md">Windows acceptance record</a>.</p>
 <ul>
 <li>Existing staff authentication and native session proof remain the
 access model.</li>
@@ -911,8 +909,8 @@ until the host re-verifies.</li>
 <li>Ambiguous provider outcomes are reconciled before retry.</li>
 <li>If restoring to an earlier host queue, reconcile its state against
 the website before sending further revisions.</li>
-<li>The signed installer passed the direct upgrade from 1.9.3.2 with the
-existing profile preserved. Back up city data before upgrading.</li>
+<li>Upgrades from Windows 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed. Back up
+city data before upgrading.</li>
 </ul>
 <hr />
 <h2 id="troubleshooting">8. Troubleshooting</h2>
@@ -1030,12 +1028,8 @@ delivery evidence.</td>
 <h2 id="acceptance-and-factual-notes">9. Acceptance and factual
 notes</h2>
 <ul>
-<li><p>The signed Windows 1.10.0.1 installer passed hosted and two-PC
-acceptance. See the <a
-href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.10.0.1/ACCEPTANCE-Windows-1.10.0.1.md">Windows
-acceptance record</a>.</p></li>
-<li><p>The tested upgrade preserved the existing profile when upgrading
-from Windows 1.9.3.2.</p></li>
+<li><p>Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. See the <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md">Windows acceptance record</a>.</p></li>
+<li><p>Upgrades from Windows 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed.</p></li>
 <li><p><strong>No automatic website or SMTP claim:</strong> The Windows
 application does not automatically publish a website and does not
 configure SMTP. The public portal is a separate configured

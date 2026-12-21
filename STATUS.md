@@ -2,17 +2,17 @@
 
 ## Windows 1.13.0.1 signed public beta
 
-Townlight Windows 1.13.0.1 is a signed public beta, desktop build 1.13.0-1, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows.
+Townlight for Windows 1.13.0.1 is a signed public beta, desktop build 1.13.0-1 on Townlight Core 1.3.0.dev4.
 
-Windows 1.12.0.1 keeps Utilities, Library, and Elections records, their handoffs to other products, and staff sign-in sessions in the city's PostgreSQL database. Website publications are queued for the portal in the same database. When a publication signing key is configured, they carry a signature, and a portal set up with the city's trusted keys refuses publications without a valid one. Before release, two hosted runs used a signed pre-release build: a [fresh installation](https://github.com/townlight/townlight/actions/runs/48582615181) and an [upgrade from signed 1.10.0.1](https://github.com/townlight/townlight/actions/runs/48582635795). Both passed the Utilities, Library, and Elections workflows, website publication, backup, and recovery, and both confirmed the database storage and, with signing keys configured for the test, signed publications. An upgrade from 1.11.0.1 was not checked for 1.12.0.1. Station records 1080p video on the processor only and needs a fast PC: on GitHub's standard Windows test machine, with no graphics card, live recording fell behind and stopped in 3 of 4 runs. Earlier results apply only to their own release; see the [1.11.0.1 two-PC report](release/ACCEPTANCE-Windows-1.11.0.1-two-pc.md).
+Townlight for Windows 1.13.0.1 moves the suite to Townlight Core 1.3.0.dev4, which adds SharePoint and Microsoft 365 mail source types and a catalog import that does not depend on database collation. It ships Townlight Records 1.8.3, Townlight Meetings 1.0.9 and Townlight Code 1.0.11. All other modules are re-pinned to Core 1.3.0.dev4 with no version change. The Utilities, Library and Elections workflows are the same as in 1.12.0.1.
+
+Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. Station records 1080p video on the processor only and needs a fast PC: on GitHub's standard Windows test machine, with no graphics card, live recording fell behind and stopped in 3 of 4 runs.
 
 [Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) · [Department workflow guide](docs/windows-utilities-library-elections.md)
 
 ## Windows 1.11.0.1 · Previous Utilities, Library, and Elections release
 
-A hosted fresh exercise observed all three products plus backup and restore. A follow-up on two physical Windows PCs passed Utilities, Library publication after desktop exit and readback after reopening, and Elections publication and correction. It also verified backup and restore and read the restored records from the workstation. See the [two-PC acceptance report](release/ACCEPTANCE-Windows-1.11.0.1-two-pc.md). The signed upgrade from 1.10.0.1 retained city records and passed Library and Elections publication. Final uninstall preserved all 3,601 tracked city data and configuration files. See the [hosted upgrade and uninstall results](release/ACCEPTANCE-Windows-1.11.0.1-hosted-upgrade.md).
-
-See its [release and installed acceptance](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.11.0.1).
+Windows 1.11.0.1 was the signed public beta that introduced Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows. See its [release and installed acceptance](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.11.0.1).
 
 ## Windows 1.10.0.1 · Previous 311, Communications, and Parks release
 
@@ -20,7 +20,7 @@ See its [operator guide](docs/windows-311-communications-parks.md) and [release 
 
 ## Windows 1.9.2.1 · Shared staff and approved portal publication
 
-The previous signed MSI adds shared Windows host/workstation workflows for Meetings and Records, reviewed council packet revisions, and queued delivery of separately approved packets and recording copies to the separately deployed portal. [Release and downloads](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.9.2.1) · [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/ACCEPTANCE-Windows-1.9.2.1.md).
+The previous signed MSI added shared Windows host/workstation workflows for Meetings and Records, reviewed council packet revisions, and queued delivery of separately approved packets and recording copies to the separately deployed portal. [Release and downloads](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.9.2.1) · [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/ACCEPTANCE-Windows-1.9.2.1.md).
 
 Acceptance used synthetic data and a test portal on the physical Windows host with a clean Windows Sandbox guest on the same PC. It does not establish recovery on another computer or account, production portal or city network operation, direct MSI upgrade from an earlier version, new hardware or broadcast acceptance, or PDF/UA and full assistive-technology review.
 
@@ -30,16 +30,13 @@ The prior release included Open Hall branding, Records setup checks, Station 0.4
 
 ## Shared meeting imports · Windows 1.8.1.1
 
-Windows 1.8.1.1 adds shared meeting imports for 31 source families, with 34 supported source/format pairs. Installed Windows Sandbox checks exercised preview, save and durable readback using public captures and fixtures, plus the documented Townlight handoffs. These checks do not establish automatic discovery on every live portal or a complete retest of every module.
+Windows 1.8.1.1 added shared meeting imports for 31 source families, with 34 supported source/format pairs. Installed Windows Sandbox checks exercised preview, save and durable readback using public captures and fixtures, plus the documented Townlight handoffs. These checks do not establish automatic discovery on every live portal or a complete retest of every module.
 
 [All 31 sources, formats and handoffs](https://townlight.github.io/manuals/meeting-imports.html) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.1.1/ACCEPTANCE-Windows-1.8.1.1.md).
 
-Windows 1.8.1.1 has fresh-install acceptance. An in-place upgrade to 1.8.1.1 was not exercised. The previous Windows 1.8.0.1 release tested upgrade from 1.7.2.1; that result applies to 1.8.0.1. Before an existing-city evaluation, back up city data and settings, close Townlight, keep the existing %LOCALAPPDATA%\CivicSuite profile, and use the same Windows account. Keep the prior installer and a restore path. Station continues to use its separately configured service.
+Windows 1.8.1.1 had fresh-install acceptance. An in-place upgrade to 1.8.1.1 was not exercised. The previous Windows 1.8.0.1 release tested upgrade from 1.7.2.1; that result applies to 1.8.0.1. Before an existing-city evaluation, back up city data and settings, close Townlight, keep the existing %LOCALAPPDATA%\CivicSuite profile, and use the same Windows account. Keep the prior installer and a restore path. Station continues to use its separately configured service.
 
-The accepted MSI contains Townlight Runtime 0.3.1 and Meetings 1.0.6 distributions. Its health version strings still report Runtime 0.3.0 and Meetings 1.0.5. Default-branch source corrects those display strings; the signed MSI and its exact build source remain unchanged.
-
-
-Windows 1.8.1.1 adds shared meeting imports for 31 source families, with 34 supported source/format pairs. Installed Windows Sandbox checks exercised preview, save and durable readback using public captures and fixtures, plus the documented Townlight handoffs. These checks do not establish automatic discovery on every live portal or a complete retest of every module.
+The accepted MSI contained Townlight Runtime 0.3.1 and Meetings 1.0.6 distributions. Its health version strings still reported Runtime 0.3.0 and Meetings 1.0.5. Default-branch source corrected those display strings; the signed MSI and its exact build source remain unchanged.
 
 The Windows desktop uses Tauri and Microsoft Edge WebView2 with packaged local services.
 

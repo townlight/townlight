@@ -15,12 +15,11 @@ header .brand{display:inline-flex;align-items:center;max-width:100%;flex-shrink:
 <nav aria-label="Main"><a href="../manuals/suite.html">Suite manual</a>
 <a href="../versions.html">Versions and Windows release</a>
 <a href="../terms.html">Terms and license</a></nav></header>
-<main id="main" class="reading wrap"><h2 id="windows-1.10.0.1-current-release">Windows 1.10.0.1 release</h2>
-<p>Townlight for Windows 1.10.0.1 is the current signed public beta. <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.10.0.1/Townlight-Windows-x64-1.10.0.1.msi">Download the signed Windows 1.10.0.1 installer</a> · <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.10.0.1/ACCEPTANCE-Windows-1.10.0.1.md">Release acceptance</a>.</p>
-<p>For an existing city, make and verify a backup, close Townlight, run
-the signed Windows 1.10.0.1 MSI, then reopen Townlight under the same
-Windows account and existing profile. Direct upgrade is tested from
-1.9.3.1; earlier paths have separate prior evidence.</p>
+<main id="main" class="reading wrap"><h2 id="windows-1.13.0.1-current-release">Windows 1.13.0.1 release</h2>
+<p>Townlight for Windows 1.13.0.1 is the current signed public beta. <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi">Download the signed Windows 1.13.0.1 installer</a> · <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md">Release acceptance</a>.</p>
+<p>Townlight for Windows 1.13.0.1 moves the suite to Townlight Core 1.3.0.dev4, which adds SharePoint and Microsoft 365 mail source types and a catalog import that does not depend on database collation. It ships Townlight Records 1.8.3, Townlight Meetings 1.0.9 and Townlight Code 1.0.11. All other modules are re-pinned to Core 1.3.0.dev4 with no version change. The Utilities, Library and Elections workflows are the same as in 1.12.0.1.</p>
+<p>Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.</p>
+<p>For an existing city, make and verify a backup, close Townlight, run the signed Windows 1.13.0.1 MSI, then reopen Townlight under the same Windows account and existing profile.</p>
 <h2 id="windows-1.9.2.1-historical-shared-windows-release">Windows
 1.9.2.1 historical shared Windows release</h2>
 <p>This component remains part of the Townlight desktop suite. Windows
@@ -97,7 +96,7 @@ href="https://github.com/townlight/townlight/releases/download/townlight-windows
 acceptance</a>.</p>
 <p>The release acceptance summary and corresponding-source archive
 identify the exact packaged component sources, artifact hashes and
-installed evidence for Windows 1.9.3.2.</p>
+installed evidence for Windows 1.13.0.1.</p>
 <p><strong>Townlight Beta 1</strong> · Naming candidate documentation
 edition 2 November 2026</p>
 <h2 id="contents">Contents</h2>
@@ -189,7 +188,7 @@ included with the same documentation companion.</p>
 </tr>
 <tr>
 <td>Windows MSI version</td>
-<td>1.9.3.2</td>
+<td>1.13.0.1</td>
 </tr>
 <tr>
 <td>Product component</td>
@@ -201,41 +200,37 @@ included with the same documentation companion.</p>
 </tr>
 <tr>
 <td>Native desktop source version</td>
-<td>1.9.3-2</td>
+<td>1.13.0-1</td>
 </tr>
 <tr>
 <td>Published MSI checksums</td>
 <td><a
-href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.3.2/SHA256SUMS-Windows-1.9.3.2.txt">SHA-256
+href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/SHA256SUMS-Windows-1.13.0.1.txt">SHA-256
 checksums</a> and <a
-href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.3.2/ACCEPTANCE-Windows-1.9.3.2.md">Windows
+href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md">Windows
 acceptance summary</a></td>
 </tr>
 <tr>
 <td>Current owned software license</td>
-<td>AGPL-3.0-only</td>
+<td>Code: Apache-2.0 · Documents: CC BY 4.0</td>
 </tr>
 <tr>
 <td>Acceptance composition</td>
-<td>Signed 1.9.3.2 setup, backup/restore, uninstall, and adjacent
-upgrade verified.</td>
+<td>Fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 with backup and recovery, tested on the exact signed installer.</td>
 </tr>
 </tbody>
 </table>
 <h2 id="first-run">First run</h2>
 <h3 id="fresh-installation">Fresh installation</h3>
-<p>For a new city, install the signed Townlight Windows 1.10.0.1 MSI and
-complete first-run under the intended named Windows account with an
-empty database and a new profile. Current release acceptance: <a
-href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.3.2/ACCEPTANCE-Windows-1.9.3.2.md">ACCEPTANCE-Windows-1.9.3.2.md</a>.</p>
+<p>For a new city, install the signed Townlight Windows 1.13.0.1 MSI and complete first-run under the intended named Windows account with an empty database and a new profile. Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. Current release acceptance: <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md">ACCEPTANCE-Windows-1.13.0.1.md</a>.</p>
 <ol type="1">
 <li>Download the signed MSI, matching source companion and checksums
 from the <a
-href="https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.9.3.2">public
+href="https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1">public
 Windows release</a>.</li>
 <li>Verify the MSI hash and Authenticode publisher before installation.
 See the <a
-href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.3.2/ACCEPTANCE-Windows-1.9.3.2.md">Windows
+href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md">Windows
 acceptance summary</a> for the tested setup.</li>
 <li>Launch Townlight under the intended Windows account and choose
 storage folders. On the setup screen, choose the full bundled profile
@@ -418,7 +413,7 @@ view.</p>
 <h2 id="technical-specifications">Technical specifications</h2>
 <h3 id="runtime-and-storage">Runtime and storage</h3>
 <p>The 1.9.1.1 physical Station camera and microphone test applies only
-to that historical release. Current Windows 1.9.3.2 acceptance is
+to that historical release. Current Windows 1.13.0.1 acceptance is
 documented in the release summary. Its native shell uses <strong>Rust
 2021, Tauri 2 and Microsoft WebView2</strong>; browser assets are
 JavaScript built with <strong>Vite 8.1.6</strong>. This describes the
@@ -779,23 +774,13 @@ agreement or paid service is created by these documents. A separate
 signed agreement, if any, governs services it actually provides.</p>
 <h3 id="software-license-and-rights">Software license and rights</h3>
 <p>Current Townlight-owned distributions identified in this candidate
-use <strong>AGPL-3.0-only</strong>. The full license is supplied with
+use <strong>Code: Apache-2.0 · Documents: CC BY 4.0</strong>. The full license is supplied with
 this documentation and with the source companion. The license governs
 rights to run, copy, modify and convey the covered software; these
 operational terms do not add restrictions to those rights. Historical
 grants and dependency licenses retain their own terms. CivicCast remains
 a separate product and is not relicensed by this documentation work.</p>
-<p>When conveying covered software, retain applicable notices and
-provide the corresponding source and installation/build information
-required by the license. For a modified version supporting remote
-network interaction, follow section 13’s source-offer requirement. The
-companion archive identifies the source for this candidate; a link to a
-different public branch is not a substitute for the matching source.
-Read the supplied license for the complete conditions. See the <a
-href="https://www.gnu.org/licenses/agpl-3.0.html">GNU license
-reference</a> and <a
-href="https://www.gnu.org/licenses/gpl-faq.en.html">GNU licensing
-FAQ</a>.</p>
+<p>When conveying covered software, retain applicable notices and provide the corresponding license and source information. The companion archive identifies the source for this candidate; a link to a different public branch is not a substitute for the matching source. Read the supplied license for the complete conditions. See the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a> and the <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0 license</a>.</p>
 <h3 id="data-ownership-and-access">Data ownership and access</h3>
 <p>Importing a document does not transfer its ownership or grant
 permission to publish it. The operating organization controls its
@@ -826,13 +811,10 @@ enforcement notice or records-release decision. Official permit fee
 authority remains with the adopted source and responsible organization;
 imported amounts do not become a new authoritative calculation.</p>
 <h3 id="beta-operation-and-recovery">Beta operation and recovery</h3>
-<p>For an existing city, make and verify a backup, close Townlight, run
-the signed Windows 1.10.0.1 MSI, then reopen Townlight under the same
-Windows account and existing profile. Direct upgrade is tested from
-1.9.3.1; earlier paths have separate prior evidence.</p>
+<p>For an existing city, make and verify a backup, close Townlight, run the signed Windows 1.13.0.1 MSI, then reopen Townlight under the same Windows account and existing profile.</p>
 <h3 id="warranty-and-liability">Warranty and liability</h3>
 <p>The covered software’s warranty and liability conditions are those in
-sections 15–17 of the supplied AGPL and any applicable separate written
+sections 7 and 8 of the supplied Apache License 2.0 and any applicable separate written
 undertaking. This documentation creates no additional warranty or
 limitation beyond those terms. Third-party software is subject to its
 retained license notices. Nothing here removes rights that applicable
@@ -850,7 +832,7 @@ exercise and document changes</h3>
 <p>When an organization ends testing, it controls retention/export and
 removes access according to its policy. Uninstall may retain data; back
 up and inspect the selected removal options. Ending an exercise does not
-revoke rights already granted by AGPL. Later software/documentation
+revoke rights already granted by the Apache License 2.0. Later software/documentation
 versions must identify their changed candidate and scope; historical
 receipts retain their original identities. These terms do not claim that
 a city has accepted a contract merely by reading a manual.</p>
@@ -944,7 +926,7 @@ engine; standalone CivicCast remains separate.</td>
 <li><strong>Accounts and authentication</strong> — <a
 href="https://townlight.github.io/manuals/permitting.html#security-and-permissions">Security
 and permissions</a>.</li>
-<li><strong>AGPL and source</strong> — <a
+<li><strong>License and source</strong> — <a
 href="https://townlight.github.io/manuals/permitting.html#terms-of-service-and-license">Terms
 of service and license</a>.</li>
 <li><strong>API contracts</strong> — <a
@@ -1042,7 +1024,6 @@ domain OpenAPI</a></p></li>
 <li><p><a
 href="https://townlight.github.io/reference/workflow-matrix.json">Workflow
 matrix</a></p></li>
-<li><p><a href="https://townlight.github.io/reference/AGPL-3.0.txt">Full
-AGPL text</a></p></li>
+<li><p><a href="https://www.apache.org/licenses/LICENSE-2.0.txt">Full Apache-2.0 text</a></p></li>
 </ul>
-</main><aside class="release-note" aria-label="Current release"><p><strong>Current release:</strong> Townlight for Windows 1.10.0.1. <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.10.0.1/Townlight-Windows-x64-1.10.0.1.msi">Download the signed Windows 1.10.0.1 installer</a> · <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.10.0.1/ACCEPTANCE-Windows-1.10.0.1.md">Release acceptance</a>.</p></aside><footer>Townlight · AGPL-3.0-only · Acceptance evidence applies only to its identified artifacts.<span><a href="../brand/">Brand package</a></span><span><a href="../announcement.html">Announcement</a> · <a href="../support.html">Support and feedback</a></span></footer></body></html>
+</main><aside class="release-note" aria-label="Current release"><p><strong>Current release</strong> Townlight for Windows 1.13.0.1. <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi">Signed Windows installer</a> · <a href="https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1">Release and checksums</a> · <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md">Installed acceptance</a> · <a href="https://github.com/townlight/townlight/blob/main/docs/windows-utilities-library-elections.md">Department workflow guide</a></p></aside><footer>Townlight · Code: Apache-2.0 · Documents: CC BY 4.0 · Acceptance evidence applies only to its identified artifacts.<span><a href="../brand/">Brand package</a></span><span><a href="../announcement.html">Announcement</a> · <a href="../support.html">Support and feedback</a></span></footer></body></html>

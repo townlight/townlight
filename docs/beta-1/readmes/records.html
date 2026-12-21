@@ -110,7 +110,7 @@ subject index</a></li>
 and document control</a></li>
 </ul></li>
 </ul>
-<h1 id="townlight-records-manual">Townlight Records Manual</h1><aside class="release-note" aria-label="Windows 1.9.2.1 release status"><p><strong>Windows 1.9.2.1 signed public beta is available.</strong> It adds revisioned council packets with separate staff and public revisions, shared Meetings and Records work from a second Windows environment, and unattended portal delivery for materials staff explicitly approve. <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/Townlight-Windows-x64-1.9.2.1.msi">Download signed Windows x64 MSI</a> · <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/ACCEPTANCE-Windows-1.9.2.1.md">Acceptance and limits</a> · <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/SHA256SUMS-Windows-1.9.2.1.txt">SHA-256 checksums</a> · <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/Townlight-Windows-1.9.2.1-Corresponding-Source.zip">Corresponding source archive</a> · <a href="https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.9.2.1">Release details</a> · <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.1.1/Townlight-Windows-x64-1.9.1.1.msi">Previous Windows 1.9.1.1 MSI</a>.</p></aside>
+<h1 id="townlight-records-manual">Townlight Records Manual</h1>
 <h2 id="contents">Contents</h2>
 <ul>
 <li><a
@@ -200,11 +200,11 @@ included with the same documentation companion.</p>
 </tr>
 <tr>
 <td>Windows MSI version</td>
-<td>1.9.1.1</td>
+<td>1.13.0.1</td>
 </tr>
 <tr>
 <td>Product component</td>
-<td>townlight-records 1.8.0.dev4</td>
+<td>townlight-records 1.8.3</td>
 </tr>
 <tr>
 <td>Principal import package</td>
@@ -212,40 +212,40 @@ included with the same documentation companion.</p>
 </tr>
 <tr>
 <td>Native desktop source version</td>
-<td>1.8.2-1</td>
+<td>1.13.0-1</td>
 </tr>
 <tr>
 <td>Candidate hashes</td>
 <td><a
-href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.1.1/SHA256SUMS-Windows-1.9.1.1.txt">SHA-256
+href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/SHA256SUMS-Windows-1.13.0.1.txt">SHA-256
 checksums</a> and <a
-href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.1.1/ACCEPTANCE-Windows-1.9.1.1.md">Windows
+href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md">Windows
 acceptance summary</a></td>
 </tr>
 <tr>
 <td>Current owned software license</td>
-<td>AGPL-3.0-only</td>
+<td>Code: Apache-2.0 · Documents: CC BY 4.0</td>
 </tr>
 <tr>
 <td>Acceptance composition</td>
-<td>Windows 1.9.1.1: verified physical Station preview, recording and playback. Station setup is integrated.</td>
+<td>Windows 1.13.0.1: verified physical Station preview, recording and playback. Station setup is integrated.</td>
 </tr>
 </tbody>
 </table>
-<p>Windows 1.9.1.1 is a signed public beta. See the acceptance summary for the verified workflows and artifact identities. Set up Station during Townlight first run. Read the acceptance summary before upgrading.</p>
+<p>Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.</p>
 <h2 id="first-run">First run</h2>
-<p>Windows 1.9.1.1 is a signed public beta. See the acceptance summary for the verified workflows and artifact identities. Set up Station during Townlight first run. Read the acceptance summary before upgrading.</p>
+<p>Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.</p>
 <h3 id="fresh-installation">Fresh installation</h3>
-<p>Run the signed Windows 1.9.1.1 MSI and use an empty database and a
+<p>Run the signed Windows 1.13.0.1 MSI and use an empty database and a
 new Townlight profile for first run.</p>
 <ol type="1">
 <li>Download the signed MSI, matching source companion and checksums
 from the <a
-href="https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.9.1.1">public
+href="https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1">public
 Windows release</a>.</li>
 <li>Verify the MSI hash and Authenticode publisher before installation.
 See the <a
-href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.1.1/ACCEPTANCE-Windows-1.9.1.1.md">Windows
+href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md">Windows
 acceptance summary</a> for the tested setup.</li>
 <li>Launch Townlight under the intended named Windows account. Choose
 the storage folders. Select <strong>Townlight Inspections
@@ -823,23 +823,13 @@ agreement or paid service is created by these documents. A separate
 signed agreement, if any, governs services it actually provides.</p>
 <h3 id="software-license-and-rights">Software license and rights</h3>
 <p>Current Townlight-owned distributions identified in this candidate
-use <strong>AGPL-3.0-only</strong>. The full license is supplied with
+use <strong>Code: Apache-2.0 · Documents: CC BY 4.0</strong>. The full license is supplied with
 this documentation and with the source companion. The license governs
 rights to run, copy, modify and convey the covered software; these
 operational terms do not add restrictions to those rights. Historical
 grants and dependency licenses retain their own terms. CivicCast remains
 a separate product and is not relicensed by this documentation work.</p>
-<p>When conveying covered software, retain applicable notices and
-provide the corresponding source and installation/build information
-required by the license. For a modified version supporting remote
-network interaction, follow section 13’s source-offer requirement. The
-companion archive identifies the source for this candidate; a link to a
-different public branch is not a substitute for the matching source.
-Read the supplied license for the complete conditions. See the <a
-href="https://www.gnu.org/licenses/agpl-3.0.html">GNU license
-reference</a> and <a
-href="https://www.gnu.org/licenses/gpl-faq.en.html">GNU licensing
-FAQ</a>.</p>
+<p>When conveying covered software, retain applicable notices and provide the corresponding license and source information. The companion archive identifies the source for this candidate; a link to a different public branch is not a substitute for the matching source. Read the supplied license for the complete conditions. See the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a> and the <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0 license</a>.</p>
 <h3 id="data-ownership-and-access">Data ownership and access</h3>
 <p>Importing a document does not transfer its ownership or grant
 permission to publish it. The operating organization controls its
@@ -879,7 +869,7 @@ href="https://github.com/townlight/townlight/releases/download/townlight-windows
 summary</a> for the tested paths.</p>
 <h3 id="warranty-and-liability">Warranty and liability</h3>
 <p>The covered software’s warranty and liability conditions are those in
-sections 15–17 of the supplied AGPL and any applicable separate written
+sections 7 and 8 of the supplied Apache License 2.0 and any applicable separate written
 undertaking. This documentation creates no additional warranty or
 limitation beyond those terms. Third-party software is subject to its
 retained license notices. Nothing here removes rights that applicable
@@ -897,7 +887,7 @@ exercise and document changes</h3>
 <p>When an organization ends testing, it controls retention/export and
 removes access according to its policy. Uninstall may retain data; back
 up and inspect the selected removal options. Ending an exercise does not
-revoke rights already granted by AGPL. Later software/documentation
+revoke rights already granted by the Apache License 2.0. Later software/documentation
 versions must identify their changed candidate and scope; historical
 receipts retain their original identities. These terms do not claim that
 a city has accepted a contract merely by reading a manual.</p>
@@ -991,7 +981,7 @@ engine; standalone CivicCast remains separate.</td>
 <li><strong>Accounts and authentication</strong> — <a
 href="https://townlight.github.io/manuals/records.html#security-and-permissions">Security
 and permissions</a>.</li>
-<li><strong>AGPL and source</strong> — <a
+<li><strong>License and source</strong> — <a
 href="https://townlight.github.io/manuals/records.html#terms-of-service-and-license">Terms
 of service and license</a>.</li>
 <li><strong>API contracts</strong> — <a
@@ -1101,12 +1091,11 @@ domain OpenAPI</a></p></li>
 <li><p><a
 href="https://townlight.github.io/reference/workflow-matrix.json">Workflow
 matrix</a></p></li>
-<li><p><a href="https://townlight.github.io/reference/AGPL-3.0.txt">Full
-AGPL text</a></p></li>
+<li><p><a href="https://www.apache.org/licenses/LICENSE-2.0.txt">Full Apache-2.0 text</a></p></li>
 </ul>
 <section aria-label="Resident portal">
 <p>The resident portal is deployed separately. See the <a
 href="https://townlight.github.io/manuals/portal.html">Townlight Portal
 Guide</a> for its workflow and acceptance limits.</p>
 </section>
-</main><aside class="release-note" aria-label="Current release"><p><strong>Current release:</strong> Townlight for Windows 1.9.2.1, a signed public beta. See its acceptance and limits for tested scope. Windows 1.9.1.1 remains available as a previous release. <a href="https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.9.2.1">Downloads</a> · <a href="/announcement.html">Release notes and installation</a> · <a href="/versions.html">Versions and limits</a></p></aside><footer>Townlight · AGPL-3.0-only · Candidate evidence applies only to its identified artifacts.<span><a href="../brand/">Brand package</a></span><span><a href="../announcement.html">Announcement</a> · <a href="../support.html">Support and feedback</a></span></footer></body></html>
+</main><aside class="release-note" aria-label="Current release"><p><strong>Current release</strong> Townlight for Windows 1.13.0.1. <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi">Signed Windows installer</a> · <a href="https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1">Release and checksums</a> · <a href="https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md">Installed acceptance</a> · <a href="https://github.com/townlight/townlight/blob/main/docs/windows-utilities-library-elections.md">Department workflow guide</a></p></aside><footer>Townlight · Code: Apache-2.0 · Documents: CC BY 4.0 · Candidate evidence applies only to its identified artifacts.<span><a href="../brand/">Brand package</a></span><span><a href="../announcement.html">Announcement</a> · <a href="../support.html">Support and feedback</a></span></footer></body></html>

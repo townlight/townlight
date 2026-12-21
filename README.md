@@ -1,6 +1,8 @@
 ## Townlight for Windows 1.13.0.1
 
-Townlight Windows 1.13.0.1 is a signed public beta, desktop build 1.13.0-1, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows.
+Townlight for Windows 1.13.0.1 is a signed public beta, desktop build 1.13.0-1 on Townlight Core 1.3.0.dev4.
+
+Townlight for Windows 1.13.0.1 moves the suite to Townlight Core 1.3.0.dev4, which adds SharePoint and Microsoft 365 mail source types and a catalog import that does not depend on database collation. It ships Townlight Records 1.8.3, Townlight Meetings 1.0.9 and Townlight Code 1.0.11. All other modules are re-pinned to Core 1.3.0.dev4 with no version change. The Utilities, Library and Elections workflows are the same as in 1.12.0.1.
 
 - **Utilities** sends a cited policy reply to the original 311 case and resident tracker.
 - **Library** publishes approved program announcements through Communications and links the archived revision in Records.
@@ -62,9 +64,9 @@ Staff should start with First run and Connected workflows. Administrators should
 | Released artifact identity | [SHA-256 checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/SHA256SUMS-Windows-1.13.0.1.txt) and [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) |
 | Corresponding source | [Windows x64 beta release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) |
 | Current owned software license | Apache-2.0 (code); CC BY 4.0 (documents) |
-| Supported acceptance profile | Hosted fresh and upgrade workflows with backup and recovery on a signed pre-release build. |
+| Supported acceptance profile | Fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 with backup and recovery, tested on the exact signed installer. |
 
-Windows 1.12.0.1 keeps Utilities, Library, and Elections records, their handoffs to other products, and staff sign-in sessions in the city's PostgreSQL database. Website publications are queued for the portal in the same database. When a publication signing key is configured, they carry a signature, and a portal set up with the city's trusted keys refuses publications without a valid one. Before release, two hosted runs used a signed pre-release build: a [fresh installation](https://github.com/townlight/townlight/actions/runs/48582615181) and an [upgrade from signed 1.10.0.1](https://github.com/townlight/townlight/actions/runs/48582635795). Both passed the Utilities, Library, and Elections workflows, website publication, backup, and recovery, and both confirmed the database storage and, with signing keys configured for the test, signed publications. An upgrade from 1.11.0.1 was not checked for 1.12.0.1. Earlier results apply only to their own release; see the [1.11.0.1 two-PC report](release/ACCEPTANCE-Windows-1.11.0.1-two-pc.md).
+Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.
 
 ### Component versions
 
@@ -101,7 +103,7 @@ See the [Windows acceptance summary](https://github.com/townlight/townlight/rele
 
 ### Fresh installation
 
-Run the signed Windows 1.12.0.1 MSI and use an empty database and a new Townlight profile for first run.
+Run the signed Windows 1.13.0.1 MSI and use an empty database and a new Townlight profile for first run.
 
 1. Download the signed MSI, corresponding source, and checksums from the [Windows x64 beta 1.13.0.1](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) release.
 2. Verify the MSI hash and Authenticode publisher before installation. See the [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) for the tested setup.
@@ -115,7 +117,7 @@ Run the signed Windows 1.12.0.1 MSI and use an empty database and a new Townligh
 
 ### Existing installation
 
-**Evaluating an upgrade.** For an existing city, make and verify a backup before testing an upgrade. This release installs over Windows 1.11.0.1; that upgrade was not checked before release. A hosted run upgraded signed 1.10.0.1 to a signed pre-release build and passed the Utilities, Library, and Elections workflows, backup, and recovery. Uninstall preservation was last checked for 1.11.0.1; see the [hosted upgrade and uninstall results](release/ACCEPTANCE-Windows-1.11.0.1-hosted-upgrade.md). Use an isolated copy for evaluation.
+**Evaluating an upgrade.** For an existing city, make and verify a backup before testing an upgrade. Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. Use an isolated copy for evaluation.
 
 ## Daily workflow
 
@@ -210,7 +212,7 @@ Use each product’s operating chapter for its actual controls, inputs, readback
 
 ### Runtime and storage
 
-The 1.9.1.1 camera and microphone test remains evidence for that historical release. Windows 1.9.2.1 acceptance covers the shared staff workflows and same-machine cold recovery listed in its release summary. Its native shell uses **Rust 2021, Tauri 2 and Microsoft WebView2**; browser assets are JavaScript built with **Vite 8.1.6**. This describes the native desktop frontend; Station has a separate React operator, specified below or in its product manual. Canonical business workflows use bundled **CPython 3.13.5, FastAPI, Pydantic, SQLAlchemy and Alembic**, with **PostgreSQL 17 / PostGIS** and managed original files. Bundled dependency versions are recorded with the release evidence. Package minimum Python requirements can differ from the bundled executable; the metadata reference preserves both. No stack rewrite is implied by the beta label.
+The 1.9.1.1 camera and microphone test remains evidence for that historical release. Windows 1.9.2.1 acceptance covers the shared staff workflows and same-machine cold recovery listed in its release summary. Its native shell uses **Rust 2021, Tauri 2 and Microsoft WebView2**; browser assets are JavaScript built with **Vite 8.4.2**. This describes the native desktop frontend; Station has a separate React operator, specified below or in its product manual. Canonical business workflows use bundled **CPython 3.13.5, FastAPI, Pydantic, SQLAlchemy and Alembic**, with **PostgreSQL 17 / PostGIS** and managed original files. Bundled dependency versions are recorded with the release evidence. Package minimum Python requirements can differ from the bundled executable; the metadata reference preserves both. No stack rewrite is implied by the beta label.
 
 The native transport is fixed to loopback `127.0.0.1:15480`; PostgreSQL uses the configured local runtime port (default `15432`). Optional local model service defaults to `127.0.0.1:15434`. Those are deployment defaults, not internet endpoints. The runtime has health, module and readiness endpoints; readiness is stronger than process existence. The task queue is the existing local Core task infrastructure, not an assertion that a separate Redis service is required for this desktop composition.
 
@@ -230,7 +232,7 @@ The exact [runtime payload lock](https://townlight.github.io/reference/runtime-p
 
 ### Station operator and media components
 
-The native desktop frontend above is distinct from Station’s browser operator. The pinned operator package `townlight-station-operator` is version **0.1.0**, using **React/react-dom 19.1.1**, **TypeScript 5.9.2**, **Vite 7.3.7** and the React Vite plugin 5.0.2. Station serves its built assets through its own operator API. Its Python control/API package remains **townlight-station 0.3.0**, while its retained storage identity remains **0.1.0**. These identities have different purposes and are not renumbered.
+The native desktop frontend above is distinct from Station’s browser operator. The pinned operator package `townlight-station-operator` is version **0.1.0**, using **React/react-dom 19.3.1**, **TypeScript 7.0.2**, **Vite 8.4.2** and the React Vite plugin 6.3.1. Station serves its built assets through its own operator API. Its Python control/API package is **townlight-station 0.4.4**, while its retained storage identity remains **0.1.0**. These identities have different purposes and are not renumbered.
 
 The separate pinned CivicCast-derived media engine uses Python/native GStreamer processing and bounded media children. It is not the standalone CivicCast application. Station’s control database, data root, service/configuration and update identity remain independent. This describes the current mixed stack; no runtime rewrite or CivicCast migration is implied.
 
@@ -358,7 +360,7 @@ On failure, record the time, selected composition, component/installer versions 
 
 ### Historical shared meeting imports · Windows 1.8.1.1
 
-Windows 1.8.1.1 adds shared meeting imports for 31 source families, with 34 supported source/format pairs. Installed Windows Sandbox checks exercised preview, save and durable readback using public captures and fixtures, plus the documented Townlight handoffs. These checks do not establish automatic discovery on every live portal or a complete retest of every module.
+Windows 1.8.1.1 added shared meeting imports for 31 source families, with 34 supported source/format pairs. Installed Windows Sandbox checks exercised preview, save and durable readback using public captures and fixtures, plus the documented Townlight handoffs. These checks do not establish automatic discovery on every live portal or a complete retest of every module.
 
 [All 31 sources, formats and handoffs](https://townlight.github.io/manuals/meeting-imports.html) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.1.1/ACCEPTANCE-Windows-1.8.1.1.md).
 
@@ -373,7 +375,7 @@ The release acceptance summary and corresponding-source archive identify the exa
 
 ### Windows 1.9.3.2 previous release
 
-Windows 1.9.3.2 adds private Records staff attachment downloads with byte-count and SHA-256 verification, plus a Station control fix during session renewal. Physical candidate component checks verified a 2,174,280,536-byte private attachment on R7 and a short Station run with four successful polls and HTTP 202 Stop. The signed MSI passed direct-upgrade, lifecycle, and fresh exact-artifact acceptance checks. Published 2026-11-24T05:50:39Z.
+Windows 1.9.3.2 added private Records staff attachment downloads with byte-count and SHA-256 verification, plus a Station control fix during session renewal. Physical candidate component checks verified a 2,174,280,536-byte private attachment on R7 and a short Station run with four successful polls and HTTP 202 Stop. The signed MSI passed direct-upgrade, lifecycle, and fresh exact-artifact acceptance checks. Published 2026-11-24T05:50:39Z.
 
 Signed MSI SHA-256 `b00510e0649552b5efd9744513bf9fcaf59cbee5755fd864eb922a5151c96b77`; size 1,866,072,064 bytes. In [signing/build run 45321294952](https://github.com/townlight/townlight/actions/runs/45321294952), direct-upgrade and lifecycle jobs passed but initial fresh maintenance failed on fixture setup. A fixture-only correction without rebuilding the MSI was followed by passing exact-artifact [fresh run 45328280431](https://github.com/townlight/townlight/actions/runs/45328280431).
 
@@ -381,19 +383,19 @@ Signed MSI SHA-256 `b00510e0649552b5efd9744513bf9fcaf59cbee5755fd864eb922a5151c9
 
 ### Windows 1.9.3.1 previous release
 
-Windows 1.9.3.1 includes Data reviewed Contract datasets, Budget adoption, Grants award/report and archive workflows. Its original release identity and acceptance remain preserved.
+Windows 1.9.3.1 included Data reviewed Contract datasets, Budget adoption, Grants award/report and archive workflows. Its original release identity and acceptance remain preserved.
 
 [Release and downloads](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.9.3.1) · [Signed Windows MSI](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.3.1/Townlight-Windows-x64-1.9.3.1.msi) · [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.3.1/ACCEPTANCE-Windows-1.9.3.1.md) · [Maintainer handoff](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.3.1/HANDOFF-Windows-1.9.3.1.md)
 
 ### Historical Windows 1.9.2.1 public Windows beta
 
-Windows 1.9.2.1 adds shared Meetings and Records use from a Windows workstation through the city host, reviewed council packet revisions, and queued delivery of separately approved packets and recording copies to the separately deployed portal.
+Windows 1.9.2.1 added shared Meetings and Records use from a Windows workstation through the city host, reviewed council packet revisions, and queued delivery of separately approved packets and recording copies to the separately deployed portal.
 
 Acceptance used synthetic data and a test portal on the physical Windows host with a clean Windows Sandbox guest on the same PC. It does not establish recovery on another computer or account, production portal or city network operation, direct MSI upgrade from an earlier version, new hardware or broadcast acceptance, or PDF/UA and full assistive-technology review.
 
 [Release and downloads](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.9.2.1) · [Signed Windows MSI](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/Townlight-Windows-x64-1.9.2.1.msi) · [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/ACCEPTANCE-Windows-1.9.2.1.md) · [Maintainer handoff](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/HANDOFF-Windows-1.9.2.1.md)
 
-[Windows staff workflow guide](https://townlight.github.io/manuals/windows-staff-workflows.html) · [Shared staff source guide](https://github.com/townlight/townlight/blob/1bc45be5a14aa969e53b87b1cef1f278dadc79a4/docs/installer/windows-shared-staff.md) · [Portal guide](https://github.com/townlight/townlight/blob/1bc45be5a14aa969e53b87b1cef1f278dadc79a4/docs/portal/guide.md)
+[Windows staff workflow guide](https://townlight.github.io/manuals/windows-staff-workflows.html) · [Shared staff source guide](https://github.com/townlight/townlight/blob/main/docs/installer/windows-shared-staff.md) · [Portal guide](https://github.com/townlight/townlight/blob/main/docs/portal/guide.md)
 
 The table records selected synthetic workflows from the original [Windows 1.6.0.1 Beta 1](https://github.com/townlight/townlight/releases/tag/townlight-beta-1) Sandbox run. Station’s later delivery has [separate Windows 1.6.0.1 acceptance](https://github.com/townlight/townlight/releases/tag/townlight-beta-1-station-delivery). See the [Windows 1.8.0.1 acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.0.1/ACCEPTANCE-Windows-1.8.0.1.md) for the workflows and upgrade path exercised on the previous 1.8.0.1 MSI.
 

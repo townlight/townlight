@@ -2,6 +2,7 @@
 """Focused docs truth checks for the city-core docs cleanup slice."""
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -10,6 +11,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 FAQ = ROOT / "FAQ.md"
+
+CURRENT_VERSION_FILES = (
+    "README.md",
+    "USER-MANUAL.md",
+    "STATUS.md",
+    "SUPPORT.md",
+    "docs/current-versions.md",
+)
+CURRENT_RELEASE_LINE = re.compile(
+    r"\[Signed Windows installer\]\(https://github\.com/townlight/townlight/releases/download/"
+    r"townlight-windows-v\d+\.\d+\.\d+\.\d+/"
+)
+RELEASE_VERSION = re.compile(
+    r"(?:townlight-windows-v|Townlight-Windows-x64-|SHA256SUMS-Windows-|ACCEPTANCE-Windows-)"
+    r"(\d+\.\d+\.\d+\.\d+)"
+)
 
 FORBIDDEN = re.compile(
     r"public-use|city-ready|procurement-ready|procurement readiness|production-ready|"
@@ -59,11 +76,38 @@ def check_topology() -> list[str]:
     return [detail or "USER-MANUAL.md topology block is stale"]
 
 
+def expected_windows_version(root: Path = ROOT) -> str:
+    state = json.loads((root / "config" / "suite-state.json").read_text(encoding="utf-8"))
+    # Same derivation as scripts/candidate_verifier.py: desktop 1.13.0-1 -> MSI 1.13.0.1.
+    return state["desktop_release"]["version"].replace("-", ".")
+
+
+def check_current_release_versions(root: Path = ROOT) -> list[str]:
+    expected = expected_windows_version(root)
+    errors: list[str] = []
+    for relative in CURRENT_VERSION_FILES:
+        path = root / relative
+        if not path.is_file():
+            continue
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for number, line in enumerate(lines, 1):
+            if not CURRENT_RELEASE_LINE.search(line):
+                continue
+            wrong = sorted({v for v in RELEASE_VERSION.findall(line) if v != expected})
+            if wrong:
+                errors.append(
+                    f"{relative}:{number}: current release version {', '.join(wrong)} does not match "
+                    f"config/suite-state.json desktop_release {expected}"
+                )
+    return errors
+
+
 def main() -> int:
     errors: list[str] = []
     errors.extend(check_faq_forbidden_context())
     errors.extend(check_townlight_access_not_public_path())
     errors.extend(check_topology())
+    errors.extend(check_current_release_versions())
     for filename in ("USER-MANUAL.md", "USER-MANUAL.txt"):
         manual = (ROOT / filename).read_text(encoding="utf-8")
         for value in ("Townlight Beta 1", "1.8.0.1", "1.3.0.dev4", "1.8.0.dev2", "Station", "Apache-2.0"):
