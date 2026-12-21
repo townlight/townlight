@@ -1,11 +1,10 @@
 param(
   [Parameter(Mandatory=$true)][string]$MsiPath,
-  [ValidateSet('fresh','upgrade','recorder','community','ule','ule-upgrade')][string]$Mode,
+  [ValidateSet('fresh','upgrade','community','ule','ule-upgrade')][string]$Mode,
   [Parameter(Mandatory=$true)][string]$EvidenceRoot,
   [ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit = $env:GITHUB_SHA,
   [string]$PortalCheckout,
   [ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedPortalCommit,
-  [switch]$UnsignedRecorderCandidate,
   [ValidatePattern('^[0-9a-f]{64}$')][string]$ExpectedMsiSha256,
   [switch]$SpineStrict,
   [ValidateSet('1.10.0.1','1.11.0.1','1.12.0.1')][string]$BaselineVersion = '1.10.0.1'
@@ -22,10 +21,6 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'installed-runtime-logs.ps1')
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') { throw 'Disposable GitHub-hosted Windows only.' }
 $MsiPath = (Resolve-Path -LiteralPath $MsiPath).Path
-if ($UnsignedRecorderCandidate) {
-  if ($Mode -ne 'recorder' -or -not $ExpectedMsiSha256) { throw 'Unsigned acceptance is limited to a hash-bound unpublished recorder candidate.' }
-  if ((Get-FileHash -LiteralPath $MsiPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $ExpectedMsiSha256) { throw 'Candidate artifact hash differs.' }
-}
 if ($ExpectedMsiSha256) {
   if ((Get-FileHash -LiteralPath $MsiPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $ExpectedMsiSha256) { throw 'Candidate artifact hash differs.' }
 }
@@ -230,12 +225,11 @@ function Stop-CommunityFixture($Fixture) {
   }
 }
 function Install-Candidate([string]$Path, [string]$Label) {
-  if (-not $UnsignedRecorderCandidate) { & (Join-Path $PSScriptRoot 'verify-publication-signature.ps1') -Path $Path }
-  elseif ((Get-AuthenticodeSignature -LiteralPath $Path).Status -ne 'NotSigned') { throw 'Expected the unchanged unsigned PR build, not an invalid signature.' }
+  & (Join-Path $PSScriptRoot 'verify-publication-signature.ps1') -Path $Path
   $log = Join-Path $EvidenceRoot "$Label-msiexec.log"
   $p = Start-Process msiexec.exe -ArgumentList @('/i',('"'+$Path+'"'),'/qn','/norestart','/l*v',('"'+$log+'"')) -WindowStyle Hidden -Wait -PassThru
   if ($p.ExitCode -notin @(0,3010)) { throw "$Label MSI installation failed: $($p.ExitCode)" }
-  if (-not $UnsignedRecorderCandidate) { & (Join-Path $PSScriptRoot 'verify-publication-signature.ps1') -Path $exe }
+  & (Join-Path $PSScriptRoot 'verify-publication-signature.ps1') -Path $exe
 }
 function Run-Installed([string]$Phase) {
   if (Get-NetTCPConnection -LocalPort 9222 -State Listen -ErrorAction SilentlyContinue) { throw 'Installed acceptance debug port is already occupied.' }
@@ -479,7 +473,7 @@ try {
       note = 'Fixture serves synthetic local services only; candidate acceptance comes from the listed installed-app outcome, readback and backup-restore evidence.'
     }
   }
-  [ordered]@{passed=$true;mode=$Mode;version=$candidateVersion;source_commit=$SourceCommit;harness_commit=$env:GITHUB_SHA;signature_state=if($UnsignedRecorderCandidate){'unsigned internal PR candidate; not publication acceptance'}else{'verified signed'};msi_sha256=(Get-FileHash -LiteralPath $MsiPath -Algorithm SHA256).Hash.ToLowerInvariant();retained=$retained;uninstall_preserved_profile=$true;community_fixture=$communityFixtureEvidence;community_evidence=$communityEvidence;at=[datetime]::UtcNow.ToString('o')} | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $EvidenceRoot 'installed-acceptance.json') -Encoding utf8
+  [ordered]@{passed=$true;mode=$Mode;version=$candidateVersion;source_commit=$SourceCommit;harness_commit=$env:GITHUB_SHA;signature_state='verified signed';msi_sha256=(Get-FileHash -LiteralPath $MsiPath -Algorithm SHA256).Hash.ToLowerInvariant();retained=$retained;uninstall_preserved_profile=$true;community_fixture=$communityFixtureEvidence;community_evidence=$communityEvidence;at=[datetime]::UtcNow.ToString('o')} | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $EvidenceRoot 'installed-acceptance.json') -Encoding utf8
 } finally {
   if ($hadPolicy) { (Get-Item -LiteralPath $debugPolicy).SetValue($appName,$priorValue,$priorKind) }
   elseif (Test-Path -LiteralPath $debugPolicy) { Remove-ItemProperty -LiteralPath $debugPolicy -Name $appName -ErrorAction SilentlyContinue }

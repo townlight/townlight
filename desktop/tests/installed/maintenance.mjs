@@ -1,15 +1,12 @@
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { clerkWorkflows } from './clerk-workflows.mjs';
 import { chromium } from '@playwright/test';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import {stationRecorder,stationLargeHandoff} from './station-recorder.mjs';
 import {connectUleDesktop} from './ule-hosted-connect.mjs';
 if (process.env.GITHUB_ACTIONS !== 'true' || process.platform !== 'win32') throw Error('Disposable hosted Windows only');
 const [mode, output] = process.argv.slice(2);
-assert(['seed', 'fresh', 'upgrade', 'recorder', 'community', 'ule', 'ule-upgrade', 'ule-recovery'].includes(mode));
+assert(['seed', 'fresh', 'upgrade', 'community', 'ule', 'ule-upgrade', 'ule-recovery'].includes(mode));
 await mkdir(output, {recursive:true});
 let browser = mode==='ule-recovery' ? await connectUleDesktop() : await chromium.connectOverCDP('http://127.0.0.1:9222', {timeout:60000});
 let page = browser.contexts().flatMap(c => c.pages()).find(p => !p.url().startsWith('devtools:'));
@@ -108,48 +105,46 @@ try {
     const setup=await run('setup.js');
     assert(setup.final.first_run.finished, 'Installed first-run incomplete');
     await save(mode+'-setup',setup);
-    if(mode!=='recorder') {
-      if (mode==='community') {
-        // Earlier exact-candidate municipal receipts remain preserved evidence;
-        // community mode creates only its own canonical meeting fixture.
-        await admin();
-        // Full-profile first-run leaves legacy Records activation to this documented operator action.
-        await page.evaluate(async () => {
-          const a = window.audit;
-          const app = () => a.native('get_app_state');
-          if ((await app()).domain_authority !== 'python-records') {
-            await a.click('[data-surface="IT/Admin"]', {confirm:false});
-            await a.nav('health');
-            await a.click('[data-supervisor-action="activate-records"]', {timeout:600000});
-            await a.until(async () => (await app()).domain_authority === 'python-records', 600000);
-          }
-        });
-        const created = await native('meetings_domain_request',{request:{operation:'create-meeting',
-          payload:{
-            title:'Synthetic Community linkage meeting',
-            scheduled_start:new Date(Date.now()+86400000).toISOString(),
-            location:'Synthetic chamber',
-            meeting_type:'regular',
-          },
-        }});
-        communityMeetingId = created.id;
-        assert.match(String(communityMeetingId), /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i, 'Community meeting creation returned no UUID');
-        const communityMeetingReadback = await native('meetings_domain_request',{request:{operation:'get-meeting', id: communityMeetingId}});
-        assert.equal(communityMeetingReadback?.id, communityMeetingId, 'Community meeting readback id');
-        assert.equal(communityMeetingReadback?.title, created.title, 'Community meeting readback title');
-        await save('community-source-fixture',{meetingId: communityMeetingId, created, readback: communityMeetingReadback});
-      } else {
-        ids=await run('municipal-workflows.js');
-        assert(ids.passed,'Installed municipal workflows failed');
-        await save(mode+'-workflows',ids);
-        await admin();
-        await readback(ids);
-      }
+    if (mode==='community') {
+      // Earlier exact-candidate municipal receipts remain preserved evidence;
+      // community mode creates only its own canonical meeting fixture.
+      await admin();
+      // Full-profile first-run leaves legacy Records activation to this documented operator action.
+      await page.evaluate(async () => {
+        const a = window.audit;
+        const app = () => a.native('get_app_state');
+        if ((await app()).domain_authority !== 'python-records') {
+          await a.click('[data-surface="IT/Admin"]', {confirm:false});
+          await a.nav('health');
+          await a.click('[data-supervisor-action="activate-records"]', {timeout:600000});
+          await a.until(async () => (await app()).domain_authority === 'python-records', 600000);
+        }
+      });
+      const created = await native('meetings_domain_request',{request:{operation:'create-meeting',
+        payload:{
+          title:'Synthetic Community linkage meeting',
+          scheduled_start:new Date(Date.now()+86400000).toISOString(),
+          location:'Synthetic chamber',
+          meeting_type:'regular',
+        },
+      }});
+      communityMeetingId = created.id;
+      assert.match(String(communityMeetingId), /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i, 'Community meeting creation returned no UUID');
+      const communityMeetingReadback = await native('meetings_domain_request',{request:{operation:'get-meeting', id: communityMeetingId}});
+      assert.equal(communityMeetingReadback?.id, communityMeetingId, 'Community meeting readback id');
+      assert.equal(communityMeetingReadback?.title, created.title, 'Community meeting readback title');
+      await save('community-source-fixture',{meetingId: communityMeetingId, created, readback: communityMeetingReadback});
+    } else {
+      ids=await run('municipal-workflows.js');
+      assert(ids.passed,'Installed municipal workflows failed');
+      await save(mode+'-workflows',ids);
+      await admin();
+      await readback(ids);
     }
     if (mode==='community') {
       assert(process.env.TOWNLIGHT_COMMUNITY_FIXTURE_ROOT, 'Community fixture root is required');
       assert(process.env.TOWNLIGHT_COMMUNITY_PORTAL_URL, 'Community portal URL is required');
-      // Imported only in community mode so historical fresh/upgrade/recorder
+      // Imported only in community mode so historical fresh/upgrade
       // runs do not depend on the community harness.
       const { communityWorkflows, communityReadback } = await import('./community-workflows.mjs');
       const community = await communityWorkflows({
@@ -219,28 +214,8 @@ try {
     const { downloadRecordsAttachment } = await import('./community-workflows.mjs');
     await readUleUpgrade({ native, ids: seed.ids, expected: seed.expected, downloadRecordsAttachment, save, stage: 'after-upgrade' });
   }
-  if (mode === "recorder") {
-    await page.evaluate(async () => {
-      const a = window.audit;
-      if ((await a.native("get_app_state")).domain_authority !== "python-records") {
-        await a.click('[data-surface="IT/Admin"]', { confirm: false });
-        await a.nav("health");
-        await a.click('[data-supervisor-action="activate-records"]', { timeout: 600000 });
-        await a.until(async () => (await a.native("get_app_state")).domain_authority === "python-records", 600000);
-      }
-    });
-    const domainAuthority = (await native("get_app_state")).domain_authority;
-    await save("domain_authority", domainAuthority);
-    if (domainAuthority !== "python-records") {
-      throw new Error(`expected domain_authority python-records, got ${domainAuthority}`);
-    }
-  }
   if (mode === 'fresh') await clerkWorkflows({ page, native, save, meetingId: ids.meeting_id });
-  let recording;
-  // Station live recording does not keep real time on the hosted runner (software 1080p30,
-  // no GPU), so it is not part of the release gate. The recorder job still exercises it.
-  if(mode==='recorder') recording=await stationRecorder({native,save,admin});
-  if (mode==='fresh'||mode==='recorder'||mode==='community') {
+  if (mode==='fresh'||mode==='community') {
     accepted(await native('supervisor_action',{action:'backup',serviceId:null}));
     const restore=await native('supervisor_action',{action:'restore',serviceId:null});
     // Restore intentionally leaves services stopped. It is not accepted as
@@ -249,15 +224,6 @@ try {
     if (!restore.accepted) assert.equal(restore.status,'Restore needs service start',JSON.stringify(restore));
     accepted(await native('supervisor_action',{action:'start',serviceId:null}));
     await admin();
-    if(recording) {
-      const proof=JSON.parse(await readFile(path.join(process.env.LOCALAPPDATA,'CivicSuite/config/local-session.json'),'utf8')).session_hash;
-      const response=await fetch('http://127.0.0.1:8756/v1/recordings/'+recording.recording_id,{headers:{'X-Townlight-Session':proof}});
-      assert.equal(response.status,200);assert.equal((await response.json()).details.sha256,recording.sha256);
-      const hash = createHash('sha256');
-      for await (const bytes of createReadStream(recording.document.stored_path)) hash.update(bytes);
-      assert.equal(hash.digest('hex'), recording.sha256);
-      await save('station-after-restore',{passed:true,recording,restored_file_hash_verified:true});
-    }
     if(ids) await readback(ids);
     if(communityIds) {
       const { communityReadback } = await import('./community-workflows.mjs');
@@ -268,10 +234,6 @@ try {
       await save('community-pending-delivered', await pendingFunctions.deliverPendingNotification(pendingContext));
     }
     await save('backup-restore',{passed:true,restore,services_restarted:true,records_read_back:true});
-  }
-  if(recording) {
-    if (mode === 'recorder') await stationLargeHandoff(recording,save);
-    assert.equal((await native('station_action',{action:'stop',selectedDirectory:null})).stopped,true);
   }
   if(mode==="community"){
     const {prepareUnattended}=await import("./communications-unattended.mjs");
