@@ -97,6 +97,7 @@ async function fixture({ missingCandidate = false } = {}) {
   const module = new vm.SourceTextModule(source, { context });
   await module.link(async specifier => {
     const values = specifier === 'node:assert/strict' ? { default: assert }
+      : specifier === './ui-waits.mjs' ? { SERVER_ROUND_TRIP_TIMEOUT_MS: 120_000 }
       : specifier === './ule-publication.mjs' ? helpers : delivery;
     const imported = new vm.SyntheticModule(Object.keys(values), function () {
       for (const [key, value] of Object.entries(values)) this.setExport(key, value);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { SERVER_ROUND_TRIP_TIMEOUT_MS } from './ui-waits.mjs';
 
 const SHA = /^[0-9a-f]{64}$/;
 const FIELDS = {
@@ -36,11 +37,12 @@ async function waitSourceForm(page, kind, id, revision) {
   await page.waitForFunction(({ kind, id, revision }) => {
     const form = document.querySelector(`[data-${kind}-form]`);
     return form?.dataset.currentId === id && (!revision || Number(form.dataset.currentRevision) === revision);
-  }, { kind, id, revision });
+  }, { kind, id, revision }, { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS });
 }
 async function statusIs(page, kind, text) {
   await page.waitForFunction(({ kind, text }) =>
-    document.querySelector(`[data-${kind}-status]`)?.textContent === text, { kind, text });
+    document.querySelector(`[data-${kind}-status]`)?.textContent === text, { kind, text },
+  { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS });
 }
 async function openSource(page, kind, id, revision) {
   const root = await sourceRoot(page, kind);
@@ -48,7 +50,7 @@ async function openSource(page, kind, id, revision) {
   await page.waitForFunction(kind => {
     const text = document.querySelector(`[data-${kind}-status]`)?.textContent;
     return text === '' || text === 'No records';
-  }, kind);
+  }, kind, { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS });
   await root.locator(`[data-${kind}-list]`).selectOption(id);
   await waitSourceForm(page, kind, id);
   if (revision) {
@@ -107,7 +109,7 @@ export async function savePublicationSource(page, { native, kind, id, fields, pr
   await page.waitForFunction(({ kind, previous }) => {
     const form = document.querySelector(`[data-${kind}-form]`);
     return Boolean(form?.dataset.currentId) && Number(form.dataset.currentRevision) > previous;
-  }, { kind, previous: previous?.revision ?? 0 });
+  }, { kind, previous: previous?.revision ?? 0 }, { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS });
   await statusIs(page, kind, 'Saved');
   const savedId = await form.getAttribute('data-current-id');
   assert.ok(savedId);
@@ -211,7 +213,8 @@ export async function handoffPublicationSource(page, { native, kind, id, expecte
   const comms = page.locator('[data-comms-view]');
   await comms.waitFor({ state: 'visible' });
   await page.waitForFunction(() => document.querySelector('[data-status]')?.textContent ===
-    'Prepared unsaved draft from verified source; review required before saving.');
+    'Prepared unsaved draft from verified source; review required before saving.',
+  undefined, { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS });
   if (expectedArticleId) assert.equal(await comms.getAttribute('data-current-id'), expectedArticleId);
   const form = comms.locator('form[data-draft]');
   const title = await form.locator('[name="title"]').inputValue();
@@ -221,7 +224,8 @@ export async function handoffPublicationSource(page, { native, kind, id, expecte
   noPrivate(body, source);
   await form.locator('[name="access_reviewed"]').check();
   await form.locator('button[type="submit"]').click();
-  await page.waitForFunction(() => document.querySelector('[data-status]')?.textContent === 'Article saved');
+  await page.waitForFunction(() => document.querySelector('[data-status]')?.textContent === 'Article saved',
+    undefined, { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS });
   const articleId = await comms.getAttribute('data-current-id');
   assert.ok(articleId);
   if (expectedArticleId) assert.equal(articleId, expectedArticleId);
@@ -231,7 +235,8 @@ export async function handoffPublicationSource(page, { native, kind, id, expecte
   const descriptor = articleDescriptor(article, source, reference);
   await comms.locator('form[data-review] [name="note"]').fill('Synthetic installed publication acceptance review.');
   await comms.locator('form[data-review] button[type="submit"]').click();
-  await page.waitForFunction(() => document.querySelector('[data-status]')?.textContent === 'Article sent for review');
+  await page.waitForFunction(() => document.querySelector('[data-status]')?.textContent === 'Article sent for review',
+    undefined, { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS });
   article = await readArticle(native, articleId);
   assert.equal(article.state, 'review');
   assert.equal(article.current_revision, descriptor.revision);
@@ -244,7 +249,8 @@ export async function approvePublicationCommunication(page, { native, article })
   if (await comms.getAttribute('data-current-id') !== article.id) {
     await comms.locator('[data-refresh]').click();
     await comms.locator(`[data-article-id="${article.id}"]`).click();
-    await page.waitForFunction(id => document.querySelector('[data-comms-view]')?.dataset.currentId === id, article.id);
+    await page.waitForFunction(id => document.querySelector('[data-comms-view]')?.dataset.currentId === id, article.id,
+      { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS });
   }
   assert.equal(await comms.getAttribute('data-current-id'), article.id);
   const before = await readArticle(native, article.id);
@@ -252,7 +258,8 @@ export async function approvePublicationCommunication(page, { native, article })
   assert.equal(before.revision.sha256, article.sha256);
   await comms.locator('[data-approve-confirm]').check();
   await comms.locator('[data-approve]').click();
-  await page.waitForFunction(() => document.querySelector('[data-status]')?.textContent === 'Revision approved');
+  await page.waitForFunction(() => document.querySelector('[data-status]')?.textContent === 'Revision approved',
+    undefined, { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS });
   const approved = await readArticle(native, article.id);
   assert.equal(approved.state, 'approved');
   assert.equal(approved.current_revision, article.revision);

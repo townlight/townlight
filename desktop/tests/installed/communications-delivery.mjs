@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { inspectArchive, inspectMail, mailContainsFinalContent, assertMail } from "./communications-postexit.mjs";
+import { SERVER_ROUND_TRIP_TIMEOUT_MS } from "./ui-waits.mjs";
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const POLL_MS = 1_000;
@@ -112,7 +113,7 @@ async function waitForStatus(page, text) {
   await page.waitForFunction(
     (expected) => document.querySelector("[data-status]")?.textContent === expected,
     text,
-    { timeout: TIMEOUT_MS },
+    { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS },
   );
 }
 
@@ -370,7 +371,7 @@ export async function deliverApprovedCommunicationVersion({
   if (await selected.getAttribute('data-current-id') !== article.id) {
     await selected.locator('[data-refresh]').click();
     await selected.locator(`[data-article-id="${article.id}"]`).click();
-    await page.waitForFunction(id => document.querySelector('[data-comms-view]')?.dataset.currentId === id, article.id);
+    await page.waitForFunction(id => document.querySelector('[data-comms-view]')?.dataset.currentId === id, article.id, { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS });
   }
   const channels = subscriberEmail ? ['website', 'email'] : ['website'];
   if (subscriberEmail) {
@@ -464,7 +465,7 @@ export async function deliverApprovedCommunicationVersion({
   if (await comms.getAttribute('data-current-id') !== article.id) {
     await comms.locator('[data-refresh]').click();
     await comms.locator(`[data-article-id="${article.id}"]`).click();
-    await page.waitForFunction(id => document.querySelector('[data-comms-view]')?.dataset.currentId === id, article.id);
+    await page.waitForFunction(id => document.querySelector('[data-comms-view]')?.dataset.currentId === id, article.id, { timeout: SERVER_ROUND_TRIP_TIMEOUT_MS });
   }
   await page.click('[data-archive-records]');
   await waitForStatus(page, 'Records request created');
