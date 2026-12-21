@@ -2,6 +2,8 @@
 
 Townlight for Windows 1.13.0.1 is a signed public beta, desktop build 1.13.0-1 on Townlight Core 1.3.0.dev4.
 
+Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.
+
 Townlight for Windows 1.13.0.1 moves the suite to Townlight Core 1.3.0.dev4, which adds SharePoint and Microsoft 365 mail source types and a catalog import that does not depend on database collation. It ships Townlight Records 1.8.3, Townlight Meetings 1.0.9 and Townlight Code 1.0.11. All other modules are re-pinned to Core 1.3.0.dev4 with no version change. The Utilities, Library and Elections workflows are the same as in 1.12.0.1.
 
 - **Utilities** sends a cited policy reply to the original 311 case and resident tracker.
@@ -64,7 +66,7 @@ Staff should start with First run and Connected workflows. Administrators should
 | Released artifact identity | [SHA-256 checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/SHA256SUMS-Windows-1.13.0.1.txt) and [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) |
 | Corresponding source | [Windows x64 beta release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) |
 | Current owned software license | Apache-2.0 (code); CC BY 4.0 (documents) |
-| Supported acceptance profile | Fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 with backup and recovery, tested on the exact signed installer. |
+| Supported acceptance profile | Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. |
 
 Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.
 
@@ -97,6 +99,8 @@ Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh
 | Elections | civicelections | 0.2.0 |
 | Local runtime | townlight-runtime | 0.5.0 |
 
+Utilities, Library and Elections keep their original `civic*` distribution names (`civicutility`, `civiclibrary`, `civicelections`); in the Windows suite they are Townlight Utilities, Townlight Library and Townlight Elections.
+
 ## First run
 
 See the [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) for the exact installed checks and their scope.
@@ -107,13 +111,13 @@ Run the signed Windows 1.13.0.1 MSI and use an empty database and a new Townligh
 
 1. Download the signed MSI, corresponding source, and checksums from the [Windows x64 beta 1.13.0.1](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) release.
 2. Verify the MSI hash and Authenticode publisher before installation. See the [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) for the tested setup.
-3. Launch Townlight under the intended Windows account and choose storage folders. In setup, choose the full bundled profile labeled **Townlight Inspections candidate**. See [component versions](#component-versions) for its workspaces.
+3. Launch Townlight under the intended Windows account and choose storage folders. In setup, choose the full bundled profile labeled **Townlight Inspections candidate**. It includes all 22 modules; see [component versions](#component-versions) for their versions.
 4.  Enter the city profile, time zone and contacts. Create the first named local administrator, sign in and choose protected backup storage. **Continue without local AI** is valid for the deterministic workflows.
 5.  Select **Run Health Check**, then choose **Finish setup**; in System Health, if **Prepare Records** appears, choose it and follow its prompts, otherwise skip it.
 6.  Create named staff through Settings. Import authorized sources using each product’s source library. All examples in this package are synthetic; they are not municipal authority.
 7.  Set up Station during first run with the full profile or with Meetings and Records selected. On an existing installation, open Settings → Modules → Townlight Station → Set up meeting recording. Configure vision explicitly only if automatic photo drafting is selected.
 
-**Station needs a fast PC.** Station records meetings at 1080p and 30 frames per second, and it encodes the video on the processor; it does not use a graphics card. On GitHub's standard Windows test machine, which has no graphics card, live recording fell behind within about 30 seconds in 3 of 4 runs, and Station stopped the recording. Run Station on a faster PC with more processor cores, and make a test recording of at least a few minutes before you rely on it for a meeting.
+Station needs a fast PC: it records 1080p at 30 frames per second on the processor only (no graphics-card encoder). Make a test recording of a few minutes before relying on it.
 
 ### Existing installation
 
@@ -423,9 +427,9 @@ These terms describe the Townlight Beta 1 software and this documentation packag
 
 ### Software license and rights
 
-Current Townlight-owned distributions identified in this candidate are licensed **Apache-2.0** for code and **CC BY 4.0** for documents. The full license is supplied with this documentation and with the source companion. The license governs rights to use, copy, modify and convey the covered software; these operational terms do not add restrictions to those rights. Historical grants and dependency licenses retain their own terms. CivicCast remains a separate product and is not relicensed by this documentation work.
+Current Townlight-owned distributions identified in this release are licensed **Apache-2.0** for code and **CC BY 4.0** for documents. The full license is supplied with this documentation and with the source companion. The license governs rights to use, copy, modify and convey the covered software; these operational terms do not add restrictions to those rights. Historical grants and dependency licenses retain their own terms. CivicCast remains a separate product and is not relicensed by this documentation work.
 
-When conveying covered software, retain applicable notices and provide the corresponding license and source information. The companion archive identifies the source for this candidate; a link to a different public branch is not a substitute for the matching source. Read the supplied license for the complete conditions. See the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/).
+When conveying covered software, retain applicable notices and provide the corresponding license and source information. The companion archive identifies the source for this release; a link to a different public branch is not a substitute for the matching source. Read the supplied license for the complete conditions. See the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/).
 
 ### Data ownership and access
 
