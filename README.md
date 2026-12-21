@@ -232,7 +232,7 @@ The exact [runtime payload lock](https://townlight.github.io/reference/runtime-p
 
 ### Station operator and media components
 
-The native desktop frontend above is distinct from Station’s browser operator. The pinned operator package `townlight-station-operator` is version **0.1.0**, using **React/react-dom 19.3.1**, **TypeScript 7.0.2**, **Vite 8.4.2** and the React Vite plugin 6.3.1. Station serves its built assets through its own operator API. Its Python control/API package is **townlight-station 0.4.4**, while its retained storage identity remains **0.1.0**. These identities have different purposes and are not renumbered.
+The native desktop frontend above is distinct from Station’s browser operator. The pinned operator package `townlight-station-operator` is version **0.1.0**, using **React/react-dom 19.1.1**, **TypeScript 5.9.2**, **Vite 7.3.7** and the React Vite plugin 5.0.2. Station serves its built assets through its own operator API. Its Python control/API package is **townlight-station 0.4.4**, while its retained storage identity remains **0.1.0**. These identities have different purposes and are not renumbered.
 
 The separate pinned CivicCast-derived media engine uses Python/native GStreamer processing and bounded media children. It is not the standalone CivicCast application. Station’s control database, data root, service/configuration and update identity remain independent. This describes the current mixed stack; no runtime rewrite or CivicCast migration is implied.
 
