@@ -119,12 +119,6 @@ into the shared reader using `TOWNLIGHT_IMPORT_PYTHON`. Brief does not expose al
 31 sources as a new selection menu. Its existing caption/media workflow remains
 the consuming path. See each project's shared-import client documentation.
 
-**TownReporter, Describer Workbench and Textflowkit:** no shared-import adapter
-was added to these products. TownReporter retains its own PrimeGov path.
-Describer Workbench and Textflowkit expose their existing transcription APIs/MCP
-interfaces, which do not constitute meeting-import integration. The shared engine
-ships inside Townlight Runtime; a standalone library is outside this release.
-
 ## Earlier releases
 
 Windows 1.9.1.1 included bundled Station setup and a preview that verifies ten seconds of picture and sound before meeting recording.
