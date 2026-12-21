@@ -20,7 +20,7 @@ Windows 1.9.3.1 is an earlier signed Suite release. It included Data reviewed Co
 
 The previous signed MSI supported shared Meetings and Records use from Windows workstations, reviewed council packet revisions, and queued delivery of separately approved material to a separately deployed portal. Review the [release and downloads](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.9.2.1), [signed MSI](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/Townlight-Windows-x64-1.9.2.1.msi), and [acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/ACCEPTANCE-Windows-1.9.2.1.md).
 
-Acceptance used synthetic data and a test portal on the physical Windows host with a clean Windows Sandbox guest on the same PC. It does not establish recovery on another computer or account, production portal or city network operation, direct MSI upgrade from an earlier version, new hardware or broadcast acceptance, or PDF/UA and full assistive-technology review.
+Acceptance used synthetic data and a test portal on the physical Windows host with a clean Windows Sandbox guest on the same PC. It does not establish recovery under another Windows account, on a production portal or in city network operation, direct MSI upgrade from an earlier version, new hardware or broadcast acceptance, or PDF/UA and full assistive-technology review.
 
 For install and recovery issues, back up city data and settings before changing an existing profile. The 1.9.2.1 acceptance does not cover direct MSI upgrades from earlier versions. The Townlight Portal server is not installed by the MSI.
 

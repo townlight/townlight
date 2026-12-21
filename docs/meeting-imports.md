@@ -81,23 +81,15 @@ municipality and by meeting.
 
 ## Shared interface
 
-The installed Townlight Python runtime exposes a read-only CLI. CivicCast and
-other local clients can consume its normalized JSON and apply their own access
-and persistence rules.
-
-```powershell
-python -m townlight_runtime.meeting_imports champ PUBLIC_EVENT_URL saved-event.json --format champ-event-json
-```
-
-Use `--fetch` in place of the saved file to read a supported public response.
+The shared import record is read-only. Other local tools can consume its
+normalized JSON and apply their own access and persistence rules. The
+command-line and bridge details are kept in the repository for integrators.
 
 ## Interfaces and other products
 
-The version-1 normalized JSON contract is shared by the Python function
-`townlight_runtime.meeting_imports.preview_export(connector, source_url, content, input_format=...)`
-and the CLI above. A saved response can also be read from stdin using `-`.
-Inputs are limited to 16 MiB. Preview is read-only; the consuming application
-owns persistence, staff authorization and its own data.
+The version-1 normalized JSON contract is shared by the import reader and local
+clients. Inputs are limited to 16 MiB. Preview is read-only; the consuming
+application owns persistence, staff authorization and its own data.
 
 The installed native HTTP bridge exposes `GET /desktop/v1/meetings/imports/sources`,
 `POST /desktop/v1/meetings/imports/preview`, `POST /desktop/v1/meetings/imports/fetch`,
@@ -106,18 +98,6 @@ operations in the [native API schema](https://townlight.github.io/api/suite-open
 Use the existing `X-Townlight-Session` authentication, mapped staff roles and
 configured local PostgreSQL service. This is a native application interface;
 there is no independent anonymous importer HTTP service or importer MCP server.
-
-**CivicCast:** opt in through its Townlight shared importer source setting and
-`TOWNLIGHT_IMPORT_PYTHON` (the absolute Python executable), `TOWNLIGHT_IMPORT_CONNECTOR`,
-`TOWNLIGHT_IMPORT_FORMAT`, `TOWNLIGHT_IMPORT_URL` and optional `TOWNLIGHT_IMPORT_CAPTURE`.
-The adapter saves normalized items through the existing AgendaStore. Structured
-agenda availability depends on the source response; a video listing can contain
-meeting metadata without agenda items. Existing sources remain the default.
-
-**CivicCast Brief:** its existing PrimeGov and Granicus discovery routes can opt
-into the shared reader using `TOWNLIGHT_IMPORT_PYTHON`. Brief does not expose all
-31 sources as a new selection menu. Its existing caption/media workflow remains
-the consuming path. See each project's shared-import client documentation.
 
 ## Earlier releases
 

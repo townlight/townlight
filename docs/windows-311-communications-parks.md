@@ -4,12 +4,12 @@
 
 **Release:** Windows `1.13.0.1`, runtime `0.5.0`.
 
-This guide documents the Windows release of Townlight 311, Townlight Communications, and Townlight Parks. It is an operator, administrator, and integration reference for the supplied source tree and manuals. Target platform: Windows.
+This guide documents the Windows release of Townlight 311, Townlight Communications, and Townlight Parks. It is an operator, administrator, and integration reference for the installed software and manuals. Target platform: Windows.
 
 - [Download the signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi).
 - Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md).
 - Existing staff authentication and native session proof remain the access model.
-- The manuals and source tree are the source of truth. Where a UI label, endpoint, or command is not present in the supplied material, this guide describes it as a configuration reference or integration question.
+- The manuals are the reference. Where a UI label, endpoint, or command is not documented in the installed software or manuals, this guide describes it as a configuration reference or integration question.
 
 ---
 
@@ -23,7 +23,7 @@ The existing native roles are:
 - `records-staff`
 - `code-staff`
 
-The supplied role maps in `desktop/src-tauri/src/auth.rs` and `records/backend/townlight_records/auth/desktop_session.py` agree on module access.
+The desktop and Records role maps agree on module access.
 
 | Role | Module access | Notes |
 |---|---|---|
@@ -39,9 +39,9 @@ The supplied role maps in `desktop/src-tauri/src/auth.rs` and `records/backend/t
 
 Module access is distinct from workflow use. Clerk can operate 311, Communications, and Parks workflows because those modules are present in Clerk’s mapping. That does not grant Clerk the Records module, the Code module, or Data receiving/export capability. A 311 request, Communications article, or Parks maintenance link does not by itself grant Records archive/read-back or Data export. Those capabilities follow the module map and the configured administrative surface.
 
-Records archive/read-back is controlled by `townlight_records` module access. In the supplied role map, `local-admin`, `city-staff`, and `records-staff` have that module; Clerk and `code-staff` do not. Code is controlled by `townlight_code` module access; `local-admin`, `city-staff`, and `code-staff` have that module; Clerk and `records-staff` do not.
+Records archive/read-back is controlled by `townlight_records` module access. In the role map, `local-admin`, `city-staff`, and `records-staff` have that module; Clerk and `code-staff` do not. Code is controlled by `townlight_code` module access; `local-admin`, `city-staff`, and `code-staff` have that module; Clerk and `records-staff` do not.
 
-Staff-user creation in `auth.rs` accepts `city-staff`, `clerk`, `records-staff`, and `code-staff`. The first admin role is `local-admin`. Local staff sessions expire after 12 hours and are authenticated with an HMAC session hash stored in `local-session.json`. The runtime validates the current session, account state, role, expiry, passcode verifier, and per-install session key.
+Staff-user creation accepts `city-staff`, `clerk`, `records-staff`, and `code-staff`. The first admin role is `local-admin`. Local staff sessions expire after 12 hours and are authenticated with an HMAC session hash stored in `local-session.json`. The runtime validates the current session, account state, role, expiry, passcode verifier, and per-install session key.
 
 ---
 
@@ -119,7 +119,7 @@ Failures and constraints:
 
 - `DATABASE_URL` is required. The native runtime refuses to start without it.
 - For profiles that require PostgreSQL, `DATABASE_URL` is a PostgreSQL URL.
-- 311 migrations are required. In the supplied source, the runtime refuses to start 311 routes when `townlight_311` migrations are not applied.
+- 311 migrations are required. The runtime refuses to start 311 routes when 311 migrations are not applied.
 - If the 311 module cannot import, `/health` reports the module error.
 - Notification states are `sent`, `pending`, `failed`, and `uncertain`. Delivery is not guaranteed. `uncertain` means status is unknown after a send was attempted.
 - SMTP setup is administrative. It is not implied by installing the candidate or enabling the public website.
@@ -174,7 +174,7 @@ sequenceDiagram
 Normal Communications behavior:
 
 - Create or reopen a draft.
-- Select sources from the module sources exposed by the runtime. The supplied source includes a Parks source resolver.
+- Select sources from the module sources exposed by the runtime. The runtime includes a Parks source resolver.
 - Save the draft and run an Access check.
 - Review and approve one exact revision. Approval applies to that revision only. Later edits clear it.
 - Schedule publication to the website and email for the approved revision.
@@ -207,10 +207,10 @@ Records:
 
 Failures and constraints:
 
-- Communications migrations are required. In the supplied source, the runtime refuses to start Communications when `townlight_comms` migrations are not applied.
+- Communications migrations are required. The runtime refuses to start Communications when Communications migrations are not applied.
 - Browser requests use a fixed native command allowlist and cannot choose arbitrary URLs.
 - Portal inbound operations use encrypted authenticated inbox and pump patterns. The desktop service remains private.
-- Production uses a real PostgreSQL schema with explicit migration. SQLite translation is for tests, and production bootstrap is false.
+- Production uses a real PostgreSQL schema with explicit migration.
 - Revisions are immutable and approval binds the exact public-content hash.
 - Optimistic revisions and database transactions prevent two-PC lost updates.
 - Plain text is stored and escaped paragraphs are rendered; HTML is not trusted.
@@ -220,7 +220,7 @@ Failures and constraints:
 
 #### Communications Parks source resolver
 
-The Parks communications adapter is implemented in the supplied source at `desktop/runtime/python-services/townlight_runtime/communications_parks_sources.py`. It resolves Parks sources through the fixed internal application after native proof validation.
+The Parks communications adapter resolves Parks sources through the fixed internal application after native proof validation.
 
 Supported source identifiers:
 
@@ -335,8 +335,8 @@ Records, Data, and private attachments:
 
 Parks failures and constraints:
 
-- Parks migrations are required. In the supplied source, the runtime refuses to start Parks when `townlight_parks` migrations are not applied.
-- Production bootstrap is `False`. Tables are created only through explicit, programmatic migrations from the package migrations module. This guide does not invent migration command-line syntax.
+- Parks migrations are required. The runtime refuses to start Parks when Parks migrations are not applied.
+- Tables are created only through the suite's database migration step. This guide does not invent migration command-line syntax.
 - The optional hosted Stripe path is documented as when-configured. Live payment processing is not verified in this release.
 - Notifications are queued. Queued is not delivered.
 
@@ -390,7 +390,7 @@ Portal TLS and deployment settings:
 
 The portal uses these source-confirmed settings where applicable:
 
-`TOWNLIGHT_SECRET_KEY`, `TOWNLIGHT_DEBUG`, `TOWNLIGHT_ALLOWED_HOSTS`, `TOWNLIGHT_CSRF_TRUSTED_ORIGINS`, `TOWNLIGHT_TRUST_TLS_PROXY`, `TOWNLIGHT_DB`, `TOWNLIGHT_STATIC_ROOT`, `TOWNLIGHT_MEDIA_ROOT`, `TOWNLIGHT_BRAND`, `TOWNLIGHT_BASE_URL`, `TOWNLIGHT_RELEASE_ROOT`.
+`TOWNLIGHT_SECRET_KEY`, `TOWNLIGHT_DEBUG`, `TOWNLIGHT_ALLOWED_HOSTS`, `TOWNLIGHT_CSRF_TRUSTED_ORIGINS`, `TOWNLIGHT_TRUST_TLS_PROXY`, `TOWNLIGHT_DATABASE_URL`, `TOWNLIGHT_STATIC_ROOT`, `TOWNLIGHT_MEDIA_ROOT`, `TOWNLIGHT_BRAND`, `TOWNLIGHT_BASE_URL`, `TOWNLIGHT_RELEASE_ROOT`.
 
 These portal settings are not configured by the Windows installer.
 
@@ -418,13 +418,13 @@ Those identifiers are placeholders in the example. A prepared release copy alone
 
 ## 5. Configuration reference
 
-Only environment names present in the supplied source or manuals are listed. This is a configuration reference, not an installation script. Secret values are kept out of this guide.
+Only configuration names documented for the installed software or in the manuals are listed. This is a configuration reference, not an installation script. Secret values are kept out of this guide.
 
 ### Native runtime
 
 | Name | Purpose and constraints |
 |---|---|
-| `TOWNLIGHT_PRODUCT_PROFILE` | Selects the product profile. Default in source is `records-beta`. In the supplied source, the 311, Communications, and Parks routers/repositories are wired under the `inspections-preview` profile. Other profile values are defined in source. |
+| `TOWNLIGHT_PRODUCT_PROFILE` | Selects the product profile. The profile labeled Townlight Inspections candidate (it installs all 22 modules) is the profile Windows 1.13.0.1 installs and enables the 311, Communications, and Parks routes. Other profile values are defined in the product configuration. |
 | `DATABASE_URL` | Required. The runtime refuses to start without it. Profiles that require PostgreSQL enforce a PostgreSQL URL. |
 | `TOWNLIGHT_PROFILE_ROOT` | Absolute profile root. Used for config, secrets, queues, and related private state. |
 | `TOWNLIGHT_DATA_DIR` | Alternative data directory input from source. The profile root defaults to its parent when used. |
@@ -489,8 +489,8 @@ Source pointer: `desktop/runtime/python-services/townlight_runtime/services.py`.
 - Protected by native staff authentication.
 - Browser requests use a fixed native command allowlist and cannot choose arbitrary URLs.
 - Revisions are immutable and approval binds the exact public-content hash.
-- The supplied Parks resolver handles `program:<uuid>` and `resource:<uuid>:closure:<uuid>` source identifiers as described in Section 3.2.
-- Exact JSON field lists for every Communications command are not reproduced in the supplied material. Use the source contract and the staff UI.
+- The Parks resolver handles `program:<uuid>` and `resource:<uuid>:closure:<uuid>` source identifiers as described in Section 3.2.
+- Exact JSON field lists for every Communications command are not reproduced in this guide. Use the source contract and the staff UI.
 
 ### Parks
 
@@ -498,7 +498,7 @@ Source pointer: `desktop/runtime/python-services/townlight_runtime/services.py`.
   - `GET /desktop/v1/parks/catalog/program/{program_id}` with `public_only=True`
   - `GET /desktop/v1/parks/catalog/resource/{resource_id}` with `public_only=True`
   - `GET /desktop/v1/parks/resources/{resource_id}/closures`
-- The supplied manuals describe public catalogue and availability responses, private staff workflows, and native bridges. They do not publish a complete Parks HTTP endpoint list.
+- The manuals describe public catalogue and availability responses, private staff workflows, and native bridges. They do not publish a complete Parks HTTP endpoint list.
 - Public pages expose catalogue and availability only. They do not expose household, participant, minor, accommodation, contact, attachment, or private tracking details.
 - Parks maintenance uses durable idempotency and returns a real 311 request identity.
 
@@ -521,7 +521,7 @@ Back up the database, private files, and keys as a related unit. A database-only
 | Native profile | `TOWNLIGHT_PROFILE_ROOT`, including `config/secrets`, local session state, publisher queue state, and any profile-backed payment or email settings. |
 | Records and attachments | Records archives, private managed files, Parks attachments, Communications attachments, 311 photo bytes, and archive/read-back data. |
 | Communications and Parks outboxes | Durable queue work, email outbox state, publisher queue work, and reconciliation state. |
-| Portal | The portal database selected by `TOWNLIGHT_DB`, `TOWNLIGHT_MEDIA_ROOT`, and `TOWNLIGHT_RELEASE_ROOT`. |
+| Portal | The portal database selected by `TOWNLIGHT_DATABASE_URL`, `TOWNLIGHT_MEDIA_ROOT`, and `TOWNLIGHT_RELEASE_ROOT`. |
 | Credentials | Portal proof files, publisher token files, token digest files, and native profile secrets. Restricted and protected. |
 
 Restore preserves the relationship between durable command identities, ledger entries, queued work, publication state, and Records archives.
@@ -531,7 +531,7 @@ Restore preserves the relationship between durable command identities, ledger en
 - Payment intents and refund intents persist across restart.
 - Ambiguous provider outcomes are reconciled before retry.
 - If restoring to an earlier host queue, reconcile its state against the website before sending further revisions.
-- Upgrade from Windows 1.9.3.2 preserved the existing profile. See the release acceptance for the tested backup, restore and uninstall paths.
+- Follow the release acceptance for the tested backup, restore and uninstall paths.
 
 ---
 
@@ -545,7 +545,7 @@ Restore preserves the relationship between durable command identities, ledger en
 | `/health` reports `degraded` with module import error | A required module failed to import. Check that the deployed package set matches the candidate and profile. |
 | `/health` database status is `migrations-needed` | The database is reachable but the task-queue schema is not ready. Apply the explicit migrations for the deployed package set. This guide does not invent a migration CLI. |
 | `/ready` returns `not-ready` with `domain-inactive` | The domain application is not active. Verify activation state for the profile and database before expecting domain routes to serve. |
-| 311, Communications, or Parks refuses to start | Check the corresponding package migrations. The supplied source refuses to start service requests, Communications, or Parks when their migrations are not ready. |
+| 311, Communications, or Parks refuses to start | Check the corresponding package migrations. The runtime refuses to start service requests, Communications, or Parks when their migrations are not ready. |
 | Code readiness reports a Code schema problem | Check the Code source-registry readiness and the profile. `code-staff` is the Code-only role; `local-admin` and `city-staff` also have Code when the profile mounts it. |
 | Email state stays `queued` | Queued is pending, not SMTP accepted. The host worker must apply the work. Verify `TOWNLIGHT_SHARED_STAFF_HOST=1` and the relevant host configuration. |
 | Email state is `uncertain` | Status is unknown after a send was attempted. Reconcile with the mail path and durable outbox state. |
@@ -563,8 +563,8 @@ Restore preserves the relationship between durable command identities, ledger en
 - Windows 1.10.0.1 passed hosted Windows acceptance. [Read the acceptance report](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.10.0.1/ACCEPTANCE-Windows-1.10.0.1.md).
 - **No automatic website or SMTP claim:** The Windows application does not automatically publish a website and does not configure SMTP. The public portal is a separate configured deployment.
 - **No live Stripe claim:** The hosted Stripe adapter is optional and no live charge is verified in this release.
-- **Communications Parks source adapter:** The supplied source implements the Parks source resolver. See the release acceptance for exercised source types.
-- **Parks HTTP contract:** A complete Parks HTTP endpoint list is not present in the supplied material. The source-confirmed routes used by the Communications resolver are listed in Section 6.
+- **Communications Parks source adapter:** The Windows release implements the Parks source resolver. See the release acceptance for exercised source types.
+- **Parks HTTP contract:** A complete Parks HTTP endpoint list is not present in this guide. The documented routes used by the Communications resolver are listed in Section 6.
 - **Migration syntax:** Parks migrations are programmatic. This guide does not invent command-line syntax for migrations.
 - **Role matrix:** `local-admin` and `city-staff` have all profile-module capabilities; `clerk` has Meetings/Notice/Access/311/Communications/Parks and no Records/Code/Data capability; `records-staff` has Records only; `code-staff` has Code only.
 - **Windows target:** This guide covers the Windows release.

@@ -22,7 +22,7 @@ A clerk drafts the checklist with jurisdiction, election, official source URL, a
 
 ## Privacy and recovery
 
-Private notes remain staff workpapers and are excluded from public, mail, and archive. An account change clears private UI and late responses. Host authoritative `utilities.sqlite3`, `library.sqlite3`, and `elections.sqlite3` under an explicit `TOWNLIGHT_DATA_DIR` or profile/Data; officials config stays under profile/config.
+Private notes remain staff workpapers and are excluded from public, mail, and archive. An account change clears private UI and late responses. The shared host keeps Utilities, Library and Elections workpapers in the shared PostgreSQL database when it is available; it is available in the Townlight for Windows 1.13.0.1 installation. On first start, existing data in `utilities.sqlite3`, `library.sqlite3` and `elections.sqlite3` under an explicit `TOWNLIGHT_DATA_DIR` or profile/Data is copied once into PostgreSQL; the SQLite files stay unchanged. Officials config stays under profile/config.
 
 With existing stopped writers, back up and restore full Data plus config, preserving 311/Comms/Records data. Do not copy live partial DBs. Reopen original IDs, revisions, and receipts after restart.
 

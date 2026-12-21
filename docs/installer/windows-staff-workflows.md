@@ -2,13 +2,13 @@
 
 ## Windows 1.13.0.1
 
-Townlight Windows 1.13.0.1 is a signed public beta, desktop build 1.13.0-1, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows. Read the [department workflow guide](../windows-utilities-library-elections.md) and [installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md).
+Townlight for Windows 1.13.0.1 is a signed public beta, desktop build 1.13.0-1, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows. Read the [department workflow guide](../windows-utilities-library-elections.md) and [acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md).
 
-For an existing city, make and verify a backup before testing an upgrade. This release installs over Windows 1.11.0.1; that upgrade was not checked before release. A hosted run upgraded signed 1.10.0.1 to a signed pre-release build and passed the Utilities, Library, and Elections workflows, backup, and recovery. Uninstall preservation was last checked for 1.11.0.1; see the [hosted upgrade and uninstall results](../../release/ACCEPTANCE-Windows-1.11.0.1-hosted-upgrade.md). Use an isolated copy for evaluation.
+For an existing city, make and verify a backup before testing an upgrade. Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. Use an isolated copy for evaluation.
 
 ## Staff access
 
-Select the full Windows profile, finish setup, then use **Prepare Records** in System Health if the workspace still uses legacy data. The
+Select the profile labeled Townlight Inspections candidate (it installs all 22 modules), finish setup, then use **Prepare Records** in System Health if the workspace still uses legacy data. The
 migration enables the local Meetings records used by the Boards attendance
 picker and link. Boards & Commissions is available to clerks,
 city staff and Townlight administrators. Contracts and Procurement are available
@@ -47,6 +47,10 @@ remain city processes. The Windows workspaces record staff work and decisions.
 ## Private Records attachment downloads
 
 Authorized Records staff signed into the shared Windows workstation should open Records Requests and an existing saved request. Beside the private managed document, choose **Download private attachment**, then choose a new destination file or cancel. Townlight compares the byte count and SHA-256 before saving and reports the destination, count, and hash; protect the workstation copy as private Records evidence, with review and publication kept separate.
+
+## Shared meeting imports
+
+Meeting imports are available in Townlight for Windows 1.13.0.1: use **Meetings → Import meeting records**. The [shared meeting imports guide](https://townlight.github.io/manuals/meeting-imports.html) lists the supported sources and formats and the earlier Windows 1.8.1.1 acceptance.
 
 ## Release and support
 

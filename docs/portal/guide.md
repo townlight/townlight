@@ -135,7 +135,7 @@ The export also includes city branding fields, all published service guidance, d
 | `GET /<service-slug>/` | Wagtail-published guidance and any configured service handoff |
 | `GET /source/` | Allowlisted corresponding portal source, including deployed CSS, JavaScript, SVG illustrations, templates and native bridge source when present |
 
-These resident routes create no records or accounts. The private native API and explicit publication approval contract below are unchanged. There is no new portal MCP endpoint.
+These resident routes create no records or accounts. The private native API and explicit publication approval contract below are unchanged.
 
 ### Editable data and presentation specifications
 
@@ -173,20 +173,16 @@ The synthetic PrimeGov transport is for demonstration and does not contact a rea
 - Source and license: Source, license and demonstration data
 - Withdrawal: For staff: prepare and publish; Architecture and API
 
-## Rebuild this guide
-
-From the suite repository root, install the repository's Node dependencies (including Playwright), install a Playwright Chromium browser and make Python and Pandoc available on `PATH`. Run `node scripts/docs/build_portal_guide.cjs`. This rebuilds the portal guide HTML, editable Word, PDF and architecture PNG, and the portal verification reference HTML, from the checked-in Markdown, SVG, template and Word reference. To use an existing Playwright installation or Chromium executable, set `PLAYWRIGHT_MODULE` or `CHROMIUM_EXECUTABLE`; `PYTHON` selects a Python executable. The sibling product repositories are not needed to rebuild this guide.
-
 ## Earlier releases
 
 ### Windows 1.9.2.1 published shared-host workflow
 
-Windows 1.9.2.1 included the shared-host publisher and its integration with the separately deployed Townlight Portal. The MSI installed the Windows desktop only; the Wagtail portal server remained a separate deployment. The Windows 1.9.2.1 MSI included the native bridge endpoints; the Portal server remained a separate deployment.
+Windows 1.9.2.1 included the shared-host publisher and its integration with the separately deployed Townlight Portal. The MSI installed the Windows desktop only; the portal server remained a separate deployment. The Windows 1.9.2.1 MSI included the native bridge endpoints; the Portal server remained a separate deployment.
 
-Acceptance used synthetic data and a test portal on the physical Windows host with a clean Windows Sandbox guest on the same PC. It did not establish recovery on another computer or account, production portal or city network operation, direct MSI upgrade from an earlier version, new hardware or broadcast acceptance, or PDF/UA and full assistive-technology review. The release acceptance covered a test portal with synthetic data on the physical Windows host and a clean Windows Sandbox guest on the same PC. It did not establish production portal or city network operation.
+Acceptance used synthetic data and a test portal on the physical Windows host with a clean Windows Sandbox guest on the same PC. It did not establish recovery under another Windows account, on a production portal or in city network operation, direct MSI upgrade from an earlier version, new hardware or broadcast acceptance, or PDF/UA and full assistive-technology review. The release acceptance covered a test portal with synthetic data on the physical Windows host and a clean Windows Sandbox guest on the same PC. It did not establish production portal or city network operation.
 
 [Windows release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.9.2.1) · [Windows acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/ACCEPTANCE-Windows-1.9.2.1.md) · [Shared staff guide at the signed source commit](https://github.com/townlight/townlight/blob/1bc45be5a14aa969e53b87b1cef1f278dadc79a4/docs/installer/windows-shared-staff.md)
 
 ### Windows 1.9.1.1 acceptance
 
-Windows 1.9.1.1 acceptance included a private Station-to-Records transfer over 2 GiB on the earlier signed iteration.
+Windows 1.9.1.1 was an earlier signed public beta; see its release and acceptance for its original scope.
