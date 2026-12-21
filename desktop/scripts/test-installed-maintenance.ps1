@@ -7,7 +7,8 @@ param(
   [ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedPortalCommit,
   [switch]$UnsignedRecorderCandidate,
   [ValidatePattern('^[0-9a-f]{64}$')][string]$ExpectedMsiSha256,
-  [switch]$SpineStrict
+  [switch]$SpineStrict,
+  [ValidateSet('1.10.0.1','1.11.0.1','1.12.0.1')][string]$BaselineVersion = '1.10.0.1'
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'installed-foreground-process.ps1')
@@ -407,13 +408,20 @@ function Product-Registration {
 try {
   $retained=@()
   if ($Mode -in @('upgrade','ule-upgrade')) {
+    $baselineSha256 = @{
+      '1.10.0.1' = '8845a59ed5846f7ee3bd196f290610aa5d9c14dbd0794cf99f44f09d6ee55ea8'
+      '1.11.0.1' = '13db69a7bf64f2262d7f7371e94fde2a4409125c88b06d117ce0635075cb3fa2'
+      '1.12.0.1' = '8ef75e7bc2293ac0f15fad8c75e057a03bd746a8e6b025aac7bc3d7a9f412e8f'
+    }
+    $expectedBaselineSha = $baselineSha256[$BaselineVersion]
+    if (-not $expectedBaselineSha) { throw "Unknown baseline release: $BaselineVersion" }
     $previous=Join-Path $env:RUNNER_TEMP 'townlight-previous-release'
     New-Item -ItemType Directory -Path $previous | Out-Null
-    gh release download townlight-windows-v1.10.0.1 --repo townlight/townlight --pattern '*.msi' --dir $previous
+    gh release download "townlight-windows-v$BaselineVersion" --repo townlight/townlight --pattern '*.msi' --dir $previous
     if ($LASTEXITCODE -ne 0) { throw 'Previous public MSI download failed.' }
     $old=@(Get-ChildItem -LiteralPath $previous -Filter '*.msi' -File)
-    if ($old.Count -ne 1 -or (Get-FileHash -LiteralPath $old[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne '8845a59ed5846f7ee3bd196f290610aa5d9c14dbd0794cf99f44f09d6ee55ea8') { throw 'Previous release identity mismatch.' }
-    Install-Candidate $old[0].FullName 'baseline-1.10.0.1'
+    if ($old.Count -ne 1 -or (Get-FileHash -LiteralPath $old[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expectedBaselineSha) { throw 'Previous release identity mismatch.' }
+    Install-Candidate $old[0].FullName "baseline-$BaselineVersion"
     if ($Mode -eq 'ule-upgrade') { $env:TOWNLIGHT_ULE_UPGRADE_SEED = '1' }
     Run-Installed 'seed'
     $marker=Join-Path $profile 'Data\maintenance-retention.txt'
