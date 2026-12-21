@@ -2,12 +2,12 @@
 
 ## Status and scope
 
-**Release:** Windows `1.10.0.1`, runtime `0.4.0`.
+**Release:** Windows `1.13.0.1`, runtime `0.5.0`.
 
 This guide documents the Windows release of Townlight 311, Townlight Communications, and Townlight Parks. It is an operator, administrator, and integration reference for the supplied source tree and manuals. Target platform: Windows.
 
-- [Download the signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.10.0.1/Townlight-Windows-x64-1.10.0.1.msi).
-- Hosted Windows and two-PC verification covered 311, Communications and Parks. [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.10.0.1/ACCEPTANCE-Windows-1.10.0.1.md).
+- [Download the signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi).
+- Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md).
 - Existing staff authentication and native session proof remain the access model.
 - The manuals and source tree are the source of truth. Where a UI label, endpoint, or command is not present in the supplied material, this guide describes it as a configuration reference or integration question.
 
@@ -560,7 +560,7 @@ Restore preserves the relationship between durable command identities, ledger en
 
 ## 9. Acceptance and factual notes
 
-- Windows 1.10.0.1 passed hosted Windows and physical two-PC acceptance. [Read the acceptance report](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.10.0.1/ACCEPTANCE-Windows-1.10.0.1.md).
+- Windows 1.10.0.1 passed hosted Windows acceptance. [Read the acceptance report](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.10.0.1/ACCEPTANCE-Windows-1.10.0.1.md).
 - **No automatic website or SMTP claim:** The Windows application does not automatically publish a website and does not configure SMTP. The public portal is a separate configured deployment.
 - **No live Stripe claim:** The hosted Stripe adapter is optional and no live charge is verified in this release.
 - **Communications Parks source adapter:** The supplied source implements the Parks source resolver. See the release acceptance for exercised source types.
@@ -569,4 +569,4 @@ Restore preserves the relationship between durable command identities, ledger en
 - **Role matrix:** `local-admin` and `city-staff` have all profile-module capabilities; `clerk` has Meetings/Notice/Access/311/Communications/Parks and no Records/Code/Data capability; `records-staff` has Records only; `code-staff` has Code only.
 - **Windows target:** This guide covers the Windows release.
 
-[Windows 1.10.0.1 release, source, and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.10.0.1).
+[Windows 1.13.0.1 release, source, and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1).

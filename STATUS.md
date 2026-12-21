@@ -75,8 +75,8 @@ Status labels below are the suite's shared status set, generated from
 | Townlight 311 | 0.2.0 | Published beta capability | 2026-11-27 | Included in Townlight for Windows 1.10.0.1. See the release for installed acceptance. |
 | Townlight Communications | 0.2.1 | Published beta capability | 2026-12-11 | Included in Townlight for Windows 1.12.0.1. See the release for installed acceptance. |
 | Townlight Parks | 0.2.0 | Published beta capability | 2026-11-27 | Included in Townlight for Windows 1.10.0.1. See the release for installed acceptance. |
-| Townlight Utilities | — | Published beta capability | 2026-11-28 | Version 0.2.0 in the Windows 1.11.0.1 beta. Hosted and two-PC checks covered cited 311 replies and replay. |
-| Townlight Library | — | Published beta capability | 2026-11-28 | Version 0.2.0 in the Windows 1.11.0.1 beta. Hosted workflows and two-PC post-exit portal, mail, and archive verified. |
+| Townlight Utilities | — | Published beta capability | 2026-11-28 | Version 0.2.0 in the Windows 1.11.0.1 beta. Hosted checks covered cited 311 replies and replay. |
+| Townlight Library | — | Published beta capability | 2026-11-28 | Version 0.2.0 in the Windows 1.11.0.1 beta. Hosted workflows and post-exit portal, mail, and archive verified. |
 | Townlight Elections | — | Published beta capability | 2026-11-28 | Version 0.2.0 in the Windows 1.11.0.1 beta. Hosted fresh publication and correction verified. |
 
 <!-- END GENERATED MODULE STATUS -->
