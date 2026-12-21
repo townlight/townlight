@@ -1,12 +1,12 @@
 # Townlight Portal guide
 
-## Windows 1.9.2.1 published shared-host workflow
+## Windows 1.13.0.1 current release
 
-Windows 1.9.2.1 includes the shared-host publisher and its integration with the separately deployed Townlight Portal. The MSI installs the Windows desktop only; the Wagtail portal server remains a separate deployment.
+Townlight for Windows 1.13.0.1 is the current signed public beta. See the [release notes](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) and [acceptance record](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md).
 
-Acceptance used synthetic data and a test portal on the physical Windows host with a clean Windows Sandbox guest on the same PC. It does not establish recovery on another computer or account, production portal or city network operation, direct MSI upgrade from an earlier version, new hardware or broadcast acceptance, or PDF/UA and full assistive-technology review.
+The shared-host publisher and its integration with the separately deployed Townlight Portal ship in Townlight for Windows 1.13.0.1. The MSI installs the Windows desktop only; the Wagtail portal server remains a separate deployment.
 
-[Windows release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.9.2.1) · [Windows acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/ACCEPTANCE-Windows-1.9.2.1.md) · [Shared staff guide at the signed source commit](https://github.com/townlight/townlight/blob/1bc45be5a14aa969e53b87b1cef1f278dadc79a4/docs/installer/windows-shared-staff.md)
+Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.
 
 ## Windows shared-host publication
 
@@ -72,7 +72,7 @@ These IDs and hash are placeholders. Run `python manage.py sync_townlight select
 
 ## Development runtime for earlier installers
 
-The Windows 1.9.2.1 MSI includes the native bridge endpoints; the Portal server remains a separate deployment. The release acceptance covers a test portal with synthetic data on the physical Windows host and a clean Windows Sandbox guest on the same PC. It does not establish production portal or city network operation. The procedure below is for a separately prepared development runtime used with earlier installers; it does not update the signed host runtime or establish acceptance for a published MSI.
+The procedure below is for a separately prepared development runtime used with earlier installers; it does not update the signed host runtime or establish acceptance for a published MSI.
 
 Prepare a separate matching native runtime with the compatible Records, Meetings, Core, Access and Notice dependencies, normal activation, profile and database contracts. Do not patch the installed host runtime. From the suite source root, build the candidate wheel into a chosen output directory:
 
@@ -115,7 +115,7 @@ Keep the release directory outside every public static or media alias. Test the 
 
 ![Townlight portal architecture](https://townlight.github.io/assets/portal-architecture.svg)
 
-The server calls `POST /desktop/v1/portal/bundle` with the selection JSON and the `X-Townlight-Session` header. The native principal must have both `townlight_meetings` and `townlight_records` permissions. The returned ZIP contains `manifest.json` and, for publication, `release.bin`; the portal validates identity, hashes, sizes and allowable fields before an atomic update. Withdrawal carries a manifest without release bytes. The public projection includes meeting text and ID/hash provenance, not the private source payload. The bridge streams bundles and release bytes through private files. Set `TOWNLIGHT_PORTAL_MAX_BYTES` consistently on both services; the default is 8 GiB and the maximum is 64 GiB. Allow private disk space for the bundle, staged copy and retained releases. The portal serves MP4 or octet-stream releases. The transport limit applies to the portal bundle. Windows 1.9.1.1 acceptance includes a private Station-to-Records transfer over 2 GiB on the earlier signed iteration. Verify the complete approval and publication path at the recording sizes your city uses. At Station's default 6,000 kbps video rate, approximately 47 minutes reaches 2 GiB before accounting for audio and container overhead. Plan capture duration and bitrate before recording: for example, 2,000 kbps video plus audio for two hours is roughly 1.9 GB, depending on actual rates and overhead. Measure the resulting files and leave margin. The portal does not automatically transcode recordings. Consult the checked-in bridge and portal source for the exact contract and errors; do not log session proofs.
+The server calls `POST /desktop/v1/portal/bundle` with the selection JSON and the `X-Townlight-Session` header. The native principal must have both `townlight_meetings` and `townlight_records` permissions. The returned ZIP contains `manifest.json` and, for publication, `release.bin`; the portal validates identity, hashes, sizes and allowable fields before an atomic update. Withdrawal carries a manifest without release bytes. The public projection includes meeting text and ID/hash provenance, not the private source payload. The bridge streams bundles and release bytes through private files. Set `TOWNLIGHT_PORTAL_MAX_BYTES` consistently on both services; the default is 8 GiB and the maximum is 64 GiB. Allow private disk space for the bundle, staged copy and retained releases. The portal serves MP4 or octet-stream releases. The transport limit applies to the portal bundle. Verify the complete approval and publication path at the recording sizes your city uses. At Station's default 6,000 kbps video rate, approximately 47 minutes reaches 2 GiB before accounting for audio and container overhead. Plan capture duration and bitrate before recording: for example, 2,000 kbps video plus audio for two hours is roughly 1.9 GB, depending on actual rates and overhead. Measure the resulting files and leave margin. The portal does not automatically transcode recordings. Consult the checked-in bridge and portal source for the exact contract and errors; do not log session proofs.
 
 `python manage.py export_public <empty-directory>` exports published pages, metadata and approved release bytes with hashes. Secure the export as appropriate. Stop the portal and any synchronization before taking a consistent backup. Dump the database with `pg_dump -Fc`, and copy the private release directory and media root together; preserve private configuration and proof separately. Restore the matched database with `pg_restore` and the releases and media into an isolated environment, set permissions and paths, then verify public pages, approved file hashes and withdrawal state before resuming service. A failed source sync preserves the prior projection; investigate permissions, source eligibility, IDs, expected hash, connection and proof-file access before retrying. An explicit withdrawal is necessary to remove a previously published item.
 
@@ -176,3 +176,17 @@ The synthetic PrimeGov transport is for demonstration and does not contact a rea
 ## Rebuild this guide
 
 From the suite repository root, install the repository's Node dependencies (including Playwright), install a Playwright Chromium browser and make Python and Pandoc available on `PATH`. Run `node scripts/docs/build_portal_guide.cjs`. This rebuilds the portal guide HTML, editable Word, PDF and architecture PNG, and the portal verification reference HTML, from the checked-in Markdown, SVG, template and Word reference. To use an existing Playwright installation or Chromium executable, set `PLAYWRIGHT_MODULE` or `CHROMIUM_EXECUTABLE`; `PYTHON` selects a Python executable. The sibling product repositories are not needed to rebuild this guide.
+
+## Earlier releases
+
+### Windows 1.9.2.1 published shared-host workflow
+
+Windows 1.9.2.1 included the shared-host publisher and its integration with the separately deployed Townlight Portal. The MSI installed the Windows desktop only; the Wagtail portal server remained a separate deployment. The Windows 1.9.2.1 MSI included the native bridge endpoints; the Portal server remained a separate deployment.
+
+Acceptance used synthetic data and a test portal on the physical Windows host with a clean Windows Sandbox guest on the same PC. It did not establish recovery on another computer or account, production portal or city network operation, direct MSI upgrade from an earlier version, new hardware or broadcast acceptance, or PDF/UA and full assistive-technology review. The release acceptance covered a test portal with synthetic data on the physical Windows host and a clean Windows Sandbox guest on the same PC. It did not establish production portal or city network operation.
+
+[Windows release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.9.2.1) · [Windows acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/ACCEPTANCE-Windows-1.9.2.1.md) · [Shared staff guide at the signed source commit](https://github.com/townlight/townlight/blob/1bc45be5a14aa969e53b87b1cef1f278dadc79a4/docs/installer/windows-shared-staff.md)
+
+### Windows 1.9.1.1 acceptance
+
+Windows 1.9.1.1 acceptance included a private Station-to-Records transfer over 2 GiB on the earlier signed iteration.
