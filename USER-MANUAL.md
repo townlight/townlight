@@ -357,6 +357,8 @@ See the Windows 1.9.2.1 release acceptance for the exact installed checks, artif
 
 ### Historical shared meeting imports · Windows 1.8.1.1
 
+Shared meeting imports were introduced in 1.8.1.1 and remain available in 1.13.0.1; earlier test scope is version-specific.
+
 Windows 1.8.1.1 added shared meeting imports for 31 source families, with 34 supported source/format pairs. Installed Windows Sandbox checks exercised preview, save and durable readback using public captures and fixtures, plus the documented Townlight handoffs. These checks do not establish automatic discovery on every live portal or a complete retest of every module.
 
 [All 31 sources, formats and handoffs](https://townlight.github.io/manuals/meeting-imports.html) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.1.1/ACCEPTANCE-Windows-1.8.1.1.md).
