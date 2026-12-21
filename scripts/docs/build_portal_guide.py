@@ -19,7 +19,7 @@ verification_html.write_text(v,encoding='utf8')
 import shutil
 receipt=base/'docs/portal/receipts/resident-website-acceptance.json'
 if receipt.is_file(): shutil.copyfile(receipt,site/'reference/portal-resident-website-acceptance.json')
-source=guide.read_text(encoding='utf8').replace('../beta-1/assets/portal-architecture.svg',(site/'assets/word/portal-architecture.png').resolve().as_posix()).replace('../beta-1/assets/',(site/'assets').resolve().as_posix()+'/').replace('](verification.md)','](https://github.com/townlight/townlight/blob/main/docs/portal/verification.md)')
+source=guide.read_text(encoding='utf8').replace('https://townlight.github.io/assets/portal-architecture.svg',(site/'assets/word/portal-architecture.png').resolve().as_posix()).replace('https://townlight.github.io/assets/',(site/'assets').resolve().as_posix()+'/').replace('](verification.md)','](https://github.com/townlight/townlight/blob/main/docs/portal/verification.md)')
 with tempfile.NamedTemporaryFile(mode='w',suffix='.md',encoding='utf8',delete=False) as f:f.write(source);temp=Path(f.name)
 try:subprocess.run(['pandoc',str(temp),'-f','markdown','-t','docx','--toc','--reference-doc',str(assets/'word-reference.docx'),'-M','title=Townlight Portal Guide','-M','subtitle=Townlight Beta 1','-o',str(site/'docx/Townlight-Portal-Guide-Beta-1.docx')],check=True)
 finally:temp.unlink()

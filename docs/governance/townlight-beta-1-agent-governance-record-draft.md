@@ -431,7 +431,7 @@ Each E-reference below names the inspected implementation and relevant symbols. 
 ### E15–E17 — Retained execution/publication evidence
 
 - **E15:** [Original selected all-nine workflow/recovery acceptance](https://github.com/townlight/townlight/blob/townlight-beta-1/release/ACCEPTANCE.md).
-- **E15:** [Workflow matrix (earlier MSI identity retained)](../beta-1/reference/workflow-matrix.json).
+- **E15:** [Workflow matrix (earlier MSI identity retained)](https://townlight.github.io/reference/workflow-matrix.json).
 - **E16:** [Station delivery acceptance](../../release/ACCEPTANCE.md).
 - **E16:** [13 installed checks; zero external YouTube requests](../../release/STATION-DELIVERY-INSTALLED-CHECKS.json).
 - **E16:** [Station delivery artifact/source provenance](../../release/STATION-DELIVERY-PROVENANCE.json).

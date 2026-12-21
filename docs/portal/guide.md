@@ -26,13 +26,13 @@ An unsuccessful synchronization leaves the previous publication intact. Repeatin
 
 ## Residents
 
-![Actual Wagtail homepage with fictional Juniper Falls content](../beta-1/assets/portal-home.png)
+![Actual Wagtail homepage with fictional Juniper Falls content](https://townlight.github.io/assets/portal-home.png)
 
 The meeting archive is at `/meetings/`. A published meeting page at `/meetings/<pk>/` presents the approved public meeting text and links to its release at `/meetings/<pk>/release/`. The approved release bytes are served with the selected MIME type and support byte ranges for video playback. Public text is filtered; requester contact information, internal notes, raw payloads, local paths and session proof are not public fields. This integration is for completed release copies, not live YouTube streaming. Station's separate CivicCast and YouTube workflows retain their own controls.
 
 The city-branded homepage presents a resident task finder, service information and the latest published playable recording when one is available. The archive offers upcoming, past and all dates, title search, a meeting-series selector and 20 results per page. Meeting series uses the actual public title: the source contract does not supply a separate board taxonomy. Each date uses that meeting's configured IANA time zone. Cancelled entries remain identifiable, with no offered playback or documents.
 
-![Actual public meeting page with a synthetic approved recording](../beta-1/assets/portal-meeting.png)
+![Actual public meeting page with a synthetic approved recording](https://townlight.github.io/assets/portal-meeting.png)
 
 On a native Townlight meeting, open **Agenda**, **Meeting packet** or **Approved minutes** to read the actual approved text in a separate printable page. These are text documents, not invented PDF attachments. Video controls play the approved release; **Download approved release** retrieves the same checked bytes. Expand **About this public record** for provenance IDs, hashes and precise timestamps. PrimeGov fixtures instead identify their links as synthetic references; they do not imply live vendor downloads or playable media.
 
@@ -113,7 +113,7 @@ Keep the release directory outside every public static or media alias. Test the 
 
 ## Architecture and API
 
-![Townlight portal architecture](../beta-1/assets/portal-architecture.svg)
+![Townlight portal architecture](https://townlight.github.io/assets/portal-architecture.svg)
 
 The server calls `POST /desktop/v1/portal/bundle` with the selection JSON and the `X-Townlight-Session` header. The native principal must have both `townlight_meetings` and `townlight_records` permissions. The returned ZIP contains `manifest.json` and, for publication, `release.bin`; the portal validates identity, hashes, sizes and allowable fields before an atomic update. Withdrawal carries a manifest without release bytes. The public projection includes meeting text and ID/hash provenance, not the private source payload. The bridge streams bundles and release bytes through private files. Set `TOWNLIGHT_PORTAL_MAX_BYTES` consistently on both services; the default is 8 GiB and the maximum is 64 GiB. Allow private disk space for the bundle, staged copy and retained releases. The portal serves MP4 or octet-stream releases. The transport limit applies to the portal bundle. Windows 1.9.1.1 acceptance includes a private Station-to-Records transfer over 2 GiB on the earlier signed iteration. Verify the complete approval and publication path at the recording sizes your city uses. At Station's default 6,000 kbps video rate, approximately 47 minutes reaches 2 GiB before accounting for audio and container overhead. Plan capture duration and bitrate before recording: for example, 2,000 kbps video plus audio for two hours is roughly 1.9 GB, depending on actual rates and overhead. Measure the resulting files and leave margin. The portal does not automatically transcode recordings. Consult the checked-in bridge and portal source for the exact contract and errors; do not log session proofs.
 
@@ -159,7 +159,7 @@ Invalid input or missing explicit approval is rejected; authorization failures a
 
 ## Source, license and demonstration data
 
-The synthetic PrimeGov transport is for demonstration and does not contact a real tenant. Townlight-owned portal code is Apache-2.0; vendored CivicCast code retains its Apache-2.0 notices. `/source/` offers allowlisted portal source and the native bridge from a repository checkout. Operators must provide the exact deployed corresponding source, modifications and dependencies as required by their license obligations. See the repository licenses, `portal/UPSTREAM.md`, and the existing [terms and license](../beta-1/terms.html); no city-specific legal terms are supplied here.
+The synthetic PrimeGov transport is for demonstration and does not contact a real tenant. Townlight-owned portal code is Apache-2.0; vendored CivicCast code retains its Apache-2.0 notices. `/source/` offers allowlisted portal source and the native bridge from a repository checkout. Operators must provide the exact deployed corresponding source, modifications and dependencies as required by their license obligations. See the repository licenses, `portal/UPSTREAM.md`, and the existing [terms and license](https://townlight.github.io/terms.html); no city-specific legal terms are supplied here.
 
 ## Subject index
 
