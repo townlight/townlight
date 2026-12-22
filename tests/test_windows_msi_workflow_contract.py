@@ -520,3 +520,11 @@ def test_inspections_release_requires_exact_composition_and_embedded_provenance(
     assert '@($proof.sources).Count -ne 10 -or @($proof.wheels).Count -ne 4' in workflow
     assert 'foreach ($pin in $inspections.Pins.sources.PSObject.Properties)' in workflow
     assert '$isPlanning -or $isPermitting -or $isInspections' in workflow
+
+
+def test_release_script_holds_no_expressions() -> None:
+    # GitHub rejects the whole workflow when a script that holds an expression
+    # passes 21,000 characters, so the long release script must hold none.
+    script = _read(RELEASE_WORKFLOW).split("        run: |\n", 1)[1]
+    assert "${{" not in script
+    assert "$tag = $env:RELEASE_TAG" in script

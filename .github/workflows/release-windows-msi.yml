@@ -43,9 +43,12 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          # Keep expressions out of the script below: GitHub rejects the whole
+          # workflow when a script holding one is longer than 21,000 characters.
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           $ErrorActionPreference = "Stop"
-          $tag = "${{ github.event.inputs.tag || github.ref_name }}"
+          $tag = $env:RELEASE_TAG
           if ([string]::IsNullOrWhiteSpace($tag)) { throw "A release tag is required." }
           $isWindowsPublicBeta = $tag -like 'townlight-windows-v*'
           $windowsReleaseVersion = $null
@@ -113,7 +116,7 @@ jobs:
           $run = $null
           foreach ($candidate in @($runs | Where-Object { $_.headSha -eq $tagSha })) {
             if ($promotion -and $candidate.databaseId -ne $promotion.workflow_run) { continue }
-            $artifacts = gh api "repos/${{ github.repository }}/actions/runs/$($candidate.databaseId)/artifacts" | ConvertFrom-Json
+            $artifacts = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($candidate.databaseId)/artifacts" | ConvertFrom-Json
             if (@($artifacts.artifacts | Where-Object { $_.name -eq 'townlight-windows-local-msi-SIGNED' }).Count -eq 1) {
               if ($promotion -and @($artifacts.artifacts | Where-Object { $_.name -eq 'townlight-windows-local-msi-SIGNED' -and $_.id -eq $promotion.artifact_id }).Count -ne 1) {
                 throw 'Promotion signed artifact identity mismatch.'
