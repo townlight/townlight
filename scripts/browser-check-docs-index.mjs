@@ -5,11 +5,10 @@ import { mkdirSync, readFileSync } from "node:fs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const target = `file://${path.join(root, "docs", "index.html").replaceAll("\\", "/")}`;
-const { module_order: moduleOrder, modules } = JSON.parse(readFileSync(path.join(root, "config", "suite-state.json"), "utf8"));
-const { windows_product_version: windowsVersion } = JSON.parse(
-  readFileSync(path.join(root, "config", "inspections-msi-candidate.json"), "utf8"),
-);
-const releaseTag = `townlight-windows-v${windowsVersion}`;
+const { module_order: moduleOrder, modules, desktop_release: release } = JSON.parse(readFileSync(path.join(root, "config", "suite-state.json"), "utf8"));
+// The public page links the published release, not the build being prepared.
+const releaseTag = release.tag;
+const windowsVersion = releaseTag.replace("townlight-windows-v", "");
 const expectedDownloadUrl = `https://github.com/townlight/townlight/releases/download/${releaseTag}/Townlight-Windows-x64-${windowsVersion}.msi`;
 const expectedModuleNames = moduleOrder.map((slug) => modules[slug].public_name.replace(/^Townlight /, ""));
 const outputDir = path.join(root, "docs", "audit-browser-qa");

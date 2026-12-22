@@ -52,6 +52,7 @@ def test_custom_absolute_data_dir_persists_policy(tmp_path, monkeypatch):
     profile.mkdir()
     (profile / "config").mkdir()
     monkeypatch.setenv("TOWNLIGHT_DATA_DIR", str(custom))
+    monkeypatch.delenv("DATABASE_URL", raising=False)
 
     app1 = SimpleNamespace(state=SimpleNamespace(desktop_service_requests=object()))
     initialize_department_workpapers(app1, profile)

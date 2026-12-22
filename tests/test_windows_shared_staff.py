@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import io
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -329,5 +330,6 @@ def test_department_503_with_other_bodies_forwards_nothing_new(gateway):
 def test_gateway_imports_on_a_host_without_the_311_module():
     code = ("import sys; sys.modules['townlight_311'] = None; "
             "import townlight_runtime.shared_staff")
-    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    env = {key: value for key, value in os.environ.items() if key != "DATABASE_URL"}
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env)
     assert result.returncode == 0, result.stderr
