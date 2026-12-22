@@ -1,12 +1,12 @@
 # Shared meeting imports
 
-## Windows 1.13.0.1 current release
+## Windows 1.13.0.2 current release
 
-Meeting imports are available in Townlight for Windows 1.13.0.1: use **Meetings → Import meeting records** in the Townlight desktop.
+Meeting imports are available in Townlight for Windows 1.13.0.2: use **Meetings → Import meeting records** in the Townlight desktop.
 
-Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.
+Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1, 1.12.0.1 and 1.13.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.
 
-[Release and downloads](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) · [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md).
+[Release and downloads](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2) · [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md).
 
 Use **Meetings → Import meeting records** in Windows. Select a
 source and format, enter the original public URL, then choose **Preview import**.

@@ -1,14 +1,14 @@
 # Townlight Windows beta support
 
-## Windows 1.13.0.1 signed public beta
+## Windows 1.13.0.2 signed public beta
 
-Townlight for Windows 1.13.0.1 is a signed public beta, desktop build 1.13.0-1 on Townlight Core 1.3.0.dev4.
+Townlight for Windows 1.13.0.2 is a signed public beta, desktop build 1.13.0-2 on Townlight Core 1.3.0.dev4.
 
-Townlight for Windows 1.13.0.1 moves the suite to Townlight Core 1.3.0.dev4, which adds SharePoint and Microsoft 365 mail source types and a catalog import that does not depend on database collation. It ships Townlight Records 1.8.3, Townlight Meetings 1.0.9 and Townlight Code 1.0.11. All other modules are re-pinned to Core 1.3.0.dev4 with no version change. The Utilities, Library and Elections workflows are the same as in 1.12.0.1.
+Townlight for Windows 1.13.0.2 is a repair release. If the PostgreSQL database cannot be opened for Utilities, Library or Elections, that department now says that it is unavailable and does not open its older local file, so new records are not split between two places. A slow page load in Library or Elections no longer replaces the draft or item that you selected. It includes Townlight Core 1.3.0.dev4, Townlight Records 1.8.3, Townlight Meetings 1.0.9 and Townlight Code 1.0.11. No module version changed from 1.13.0.1.
 
-Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.
+Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1, 1.12.0.1 and 1.13.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.
 
-[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi) · [Release and corresponding source](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) · [Department workflow guide](docs/windows-utilities-library-elections.md)
+[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/Townlight-Windows-x64-1.13.0.2.msi) · [Release and corresponding source](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md) · [Department workflow guide](docs/windows-utilities-library-elections.md)
 
 ## Historical Windows 1.9.3.1 release
 
@@ -26,11 +26,11 @@ For install and recovery issues, back up city data and settings before changing 
 
 ## Installation and recovery
 
-**Fresh installation.** Run the signed Windows 1.13.0.1 MSI, then follow first-run setup with an empty database and a new Townlight profile. Follow the [first-run instructions](https://townlight.github.io/manuals/suite.html#first-run).
+**Fresh installation.** Run the signed Windows 1.13.0.2 MSI, then follow first-run setup with an empty database and a new Townlight profile. Follow the [first-run instructions](https://townlight.github.io/manuals/suite.html#first-run).
 
-**Upgrading an existing installation.** Back up city data and settings before changing an existing profile. Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. Follow the [backup, recovery and maintenance guidance](https://townlight.github.io/manuals/suite.html#backup-recovery-and-maintenance). Preserve existing data and backups. Do not rename or delete the compatibility profile directory `%LOCALAPPDATA%\CivicSuite` to work around a setup problem.
+**Upgrading an existing installation.** Back up city data and settings before changing an existing profile. Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1, 1.12.0.1 and 1.13.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. Follow the [backup, recovery and maintenance guidance](https://townlight.github.io/manuals/suite.html#backup-recovery-and-maintenance). Preserve existing data and backups. Do not rename or delete the compatibility profile directory `%LOCALAPPDATA%\CivicSuite` to work around a setup problem.
 
-Verify the downloaded MSI against the [Windows 1.13.0.1 release checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/SHA256SUMS-Windows-1.13.0.1.txt) and check its Authenticode signature is `Valid`, with signer Scott Converse. Use the exact [release link](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1); GitHub's Latest download resolves to this public beta. See the [acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) for the installed checks and limits.
+Verify the downloaded MSI against the [Windows 1.13.0.2 release checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/SHA256SUMS-Windows-1.13.0.2.txt) and check its Authenticode signature is `Valid`, with signer Scott Converse. Use the exact [release link](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2); GitHub's Latest download resolves to this public beta. See the [acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md) for the installed checks and limits.
 
 For setup problems, consult [troubleshooting](https://townlight.github.io/manuals/suite.html#troubleshooting) before filing an installer issue. Do not remove a database or existing profile as a troubleshooting shortcut. See the [Windows staff workflow guide](https://townlight.github.io/manuals/windows-staff-workflows.html) for roles and cross-module staff workflows.
 
@@ -63,7 +63,7 @@ For questions and evaluation feedback, use
 
 ## What to include
 
-- Installed version (**1.13.0.1**) and Windows version.
+- Installed version (**1.13.0.2**) and Windows version.
 - The selected products/profile and whether this was a fresh installation.
 - Steps to reproduce, what you expected and what happened.
 - Redacted error messages, logs or screenshots, using synthetic data where possible.

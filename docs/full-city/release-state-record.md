@@ -1,10 +1,10 @@
 # Release state record
 
-One concise record of where the release stands. It comes from section 5 of the build plan and section 1 of the acceptance plan. It writes state, not requirements.
+Dated planning record: the release state on November 30, 2026. For the current release and versions, see [current versions](../current-versions.md). It comes from section 5 of the build plan and section 1 of the acceptance plan. It writes state, not requirements.
 
-## Current release
+## Release state on November 30, 2026
 
-- The published beta is Windows 1.11.0.1, signed. It has its own acceptance record.
+- The published beta was Windows 1.11.0.1, signed. It has its own acceptance record.
 - Phase 0 (close 1.11.0.1) is closed. Run `46364881182` upgraded from signed 1.10.0.1, published an Elections notice and its correction, and kept the city files after uninstall. The receipt says passed for MSI `13db69a7…`.
 - The two file lists of 3,601 files match before and after uninstall.
 - The result is on main in `release/ACCEPTANCE-Windows-1.11.0.1-hosted-upgrade.md`, pull requests 365 and 366.

@@ -1,14 +1,14 @@
 # Townlight Windows beta status
 
-## Windows 1.13.0.1 signed public beta
+## Windows 1.13.0.2 signed public beta
 
-Townlight for Windows 1.13.0.1 is a signed public beta, desktop build 1.13.0-1 on Townlight Core 1.3.0.dev4.
+Townlight for Windows 1.13.0.2 is a signed public beta, desktop build 1.13.0-2 on Townlight Core 1.3.0.dev4.
 
-Townlight for Windows 1.13.0.1 moves the suite to Townlight Core 1.3.0.dev4, which adds SharePoint and Microsoft 365 mail source types and a catalog import that does not depend on database collation. It ships Townlight Records 1.8.3, Townlight Meetings 1.0.9 and Townlight Code 1.0.11. All other modules are re-pinned to Core 1.3.0.dev4 with no version change. The Utilities, Library and Elections workflows are the same as in 1.12.0.1.
+Townlight for Windows 1.13.0.2 is a repair release. If the PostgreSQL database cannot be opened for Utilities, Library or Elections, that department now says that it is unavailable and does not open its older local file, so new records are not split between two places. A slow page load in Library or Elections no longer replaces the draft or item that you selected. It includes Townlight Core 1.3.0.dev4, Townlight Records 1.8.3, Townlight Meetings 1.0.9 and Townlight Code 1.0.11. No module version changed from 1.13.0.1.
 
-Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. Station needs a fast PC: it records 1080p at 30 frames per second on the processor only (no graphics-card encoder). Make a test recording of a few minutes before relying on it.
+Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1, 1.12.0.1 and 1.13.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. Station needs a fast PC: it records 1080p at 30 frames per second on the processor only (no graphics-card encoder). Make a test recording of a few minutes before relying on it.
 
-[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) · [Department workflow guide](docs/windows-utilities-library-elections.md)
+[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/Townlight-Windows-x64-1.13.0.2.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md) · [Department workflow guide](docs/windows-utilities-library-elections.md)
 
 ## Windows 1.11.0.1 · Previous Utilities, Library, and Elections release
 
@@ -30,7 +30,7 @@ The prior release included Open Hall branding, Records setup checks, Station 0.4
 
 ## Shared meeting imports · Windows 1.8.1.1
 
-Shared meeting imports were introduced in 1.8.1.1 and remain available in 1.13.0.1; earlier test scope is version-specific.
+Shared meeting imports were introduced in 1.8.1.1 and remain available in 1.13.0.2; earlier test scope is version-specific.
 
 Windows 1.8.1.1 added shared meeting imports for 31 source families, with 34 supported source/format pairs. Installed Windows Sandbox checks exercised preview, save and durable readback using public captures and fixtures, plus the documented Townlight handoffs. These checks do not establish automatic discovery on every live portal or a complete retest of every module.
 
@@ -58,9 +58,9 @@ Status labels below are the suite's shared status set, generated from
 | Module | Version | Status | Released | Note |
 |---|---|---|---|---|
 | Townlight Core | 1.3.0.dev4 | Shared platform | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |
-| Townlight Records | 1.8.3 | Published beta capability | 2026-12-20 | Included in Townlight for Windows 1.13.0.1. See the release for installed acceptance. |
-| Townlight Meetings | 1.0.9 | Published beta capability | 2026-12-20 | Included in Townlight for Windows 1.13.0.1. See the release for installed acceptance. |
-| Townlight Code | 1.0.11 | Published beta capability | 2026-12-20 | Included in Townlight for Windows 1.13.0.1. See the release for installed acceptance. |
+| Townlight Records | 1.8.3 | Published beta capability | 2026-12-20 | Included in Townlight for Windows 1.13.0.2. See the release for installed acceptance. |
+| Townlight Meetings | 1.0.9 | Published beta capability | 2026-12-20 | Included in Townlight for Windows 1.13.0.2. See the release for installed acceptance. |
+| Townlight Code | 1.0.11 | Published beta capability | 2026-12-20 | Included in Townlight for Windows 1.13.0.2. See the release for installed acceptance. |
 | Townlight Access | 0.5.0 | Published beta capability | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |
 | Townlight Zoning | 0.2.3 | Published beta capability | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |
 | Townlight Planning | 0.4.0.dev2 | Published beta capability | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |
@@ -85,4 +85,4 @@ Status labels below are the suite's shared status set, generated from
 
 ## Resident portal
 
-The portal that matches Windows 1.13.0.1 is the [`portal/` source at the 1.13.0.1 tag](https://github.com/townlight/townlight/tree/townlight-windows-v1.13.0.1/portal), which is also inside the release's `Townlight-Windows-1.13.0.1-Corresponding-Source.zip`. The signed Windows MSI does not install the portal; deploy it separately with the [portal guide](https://townlight.github.io/manuals/portal.html). The portal guide and [synthetic acceptance](docs/portal/acceptance.md) describe the Meetings, Station and Records publication workflow and its limits. The [November 2026 portal prerelease](https://github.com/townlight/townlight/releases/tag/townlight-beta-1-resident-portal) is an older portal kept for history.
+The portal that matches Windows 1.13.0.2 is the [`portal/` source at the 1.13.0.2 tag](https://github.com/townlight/townlight/tree/townlight-windows-v1.13.0.2/portal), which is also inside the release's `Townlight-Windows-1.13.0.2-Corresponding-Source.zip`. The signed Windows MSI does not install the portal; deploy it separately with the [portal guide](https://townlight.github.io/manuals/portal.html). The portal guide and [synthetic acceptance](docs/portal/acceptance.md) describe the Meetings, Station and Records publication workflow and its limits. The [November 2026 portal prerelease](https://github.com/townlight/townlight/releases/tag/townlight-beta-1-resident-portal) is an older portal kept for history.

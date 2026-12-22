@@ -1,10 +1,12 @@
-## Townlight for Windows 1.13.0.1
+## Townlight for Windows 1.13.0.2
 
-Townlight for Windows 1.13.0.1 is a signed public beta, desktop build 1.13.0-1 on Townlight Core 1.3.0.dev4.
+Townlight for Windows 1.13.0.2 is a signed public beta, desktop build 1.13.0-2 on Townlight Core 1.3.0.dev4.
 
-Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.
+Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1, 1.12.0.1 and 1.13.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.
 
-Townlight for Windows 1.13.0.1 moves the suite to Townlight Core 1.3.0.dev4, which adds SharePoint and Microsoft 365 mail source types and a catalog import that does not depend on database collation. It ships Townlight Records 1.8.3, Townlight Meetings 1.0.9 and Townlight Code 1.0.11. All other modules are re-pinned to Core 1.3.0.dev4 with no version change. The Utilities, Library and Elections workflows are the same as in 1.12.0.1.
+Townlight for Windows 1.13.0.2 is a repair release. If the PostgreSQL database cannot be opened for Utilities, Library or Elections, that department now says that it is unavailable and does not open its older local file, so new records are not split between two places. A slow page load in Library or Elections no longer replaces the draft or item that you selected. It includes Townlight Core 1.3.0.dev4, Townlight Records 1.8.3, Townlight Meetings 1.0.9 and Townlight Code 1.0.11. No module version changed from 1.13.0.1.
+
+If Utilities, Library or Elections says that its database cannot be opened, do not enter the records elsewhere; ask the Townlight administrator to use System Health on the city computer to read the City workflow services log, fix the problem, and restart the services.
 
 - **Utilities** sends a cited policy reply to the original 311 case and resident tracker.
 - **Library** publishes approved program announcements through Communications and links the archived revision in Records.
@@ -12,7 +14,7 @@ Townlight for Windows 1.13.0.1 moves the suite to Townlight Core 1.3.0.dev4, whi
 
 Named staff permissions, a configured HTTPS portal, SMTP, Records, and host services are required. See the [Utilities, Library, and Elections operator guide](docs/windows-utilities-library-elections.md) and the [311, Communications, and Parks operator guide](docs/windows-311-communications-parks.md).
 
-[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md)
+[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/Townlight-Windows-x64-1.13.0.2.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md)
 
 <p align="center">
   <picture>
@@ -21,9 +23,9 @@ Named staff permissions, a configured HTTPS portal, SMTP, Records, and host serv
   </picture>
 </p>
 
-[Download Windows beta 1.13.0.1](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi) · [Public announcement](https://townlight.github.io/announcement.html) · [Support and feedback](https://townlight.github.io/support.html) · [Maintainer handoff](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/HANDOFF-Windows-1.13.0.1.md)
+[Download Windows beta 1.13.0.2](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/Townlight-Windows-x64-1.13.0.2.msi) · [Public announcement](https://townlight.github.io/announcement.html) · [Support and feedback](https://townlight.github.io/support.html) · [Maintainer handoff](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/HANDOFF-Windows-1.13.0.2.md)
 
-Townlight for Windows 1.13.0.1 (signed public beta)
+Townlight for Windows 1.13.0.2 (signed public beta)
 
 - <a href="https://townlight.github.io/manuals/suite.html#townlight-suite-manual" id="toc-townlight-suite-manual">Townlight Suite Manual</a>
   - <a href="https://townlight.github.io/manuals/suite.html#using-this-manual" id="toc-using-this-manual">Using this manual</a>
@@ -61,14 +63,14 @@ Staff should start with First run and Connected workflows. Administrators should
 | Identity | Value |
 |---|---|
 | Public documentation identity | Townlight Beta 1 |
-| Windows MSI version | 1.13.0.1 |
-| Native desktop source version | 1.13.0-1 |
-| Released artifact identity | [SHA-256 checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/SHA256SUMS-Windows-1.13.0.1.txt) and [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) |
-| Corresponding source | [Windows x64 beta release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) |
+| Windows MSI version | 1.13.0.2 |
+| Native desktop source version | 1.13.0-2 |
+| Released artifact identity | [SHA-256 checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/SHA256SUMS-Windows-1.13.0.2.txt) and [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md) |
+| Corresponding source | [Windows x64 beta release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2) |
 | Current owned software license | Apache-2.0 (code); CC BY 4.0 (documents) |
-| Supported acceptance profile | Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. |
+| Supported acceptance profile | Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1, 1.12.0.1 and 1.13.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. |
 
-Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.
+Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1, 1.12.0.1 and 1.13.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.
 
 ### Component versions
 
@@ -103,14 +105,14 @@ Utilities, Library and Elections keep their original `civic*` distribution names
 
 ## First run
 
-See the [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) for the exact installed checks and their scope.
+See the [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md) for the exact installed checks and their scope.
 
 ### Fresh installation
 
-Run the signed Windows 1.13.0.1 MSI and use an empty database and a new Townlight profile for first run.
+Run the signed Windows 1.13.0.2 MSI and use an empty database and a new Townlight profile for first run.
 
-1. Download the signed MSI, corresponding source, and checksums from the [Windows x64 beta 1.13.0.1](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) release.
-2. Verify the MSI hash and Authenticode publisher before installation. See the [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) for the tested setup.
+1. Download the signed MSI, corresponding source, and checksums from the [Windows x64 beta 1.13.0.2](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2) release.
+2. Verify the MSI hash and Authenticode publisher before installation. See the [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md) for the tested setup.
 3. Launch Townlight under the intended Windows account and choose storage folders. In setup, choose the profile labeled **Townlight Inspections candidate** (it installs all 22 modules); see [component versions](#component-versions) for their versions.
 4.  Enter the city profile, time zone and contacts. Create the first named local administrator, sign in and choose protected backup storage. **Continue without local AI** is valid for the deterministic workflows.
 5.  Select **Run Health Check**, then choose **Finish setup**; in System Health, if **Prepare Records** appears, choose it and follow its prompts, otherwise skip it.
@@ -121,7 +123,7 @@ Station needs a fast PC: it records 1080p at 30 frames per second on the process
 
 ### Existing installation
 
-**Evaluating an upgrade.** For an existing city, make and verify a backup before testing an upgrade. Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. Use an isolated copy for evaluation.
+**Evaluating an upgrade.** For an existing city, make and verify a backup before testing an upgrade. Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1, 1.12.0.1 and 1.13.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. Use an isolated copy for evaluation.
 
 ## Daily workflow
 
@@ -303,11 +305,11 @@ This write requires Meetings to be enabled and the signed-in staff role to permi
 
 ### Complete technical contract
 
-The [Suite API catalogue](https://townlight.github.io/api/suite.html) and [Suite API JSON](https://townlight.github.io/api/suite-openapi.json) describe the historical Windows 1.8.2.1 schema. For the current department workflows, use the [Windows 1.13.0.1 operator guide](docs/windows-utilities-library-elections.md), the [shared staff guide](docs/installer/windows-shared-staff.md), and the [reference directory](https://townlight.github.io/reference/index.html). Station has a separate service API documented in its [product manual](https://townlight.github.io/manuals/station.html).
+The [Suite API catalogue](https://townlight.github.io/api/suite.html) and [Suite API JSON](https://townlight.github.io/api/suite-openapi.json) describe the historical Windows 1.8.2.1 schema. For the current department workflows, use the [Windows 1.13.0.2 operator guide](docs/windows-utilities-library-elections.md), the [shared staff guide](docs/installer/windows-shared-staff.md), and the [reference directory](https://townlight.github.io/reference/index.html). Station has a separate service API documented in its [product manual](https://townlight.github.io/manuals/station.html).
 
 ### Windows Suite workflows
 
-The signed Windows 1.13.0.1 Suite retains Data, Budget, and Grants, which were first bundled in Windows 1.9.3.1. See the [operator manual](USER-MANUAL.md) for the workflows.
+The signed Windows 1.13.0.2 Suite retains Data, Budget, and Grants, which were first bundled in Windows 1.9.3.1. See the [operator manual](USER-MANUAL.md) for the workflows.
 
 ## MCP and automation boundary
 
@@ -364,7 +366,7 @@ On failure, record the time, selected composition, component/installer versions 
 
 ### Historical shared meeting imports · Windows 1.8.1.1
 
-Shared meeting imports were introduced in 1.8.1.1 and remain available in 1.13.0.1; earlier test scope is version-specific.
+Shared meeting imports were introduced in 1.8.1.1 and remain available in 1.13.0.2; earlier test scope is version-specific.
 
 Windows 1.8.1.1 added shared meeting imports for 31 source families, with 34 supported source/format pairs. Installed Windows Sandbox checks exercised preview, save and durable readback using public captures and fixtures, plus the documented Townlight handoffs. These checks do not establish automatic discovery on every live portal or a complete retest of every module.
 
@@ -447,7 +449,7 @@ Staff verify the jurisdiction, source currency, permissions, citations and propo
 
 ### Beta operation and recovery
 
-Windows 1.13.0.1 was tested for fresh installation and in-place upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1. Upgrade paths from versions older than 1.10.0.1 are unverified. Station is configured during Townlight first run. Keep backups and original evidence. Test your physical equipment and network and service configuration before relying on them. See the [acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) for the tested paths.
+Windows 1.13.0.2 was tested for fresh installation and in-place upgrades from 1.10.0.1, 1.11.0.1, 1.12.0.1 and 1.13.0.1. Upgrade paths from versions older than 1.10.0.1 are unverified. Station is configured during Townlight first run. Keep backups and original evidence. Test your physical equipment and network and service configuration before relying on them. See the [acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md) for the tested paths.
 
 ### Warranty and liability
 
@@ -467,7 +469,7 @@ When an organization ends testing, it controls retention/export and removes acce
 |----|----|
 | Approval | An explicit authorized decision on the saved text/artifact. It is separate from saving or attachment. |
 | Canonical record | The owning product’s retained identity and saved version, rather than an editable copied label. |
-| Composition | The selected set of desktop modules; the profile labeled Townlight Inspections candidate (it installs all 22 modules) is the profile Windows 1.13.0.1 installs. |
+| Composition | The selected set of desktop modules; the profile labeled Townlight Inspections candidate (it installs all 22 modules) is the profile Windows 1.13.0.2 installs. |
 | Corresponding source | The source/build material matching the delivered covered program, subject to its license. |
 | Derivative / Records copy | A separately prepared document with its own intended audience and hash. |
 | Hash / SHA256 | A fingerprint of exact bytes. It detects change; it does not establish legal authority. |

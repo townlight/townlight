@@ -1,16 +1,16 @@
 # Current Windows release
 
-## Windows 1.13.0.1 current release
+## Windows 1.13.0.2 current release
 
-Windows 1.13.0.1 is the current Windows signed public beta. It is desktop build 1.13.0-1 on Townlight Core 1.3.0.dev4. It ships Townlight Core 1.3.0.dev4, Records 1.8.3, Meetings 1.0.9 and Code 1.0.11.
+Windows 1.13.0.2 is the current Windows signed public beta. It is desktop build 1.13.0-2 on Townlight Core 1.3.0.dev4. It ships Townlight Core 1.3.0.dev4, Records 1.8.3, Meetings 1.0.9 and Code 1.0.11.
 
-[Release and downloads](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) · [Signed Windows MSI](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi) · [Checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/SHA256SUMS-Windows-1.13.0.1.txt) · [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) · [Maintainer handoff](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/HANDOFF-Windows-1.13.0.1.md)
+[Release and downloads](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2) · [Signed Windows MSI](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/Townlight-Windows-x64-1.13.0.2.msi) · [Checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/SHA256SUMS-Windows-1.13.0.2.txt) · [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md) · [Maintainer handoff](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/HANDOFF-Windows-1.13.0.2.md)
 
-Windows 1.12.0.1 is the previous published Windows beta. Its [release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.12.0.1) and acceptance remain available under their original identity.
+Windows 1.13.0.1 is the previous published Windows beta. Its [release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) and acceptance remain available under their original identity.
 
 ## Windows release process
 
-Windows suite releases use the annotated tag `townlight-windows-v<A.B.C.D>`. For example, `townlight-windows-v1.13.0.1`.
+Windows suite releases use the annotated tag `townlight-windows-v<A.B.C.D>`. For example, `townlight-windows-v1.13.0.2`.
 
 1. Run `desktop-windows-msi.yml` manually on the release commit with `sign_for_publication=true` and `product_profile=automatic`. It builds and signs the installer. The `townlight-windows-local-msi-SIGNED` artifact holds `Townlight_<desktop version>_x64_en-US.msi`, `Townlight-signing-receipt.json`, `Townlight-msi-evidence.txt`, and `inspections-candidate-provenance.json`.
 2. Run strict `installed-community-existing-candidate.yml` checks on that signed build with `candidate_source=publication-build`, `spine_strict=true`, in modes `ule` and `ule-upgrade`.

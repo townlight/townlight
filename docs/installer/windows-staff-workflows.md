@@ -1,10 +1,10 @@
 # Windows staff workflows
 
-## Windows 1.13.0.1
+## Windows 1.13.0.2
 
-Townlight for Windows 1.13.0.1 is a signed public beta, desktop build 1.13.0-1, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows. Read the [department workflow guide](../windows-utilities-library-elections.md) and [acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md).
+Townlight for Windows 1.13.0.2 is a signed public beta, desktop build 1.13.0-2, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows. Read the [department workflow guide](../windows-utilities-library-elections.md) and [acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md).
 
-For an existing city, make and verify a backup before testing an upgrade. Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. Use an isolated copy for evaluation.
+For an existing city, make and verify a backup before testing an upgrade. Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1, 1.12.0.1 and 1.13.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. Use an isolated copy for evaluation.
 
 ## Staff access
 
@@ -15,6 +15,8 @@ city staff and Townlight administrators. Contracts and Procurement are available
 to city staff and administrators. A Townlight administrator records a completed
 award decision and can create the linked contract draft. Each save uses the
 signed-in staff identity in the local audit trail.
+
+<a id="boards"></a>
 
 ## Boards & Commissions
 
@@ -50,8 +52,8 @@ Authorized Records staff signed into the shared Windows workstation should open 
 
 ## Shared meeting imports
 
-Meeting imports are available in Townlight for Windows 1.13.0.1: use **Meetings → Import meeting records**. The [shared meeting imports guide](https://townlight.github.io/manuals/meeting-imports.html) lists the supported sources and formats and the earlier Windows 1.8.1.1 acceptance.
+Meeting imports are available in Townlight for Windows 1.13.0.2: use **Meetings → Import meeting records**. The [shared meeting imports guide](https://townlight.github.io/manuals/meeting-imports.html) lists the supported sources and formats and the earlier Windows 1.8.1.1 acceptance.
 
 ## Release and support
 
-[Download Windows 1.13.0.1](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) and read its [acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md). The same release includes the corresponding source, hashes, signing receipt, and installed evidence.
+[Download Windows 1.13.0.2](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2) and read its [acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md). The same release includes the corresponding source, hashes, signing receipt, and installed evidence.

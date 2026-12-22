@@ -1,5 +1,11 @@
 # Changelog
 
+## Windows 1.13.0.2 public beta
+
+- Repair release. If the PostgreSQL database cannot be opened for Utilities, Library or Elections, that department now says that it is unavailable and does not open its older local file, so new records are not split between two places.
+- A slow page load in Library or Elections no longer replaces the draft or item that you selected.
+- Includes Townlight Core 1.3.0.dev4, Townlight Records 1.8.3, Townlight Meetings 1.0.9 and Townlight Code 1.0.11. No module version changed from 1.13.0.1.
+
 ## Windows 1.13.0.1 public beta
 
 - Townlight Core 1.3.0.dev4 (core#121 `sharepoint`/`m365_mail` source types; core#122 collation-independent catalog import).

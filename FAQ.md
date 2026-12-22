@@ -1,14 +1,14 @@
 # Townlight FAQ — current Windows guide
 
-## Windows 1.13.0.1 beta
+## Windows 1.13.0.2 beta
 
-**Where do I download Townlight?** Use the [signed Windows x64 installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi) and [matching checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/SHA256SUMS-Windows-1.13.0.1.txt). Begin setup with the [suite manual](USER-MANUAL.md).
+**Where do I download Townlight?** Use the [signed Windows x64 installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/Townlight-Windows-x64-1.13.0.2.msi) and [matching checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/SHA256SUMS-Windows-1.13.0.2.txt). Begin setup with the [suite manual](USER-MANUAL.md).
 
 **How do the three department workspaces connect to Townlight?** The [department workflow guide](docs/windows-utilities-library-elections.md) covers cited replies on the original 311 case, Library program announcements, and Elections checklists and corrections. It explains the staff approvals, resident portal and email, and Records archives. The [operator guide](docs/windows-311-communications-parks.md) covers 311, Communications, and Parks.
 
-**What changed in 1.13.0.1?** Townlight for Windows 1.13.0.1 moves the suite to Townlight Core 1.3.0.dev4, which adds SharePoint and Microsoft 365 mail source types and a catalog import that does not depend on database collation. It ships Townlight Records 1.8.3, Townlight Meetings 1.0.9 and Townlight Code 1.0.11. All other modules are re-pinned to Core 1.3.0.dev4 with no version change. The Utilities, Library and Elections workflows are the same as in 1.12.0.1.
+**What changed in 1.13.0.2?** Townlight for Windows 1.13.0.2 is a repair release. If the PostgreSQL database cannot be opened for Utilities, Library or Elections, that department now says that it is unavailable and does not open its older local file, so new records are not split between two places. A slow page load in Library or Elections no longer replaces the draft or item that you selected. It includes Townlight Core 1.3.0.dev4, Townlight Records 1.8.3, Townlight Meetings 1.0.9 and Townlight Code 1.0.11. No module version changed from 1.13.0.1.
 
-**What did the installed checks cover?** Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. See the [acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md).
+**What did the installed checks cover?** Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1, 1.12.0.1 and 1.13.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. See the [acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md).
 
 ## Shared meeting imports · Windows 1.8.1.1
 

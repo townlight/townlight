@@ -2,12 +2,12 @@
 
 ## Status and scope
 
-**Release:** Windows `1.13.0.1`, runtime `0.5.0`.
+**Release:** Windows `1.13.0.2`, runtime `0.5.0`.
 
 This guide documents the Windows release of Townlight 311, Townlight Communications, and Townlight Parks. It is an operator, administrator, and integration reference for the installed software and manuals. Target platform: Windows.
 
-- [Download the signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi).
-- Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md).
+- [Download the signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/Townlight-Windows-x64-1.13.0.2.msi).
+- Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1, 1.12.0.1 and 1.13.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md).
 - Existing staff authentication and native session proof remain the access model.
 - The manuals are the reference. Where a UI label, endpoint, or command is not documented in the installed software or manuals, this guide describes it as a configuration reference or integration question.
 
@@ -424,7 +424,7 @@ Only configuration names documented for the installed software or in the manuals
 
 | Name | Purpose and constraints |
 |---|---|
-| `TOWNLIGHT_PRODUCT_PROFILE` | Selects the product profile. The profile labeled Townlight Inspections candidate (it installs all 22 modules) is the profile Windows 1.13.0.1 installs and enables the 311, Communications, and Parks routes. Other profile values are defined in the product configuration. |
+| `TOWNLIGHT_PRODUCT_PROFILE` | Selects the product profile. The profile labeled Townlight Inspections candidate (it installs all 22 modules) is the profile Windows 1.13.0.2 installs and enables the 311, Communications, and Parks routes. Other profile values are defined in the product configuration. |
 | `DATABASE_URL` | Required. The runtime refuses to start without it. Profiles that require PostgreSQL enforce a PostgreSQL URL. |
 | `TOWNLIGHT_PROFILE_ROOT` | Absolute profile root. Used for config, secrets, queues, and related private state. |
 | `TOWNLIGHT_DATA_DIR` | Alternative data directory input from source. The profile root defaults to its parent when used. |
@@ -569,4 +569,4 @@ Restore preserves the relationship between durable command identities, ledger en
 - **Role matrix:** `local-admin` and `city-staff` have all profile-module capabilities; `clerk` has Meetings/Notice/Access/311/Communications/Parks and no Records/Code/Data capability; `records-staff` has Records only; `code-staff` has Code only.
 - **Windows target:** This guide covers the Windows release.
 
-[Windows 1.13.0.1 release, source, and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1).
+[Windows 1.13.0.2 release, source, and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2).

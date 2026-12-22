@@ -52,12 +52,12 @@ def test_records_product_is_a_system_and_publication_is_recorded() -> None:
     assert records["status"] == "candidate"
     assert records["public_website_status"] == "prepared; unpublished candidate"
     release = state["desktop_release"]
-    assert release["version"] == "1.13.0-1"
-    assert release["tag"] == "townlight-windows-v1.13.0.1"
+    assert release["version"] == "1.13.0-2"
+    assert release["tag"] == "townlight-windows-v1.13.0.2"
     assert release["channel"] == "public-beta"
-    assert release["published_at"] == "2026-12-20"
+    assert release["published_at"] == "2026-12-22"
     assert release["runtime_version"] == "0.5.0"
-    assert release["commit"] == "b8fd2c3049bf67ae479e8cc2a48d8c970cd6b53c"
+    assert release["commit"] == "651220f889578e6440c85d892014377f93f434a2"
     prior_handoff = ROOT / "release" / "CANDIDATE-Windows-1.9.2.1.md"
     assert (
         "Suite commit `1bc45be5a14aa969e53b87b1cef1f278dadc79a4`"

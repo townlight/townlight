@@ -1,6 +1,6 @@
 # Townlight desktop
 
-Desktop build **1.13.0-1** (MSI **1.13.0.1**) is the Windows 1.13.0.1 release source. The previous public signed release is **1.12.0.1**. The [release page](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) carries the signed installer and its acceptance. See the [department workflow guide](../docs/windows-utilities-library-elections.md).
+Desktop build **1.13.0-2** (MSI **1.13.0.2**) is the Windows 1.13.0.2 release source. The previous public signed release is **1.13.0.1**. The [release page](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2) carries the signed installer and its acceptance. See the [department workflow guide](../docs/windows-utilities-library-elections.md).
 
 ## Historical planning notes
 

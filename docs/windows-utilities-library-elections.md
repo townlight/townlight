@@ -1,8 +1,8 @@
-# Townlight for Windows 1.13.0.1 department workflows
+# Townlight for Windows 1.13.0.2 department workflows
 
-Townlight for Windows 1.13.0.1 is a signed public beta, desktop build 1.13.0-1, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows.
+Townlight for Windows 1.13.0.2 is a signed public beta, desktop build 1.13.0-2, with Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows.
 
-[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/Townlight-Windows-x64-1.13.0.1.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.1) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md)
+[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/Townlight-Windows-x64-1.13.0.2.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md)
 
 ## Access and setup
 
@@ -22,7 +22,7 @@ A clerk drafts the checklist with jurisdiction, election, official source URL, a
 
 ## Privacy and recovery
 
-Private notes remain staff workpapers and are excluded from public, mail, and archive. An account change clears private UI and late responses. The shared host keeps Utilities, Library and Elections workpapers in the shared PostgreSQL database when it is available; it is available in the Townlight for Windows 1.13.0.1 installation. On first start, existing data in `utilities.sqlite3`, `library.sqlite3` and `elections.sqlite3` under an explicit `TOWNLIGHT_DATA_DIR` or profile/Data is copied once into PostgreSQL; the SQLite files stay unchanged. Officials config stays under profile/config.
+Private notes remain staff workpapers and are excluded from public, mail, and archive. An account change clears private UI and late responses. The shared host keeps Utilities, Library and Elections workpapers in the shared PostgreSQL database when it is available; it is available in the Townlight for Windows 1.13.0.2 installation. On first start, existing data in `utilities.sqlite3`, `library.sqlite3` and `elections.sqlite3` under an explicit `TOWNLIGHT_DATA_DIR` or profile/Data is copied once into PostgreSQL; the SQLite files stay unchanged. Officials config stays under profile/config. If Utilities, Library or Elections says that its database cannot be opened, do not enter the records elsewhere; ask the Townlight administrator to use System Health on the city computer to read the City workflow services log, fix the problem, and restart the services.
 
 With existing stopped writers, back up and restore full Data plus config, preserving 311/Comms/Records data. Do not copy live partial DBs. Reopen original IDs, revisions, and receipts after restart.
 
@@ -30,8 +30,8 @@ For recovery, verify the same case IDs, exact article and source revisions, and 
 
 ## Installed verification
 
-Townlight for Windows 1.13.0.1 moves the suite to Townlight Core 1.3.0.dev4, which adds SharePoint and Microsoft 365 mail source types and a catalog import that does not depend on database collation. It ships Townlight Records 1.8.3, Townlight Meetings 1.0.9 and Townlight Code 1.0.11. The Utilities, Library and Elections workflows are the same as in 1.12.0.1.
+Townlight for Windows 1.13.0.2 is a repair release. If the PostgreSQL database cannot be opened for Utilities, Library or Elections, that department now says that it is unavailable and does not open its older local file, so new records are not split between two places. A slow page load in Library or Elections no longer replaces the draft or item that you selected. It includes Townlight Core 1.3.0.dev4, Townlight Records 1.8.3, Townlight Meetings 1.0.9 and Townlight Code 1.0.11. No module version changed from 1.13.0.1.
 
-Townlight for Windows 1.13.0.1 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1 and 1.12.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.
+Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1, 1.12.0.1 and 1.13.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.
 
-See the [public acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.1/ACCEPTANCE-Windows-1.13.0.1.md) for installer identity, exact hashes, and the verification boundary. The hosted check uses controlled portal and email fixtures. For a city rollout, validate the configured portal, SMTP, and local recovery process before relying on them.
+See the [public acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md) for installer identity, exact hashes, and the verification boundary. The hosted check uses controlled portal and email fixtures. For a city rollout, validate the configured portal, SMTP, and local recovery process before relying on them.

@@ -35,8 +35,8 @@ def _current_release_line(version: str) -> str:
 def test_current_release_version_check_passes_when_docs_match_suite_state(
     tmp_path: Path,
 ) -> None:
-    _suite_state(tmp_path, "1.13.0-1")
-    line = _current_release_line("1.13.0.1")
+    _suite_state(tmp_path, "1.13.0-2")
+    line = _current_release_line("1.13.0.2")
     for relative in verify_docs_truth.CURRENT_VERSION_FILES:
         path = tmp_path / relative
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -46,7 +46,7 @@ def test_current_release_version_check_passes_when_docs_match_suite_state(
 
 
 def test_current_release_version_check_fails_on_stale_line(tmp_path: Path) -> None:
-    _suite_state(tmp_path, "1.13.0-1")
+    _suite_state(tmp_path, "1.13.0-2")
     readme = tmp_path / "README.md"
     readme.write_text(
         f"# Title\n\n{_current_release_line('1.12.0.1')}\n",
@@ -58,4 +58,4 @@ def test_current_release_version_check_fails_on_stale_line(tmp_path: Path) -> No
     assert len(errors) == 1
     assert "README.md:3" in errors[0]
     assert "1.12.0.1" in errors[0]
-    assert "1.13.0.1" in errors[0]
+    assert "1.13.0.2" in errors[0]
