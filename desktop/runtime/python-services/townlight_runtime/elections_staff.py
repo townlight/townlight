@@ -28,6 +28,10 @@ from townlight_records.models.user import User
 
 from .communications_sources import _digest
 from .department_audit import record_department_action
+from .department_workpapers import (
+    DepartmentStoreUnavailableRoute,
+    raise_department_unavailable,
+)
 from .elections_schemas import (
     ElectionApproval,
     ElectionCreate,
@@ -36,7 +40,11 @@ from .elections_schemas import (
 )
 from .staff_role_policy import ELECTIONS_OFFICIAL, staff_role
 
-router = APIRouter(prefix="/desktop/v1/elections", tags=["elections"])
+router = APIRouter(
+    prefix="/desktop/v1/elections",
+    tags=["elections"],
+    route_class=DepartmentStoreUnavailableRoute,
+)
 
 ProofHeader = Annotated[str | None, Header(alias="X-Townlight-Session")]
 Db = Annotated[AsyncSession, Depends(get_async_session)]
@@ -48,11 +56,7 @@ _AUDIT_MODULE = "townlight_elections"
 def get_repository(request: Request) -> ElectionPublicationRepository:
     repo = getattr(request.app.state, "desktop_elections", None)
     if repo is None:
-        unavailable = (
-            getattr(request.app.state, "desktop_department_unavailable", None) or {}
-        )
-        detail = unavailable.get("elections") or "elections unavailable"
-        raise HTTPException(status_code=503, detail=detail)
+        raise_department_unavailable(request, "elections", "elections unavailable")
     return repo
 
 

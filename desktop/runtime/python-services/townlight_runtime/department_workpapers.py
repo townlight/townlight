@@ -14,6 +14,11 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any, NoReturn
+
+from fastapi import HTTPException, Request, Response
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 
 from .department_pg_switch import (
     DepartmentStoreUnavailable,
@@ -29,6 +34,56 @@ _LIBRARY_DB = "library.sqlite3"
 _ELECTIONS_DB = "elections.sqlite3"
 _DATA_ENV = "TOWNLIGHT_DATA_DIR"
 _REQUESTS_STATE = "desktop_service_requests"
+DEPARTMENT_STORE_UNAVAILABLE_CODE = "department-store-unavailable"
+
+
+class DepartmentStoreUnavailableResponse(HTTPException):
+    """A department's stored 503 message plus the machine code and name."""
+
+    def __init__(self, department: str, detail: str) -> None:
+        super().__init__(status_code=503, detail=detail)
+        self.department = department
+
+
+class DepartmentStoreUnavailableRoute(APIRoute):
+    """Return the department 503 body with the top-level machine code."""
+
+    def get_route_handler(self) -> Any:
+        handler = super().get_route_handler()
+
+        async def handle(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except DepartmentStoreUnavailableResponse as exc:
+                return JSONResponse(
+                    {
+                        "detail": exc.detail,
+                        "code": DEPARTMENT_STORE_UNAVAILABLE_CODE,
+                        "department": exc.department,
+                    },
+                    status_code=503,
+                )
+
+        return handle
+
+
+def raise_department_unavailable(
+    request: Request, department: str, default_detail: str
+) -> NoReturn:
+    """Raise the staff 503 for a department whose store is ``None``.
+
+    Only when ``state.desktop_department_unavailable`` has an entry for the
+    department does the response body carry ``code`` and ``department``.  A
+    503 without an entry keeps the existing detail-only body.
+    """
+    unavailable = (
+        getattr(request.app.state, "desktop_department_unavailable", None) or {}
+    )
+    if department in unavailable:
+        raise DepartmentStoreUnavailableResponse(
+            department, unavailable[department] or default_detail
+        )
+    raise HTTPException(status_code=503, detail=default_detail)
 
 
 def _application_state(domain_app: object) -> object:
@@ -161,4 +216,10 @@ def initialize_department_workpapers(
     state.desktop_department_unavailable = unavailable
 
 
-__all__ = ["initialize_department_workpapers"]
+__all__ = [
+    "DEPARTMENT_STORE_UNAVAILABLE_CODE",
+    "DepartmentStoreUnavailableResponse",
+    "DepartmentStoreUnavailableRoute",
+    "initialize_department_workpapers",
+    "raise_department_unavailable",
+]

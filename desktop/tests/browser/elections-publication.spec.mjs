@@ -205,3 +205,21 @@ test('stale record load does not overwrite the selected history revision', async
   await expect(page.locator('[data-elections-form] [name="title"]')).toHaveValue('Old title');
   expect(errors).toEqual([]);
 });
+
+test('first load shows the department stopped message', async ({ page }) => {
+  await page.route('**/elections-stopped-fixture', route => route.fulfill({
+    contentType: 'text/html', body: '<!doctype html><html><body></body></html>',
+  }));
+  await page.goto('/elections-stopped-fixture');
+  const message = 'Elections is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to check System Health and restart the services.';
+  await page.evaluate(async (message) => {
+    const { createElectionsView } = await import('/src/elections/view.ts');
+    const invoke = async () => {
+      throw { code: 'department-store-unavailable', message, outcome_unknown: false };
+    };
+    window.view = createElectionsView(invoke);
+    document.body.innerHTML = window.view.render();
+    await window.view.bind(document);
+  }, message);
+  await expect(page.locator('[data-elections-status]')).toHaveText(message);
+});

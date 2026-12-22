@@ -129,3 +129,20 @@ test('stale record load does not overwrite the selected history revision', async
   await expect(page.locator('[data-library-form] [name="title"]')).toHaveValue('Old title');
   expect(errors).toEqual([]);
 });
+test('first load shows the department stopped message', async ({ page }) => {
+  await page.route('**/library-stopped-fixture', route => route.fulfill({
+    contentType: 'text/html', body: '<!doctype html><html><body></body></html>',
+  }));
+  await page.goto('/library-stopped-fixture');
+  const message = 'Library is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to check System Health and restart the services.';
+  await page.evaluate(async (message) => {
+    const { createLibraryView } = await import('/src/library/view.ts');
+    const invoke = async () => {
+      throw { code: 'department-store-unavailable', message, outcome_unknown: false };
+    };
+    window.view = createLibraryView(invoke);
+    document.body.innerHTML = window.view.render();
+    await window.view.bind(document);
+  }, message);
+  await expect(page.locator('[data-library-status]')).toHaveText(message);
+});

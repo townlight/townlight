@@ -197,8 +197,8 @@ def test_unavailable_store_returns_503_with_reason(h):
         "Utilities records on this computer are kept in PostgreSQL, and "
         "Townlight cannot open them because DATABASE_URL is not set to a "
         "PostgreSQL connection string. Townlight did not switch to the old "
-        "file, so nothing is lost or split. Fix the problem, then restart "
-        "the services."
+        "file, so new records are not split between two places. Fix the "
+        "problem, then restart the services."
     )
     h.app.state.desktop_utilities = None
     h.app.state.desktop_department_unavailable = {"utilities": message}

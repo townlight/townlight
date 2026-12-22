@@ -196,3 +196,20 @@ test('utilities stale async open ignored after reset', async ({ page }) => {
   await expect(caseSection).toBeHidden();
   await expect(open).toBeEnabled();
 });
+
+test('first load shows the department stopped message', async ({ page }) => {
+  await page.route('**/utilities-stopped-fixture', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html><body></body></html>' }));
+  await page.goto('/utilities-stopped-fixture');
+  const message = 'Utilities is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to check System Health and restart the services.';
+  await page.evaluate(async (message) => {
+    const { createUtilitiesView } = await import('/src/utilities/view.ts');
+    const fakeInvoke = async () => {
+      throw { code: 'department-store-unavailable', message, outcome_unknown: false };
+    };
+    const view = createUtilitiesView(fakeInvoke, { isAdmin: false });
+    document.body.innerHTML = view.render();
+    view.bind(document);
+    window.__view = view;
+  }, message);
+  await expect(page.locator('[data-role="status"]')).toContainText(message);
+});

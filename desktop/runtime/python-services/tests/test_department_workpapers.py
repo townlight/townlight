@@ -4,7 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 from civicutility.workflow import UtilityPolicyVersion, UtilityPrincipal
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
 from townlight_runtime import (
     department_pg_switch,
     department_workpapers,
@@ -153,6 +154,111 @@ def test_department_staff_helpers_keep_default_detail_without_message():
             helper(request)
         assert caught.value.status_code == 503
         assert caught.value.detail == detail
+
+
+@pytest.mark.parametrize(
+    "module,department,path,attr,override_name,default_detail",
+    [
+        (
+            utilities_staff,
+            "utilities",
+            "/desktop/v1/utilities/policies",
+            "desktop_utilities",
+            "current_principal",
+            "utilities unavailable",
+        ),
+        (
+            library_staff,
+            "library",
+            "/desktop/v1/library/items",
+            "desktop_library",
+            "current_actor",
+            "library unavailable",
+        ),
+        (
+            elections_staff,
+            "elections",
+            "/desktop/v1/elections/items",
+            "desktop_elections",
+            "current_actor",
+            "elections unavailable",
+        ),
+    ],
+)
+def test_unavailable_department_503_body_carries_code(
+    module, department, path, attr, override_name, default_detail
+):
+    message = f"{department} records are stopped for a test."
+    app = FastAPI()
+    app.include_router(module.router)
+    setattr(app.state, attr, None)
+    app.state.desktop_department_unavailable = {department: message}
+    principal = (
+        UtilityPrincipal("actor", "Actor", roles=frozenset({"local-admin"}))
+        if override_name == "current_principal"
+        else SimpleNamespace(id="actor", full_name="Actor")
+    )
+    app.dependency_overrides[getattr(module, override_name)] = lambda: principal
+
+    with TestClient(app) as client:
+        response = client.get(path)
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": message,
+        "code": "department-store-unavailable",
+        "department": department,
+    }
+
+
+@pytest.mark.parametrize(
+    "module,department,path,attr,override_name,default_detail",
+    [
+        (
+            utilities_staff,
+            "utilities",
+            "/desktop/v1/utilities/policies",
+            "desktop_utilities",
+            "current_principal",
+            "utilities unavailable",
+        ),
+        (
+            library_staff,
+            "library",
+            "/desktop/v1/library/items",
+            "desktop_library",
+            "current_actor",
+            "library unavailable",
+        ),
+        (
+            elections_staff,
+            "elections",
+            "/desktop/v1/elections/items",
+            "desktop_elections",
+            "current_actor",
+            "elections unavailable",
+        ),
+    ],
+)
+def test_plain_503_body_has_no_department_code(
+    module, department, path, attr, override_name, default_detail
+):
+    app = FastAPI()
+    app.include_router(module.router)
+    setattr(app.state, attr, None)
+    app.state.desktop_department_unavailable = {}
+    principal = (
+        UtilityPrincipal("actor", "Actor", roles=frozenset({"local-admin"}))
+        if override_name == "current_principal"
+        else SimpleNamespace(id="actor", full_name="Actor")
+    )
+    app.dependency_overrides[getattr(module, override_name)] = lambda: principal
+
+    with TestClient(app) as client:
+        response = client.get(path)
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": default_detail}
 
 
 def test_other_initialization_errors_still_propagate(tmp_path, monkeypatch):

@@ -267,8 +267,8 @@ export function createLibraryView(invoke: any, options: any = {}) {
         }
       }
       syncAdminControls();
-    } catch {
-      if (g === generation && seq === loadSeq) setStatus('Failed to load record');
+    } catch (error: any) {
+      if (g === generation && seq === loadSeq) setStatus(error?.message ? String(error.message) : 'Failed to load record');
     }
   };
 
@@ -305,8 +305,8 @@ export function createLibraryView(invoke: any, options: any = {}) {
       await loadCurrent(chosen);
       if (g !== generation) return;
       syncAdminControls();
-    } catch {
-      if (g === generation && seq === loadSeq) setStatus('Failed to load library');
+    } catch (error: any) {
+      if (g === generation && seq === loadSeq) setStatus(error?.message ? String(error.message) : 'Failed to load library');
     }
   };
 

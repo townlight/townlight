@@ -1462,6 +1462,29 @@ fn status_error(status: StatusCode, writing: bool) -> DomainError {
     }
 }
 
+const DEPARTMENT_STORE_ERROR_LIMIT: usize = 4096;
+
+fn department_store_error(body: &[u8]) -> Option<DomainError> {
+    if body.len() > DEPARTMENT_STORE_ERROR_LIMIT {
+        return None;
+    }
+    let value: Value = serde_json::from_slice(body).ok()?;
+    if value.get("code").and_then(Value::as_str) != Some("department-store-unavailable") {
+        return None;
+    }
+    let message = match value.get("department").and_then(Value::as_str)? {
+        "utilities" => "Utilities is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to check System Health and restart the services.",
+        "library" => "Library is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to check System Health and restart the services.",
+        "elections" => "Elections is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to check System Health and restart the services.",
+        _ => return None,
+    };
+    Some(DomainError::new(
+        "department-store-unavailable",
+        message,
+        false,
+    ))
+}
+
 fn records_upload(source: &str) -> Result<Value, DomainError> {
     use base64::Engine;
     use sha2::{Digest, Sha256};
@@ -1757,6 +1780,27 @@ async fn send_with_header(
                 }
             }
         }
+        if status == StatusCode::SERVICE_UNAVAILABLE {
+            let mut body = Vec::new();
+            loop {
+                match response.chunk().await {
+                    Ok(Some(chunk)) => {
+                        if body.len().saturating_add(chunk.len()) > DEPARTMENT_STORE_ERROR_LIMIT {
+                            body.clear();
+                            break;
+                        }
+                        body.extend_from_slice(&chunk);
+                    }
+                    Ok(None) | Err(_) => break,
+                }
+            }
+            if let Some(department_error) = department_store_error(&body) {
+                // The server refused before any work ran, so the pending
+                // shared operation is safe to clear and retry fresh.
+                clear_shared_operation(operation.as_ref());
+                return Err(department_error);
+            }
+        }
         if status.is_client_error()
             && status != StatusCode::UNAUTHORIZED
             && status != StatusCode::TOO_MANY_REQUESTS
@@ -1893,5 +1937,70 @@ mod tests {
         assert!(status_error(StatusCode::INTERNAL_SERVER_ERROR, true).outcome_unknown);
         assert!(!status_error(StatusCode::UNAUTHORIZED, true).outcome_unknown);
         assert!(!status_error(StatusCode::UNPROCESSABLE_ENTITY, true).outcome_unknown);
+    }
+
+    fn department_body(code: &str, department: &str) -> Vec<u8> {
+        serde_json::json!({
+            "detail": "internal server detail",
+            "code": code,
+            "department": department,
+        })
+        .to_string()
+        .into_bytes()
+    }
+
+    #[test]
+    fn department_store_503_maps_each_department() {
+        for (department, label) in [
+            ("utilities", "Utilities"),
+            ("library", "Library"),
+            ("elections", "Elections"),
+        ] {
+            let error = department_store_error(&department_body(
+                "department-store-unavailable",
+                department,
+            ))
+            .expect("department 503 must map");
+            assert_eq!(error.code, "department-store-unavailable");
+            assert!(!error.outcome_unknown);
+            assert_eq!(
+                error.message,
+                format!(
+                    "{label} is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to check System Health and restart the services."
+                )
+                .as_str()
+            );
+        }
+    }
+
+    #[test]
+    fn department_store_503_ignores_unknown_department_or_code() {
+        assert!(
+            department_store_error(&department_body("department-store-unavailable", "parks"))
+                .is_none()
+        );
+        assert!(department_store_error(&department_body("not-ready", "utilities")).is_none());
+    }
+
+    #[test]
+    fn department_store_503_ignores_invalid_or_missing_fields() {
+        assert!(department_store_error(b"not json").is_none());
+        assert!(department_store_error(b"").is_none());
+        assert!(department_store_error(b"{\"code\":\"department-store-unavailable\"}").is_none());
+        assert!(department_store_error(b"{\"department\":\"utilities\"}").is_none());
+        assert!(department_store_error(b"{}").is_none());
+        assert!(department_store_error(b"{\"code\":5,\"department\":\"utilities\"}").is_none());
+    }
+
+    #[test]
+    fn department_store_503_ignores_oversize_body() {
+        let mut body =
+            String::from_utf8(department_body("department-store-unavailable", "utilities"))
+                .expect("json is utf-8");
+        while body.len() <= DEPARTMENT_STORE_ERROR_LIMIT {
+            body.push(' ');
+        }
+        assert!(body.len() > DEPARTMENT_STORE_ERROR_LIMIT);
+        assert!(department_store_error(body.as_bytes()).is_none());
     }
 }

@@ -21,13 +21,21 @@ from townlight_records.database import get_async_session
 from townlight_records.models.user import User
 
 from .department_audit import record_department_action
+from .department_workpapers import (
+    DepartmentStoreUnavailableRoute,
+    raise_department_unavailable,
+)
 from .staff_role_policy import staff_role
 from .utilities_schemas import PolicyApproval as Approval
 from .utilities_schemas import PolicyDraft as Draft
 from .utilities_schemas import PolicyRegistration
 from .utilities_schemas import PolicyRetry as Retry
 
-router = APIRouter(prefix="/desktop/v1/utilities", tags=["utilities"])
+router = APIRouter(
+    prefix="/desktop/v1/utilities",
+    tags=["utilities"],
+    route_class=DepartmentStoreUnavailableRoute,
+)
 
 Db = Annotated[AsyncSession, Depends(get_async_session)]
 ProofHeader = Annotated[str | None, Header(alias="X-Townlight-Session")]
@@ -96,11 +104,7 @@ async def current_principal(
 def get_repository(request: Request) -> UtilityWorkflowRepository:
     repo = getattr(request.app.state, "desktop_utilities", None)
     if repo is None:
-        unavailable = (
-            getattr(request.app.state, "desktop_department_unavailable", None) or {}
-        )
-        detail = unavailable.get("utilities") or "utilities unavailable"
-        raise HTTPException(status_code=503, detail=detail)
+        raise_department_unavailable(request, "utilities", "utilities unavailable")
     return repo
 
 

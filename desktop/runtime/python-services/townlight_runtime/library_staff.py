@@ -28,6 +28,10 @@ from townlight_records.models.user import User
 
 from .communications_sources import _digest
 from .department_audit import record_department_action
+from .department_workpapers import (
+    DepartmentStoreUnavailableRoute,
+    raise_department_unavailable,
+)
 from .library_schemas import (
     LibraryApproval,
     LibraryCreate,
@@ -36,7 +40,11 @@ from .library_schemas import (
 )
 from .staff_role_policy import staff_role
 
-router = APIRouter(prefix="/desktop/v1/library", tags=["library"])
+router = APIRouter(
+    prefix="/desktop/v1/library",
+    tags=["library"],
+    route_class=DepartmentStoreUnavailableRoute,
+)
 
 ProofHeader = Annotated[str | None, Header(alias="X-Townlight-Session")]
 Db = Annotated[AsyncSession, Depends(get_async_session)]
@@ -48,11 +56,7 @@ _AUDIT_MODULE = "townlight_library"
 def get_repository(request: Request) -> LibraryPublicationRepository:
     repo = getattr(request.app.state, "desktop_library", None)
     if repo is None:
-        unavailable = (
-            getattr(request.app.state, "desktop_department_unavailable", None) or {}
-        )
-        detail = unavailable.get("library") or "library unavailable"
-        raise HTTPException(status_code=503, detail=detail)
+        raise_department_unavailable(request, "library", "library unavailable")
     return repo
 
 

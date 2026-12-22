@@ -22,7 +22,7 @@ export function createUtilitiesView(invoke: Invoke, options: Options = { isAdmin
   const keyOf = (id: any, version: any) => `${String(id ?? '')}::${String(version ?? '')}`;
   const el = <T extends HTMLElement>(role: string): T | null =>
     root ? root.querySelector<T>(role.startsWith('[') ? role : `[data-role="${role}"]`) : null;
-  const msgOf = (e: any) => (e instanceof Error ? e.message : String(e ?? 'Unknown error'));
+  const msgOf = (e: any) => (typeof e?.message === 'string' && e.message ? e.message : String(e ?? 'Unknown error'));
 
   async function call(operation: string, request_id?: string, payload?: any) {
     const request: any = { operation };

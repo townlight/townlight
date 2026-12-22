@@ -241,8 +241,8 @@ def _unavailable_message(label: str, reason: str) -> str:
     return (
         f"{label} records on this computer are kept in PostgreSQL, and "
         f"Townlight cannot open them because {text} Townlight did not switch "
-        "to the old file, so nothing is lost or split. Fix the problem, then "
-        "restart the services."
+        "to the old file, so new records are not split between two places. "
+        "Fix the problem, then restart the services."
     )
 
 
