@@ -1473,9 +1473,9 @@ fn department_store_error(body: &[u8]) -> Option<DomainError> {
         return None;
     }
     let message = match value.get("department").and_then(Value::as_str)? {
-        "utilities" => "Utilities is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to check System Health and restart the services.",
-        "library" => "Library is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to check System Health and restart the services.",
-        "elections" => "Elections is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to check System Health and restart the services.",
+        "utilities" => "Utilities is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to read the City workflow services log on the city computer, fix the problem, and restart the services.",
+        "library" => "Library is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to read the City workflow services log on the city computer, fix the problem, and restart the services.",
+        "elections" => "Elections is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to read the City workflow services log on the city computer, fix the problem, and restart the services.",
         _ => return None,
     };
     Some(DomainError::new(
@@ -1966,7 +1966,7 @@ mod tests {
             assert_eq!(
                 error.message,
                 format!(
-                    "{label} is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to check System Health and restart the services."
+                    "{label} is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to read the City workflow services log on the city computer, fix the problem, and restart the services."
                 )
                 .as_str()
             );

@@ -240,11 +240,14 @@ jobs:
             desktop/runtime/python-services/tests/test_staff_role_policy.py \
             desktop/runtime/python-services/tests/test_department_pg_switch.py \
             desktop/runtime/python-services/tests/test_utilities_pg_switch.py \
+            desktop/runtime/python-services/tests/test_department_workpapers.py \
+            desktop/runtime/python-services/tests/test_utilities_staff.py \
             desktop/runtime/python-services/tests/test_staff_session_backend.py \
             desktop/runtime/python-services/tests/test_department_audit.py \
             desktop/runtime/python-services/tests/test_spine_status.py \
             desktop/runtime/python-services/tests/test_publication_signing.py \
             desktop/runtime/python-services/tests/test_records_cutover_phase2.py \
+            tests/test_windows_shared_staff.py \
             tests/test_workstation_routes.py \
             tests/test_workstation_routes_departments.py \
             tests/test_workstation_routes_coverage.py

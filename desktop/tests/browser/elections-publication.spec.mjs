@@ -211,7 +211,7 @@ test('first load shows the department stopped message', async ({ page }) => {
     contentType: 'text/html', body: '<!doctype html><html><body></body></html>',
   }));
   await page.goto('/elections-stopped-fixture');
-  const message = 'Elections is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to check System Health and restart the services.';
+  const message = 'Elections is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to read the City workflow services log on the city computer, fix the problem, and restart the services.';
   await page.evaluate(async (message) => {
     const { createElectionsView } = await import('/src/elections/view.ts');
     const invoke = async () => {

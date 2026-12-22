@@ -28,6 +28,7 @@ from townlight_records.auth.desktop_session import (
     shared_staff_scope,
 )
 
+from townlight_runtime.department_workpapers import DEPARTMENT_STORE_UNAVAILABLE_CODE
 from townlight_runtime.native_accounts import ROLES
 from townlight_runtime.shared_operations import ALLOCATION, SharedOperations
 from townlight_runtime.staff_session_backend import (
@@ -493,6 +494,20 @@ def install_shared_staff(app: FastAPI, domain_app: FastAPI, profile_root: Path):
                             failure["current_response_sha256"] = digest
                 except ValueError:
                     pass
+            if status == 503:
+                try:
+                    unavailable = json.loads(output)
+                except ValueError:
+                    unavailable = None
+                if isinstance(unavailable, dict):
+                    department = unavailable.get("department")
+                    if (
+                        unavailable.get("code") == DEPARTMENT_STORE_UNAVAILABLE_CODE
+                        and isinstance(department, str)
+                        and department in {"utilities", "library", "elections"}
+                    ):
+                        failure["code"] = DEPARTMENT_STORE_UNAVAILABLE_CODE
+                        failure["department"] = department
             result = json_response(failure, status=status)
         else:
             payload = json.loads(output)

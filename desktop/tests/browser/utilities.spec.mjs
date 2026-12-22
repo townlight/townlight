@@ -200,7 +200,7 @@ test('utilities stale async open ignored after reset', async ({ page }) => {
 test('first load shows the department stopped message', async ({ page }) => {
   await page.route('**/utilities-stopped-fixture', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html><body></body></html>' }));
   await page.goto('/utilities-stopped-fixture');
-  const message = 'Utilities is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to check System Health and restart the services.';
+  const message = 'Utilities is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to read the City workflow services log on the city computer, fix the problem, and restart the services.';
   await page.evaluate(async (message) => {
     const { createUtilitiesView } = await import('/src/utilities/view.ts');
     const fakeInvoke = async () => {

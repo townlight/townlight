@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from argon2 import PasswordHasher
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
 from fastapi.testclient import TestClient
 import pytest
 from starlette.requests import ClientDisconnect
@@ -22,6 +23,7 @@ MEETING = "ea1a5515-a2bc-4bc5-aa7a-59b29d3a8ef4"
 RECORD = "aa775f31-a5cc-436c-8a28-6773f9ebaf6d"
 SESSION = "/staff/v1/session"
 API = "/staff/v1/api/desktop/v1"
+INTERNAL_DETAIL = "internal database path C:/secret/utilities.sqlite3"
 
 
 def staff(name, role, passcode):
@@ -90,6 +92,28 @@ def gateway(tmp_path):
     @domain.get("/desktop/v1/station/context")
     def station(request: Request):
         return {"identity": require(request, "townlight_records").email}
+
+    @domain.post("/desktop/v1/utilities/policies")
+    def utilities_policies(request: Request, payload: dict):
+        require(request, "townlight_utilities")
+        raw = payload.get("raw")
+        if raw == "list":
+            return JSONResponse([INTERNAL_DETAIL], status_code=503)
+        if raw == "invalid-json":
+            return Response(
+                ('{"detail": "' + INTERNAL_DETAIL + '",').encode(),
+                status_code=503,
+                media_type="application/json",
+            )
+        return JSONResponse(
+            {
+                "detail": INTERNAL_DETAIL,
+                "code": payload.get("code", "department-store-unavailable"),
+                "department": payload.get("department", "utilities"),
+                "extra": "internal extra",
+            },
+            status_code=503,
+        )
 
     app = FastAPI()
     install_shared_staff(app, domain, tmp_path)
@@ -263,3 +287,38 @@ def test_allocation_replays_and_reservations_survive_host_restart(gateway):
     SharedOperations(root).complete("clerk@city.example", key, 201, b'{"accepted":true}')
     receipt = SharedOperations(root).begin("clerk@city.example", key, "same")
     assert (receipt.status, receipt.body) == (201, b'{"accepted":true}')
+
+
+def department_503(client, session, **payload):
+    return client.post(f"{API}/utilities/policies", headers=session, json=payload)
+
+
+def test_department_503_forwards_only_code_and_department(gateway):
+    client, _, _, _, _ = gateway
+    admin = login(client, "admin")
+    for department in ("utilities", "library", "elections"):
+        response = department_503(client, admin, department=department)
+        assert response.status_code == 503
+        assert response.json() == {
+            "detail": "The city host did not accept this operation.",
+            "code": "department-store-unavailable",
+            "department": department,
+        }
+        assert INTERNAL_DETAIL not in response.text
+        assert "internal extra" not in response.text
+
+
+def test_department_503_with_other_bodies_forwards_nothing_new(gateway):
+    client, _, _, _, _ = gateway
+    admin = login(client, "admin")
+    for payload in (
+        {"department": "parks"},
+        {"code": "not-ready"},
+        {"raw": "list"},
+        {"raw": "invalid-json"},
+        {"department": ["utilities"]},
+    ):
+        response = department_503(client, admin, **payload)
+        assert response.status_code == 503
+        assert response.json() == {"detail": "The city host did not accept this operation."}
+        assert INTERNAL_DETAIL not in response.text
