@@ -44,6 +44,10 @@ _lock = threading.Lock()
 _choices: dict[str, dict[str, str]] = {}
 
 
+# Lives here, not in a department file, so a host without 311 can import it.
+DEPARTMENT_STORE_UNAVAILABLE_CODE = "department-store-unavailable"
+
+
 class SpineFallbackError(RuntimeError):
     """Strict mode is on and a spine backend fell back to its degraded path."""
 

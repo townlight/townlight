@@ -28,9 +28,9 @@ from townlight_records.auth.desktop_session import (
     shared_staff_scope,
 )
 
-from townlight_runtime.department_workpapers import DEPARTMENT_STORE_UNAVAILABLE_CODE
 from townlight_runtime.native_accounts import ROLES
 from townlight_runtime.shared_operations import ALLOCATION, SharedOperations
+from townlight_runtime.spine_status import DEPARTMENT_STORE_UNAVAILABLE_CODE
 from townlight_runtime.staff_session_backend import (
     SessionCapacityError,
     SessionGrant,

@@ -27,6 +27,7 @@ from .department_pg_switch import (
     open_utilities_store,
     runtime_engine,
 )
+from .spine_status import DEPARTMENT_STORE_UNAVAILABLE_CODE
 from .utilities_bridge import UtilitiesRequestBridge
 
 _UTILITIES_DB = "utilities.sqlite3"
@@ -34,7 +35,6 @@ _LIBRARY_DB = "library.sqlite3"
 _ELECTIONS_DB = "elections.sqlite3"
 _DATA_ENV = "TOWNLIGHT_DATA_DIR"
 _REQUESTS_STATE = "desktop_service_requests"
-DEPARTMENT_STORE_UNAVAILABLE_CODE = "department-store-unavailable"
 
 
 class DepartmentStoreUnavailableResponse(HTTPException):

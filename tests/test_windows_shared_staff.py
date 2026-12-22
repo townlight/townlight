@@ -4,6 +4,8 @@ import asyncio
 import hashlib
 import io
 import json
+import subprocess
+import sys
 import threading
 from uuid import uuid4
 
@@ -322,3 +324,10 @@ def test_department_503_with_other_bodies_forwards_nothing_new(gateway):
         assert response.status_code == 503
         assert response.json() == {"detail": "The city host did not accept this operation."}
         assert INTERNAL_DETAIL not in response.text
+
+
+def test_gateway_imports_on_a_host_without_the_311_module():
+    code = ("import sys; sys.modules['townlight_311'] = None; "
+            "import townlight_runtime.shared_staff")
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
