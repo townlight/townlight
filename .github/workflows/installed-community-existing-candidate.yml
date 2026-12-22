@@ -55,6 +55,7 @@ on:
           - 1.10.0.1
           - 1.11.0.1
           - 1.12.0.1
+          - 1.13.0.1
         default: 1.10.0.1
       spine_strict:
         description: Run the installed app with TOWNLIGHT_SPINE_STRICT=1 and check /health spine
