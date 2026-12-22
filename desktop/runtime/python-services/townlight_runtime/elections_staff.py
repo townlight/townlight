@@ -48,7 +48,11 @@ _AUDIT_MODULE = "townlight_elections"
 def get_repository(request: Request) -> ElectionPublicationRepository:
     repo = getattr(request.app.state, "desktop_elections", None)
     if repo is None:
-        raise HTTPException(status_code=503, detail="elections unavailable")
+        unavailable = (
+            getattr(request.app.state, "desktop_department_unavailable", None) or {}
+        )
+        detail = unavailable.get("elections") or "elections unavailable"
+        raise HTTPException(status_code=503, detail=detail)
     return repo
 
 

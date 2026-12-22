@@ -9,10 +9,16 @@ into PostgreSQL once and a marker file is written next to the SQLite file
 (``<name>.pg-copy-done.json``).  The SQLite file itself is only ever read: it
 is never deleted or modified.
 
-A copy that fails leaves no marker, logs the error, and the caller keeps
-using SQLite.  Missing PostgreSQL packages fall back to SQLite with a logged
-warning so the runtime still imports before the Phase 2 release installs the
-new Core and module builds.
+Once a PostgreSQL repository has been built, an authority marker
+(``<name>.pg-authority.json``) is written next to the SQLite file.  That
+marker or the copy marker means this department's records are kept in
+PostgreSQL.  If PostgreSQL then cannot be opened (no ``DATABASE_URL``, a
+missing package, or a failed copy), the open refuses to fall back to SQLite:
+it records the department as ``unavailable``, logs an error, and raises
+:class:`DepartmentStoreUnavailable`.  Only a host with neither marker (a
+fresh SQLite-only install) falls back to SQLite.  Strict mode
+(``TOWNLIGHT_SPINE_STRICT=1``) still raises
+:class:`townlight_runtime.spine_status.SpineFallbackError` on any fallback.
 """
 
 from __future__ import annotations
@@ -21,6 +27,7 @@ import hashlib
 import json
 import logging
 import os
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -34,8 +41,14 @@ logger = logging.getLogger(__name__)
 _DATABASE_ENV = "DATABASE_URL"
 _MARKER_SUFFIX = ".pg-copy-done.json"
 _MARKER_VERSION = 1
+_AUTHORITY_SUFFIX = ".pg-authority.json"
+_AUTHORITY_VERSION = 1
 _SELF_APPROVAL_ENV = "TOWNLIGHT_SELF_APPROVAL"
 _SELF_APPROVAL_VALUES = ("allow", "prohibit")
+
+
+class DepartmentStoreUnavailable(spine_status.SpineFallbackError):
+    """PostgreSQL keeps this department's records but cannot be opened."""
 
 
 def _self_approval_kwargs() -> dict[str, str]:
@@ -92,6 +105,35 @@ def marker_path(sqlite_path: str | os.PathLike[str]) -> Path:
     """Return the one-time-copy marker file path for a SQLite store."""
     path = Path(sqlite_path)
     return path.with_name(path.name + _MARKER_SUFFIX)
+
+
+def authority_marker_path(sqlite_path: str | os.PathLike[str]) -> Path:
+    """Return the PostgreSQL authority marker path for a SQLite store."""
+    path = Path(sqlite_path)
+    return path.with_name(path.name + _AUTHORITY_SUFFIX)
+
+
+def _write_authority_marker(sqlite_path: Path, scope: str) -> None:
+    """Record that this department's records live in PostgreSQL."""
+    marker = authority_marker_path(sqlite_path)
+    if marker.exists():
+        return
+    try:
+        marker.write_text(
+            json.dumps(
+                {"version": _AUTHORITY_VERSION, "scope": scope}, sort_keys=True
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+    except OSError:
+        # The PostgreSQL store is open and usable even if the marker cannot be
+        # written; keep serving it.
+        logger.warning(
+            "Could not write the %s PostgreSQL authority marker %s",
+            scope,
+            marker,
+        )
 
 
 def _sha256_file(path: Path) -> str:
@@ -191,6 +233,46 @@ def _postgres_imports(scope: str) -> tuple[Any, Any] | None:
         return None
 
 
+def _unavailable_message(label: str, reason: str) -> str:
+    """Return the plain staff-facing message for an unavailable store."""
+    text = reason.strip()
+    if text and not text.endswith("."):
+        text += "."
+    return (
+        f"{label} records on this computer are kept in PostgreSQL, and "
+        f"Townlight cannot open them because {text} Townlight did not switch "
+        "to the old file, so nothing is lost or split. Fix the problem, then "
+        "restart the services."
+    )
+
+
+def _fallback_or_unavailable(
+    sqlite_path: Path,
+    scope: str,
+    label: str,
+    missing: str,
+    open_sqlite: Callable[[], object],
+) -> object:
+    """Handle a PostgreSQL miss: refuse SQLite if records moved, else fall back.
+
+    With strict mode on, ``record_fallback`` raises ``SpineFallbackError`` just
+    as before.  Otherwise the authority or copy marker means this department's
+    records are in PostgreSQL, so the open refuses to build SQLite and raises
+    ``DepartmentStoreUnavailable`` instead.  Only a host with neither marker
+    falls back to its SQLite store.
+    """
+    scope_key = spine_status.department_scope(scope)
+    if spine_status.strict_enabled():
+        spine_status.record_fallback(scope_key, "sqlite", missing)
+    if authority_marker_path(sqlite_path).exists() or marker_path(sqlite_path).exists():
+        message = _unavailable_message(label, missing)
+        spine_status.record_backend(scope_key, "unavailable", missing)
+        logger.error("%s", message)
+        raise DepartmentStoreUnavailable(message)
+    spine_status.record_fallback(scope_key, "sqlite", missing)
+    return open_sqlite()
+
+
 def open_utilities_store(
     sqlite_path: str | os.PathLike[str],
     bridge: Any,
@@ -200,9 +282,11 @@ def open_utilities_store(
     """Return the Utilities workflow store for this runtime.
 
     Uses the PostgreSQL store when an engine is available and the packages
-    import; otherwise returns the SQLite store at ``sqlite_path``.  The bridge
-    is shared by both stores, so a reply delivered before the copy keeps its
-    first receipt and is never sent twice.
+    import; otherwise returns the SQLite store at ``sqlite_path`` unless a
+    PostgreSQL marker shows Utilities records are already kept in PostgreSQL,
+    in which case it raises ``DepartmentStoreUnavailable``.  The bridge is
+    shared by both stores, so a reply delivered before the copy keeps its first
+    receipt and is never sent twice.
     """
     path = Path(sqlite_path)
     selected = engine if engine is not None else runtime_engine()
@@ -210,25 +294,30 @@ def open_utilities_store(
     if selected is not None and imports is not None:
         repository_type, migrate = imports
         if _copy_once(path, selected, migrate, "utilities") != "failed":
+            repository = repository_type(
+                selected, bridge, **_self_approval_kwargs()
+            )
+            _write_authority_marker(path, "utilities")
             spine_status.record_backend(
                 spine_status.department_scope("utilities"),
                 "postgres",
                 "PostgreSQL is available and the Utilities PostgreSQL store is installed",
             )
-            return repository_type(selected, bridge, **_self_approval_kwargs())
+            return repository
         missing = "the one-time copy of the Utilities SQLite store into PostgreSQL failed"
     elif selected is None:
         missing = "DATABASE_URL is not set to a PostgreSQL connection string"
     else:
         missing = "the Utilities PostgreSQL store package is not installed"
 
-    spine_status.record_fallback(
-        spine_status.department_scope("utilities"), "sqlite", missing
+    def _open_sqlite() -> object:
+        from civicutility.workflow import UtilityWorkflowRepository
+
+        return UtilityWorkflowRepository(path, bridge)
+
+    return _fallback_or_unavailable(
+        path, "utilities", "Utilities", missing, _open_sqlite
     )
-
-    from civicutility.workflow import UtilityWorkflowRepository
-
-    return UtilityWorkflowRepository(path, bridge)
 
 
 def open_library_store(
@@ -239,7 +328,9 @@ def open_library_store(
     """Return the Library publication store for this runtime.
 
     Uses the PostgreSQL store when an engine is available and the packages
-    import; otherwise returns the SQLite store at ``sqlite_path``.
+    import; otherwise returns the SQLite store at ``sqlite_path`` unless a
+    PostgreSQL marker shows Library records are already kept in PostgreSQL,
+    in which case it raises ``DepartmentStoreUnavailable``.
     """
     path = Path(sqlite_path)
     selected = engine if engine is not None else runtime_engine()
@@ -247,25 +338,26 @@ def open_library_store(
     if selected is not None and imports is not None:
         repository_type, migrate = imports
         if _copy_once(path, selected, migrate, "library") != "failed":
+            repository = repository_type(selected, **_self_approval_kwargs())
+            _write_authority_marker(path, "library")
             spine_status.record_backend(
                 spine_status.department_scope("library"),
                 "postgres",
                 "PostgreSQL is available and the Library PostgreSQL store is installed",
             )
-            return repository_type(selected, **_self_approval_kwargs())
+            return repository
         missing = "the one-time copy of the Library SQLite store into PostgreSQL failed"
     elif selected is None:
         missing = "DATABASE_URL is not set to a PostgreSQL connection string"
     else:
         missing = "the Library PostgreSQL store package is not installed"
 
-    spine_status.record_fallback(
-        spine_status.department_scope("library"), "sqlite", missing
-    )
+    def _open_sqlite() -> object:
+        from civiclibrary.publication import LibraryPublicationRepository
 
-    from civiclibrary.publication import LibraryPublicationRepository
+        return LibraryPublicationRepository(path)
 
-    return LibraryPublicationRepository(path)
+    return _fallback_or_unavailable(path, "library", "Library", missing, _open_sqlite)
 
 
 def open_elections_store(
@@ -277,7 +369,9 @@ def open_elections_store(
     """Return the Elections publication store for this runtime.
 
     Uses the PostgreSQL store when an engine is available and the packages
-    import; otherwise returns the SQLite store at ``sqlite_path``.
+    import; otherwise returns the SQLite store at ``sqlite_path`` unless a
+    PostgreSQL marker shows Elections records are already kept in PostgreSQL,
+    in which case it raises ``DepartmentStoreUnavailable``.
     """
     path = Path(sqlite_path)
     officials = frozenset(designated_officials)
@@ -286,28 +380,35 @@ def open_elections_store(
     if selected is not None and imports is not None:
         repository_type, migrate = imports
         if _copy_once(path, selected, migrate, "elections") != "failed":
+            repository = repository_type(
+                selected, officials, **_self_approval_kwargs()
+            )
+            _write_authority_marker(path, "elections")
             spine_status.record_backend(
                 spine_status.department_scope("elections"),
                 "postgres",
                 "PostgreSQL is available and the Elections PostgreSQL store is installed",
             )
-            return repository_type(selected, officials, **_self_approval_kwargs())
+            return repository
         missing = "the one-time copy of the Elections SQLite store into PostgreSQL failed"
     elif selected is None:
         missing = "DATABASE_URL is not set to a PostgreSQL connection string"
     else:
         missing = "the Elections PostgreSQL store package is not installed"
 
-    spine_status.record_fallback(
-        spine_status.department_scope("elections"), "sqlite", missing
+    def _open_sqlite() -> object:
+        from civicelections.publication import ElectionPublicationRepository
+
+        return ElectionPublicationRepository(path, officials)
+
+    return _fallback_or_unavailable(
+        path, "elections", "Elections", missing, _open_sqlite
     )
-
-    from civicelections.publication import ElectionPublicationRepository
-
-    return ElectionPublicationRepository(path, officials)
 
 
 __all__ = [
+    "DepartmentStoreUnavailable",
+    "authority_marker_path",
     "marker_path",
     "open_elections_store",
     "open_library_store",

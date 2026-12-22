@@ -1,8 +1,18 @@
+import json
 import sqlite3
 from types import SimpleNamespace
 
 import pytest
 from civicutility.workflow import UtilityPolicyVersion, UtilityPrincipal
+from fastapi import HTTPException
+from townlight_runtime import (
+    department_pg_switch,
+    department_workpapers,
+    elections_staff,
+    library_staff,
+    spine_status,
+    utilities_staff,
+)
 from townlight_runtime.department_workpapers import initialize_department_workpapers
 
 
@@ -74,3 +84,95 @@ def test_custom_absolute_data_dir_persists_policy(tmp_path, monkeypatch):
         conn.close()
 
     assert row == (policy_text,)
+
+
+def _profile_with_marker(tmp_path, monkeypatch, scope):
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    (profile / "config").mkdir()
+    custom = tmp_path / "custom-data"
+    custom.mkdir()
+    monkeypatch.setenv("TOWNLIGHT_DATA_DIR", str(custom))
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv(spine_status.STRICT_ENV, raising=False)
+    spine_status.reset()
+    department_pg_switch.authority_marker_path(custom / f"{scope}.sqlite3").write_text(
+        json.dumps({"version": 1, "scope": scope}), encoding="utf-8"
+    )
+    return profile, custom
+
+
+def test_one_department_unavailable_keeps_other_departments_running(
+    tmp_path, monkeypatch
+):
+    profile, custom = _profile_with_marker(tmp_path, monkeypatch, "utilities")
+    app = SimpleNamespace(state=SimpleNamespace(desktop_service_requests=object()))
+
+    initialize_department_workpapers(app, profile)
+
+    state = app.state
+    assert state.desktop_utilities is None
+    assert state.desktop_library is not None
+    assert state.desktop_elections is not None
+    assert list(state.desktop_department_unavailable) == ["utilities"]
+    message = state.desktop_department_unavailable["utilities"]
+    assert "Utilities records on this computer are kept in PostgreSQL" in message
+    assert "DATABASE_URL" in message
+    assert not (custom / "utilities.sqlite3").exists()
+    assert (custom / "library.sqlite3").is_file()
+    assert (custom / "elections.sqlite3").is_file()
+    spine_status.reset()
+
+
+def test_unavailable_department_staff_helpers_use_message(tmp_path, monkeypatch):
+    profile, _ = _profile_with_marker(tmp_path, monkeypatch, "utilities")
+    app = SimpleNamespace(state=SimpleNamespace(desktop_service_requests=object()))
+    initialize_department_workpapers(app, profile)
+    request = SimpleNamespace(app=SimpleNamespace(state=app.state))
+
+    with pytest.raises(HTTPException) as caught:
+        utilities_staff.get_repository(request)
+    assert caught.value.status_code == 503
+    assert caught.value.detail == app.state.desktop_department_unavailable["utilities"]
+    assert library_staff.get_repository(request) is app.state.desktop_library
+    assert elections_staff.get_repository(request) is app.state.desktop_elections
+    spine_status.reset()
+
+
+def test_department_staff_helpers_keep_default_detail_without_message():
+    state = SimpleNamespace(
+        desktop_utilities=None, desktop_library=None, desktop_elections=None
+    )
+    request = SimpleNamespace(app=SimpleNamespace(state=state))
+    for helper, detail in (
+        (utilities_staff.get_repository, "utilities unavailable"),
+        (library_staff.get_repository, "library unavailable"),
+        (elections_staff.get_repository, "elections unavailable"),
+    ):
+        with pytest.raises(HTTPException) as caught:
+            helper(request)
+        assert caught.value.status_code == 503
+        assert caught.value.detail == detail
+
+
+def test_other_initialization_errors_still_propagate(tmp_path, monkeypatch):
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    (profile / "config").mkdir()
+    monkeypatch.delenv("TOWNLIGHT_DATA_DIR", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv(spine_status.STRICT_ENV, raising=False)
+
+    def failing_library_store(*args, **kwargs):
+        raise RuntimeError("synthetic library failure")
+
+    monkeypatch.setattr(
+        department_workpapers, "open_library_store", failing_library_store
+    )
+    app = SimpleNamespace(
+        state=SimpleNamespace(desktop_service_requests=object())
+    )
+
+    with pytest.raises(RuntimeError, match="synthetic library failure"):
+        initialize_department_workpapers(app, profile)
+    assert not hasattr(app.state, "desktop_department_unavailable")

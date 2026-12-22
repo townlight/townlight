@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
 import os
 import sys
 import threading
@@ -227,6 +228,24 @@ def test_postgres_chosen_when_available(tmp_path, engine):
         tmp_path / "utilities.sqlite3", bridge, engine=engine
     )
     assert isinstance(store, UtilityWorkflowPgRepository)
+
+
+def test_postgres_open_writes_authority_marker(tmp_path, engine):
+    from civicutility.workflow_pg import UtilityWorkflowPgRepository
+
+    sqlite_path = tmp_path / "utilities.sqlite3"
+    store = department_pg_switch.open_utilities_store(
+        sqlite_path, FakeBridge({}), engine=engine
+    )
+    assert isinstance(store, UtilityWorkflowPgRepository)
+    marker = department_pg_switch.authority_marker_path(sqlite_path)
+    assert marker.is_file()
+    assert json.loads(marker.read_text(encoding="utf-8")) == {
+        "version": 1,
+        "scope": "utilities",
+    }
+    assert not sqlite_path.exists()
+    assert not department_pg_switch.marker_path(sqlite_path).exists()
 
 
 def test_sqlite_when_postgres_packages_missing(tmp_path, engine, monkeypatch):

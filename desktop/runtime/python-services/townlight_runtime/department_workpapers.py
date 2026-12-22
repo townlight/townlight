@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from .department_pg_switch import (
+    DepartmentStoreUnavailable,
     open_elections_store,
     open_library_store,
     open_utilities_store,
@@ -109,6 +110,11 @@ def initialize_department_workpapers(
     omitted, ``TOWNLIGHT_DATA_DIR`` is honored if set, otherwise
     ``profile_root / "Data"`` is used.  The resolved directory must be
     absolute and is created if needed.
+
+    A department whose PostgreSQL store cannot be opened after its records
+    moved to PostgreSQL is left with a ``None`` repository and a plain message
+    in ``state.desktop_department_unavailable``; the other departments and the
+    runtime start normally.  Every other error still propagates.
     """
     state = _application_state(domain_app)
     requests_repository = _require_existing_311_repository(state)
@@ -122,23 +128,37 @@ def initialize_department_workpapers(
     # Utilities, Library, and Elections use PostgreSQL when the runtime has its
     # database and the module's PostgreSQL backend is installed.
     pg_engine = runtime_engine()
-    utilities_repository = open_utilities_store(
-        data_path / _UTILITIES_DB,
-        UtilitiesRequestBridge(requests_repository),
-        engine=pg_engine,
-    )
-    library_repository = open_library_store(
-        data_path / _LIBRARY_DB, engine=pg_engine
-    )
-    elections_repository = open_elections_store(
-        data_path / _ELECTIONS_DB, official_ids, engine=pg_engine
-    )
+    unavailable: dict[str, str] = {}
+    utilities_repository = None
+    try:
+        utilities_repository = open_utilities_store(
+            data_path / _UTILITIES_DB,
+            UtilitiesRequestBridge(requests_repository),
+            engine=pg_engine,
+        )
+    except DepartmentStoreUnavailable as exc:
+        unavailable["utilities"] = str(exc)
+    library_repository = None
+    try:
+        library_repository = open_library_store(
+            data_path / _LIBRARY_DB, engine=pg_engine
+        )
+    except DepartmentStoreUnavailable as exc:
+        unavailable["library"] = str(exc)
+    elections_repository = None
+    try:
+        elections_repository = open_elections_store(
+            data_path / _ELECTIONS_DB, official_ids, engine=pg_engine
+        )
+    except DepartmentStoreUnavailable as exc:
+        unavailable["elections"] = str(exc)
 
     state.desktop_utilities = utilities_repository
     state.desktop_library = library_repository
     state.desktop_elections = elections_repository
     state.desktop_elections_officials = official_ids
     state.desktop_elections_settings = election_settings
+    state.desktop_department_unavailable = unavailable
 
 
 __all__ = ["initialize_department_workpapers"]

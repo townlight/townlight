@@ -96,7 +96,11 @@ async def current_principal(
 def get_repository(request: Request) -> UtilityWorkflowRepository:
     repo = getattr(request.app.state, "desktop_utilities", None)
     if repo is None:
-        raise HTTPException(status_code=503, detail="utilities unavailable")
+        unavailable = (
+            getattr(request.app.state, "desktop_department_unavailable", None) or {}
+        )
+        detail = unavailable.get("utilities") or "utilities unavailable"
+        raise HTTPException(status_code=503, detail=detail)
     return repo
 
 

@@ -15,9 +15,9 @@ the ``spine`` field.
 Strict mode is the environment variable ``TOWNLIGHT_SPINE_STRICT=1``.  It is
 off by default, so today's installs keep their current fallbacks.  With it on,
 a fallback raises :class:`SpineFallbackError` naming the missing piece instead
-of continuing.  Sessions choose their backend when the runtime starts, so
-that error fires at start; department stores and portal trust are opened on
-first use, so their error fires at first use.
+of continuing.  Sessions choose their backend when the runtime starts, and the
+department stores are opened then too, so their errors fire at start; portal
+trust is opened on first use, so its error fires at first use.
 """
 
 from __future__ import annotations

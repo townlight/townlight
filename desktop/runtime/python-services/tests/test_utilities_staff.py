@@ -190,3 +190,30 @@ def test_revision_and_confirmation_guards(h):
     assert h.client.post(h.path + "/retry", json={"expected_revision": 9}).status_code == 409
     assert h.client.post(h.path + "/approve", json={"expected_revision": 1}).status_code == 422
     assert h.client.post(h.path + "/draft", json={**draft, "policy_id": "missing", "expected_revision": 1}).status_code == 422
+
+
+def test_unavailable_store_returns_503_with_reason(h):
+    message = (
+        "Utilities records on this computer are kept in PostgreSQL, and "
+        "Townlight cannot open them because DATABASE_URL is not set to a "
+        "PostgreSQL connection string. Townlight did not switch to the old "
+        "file, so nothing is lost or split. Fix the problem, then restart "
+        "the services."
+    )
+    h.app.state.desktop_utilities = None
+    h.app.state.desktop_department_unavailable = {"utilities": message}
+
+    response = h.client.get(h.path)
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == message
+
+
+def test_unavailable_store_without_message_keeps_default_detail(h):
+    h.app.state.desktop_utilities = None
+    h.app.state.desktop_department_unavailable = {}
+
+    response = h.client.get(h.path)
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "utilities unavailable"

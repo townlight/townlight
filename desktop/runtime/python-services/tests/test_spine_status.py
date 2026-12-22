@@ -51,7 +51,15 @@ def _install_department_fakes(monkeypatch, scope):
     package, sqlite_module, sqlite_repo, pg_module, pg_repo = _FAKES[scope]
 
     def _repo_type(name):
-        return type(name, (), {"__init__": lambda self, *args: setattr(self, "args", args)})
+        init_calls: list[tuple[object, ...]] = []
+
+        def init(self, *args):
+            self.args = args
+            init_calls.append(args)
+
+        repo_type = type(name, (), {"__init__": init})
+        repo_type.init_calls = init_calls
+        return repo_type
 
     sqlite_type = _repo_type(sqlite_repo)
     pg_type = _repo_type(pg_repo)
@@ -137,6 +145,152 @@ def test_department_records_postgres_when_available(monkeypatch, tmp_path, scope
     entry = spine_status.status()["departments"][scope]
     assert entry["backend"] == "postgres"
     assert "PostgreSQL is available" in entry["reason"]
+
+
+def _marker_for(kind, path, scope):
+    if kind == "authority":
+        marker = department_pg_switch.authority_marker_path(path)
+        marker.write_text(
+            json.dumps({"version": 1, "scope": scope}, sort_keys=True),
+            encoding="utf-8",
+        )
+    else:
+        marker = department_pg_switch.marker_path(path)
+        marker.write_text(
+            json.dumps(
+                {"version": 1, "scope": scope, "source": path.name}, sort_keys=True
+            ),
+            encoding="utf-8",
+        )
+    return marker
+
+
+def _break_migrate(monkeypatch, scope):
+    package = _FAKES[scope][0]
+    migrate_mod = sys.modules[f"{package}.migrate_sqlite_to_pg"]
+
+    def broken_migrate(path, engine):
+        raise RuntimeError("synthetic copy failure")
+
+    monkeypatch.setattr(migrate_mod, "migrate", broken_migrate)
+
+
+def _break_pg_imports(monkeypatch, scope):
+    package, _, _, pg_module, _ = _FAKES[scope]
+    for name in (f"{package}.{pg_module}", f"{package}.migrate_sqlite_to_pg"):
+        monkeypatch.setitem(sys.modules, name, None)
+
+
+@pytest.mark.parametrize("cause", ["no_url", "import_failure", "copy_failure"])
+@pytest.mark.parametrize("scope", SCOPES)
+def test_authority_marker_present_refuses_sqlite_fallback(
+    monkeypatch, tmp_path, scope, cause
+):
+    sqlite_type, _ = _install_department_fakes(monkeypatch, scope)
+    path = tmp_path / f"{scope}.sqlite3"
+    before = None
+    if cause == "no_url":
+        engine = None
+    elif cause == "import_failure":
+        path.write_bytes(b"sqlite-bytes-that-must-not-change")
+        before = path.read_bytes()
+        _break_pg_imports(monkeypatch, scope)
+        engine = object()
+    else:
+        path.write_bytes(b"sqlite-bytes-that-must-not-change")
+        before = path.read_bytes()
+        _break_migrate(monkeypatch, scope)
+        engine = object()
+    _marker_for("authority", path, scope)
+
+    with pytest.raises(spine_status.SpineFallbackError) as caught:
+        _open_department(scope, tmp_path, engine)
+
+    assert isinstance(caught.value, department_pg_switch.DepartmentStoreUnavailable)
+    message = str(caught.value)
+    assert "records on this computer are kept in PostgreSQL" in message
+    assert "did not switch to the old file" in message
+    if cause == "no_url":
+        assert "DATABASE_URL is not set" in message
+    elif cause == "import_failure":
+        assert "PostgreSQL store package is not installed" in message
+    else:
+        assert "one-time copy" in message
+    entry = spine_status.status()["departments"][scope]
+    assert entry["backend"] == "unavailable"
+    assert entry["reason"]
+    assert sqlite_type.init_calls == []
+    if before is None:
+        assert not path.exists()
+    else:
+        assert path.read_bytes() == before
+    if cause != "copy_failure":
+        assert not department_pg_switch.marker_path(path).exists()
+
+
+@pytest.mark.parametrize("cause", ["no_url", "import_failure"])
+@pytest.mark.parametrize("scope", SCOPES)
+def test_copy_marker_only_refuses_sqlite_fallback(monkeypatch, tmp_path, scope, cause):
+    sqlite_type, _ = _install_department_fakes(monkeypatch, scope)
+    path = tmp_path / f"{scope}.sqlite3"
+    if cause == "no_url":
+        engine = None
+        before = None
+    else:
+        path.write_bytes(b"sqlite-bytes-that-must-not-change")
+        before = path.read_bytes()
+        _break_pg_imports(monkeypatch, scope)
+        engine = object()
+    _marker_for("copy", path, scope)
+
+    with pytest.raises(spine_status.SpineFallbackError) as caught:
+        _open_department(scope, tmp_path, engine)
+
+    assert isinstance(caught.value, department_pg_switch.DepartmentStoreUnavailable)
+    assert "did not switch to the old file" in str(caught.value)
+    entry = spine_status.status()["departments"][scope]
+    assert entry["backend"] == "unavailable"
+    assert sqlite_type.init_calls == []
+    if before is None:
+        assert not path.exists()
+    else:
+        assert path.read_bytes() == before
+    assert not department_pg_switch.authority_marker_path(path).exists()
+
+
+@pytest.mark.parametrize("scope", SCOPES)
+def test_no_markers_still_falls_back_to_sqlite(monkeypatch, tmp_path, scope):
+    sqlite_type, _ = _install_department_fakes(monkeypatch, scope)
+    path = tmp_path / f"{scope}.sqlite3"
+
+    store = _open_department(scope, tmp_path, None)
+
+    assert isinstance(store, sqlite_type)
+    assert len(sqlite_type.init_calls) == 1
+    entry = spine_status.status()["departments"][scope]
+    assert entry["backend"] == "sqlite"
+    assert not department_pg_switch.authority_marker_path(path).exists()
+    assert not department_pg_switch.marker_path(path).exists()
+
+
+@pytest.mark.parametrize("marker_kind", ["authority", "copy"])
+@pytest.mark.parametrize("scope", SCOPES)
+def test_strict_department_fallback_ignores_markers(
+    monkeypatch, tmp_path, scope, marker_kind
+):
+    monkeypatch.setenv(STRICT_ENV, "1")
+    _install_department_fakes(monkeypatch, scope)
+    path = tmp_path / f"{scope}.sqlite3"
+    _marker_for(marker_kind, path, scope)
+
+    with pytest.raises(spine_status.SpineFallbackError) as caught:
+        _open_department(scope, tmp_path, None)
+
+    assert type(caught.value) is SpineFallbackError
+    assert "DATABASE_URL" in str(caught.value)
+    assert STRICT_ENV in str(caught.value)
+    entry = spine_status.status()["departments"][scope]
+    assert entry["backend"] == "sqlite"
 
 
 def test_sessions_record_memory_without_postgres():

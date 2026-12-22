@@ -48,7 +48,11 @@ _AUDIT_MODULE = "townlight_library"
 def get_repository(request: Request) -> LibraryPublicationRepository:
     repo = getattr(request.app.state, "desktop_library", None)
     if repo is None:
-        raise HTTPException(status_code=503, detail="library unavailable")
+        unavailable = (
+            getattr(request.app.state, "desktop_department_unavailable", None) or {}
+        )
+        detail = unavailable.get("library") or "library unavailable"
+        raise HTTPException(status_code=503, detail=detail)
     return repo
 
 

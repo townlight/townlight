@@ -15,10 +15,12 @@ proves:
 from __future__ import annotations
 
 import importlib.util
+import json
 import logging
 import os
 import sys
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
@@ -287,6 +289,34 @@ def test_postgres_chosen_when_available(tmp_path, engine):
 
 @_needs_module_release
 @_needs_postgres
+def test_postgres_open_writes_authority_marker_real_stores(tmp_path, engine):
+    from civicelections.publication_pg import ElectionPublicationPgRepository
+    from civiclibrary.publication_pg import LibraryPublicationPgRepository
+
+    library = department_pg_switch.open_library_store(
+        tmp_path / "library.sqlite3", engine=engine
+    )
+    elections = department_pg_switch.open_elections_store(
+        tmp_path / "elections.sqlite3", DESIGNATED, engine=engine
+    )
+    assert isinstance(library, LibraryPublicationPgRepository)
+    assert isinstance(elections, ElectionPublicationPgRepository)
+    for scope in ("library", "elections"):
+        marker = department_pg_switch.authority_marker_path(
+            tmp_path / f"{scope}.sqlite3"
+        )
+        assert marker.is_file()
+        assert json.loads(marker.read_text(encoding="utf-8")) == {
+            "version": 1,
+            "scope": scope,
+        }
+        assert not department_pg_switch.marker_path(
+            tmp_path / f"{scope}.sqlite3"
+        ).exists()
+
+
+@_needs_module_release
+@_needs_postgres
 def test_sqlite_when_postgres_packages_missing(tmp_path, engine, monkeypatch):
     from civicelections.publication import ElectionPublicationRepository
     from civiclibrary.publication import LibraryPublicationRepository
@@ -473,6 +503,81 @@ def _open_all_stores(tmp_path, engine):
     department_pg_switch.open_elections_store(
         tmp_path / "elections.sqlite3", DESIGNATED, engine=engine
     )
+
+
+def _open_scope(scope, path, engine):
+    if scope == "library":
+        return department_pg_switch.open_library_store(path, engine=engine)
+    if scope == "elections":
+        return department_pg_switch.open_elections_store(path, DESIGNATED, engine=engine)
+    return department_pg_switch.open_utilities_store(path, object(), engine=engine)
+
+
+@pytest.mark.parametrize("scope", ["library", "utilities", "elections"])
+def test_postgres_open_writes_authority_marker(
+    tmp_path, fake_engine, recorded, scope
+):
+    path = tmp_path / f"{scope}.sqlite3"
+
+    store = _open_scope(scope, path, fake_engine)
+
+    assert isinstance(store, _RecordingRepository)
+    marker = department_pg_switch.authority_marker_path(path)
+    assert marker.is_file()
+    assert json.loads(marker.read_text(encoding="utf-8")) == {
+        "version": 1,
+        "scope": scope,
+    }
+    assert not path.exists()
+    assert not department_pg_switch.marker_path(path).exists()
+
+
+@pytest.mark.parametrize("scope", ["library", "utilities", "elections"])
+def test_authority_marker_not_written_when_repository_build_fails(
+    tmp_path, fake_engine, monkeypatch, scope
+):
+    def failing_imports(_scope):
+        class FailingRepository:
+            def __init__(self, *args, **kwargs):
+                raise RuntimeError("synthetic store build failure")
+
+        return FailingRepository, lambda path, engine: {"inserted": 0}
+
+    monkeypatch.setattr(department_pg_switch, "_postgres_imports", failing_imports)
+    path = tmp_path / f"{scope}.sqlite3"
+
+    with pytest.raises(RuntimeError, match="synthetic store build failure"):
+        _open_scope(scope, path, fake_engine)
+
+    assert not department_pg_switch.authority_marker_path(path).exists()
+    assert not department_pg_switch.marker_path(path).exists()
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("scope", ["library", "utilities", "elections"])
+def test_authority_marker_write_error_warns_and_returns_postgres(
+    tmp_path, fake_engine, recorded, monkeypatch, caplog, scope
+):
+    missing_parent = tmp_path / "missing-dir"
+
+    def unwritable_marker(sqlite_path):
+        return missing_parent / (Path(sqlite_path).name + ".pg-authority.json")
+
+    monkeypatch.setattr(
+        department_pg_switch, "authority_marker_path", unwritable_marker
+    )
+    path = tmp_path / f"{scope}.sqlite3"
+
+    with caplog.at_level(
+        logging.WARNING, logger="townlight_runtime.department_pg_switch"
+    ):
+        store = _open_scope(scope, path, fake_engine)
+
+    assert isinstance(store, _RecordingRepository)
+    assert any(
+        "authority marker" in record.getMessage() for record in caplog.records
+    )
+    assert not (missing_parent / (path.name + ".pg-authority.json")).exists()
 
 
 def test_self_approval_unset_passes_no_keyword(tmp_path, fake_engine, recorded, monkeypatch):
