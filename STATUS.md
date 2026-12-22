@@ -85,4 +85,4 @@ Status labels below are the suite's shared status set, generated from
 
 ## Resident portal
 
-The [published portal prerelease](https://github.com/townlight/townlight/releases/tag/townlight-beta-1-resident-portal) is deployed separately. The [portal guide](https://townlight.github.io/manuals/portal.html) and [synthetic acceptance](docs/portal/acceptance.md) describe the Meetings, Station and Records publication workflow and its limits.
+The portal that matches Windows 1.13.0.1 is the [`portal/` source at the 1.13.0.1 tag](https://github.com/townlight/townlight/tree/townlight-windows-v1.13.0.1/portal), which is also inside the release's `Townlight-Windows-1.13.0.1-Corresponding-Source.zip`. The signed Windows MSI does not install the portal; deploy it separately with the [portal guide](https://townlight.github.io/manuals/portal.html). The portal guide and [synthetic acceptance](docs/portal/acceptance.md) describe the Meetings, Station and Records publication workflow and its limits. The [November 2026 portal prerelease](https://github.com/townlight/townlight/releases/tag/townlight-beta-1-resident-portal) is an older portal kept for history.

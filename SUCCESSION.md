@@ -81,8 +81,8 @@ The continuity model is shared custody, not single-person memory.
 - GitHub release permissions for shipping and productizing repos are available to both current org owners
 - `townlight_core` currently publishes from a tag-driven GitHub Actions workflow that runs `scripts/verify-release.sh`, builds wheel/sdist/checksums, and creates a GitHub release using the repository `GITHUB_TOKEN`
 - `townlight_core` does **not** currently require a separate PyPI secret or code-signing secret to ship
-- `townlight_records` currently publishes from a tag-driven GitHub Actions workflow that builds the unsigned Windows installer, writes a checksum, creates a draft GitHub release, uploads artifacts, and publishes the release using the repository `GITHUB_TOKEN`
-- `townlight_records` intentionally remains unsigned today, so there is no code-signing certificate custody requirement in the current release path
+- `townlight_records` currently publishes from a tag-driven GitHub Actions workflow that builds the Windows installer `Townlight.Records-<version>-Setup.exe` (Authenticode-signed since December 17 2026 with Azure Trusted Signing), verifies the signature (signer `CN=Scott Converse`, timestamped) before checksums, attestation and publication, writes a checksum, creates a draft GitHub release, uploads artifacts, and publishes the release using the repository `GITHUB_TOKEN`; the latest Records release is v1.8.3
+- `townlight_records` signs `Townlight.Records-<version>-Setup.exe` in `.github/workflows/release.yml` with Azure Trusted Signing (signing account `scottconverse-signing`, certificate profile `ScottConversePublic`), using the org secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_CLIENT_SECRET`; the Townlight for Windows suite MSI is signed by `desktop-windows-msi.yml` with the same signing account and profile (release steps: `RELEASING.md`, "Windows release process"). Release custody now includes access to the Azure Trusted Signing account and those three org secrets.
 - if PyPI publication, signed installers, or other external release credentials are introduced later, this document must be updated before that release mode becomes canonical
 
 ### Credential Custody
@@ -106,7 +106,7 @@ The second maintainer can currently recover the suite release path without any h
 5. Let the tag-driven GitHub Actions workflow build and publish artifacts.
 6. Verify the GitHub release artifacts and checksums before declaring the release complete.
 
-For `townlight_records`, the recovery maintainer must also remember that the Windows installer is intentionally unsigned in the current posture. A future signing program is roadmap work, not a current release dependency.
+For `townlight_records`, the recovery maintainer must also remember that since December 17 2026 the Windows installer `Townlight.Records-<version>-Setup.exe` is Authenticode-signed in `.github/workflows/release.yml` with Azure Trusted Signing (signing account `scottconverse-signing`, certificate profile `ScottConversePublic`), and the workflow verifies the signature (signer `CN=Scott Converse`, timestamped) before checksums, attestation and publication. Release custody includes access to the Azure Trusted Signing account and the org secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_CLIENT_SECRET`.
 
 ## Minimum Recovery Packet
 
