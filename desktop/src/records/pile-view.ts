@@ -5,6 +5,8 @@ import {
   computeAddCount,
   draftFromSettings,
   escapeHtml,
+  firstVisitDone,
+  NO_LAW_CHOICE,
   renderAddSection,
   renderFilters,
   renderList,
@@ -66,6 +68,7 @@ function blankState() {
     detailLoading: false,
     detailError: null as ErrorInfo | null,
     detailNotice: null as Notice,
+    original: null as any,
     panelRetry: null as null | (() => Promise<void>),
     dueDraft: "",
     pileId: "",
@@ -95,18 +98,32 @@ function blankState() {
   };
 }
 
+const GENERAL_ERROR = "Townlight could not complete that step. Try again.";
+const UNSAFE_ERROR_WORDS = ["traceback", "exception", "file \"", "sqlalchemy", "http://", "https://"];
+
+/** Show a plain error sentence from the service only when it is short and safe. */
+export function safeServiceText(value: unknown): string {
+  const text = String(value ?? "").trim();
+  if (!text || text.length > 300) return "";
+  if (!/[A-Za-z]/.test(text)) return "";
+  if (/[\u0000-\u001f\u007f<>{}`\\]/.test(text)) return "";
+  const lower = text.toLowerCase();
+  if (UNSAFE_ERROR_WORDS.some((word) => lower.includes(word))) return "";
+  return text;
+}
+
 function describeError(error: any): ErrorInfo {
   if (error && typeof error === "object") {
     const code = String(error.code ?? error.error?.code ?? "");
-    const message = String(
+    const raw = String(
       error.detail ??
         error.error?.message ??
         error.message ??
         (typeof error === "string" ? error : "") ??
         "",
     ).trim();
-    const text = message || "Something went wrong.";
-    const lower = `${code} ${text}`.toLowerCase();
+    const text = safeServiceText(raw) || GENERAL_ERROR;
+    const lower = `${code} ${raw}`.toLowerCase();
     if (
       code === "access-denied" ||
       /access.denied|permission|not allowed|unauthori[sz]ed|forbidden|\b401\b|\b403\b/.test(lower)
@@ -127,7 +144,7 @@ function describeError(error: any): ErrorInfo {
       };
     }
     if (code === "not-found" || /\b404\b/.test(lower)) {
-      return { kind: "not-found", message: text || "This item was not found." };
+      return { kind: "not-found", message: text };
     }
     if (code === "invalid-input" || /\b400\b|\b422\b/.test(lower)) {
       return { kind: "invalid", message: text };
@@ -140,16 +157,17 @@ function describeError(error: any): ErrorInfo {
     }
     return { kind: "error", message: text };
   }
-  const text = String(error ?? "").trim() || "Something went wrong.";
-  if (/access|permission|forbidden/i.test(text)) {
+  const raw = String(error ?? "").trim();
+  const text = safeServiceText(raw) || GENERAL_ERROR;
+  if (/access|permission|forbidden/i.test(raw)) {
     return {
       kind: "permission",
       message:
         "You do not have permission to use the request pile. Ask a Townlight administrator for Records staff access.",
     };
   }
-  if (/conflict|409|changed by someone/i.test(text)) return { kind: "conflict", message: text };
-  if (/too large|413/i.test(text)) {
+  if (/conflict|409|changed by someone/i.test(raw)) return { kind: "conflict", message: text };
+  if (/too large|413/i.test(raw)) {
     return {
       kind: "too-large",
       message: "That file or request is too large. Choose a smaller file or fewer files at once.",
@@ -188,20 +206,6 @@ async function readFilePayload(file: File): Promise<{ file_name: string; sha256:
     sha256: hexFromBuffer(digest),
     content_base64: bytesToBase64(new Uint8Array(buffer)),
   };
-}
-
-function endOfWeek(today: string): string {
-  const base = Date.parse(`${today}T00:00:00Z`);
-  if (!Number.isFinite(base)) return today;
-  const day = new Date(base).getUTCDay();
-  const add = (7 - day) % 7;
-  const end = new Date(base + add * 86400000);
-  return end.toISOString().slice(0, 10);
-}
-
-function isDueThisWeek(item: any, today: string): boolean {
-  if (!item?.due_on || !today) return false;
-  return item.due_on >= today && item.due_on <= endOfWeek(today);
 }
 
 function parseClosedDates(raw: string): { dates: string[]; bad: string | null } {
@@ -269,14 +273,9 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     const el = q("[data-pile-list]");
     if (!el) return;
     const list = state.list;
-    let items = Array.isArray(list?.items) ? list.items.slice() : [];
-    let total = Number(list?.total) || 0;
+    const items = Array.isArray(list?.items) ? list.items.slice() : [];
+    const total = Number(list?.total) || 0;
     const today = String(list?.today || "");
-    if (state.filter === "due_this_week" && list) {
-      items = items.filter((item: any) => isDueThisWeek(item, today));
-      total = Number(state.counts?.due_this_week ?? list?.counts?.due_this_week);
-      if (!Number.isFinite(total)) total = items.length;
-    }
     el.innerHTML = renderList({
       loading: state.listLoading,
       error: state.listError,
@@ -323,20 +322,25 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     el.innerHTML = parts.join("");
   }
 
-  function renderSetupRegion(): void {
-    const el = q("[data-pile-setup]");
-    const work = q("[data-pile-work]");
-    if (!el || !work) return;
+  function setupVisible(): boolean {
     const hasSettings = Boolean(state.settings);
-    const needsLaw = hasSettings && !state.settings.rule_id;
+    const needsLaw = hasSettings && !firstVisitDone(state.settings);
     const loadingFirst = !hasSettings && state.settingsLoading;
     const failedWithoutData = !hasSettings && Boolean(state.settingsError);
-    const showSetup = loadingFirst || needsLaw || (failedWithoutData && !state.list);
-    work.hidden = showSetup;
+    return loadingFirst || needsLaw || (failedWithoutData && !state.list);
+  }
+
+  function renderSetupRegion(): void {
+    const el = q("[data-pile-setup]");
+    if (!el) return;
+    const showSetup = setupVisible();
     if (!showSetup) {
       el.innerHTML = "";
       return;
     }
+    const hasSettings = Boolean(state.settings);
+    const loadingFirst = !hasSettings && state.settingsLoading;
+    const failedWithoutData = !hasSettings && Boolean(state.settingsError);
     el.innerHTML = renderSetup({
       settings: state.settings,
       loading: loadingFirst,
@@ -432,6 +436,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         dueDraft: state.dueDraft,
         notice: state.detailNotice,
         today: state.list?.today || "",
+        original: state.original,
       });
     } else {
       host.innerHTML = renderPilePanel({
@@ -451,11 +456,11 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
 
   function renderAll(): void {
     if (!root) return;
+    const ready = firstVisitDone(state.settings);
     const addBtn = q<HTMLButtonElement>('[data-pile-action="add-requests"]');
     if (addBtn) {
-      const hasLaw = Boolean(state.settings?.rule_id);
-      addBtn.disabled = !hasLaw;
-      addBtn.title = hasLaw ? "" : "Choose your state's law first.";
+      addBtn.disabled = !ready;
+      addBtn.title = ready ? "" : "Choose your state's law first.";
     }
     const settingsBtn = q<HTMLButtonElement>('[data-pile-action="toggle-settings"]');
     if (settingsBtn) {
@@ -468,6 +473,8 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     }
     const clearBtn = q<HTMLButtonElement>('[data-pile-action="clear-search"]');
     if (clearBtn) clearBtn.hidden = !state.search;
+    const work = q("[data-pile-work]");
+    if (work) work.hidden = setupVisible() || state.addOpen || state.settingsOpen;
     renderBanner();
     renderSetupRegion();
     renderStatsRegion();
@@ -498,11 +505,6 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     const token = ++listToken;
     const filter = state.filter;
     const search = state.search.trim();
-    const pageOffset = state.offset;
-    const requestOffset =
-      filter === "due_this_week"
-        ? Math.max(0, Number(state.counts?.overdue) || 0) + pageOffset
-        : pageOffset;
     state.listLoading = true;
     state.listError = null;
     state.list = null;
@@ -511,7 +513,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       const response = await client.listRequests(
         serverView(filter),
         search,
-        requestOffset,
+        state.offset,
         state.limit,
       );
       if (token !== listToken) return;
@@ -555,10 +557,78 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     );
   }
 
+  function clearOriginal(): void {
+    if (state.original?.url) {
+      try {
+        URL.revokeObjectURL(state.original.url);
+      } catch {
+        // The URL is already gone.
+      }
+    }
+    state.original = null;
+  }
+
+  function base64ToBytes(value: string): Uint8Array {
+    const binary = atob(value || "");
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    return bytes;
+  }
+
+  const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp"]);
+
+  async function openOriginal(): Promise<void> {
+    const detail = state.detail;
+    if (!detail?.id) return;
+    const id = state.detailId;
+    clearOriginal();
+    state.original = { loading: true };
+    renderPanelOnly(false);
+    try {
+      const data = await client.getOriginal(id);
+      if (state.panelMode !== "request" || state.detailId !== id) return;
+      if (!data || typeof data !== "object" || typeof data.content_base64 !== "string") {
+        throw new Error("The original file could not be read.");
+      }
+      const mediaType = String(data.media_type || "application/octet-stream");
+      const bytes = base64ToBytes(data.content_base64);
+      const url = URL.createObjectURL(new Blob([bytes], { type: mediaType }));
+      state.original = {
+        url,
+        fileName: String(data.file_name || "Original file"),
+        mediaType,
+        kind: IMAGE_TYPES.has(mediaType.toLowerCase()) ? "image" : "file",
+      };
+      renderPanelOnly(false);
+      q("[data-pile-original-host]")?.scrollIntoView({ block: "center" });
+    } catch (error) {
+      if (state.panelMode !== "request" || state.detailId !== id) return;
+      const info = describeError(error);
+      state.original = { error: info.message };
+      renderPanelOnly(false);
+      q("[data-pile-original-host]")?.scrollIntoView({ block: "center" });
+    }
+  }
+
+  function saveOriginal(): void {
+    const original = state.original;
+    if (!original?.url) return;
+    const anchor = document.createElement("a");
+    anchor.href = original.url;
+    anchor.download = original.fileName || "request-original";
+    anchor.rel = "noopener";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  }
+
   async function openRequestPanel(
     id: string,
     trigger: { type: "request"; id: string } | null,
   ): Promise<void> {
+    clearOriginal();
     state.panelMode = "request";
     state.detailId = id;
     state.detail = null;
@@ -672,6 +742,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
 
   function closePanel(): void {
     const trigger = state.panelTrigger;
+    clearOriginal();
     state.panelMode = null;
     state.detailId = "";
     state.detail = null;
@@ -878,10 +949,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   async function goPage(direction: "prev" | "next"): Promise<void> {
-    const total =
-      state.filter === "due_this_week"
-        ? Number(state.counts?.due_this_week) || 0
-        : Number(state.list?.total) || 0;
+    const total = Number(state.list?.total) || 0;
     if (direction === "prev") {
       state.offset = Math.max(0, state.offset - state.limit);
     } else {
@@ -992,12 +1060,6 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     if (!draft || !state.settings) return;
     state.settingsDraft = draft;
     const ruleId = String(draft.rule_id || "");
-    if (!ruleId) {
-      state.settingsNotice = { kind: "error", message: "Choose your state's law before saving." };
-      renderSettingsRegion();
-      focusSelector("#pile-rule-select");
-      return;
-    }
     const closed = parseClosedDates(draft.closed_dates);
     if (closed.bad) {
       state.settingsNotice = {
@@ -1045,7 +1107,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       notKept.push({ label, phrases, kept_by: keptBy });
     }
     const payload = {
-      rule_id: ruleId,
+      rule_id: ruleId || null,
       after_hours_cutoff: cutoff || null,
       count_only_open_weekdays: Boolean(draft.count_only_open_weekdays),
       open_weekdays: openWeekdays,
@@ -1140,17 +1202,18 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   async function saveLawFromChoice(): Promise<void> {
     if (!state.settings) return;
     const selected = root?.querySelector<HTMLInputElement>("[data-pile-law-form] input[name='rule_id']:checked");
-    if (selected?.value) state.lawChoice = selected.value;
+    if (selected && selected.value) state.lawChoice = selected.value;
     if (!state.lawChoice) {
-      state.lawNotice = { kind: "error", message: "Choose one law to continue." };
+      state.lawNotice = { kind: "error", message: "Choose one law to continue, or choose \"My state is not in this list\"." };
       renderAll();
       const first = q<HTMLInputElement>("[data-pile-law-form] input[name='rule_id']");
       first?.focus();
       return;
     }
+    const noLaw = state.lawChoice === NO_LAW_CHOICE;
     const base = draftFromSettings(state.settings);
     const payload = {
-      rule_id: state.lawChoice,
+      rule_id: noLaw ? null : state.lawChoice,
       after_hours_cutoff: state.settings.after_hours_cutoff ?? null,
       count_only_open_weekdays: Boolean(base.count_only_open_weekdays),
       open_weekdays: base.open_weekdays,
@@ -1166,12 +1229,19 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.settingsDraft = null;
       state.lawNotice = null;
       state.lawChoice = "";
-      state.settingsNotice = {
-        kind: "success",
-        message: "Law saved. Townlight now counts due dates with this law.",
-      };
+      state.settingsNotice = noLaw
+        ? {
+            kind: "success",
+            message: "No law chosen. Set each due date by hand.",
+          }
+        : {
+            kind: "success",
+            message: "Law saved. Townlight now counts due dates with this law.",
+          };
       const rule = (state.settings.rules || []).find((item: any) => item.id === payload.rule_id);
-      const text = `Law saved${rule?.law ? `: ${rule.law}` : ""}. Townlight now counts due dates with this law.`;
+      const text = noLaw
+        ? "No law chosen. Set each due date by hand."
+        : `Law saved${rule?.law ? `: ${rule.law}` : ""}. Townlight now counts due dates with this law.`;
       announce(text);
       await loadRequests();
       renderAll();
@@ -1301,7 +1371,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   function openAdd(): void {
-    if (!state.settings?.rule_id) {
+    if (!firstVisitDone(state.settings)) {
       announce("Choose your state's law before adding requests.");
       return;
     }
@@ -1692,6 +1762,12 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         case "close-panel":
           closePanel();
           return;
+        case "open-original":
+          void openOriginal();
+          return;
+        case "save-original":
+          saveOriginal();
+          return;
         case "due-right":
           state.dueDraft = "";
           void sendDueDate(null);
@@ -1827,6 +1903,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   function reset(): void {
+    clearOriginal();
     if (searchTimer !== null) window.clearTimeout(searchTimer);
     searchTimer = null;
     listToken += 1;

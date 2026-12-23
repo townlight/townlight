@@ -1729,3 +1729,46 @@
     margin-left: 0;
   }
 }
+
+/* Original scan shown in the request panel, and mailbox preview message */
+.pile-original-box {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.pile-original-figure {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.pile-original-img {
+  background: #ffffff;
+  border: 1px solid var(--pile-rule);
+  border-radius: 8px;
+  height: auto;
+  max-width: 100%;
+}
+
+.pile-original-figure figcaption {
+  color: var(--pile-ink-3);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.pile-original-file {
+  display: grid;
+  gap: 6px;
+}
+
+.pile-original-file p {
+  font-size: 13px;
+  margin: 0;
+}
+
+.pile-import-message {
+  color: var(--pile-info);
+  font-size: 13px;
+  margin: 10px 16px 0;
+}

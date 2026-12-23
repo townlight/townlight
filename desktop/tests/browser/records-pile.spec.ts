@@ -18,6 +18,7 @@ const IDS = {
 
 type BootOptions = {
   firstVisit?: boolean;
+  noLaw?: boolean;
   empty?: boolean;
   sharedStaff?: boolean;
   failListOnce?: boolean;
@@ -100,7 +101,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
             id: ids.M2,
             kind: "needs_reading",
             reason: "This request is a scan with no readable text.",
-            evidence: "scan.pdf",
+            evidence: { attachment_names: ["scan.pdf"] },
             state: "pending",
           },
         ],
@@ -179,7 +180,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
         timezone: "America/Denver",
         after_hours_cutoff: "17:00",
         count_only_open_weekdays: false,
-        open_weekdays: [1, 2, 3, 4, 5],
+        open_weekdays: [0, 1, 2, 3, 4],
         closed_dates: ["2027-08-20"],
         not_kept: [
           { label: "Police body camera video", phrases: ["body camera", "police video"], kept_by: "Police Records Unit" },
@@ -440,6 +441,15 @@ async function installMock(page: Page, options: BootOptions = {}) {
         city_work: work,
       };
 
+      if (options.noLaw) {
+        settings.rule_id = null;
+        settings.version = 2;
+        for (const item of [item1, item2, item3, item4]) {
+          item.due_on = null;
+          item.days_left = null;
+          item.due_state = "none";
+        }
+      }
       const db: any = {
         today,
         items: [item1, item2, item3],
@@ -452,6 +462,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
         importColumns: ["Requester", "Email", "Request text", "Received"],
         lastImport: null,
         bigItems: null,
+        original: null,
       };
       const flags: any = {
         empty: Boolean(options.empty),
@@ -500,6 +511,8 @@ async function installMock(page: Page, options: BootOptions = {}) {
       };
       const matchesView = (item: any, view: string) => {
         if (view === "overdue") return item.due_state === "overdue";
+        if (view === "due_this_week")
+          return Boolean(item.due_on) && item.due_on >= today && item.due_on <= endOfWeek(today);
         if (view === "repeats") return livePiles(item).length > 0;
         if (view === "too_vague")
           return liveMarks(item).some((mark: any) => ["too_vague", "vague"].includes(kindKey(mark.kind)));
@@ -561,7 +574,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
         if (flags.deny[op]) throw { code: "access-denied", message: "Denied for this test." };
         if (flags.failOnce[op]) {
           flags.failOnce[op] = false;
-          throw new Error(flags.fail[op] || "The service is offline for this test.");
+          throw new Error(flags.failMessage || flags.fail[op] || "The service is offline for this test.");
         }
         if (flags.fail[op]) throw new Error(flags.failMessage || "The service is offline for this test.");
         const conflict = () => {
@@ -580,7 +593,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
             }
             db.settings = {
               ...db.settings,
-              rule_id: req.rule_id,
+              rule_id: req.rule_id ?? null,
               after_hours_cutoff: req.after_hours_cutoff,
               count_only_open_weekdays: req.count_only_open_weekdays,
               open_weekdays: req.open_weekdays,
@@ -588,6 +601,14 @@ async function installMock(page: Page, options: BootOptions = {}) {
               not_kept: req.not_kept,
               version: Number(db.settings.version) + 1,
             };
+            if (!db.settings.rule_id) {
+              for (const item of db.items) {
+                if (item.due_reviewed) continue;
+                item.due_on = null;
+                item.days_left = null;
+                item.due_state = "none";
+              }
+            }
             return clone(db.settings);
           }
           case "save-pile-mailbox": {
@@ -679,13 +700,16 @@ async function installMock(page: Page, options: BootOptions = {}) {
             return clone({ ...item, ...(db.details[item.id] || {}) });
           }
           case "get-pile-request-original":
-            return { file_name: "original.pdf", media_type: "application/pdf", content_base64: "U3ludGhldGlj" };
+            return clone(db.original || { file_name: "original.pdf", media_type: "application/pdf", content_base64: "U3ludGhldGlj" });
           case "set-pile-due-date": {
             conflict();
             const item = db.items.find((entry: any) => entry.id === req.id);
             if (!item) throw { code: "not-found", message: "The request was not found." };
             if (Number(req.version) !== Number(item.version)) {
               throw { code: "conflict", message: "Records reported a conflict." };
+            }
+            if (req.due_on === null && !db.settings.rule_id) {
+              throw { code: "invalid-input", message: "No law rule is chosen yet, so there is no counted due date to accept." };
             }
             if (typeof req.due_on === "string" && req.due_on) item.due_on = req.due_on;
             item.due_reviewed = true;
@@ -811,9 +835,9 @@ test("first visit shows Choose your state's law and Records opens on Request pil
   await expect(page.getByRole("tab", { name: "Work on one request" })).toHaveAttribute("aria-selected", "false");
   await expect(page.getByRole("heading", { name: "Choose your state's law" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add requests" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Save law" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save choice" })).toBeVisible();
   await page.getByRole("radio", { name: /Colorado Open Records Act/ }).check();
-  await page.getByRole("button", { name: "Save law" }).click();
+  await page.getByRole("button", { name: "Save choice" }).click();
   await expect.poll(async () => (await pileCalls(page, "save-pile-settings")).length).toBe(1);
   const [settingsCall] = await pileCalls(page, "save-pile-settings");
   expect(settingsCall.rule_id).toBe("co_cora");
@@ -848,6 +872,7 @@ test("list shows counts, due words with icons, pile counts, marks, filters, sear
   await expect(list).toContainText("2 days late");
   await expect(list).toContainText("Due today");
   await expect(list).toContainText("5 days left");
+  await expect(list).toContainText("Due Mon, Aug 30, 2027");
   await expect(list.locator(".pile-due.is-late svg")).toHaveCount(1);
   await expect(list.locator(".pile-due.is-soon svg")).toHaveCount(1);
   await expect(list).toContainText("Pile of 2");
@@ -860,7 +885,7 @@ test("list shows counts, due words with icons, pile counts, marks, filters, sear
   await expect(list).toContainText("REQ-2027-0001");
 
   await stats.getByRole("button", { name: "Due this week", exact: true }).click();
-  await expect.poll(async () => (await pileCalls(page, "list-pile-requests")).at(-1)?.view).toBe("due");
+  await expect.poll(async () => (await pileCalls(page, "list-pile-requests")).at(-1)?.view).toBe("due_this_week");
   await expect(page.locator("tr[data-pile-row]")).toHaveCount(1);
   await expect(list).toContainText("REQ-2027-0002");
   await expect(page.locator(".pile-filter.is-active")).toHaveCount(0);
@@ -933,7 +958,7 @@ test("request side panel: untrusted text, due count, dates, marks, work link, fo
     "https://leg.colorado.gov/crs-24-72-203",
   );
   await expect(panel).toContainText("Skipped 20 August because the office was closed");
-  await expect(panel).toContainText("2027-08-20");
+  await expect(panel).toContainText("Fri, Aug 20, 2027");
   await expect(panel).toContainText("Closed day: Town office closed for a power cut");
   await expect(panel).toContainText("3 working days");
   await expect(panel).toContainText("Townlight suggests");
@@ -1046,6 +1071,8 @@ test("add requests: files send base64 and sha256, preview, leave out, add, mailb
   await page.getByRole("button", { name: "Add requests" }).click();
   const add = page.locator("#pile-add");
   await expect(add).toBeVisible();
+  await expect(page.locator("[data-pile-work]")).toBeHidden();
+  await expect(add.getByRole("button", { name: "Back to the list" })).toBeVisible();
   await expect(add.getByLabel("Files")).toHaveAttribute("accept", /\.eml/);
   await expect(add.getByLabel("Files")).toHaveAttribute("accept", /\.pdf/);
   await add.getByLabel("Files").setInputFiles([
@@ -1143,12 +1170,17 @@ test("settings save, conflict keeps typing, mailbox password is never filled bac
   await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
   const settings = page.locator("#pile-settings");
   await expect(settings).toBeVisible();
+  await expect(page.locator("[data-pile-work]")).toBeHidden();
+  await expect(settings.getByRole("button", { name: "Back to the list" })).toBeVisible();
   await expect(settings.getByLabel("Law", { exact: true })).toBeVisible();
   await expect(settings.getByText("Townlight counts due dates with the law you choose here.")).toBeVisible();
   await expect(settings.getByLabel("Closed days")).toHaveValue("2027-08-20");
   await expect(settings.getByLabel("After-hours time")).toHaveValue("17:00");
   await expect(settings.getByLabel("Only open weekdays")).toBeVisible();
   await expect(settings.getByRole("group", { name: "Open weekdays", exact: true })).toBeVisible();
+  await expect(settings.locator('[data-pile-weekday][value="0"]')).toBeChecked();
+  await expect(settings.locator('[data-pile-weekday][value="4"]')).toBeChecked();
+  await expect(settings.locator('[data-pile-weekday][value="6"]')).not.toBeChecked();
   await expect(settings.getByRole("heading", { name: "Mailbox login" })).toBeVisible();
   await expect(settings.getByText("Townlight reads new messages only. It never moves, marks, answers, or deletes mail.").first()).toBeVisible();
 
@@ -1168,7 +1200,7 @@ test("settings save, conflict keeps typing, mailbox password is never filled bac
     rule_id: "co_cora",
     after_hours_cutoff: "16:00",
     count_only_open_weekdays: true,
-    open_weekdays: [1, 2, 3, 4, 5],
+    open_weekdays: [0, 1, 2, 3, 4],
     closed_dates: ["2027-12-24", "2027-12-25"],
     version: 1,
   });
@@ -1341,7 +1373,7 @@ test("untrusted text stays literal in list, panel, pile, preview, settings, and 
   await add.getByRole("button", { name: "Read the mailbox" }).click();
   await expect(add).toContainText(`Import ${hostile}`);
   await expect(add.locator("img, script")).toHaveCount(0);
-  await add.getByRole("button", { name: "Close Add requests" }).click();
+  await add.getByRole("button", { name: "Back to the list" }).click();
 
   await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
   const settings = page.locator("#pile-settings");
@@ -1482,4 +1514,87 @@ test("save review screenshots at 1400 and 860", async ({ browser, baseURL }) => 
       { failListOnce: true },
     );
   }
+});
+
+test("first visit can go on with no law; due dates are set by hand", async ({ page }) => {
+  await boot(page, { firstVisit: true });
+  await page.getByRole("radio", { name: /My state is not in this list/ }).check();
+  await page.getByRole("button", { name: "Save choice" }).click();
+  await expect.poll(async () => (await pileCalls(page, "save-pile-settings")).length).toBe(1);
+  const [call] = await pileCalls(page, "save-pile-settings");
+  expect(call.rule_id).toBeNull();
+  await expect(page.getByRole("heading", { name: "Choose your state's law" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add requests" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "REQ-2027-0001" })).toBeVisible();
+});
+
+test("saved no-law choice keeps the first step away and shows No due date yet", async ({ page }) => {
+  await boot(page, { noLaw: true });
+  await expect(page.getByRole("heading", { name: "Choose your state's law" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add requests" })).toBeEnabled();
+  const list = page.locator("[data-pile-list]");
+  await expect(list).toContainText("No due date yet");
+  await page.getByRole("button", { name: "REQ-2027-0001" }).click();
+  const panel = page.locator("[data-pile-panel]");
+  await expect(panel).toContainText("No law is chosen. Set the due date by hand.");
+  await expect(panel.getByRole("button", { name: "The date is right" })).toHaveCount(0);
+  await panel.getByLabel("Another date").fill("2027-10-01");
+  await panel.getByRole("button", { name: "Use another date" }).click();
+  await expect(panel).toContainText("Saved your date for this request.");
+  await expect(panel).toContainText("Fri, Oct 1, 2027");
+});
+
+test("open the original shows a picture safely and saves other files", async ({ page }) => {
+  await boot(page);
+  await page.getByRole("button", { name: "REQ-2027-0001" }).click();
+  const panel = page.locator("[data-pile-panel]");
+  await panel.getByRole("button", { name: "Open the original" }).click();
+  await expect.poll(async () => (await pileCalls(page, "get-pile-request-original")).length).toBe(1);
+  await expect(panel).toContainText("original.pdf");
+  await expect(panel).toContainText("is not a picture");
+  await expect(panel.getByRole("button", { name: "Save the original file" })).toBeVisible();
+  await expect(panel.locator("script")).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    (window as any).__pile.db.original = {
+      file_name: "scan.png",
+      media_type: "image/png",
+      content_base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z3QAAAABJRU5ErkJggg==",
+    };
+  });
+  await page.getByRole("button", { name: "REQ-2027-0001" }).click();
+  await panel.getByRole("button", { name: "Open the original" }).click();
+  await expect(panel.locator("img.pile-original-img")).toBeVisible();
+  await expect(panel.locator("img.pile-original-img")).toHaveAttribute("src", /^blob:/);
+  await expect(panel).toContainText("shown as a picture");
+});
+
+test("unsafe service error text is replaced by the general sentence", async ({ page }) => {
+  await boot(page);
+  await page.getByRole("button", { name: "Add requests" }).click();
+  const add = page.locator("#pile-add");
+  await page.evaluate(() => {
+    const pile = (window as any).__pile;
+    pile.flags.failOnce["create-pile-mailbox-import"] = true;
+    pile.flags.failMessage = "<script>alert(1)</script> failed";
+  });
+  await add.getByRole("button", { name: "Read the mailbox" }).click();
+  await expect(add).toContainText("Townlight could not complete that step. Try again.");
+  await expect(add).not.toContainText("alert(1)");
+  await page.evaluate(() => {
+    const pile = (window as any).__pile;
+    pile.flags.failOnce["create-pile-mailbox-import"] = true;
+    pile.flags.failMessage = "The mailbox login is not set up yet.";
+  });
+  await add.getByRole("button", { name: "Read the mailbox" }).click();
+  await expect(add).toContainText("The mailbox login is not set up yet.");
+});
+
+test("mark evidence object shows its words, not [object Object]", async ({ page }) => {
+  await boot(page);
+  await page.getByRole("button", { name: "REQ-2027-0002" }).click();
+  const panel = page.locator("[data-pile-panel]");
+  await expect(panel).toContainText("Files: scan.pdf");
+  await expect(panel).not.toContainText("[object Object]");
 });

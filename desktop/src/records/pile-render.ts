@@ -11,21 +11,61 @@ export function escapeHtml(value: unknown): string {
 
 export const FILTERS = [
   { value: "due", label: "Due first" },
-  { value: "overdue", label: "Overdue" },
   { value: "repeats", label: "Repeats" },
   { value: "too_vague", label: "Too vague" },
   { value: "not_kept", label: "We do not keep this" },
-  { value: "needs_look", label: "Needs a look" },
 ];
 
+const VIEW_LABELS: Record<string, string> = {
+  due: "Due first",
+  overdue: "Overdue",
+  due_this_week: "Due this week",
+  needs_look: "Needs a look",
+  too_vague: "Too vague",
+  not_kept: "We do not keep this",
+  repeats: "Repeats",
+};
+const SERVER_VIEWS = new Set(Object.keys(VIEW_LABELS));
+
+export const NO_LAW_CHOICE = "__no_law__";
+
 export function filterLabel(filter: string): string {
-  if (filter === "due_this_week") return "Due this week";
-  return FILTERS.find((item) => item.value === filter)?.label || "Due first";
+  return VIEW_LABELS[filter] || "Due first";
 }
 
 export function serverView(filter: string): string {
-  if (filter === "due_this_week") return "due";
-  return FILTERS.some((item) => item.value === filter) ? filter : "due";
+  return SERVER_VIEWS.has(filter) ? filter : "due";
+}
+
+export function firstVisitDone(settings: any): boolean {
+  if (!settings) return false;
+  if (settings.rule_id) return true;
+  return Number(settings.version) > 1;
+}
+
+const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH_NAMES = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+/** "2027-08-30" becomes "Mon, Aug 30, 2027". Other text is returned as-is. */
+export function formatDate(value: unknown): string {
+  const text = String(value ?? "").trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  if (!match) return text;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    !Number.isFinite(date.getTime()) ||
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return text;
+  }
+  return `${WEEKDAY_NAMES[date.getUTCDay()]}, ${MONTH_NAMES[month - 1]} ${day}, ${year}`;
 }
 
 export function safeHref(url: unknown): string {
@@ -41,15 +81,51 @@ const ICON_WARN_SMALL = `<svg class="pile-icon pile-icon-small" viewBox="0 0 16 
 export function formatReceived(value: unknown): string {
   const text = String(value ?? "").trim();
   if (!text) return "Not given";
-  if (text.length > 10 && text[10] === "T") return `${text.slice(0, 10)} ${text.slice(11, 16)}`;
-  if (text.length > 10 && text[10] === " ") return `${text.slice(0, 10)} ${text.slice(11, 16)}`;
+  const datePart = /^(\d{4}-\d{2}-\d{2})/.exec(text)?.[1];
+  const timePart = /^\d{4}-\d{2}-\d{2}[T ](\d{2}:\d{2})/.exec(text)?.[1];
+  if (datePart) return timePart ? `${formatDate(datePart)} ${timePart}` : formatDate(datePart);
   return text;
+}
+
+/** Marks hold an object of evidence; show its words, never "[object Object]". */
+export function formatEvidence(evidence: unknown): string {
+  if (evidence === null || evidence === undefined) return "";
+  if (typeof evidence === "string") return evidence;
+  if (typeof evidence === "number" || typeof evidence === "boolean") return String(evidence);
+  if (Array.isArray(evidence)) {
+    return evidence.map((item) => formatEvidence(item)).filter(Boolean).join(", ");
+  }
+  if (typeof evidence === "object") {
+    const record = evidence as Record<string, unknown>;
+    const parts: string[] = [];
+    if (Array.isArray(record.attachment_names)) {
+      const names = record.attachment_names.map(String).filter(Boolean);
+      if (names.length) parts.push(`Files: ${names.join(", ")}`);
+    }
+    if (Array.isArray(record.words)) {
+      const words = record.words.map(String).filter(Boolean);
+      if (words.length) parts.push(`Words: ${words.join(", ")}`);
+    }
+    for (const [key, value] of Object.entries(record)) {
+      if (key === "attachment_names" || key === "words") continue;
+      const text = formatEvidence(value);
+      if (text) parts.push(text);
+    }
+    return parts.join(". ");
+  }
+  return String(evidence);
+}
+
+export function formatDays(value: unknown): string {
+  const text = String(value ?? "").trim();
+  if (!text) return "";
+  return /^\d+$/.test(text) ? `${text} days` : text;
 }
 
 export function dueInfo(item: any, today?: string): { state: string; text: string } {
   const dueState = String(item?.due_state || "");
   if (dueState === "closed") return { state: "closed", text: "Closed" };
-  if (!item?.due_on || dueState === "none") return { state: "none", text: "No due date" };
+  if (!item?.due_on || dueState === "none") return { state: "none", text: "No due date yet" };
   let days: number | null =
     typeof item?.days_left === "number" && Number.isFinite(item.days_left) ? item.days_left : null;
   if (days === null && today && typeof item.due_on === "string") {
@@ -71,7 +147,7 @@ export function dueInfo(item: any, today?: string): { state: string; text: strin
       text: `${days} day${days === 1 ? "" : "s"} left`,
     };
   }
-  return { state: dueState || "later", text: `Due ${item.due_on}` };
+  return { state: dueState || "later", text: `Due ${formatDate(item.due_on)}` };
 }
 
 export function markLabel(kind: unknown): string {
@@ -197,7 +273,7 @@ function renderDue(item: any, today?: string): string {
   const icon = info.state === "overdue" ? ICON_LATE : info.state === "soon" ? ICON_SOON : "";
   const cls =
     info.state === "overdue" ? "pile-due is-late" : info.state === "soon" ? "pile-due is-soon" : "pile-due";
-  const date = item?.due_on ? `<span class="pile-sub">Due ${escapeHtml(item.due_on)}</span>` : "";
+  const date = item?.due_on ? `<span class="pile-sub">Due ${escapeHtml(formatDate(item.due_on))}</span>` : "";
   return `<span class="${cls}">${icon}<span class="pile-due-word">${escapeHtml(
     info.text,
   )}</span></span>${date}`;
@@ -349,11 +425,11 @@ function ruleLink(rule: any): string {
 }
 
 export function renderRuleDetails(rule: any): string {
-  if (!rule) return `<p class="pile-help">Choose a law to see its days and its link.</p>`;
+  if (!rule) return `<p class="pile-help">No law is chosen. Due dates are set by hand.</p>`;
   const notes = Array.isArray(rule.notes) ? rule.notes : [];
   return `<div class="pile-rule-details">
     <p><strong>${escapeHtml(rule.title || rule.id || "Records law")}</strong>${rule.state ? ` · ${escapeHtml(rule.state)}` : ""}</p>
-    <p>${escapeHtml(rule.days || "")}${rule.checked_on ? ` · Checked ${escapeHtml(rule.checked_on)}` : ""}</p>
+    <p>${escapeHtml(formatDays(rule.days))}${rule.checked_on ? ` · Checked ${escapeHtml(formatDate(rule.checked_on))}` : ""}</p>
     <p>Law: ${ruleLink(rule)}</p>
     ${notes.length ? `<ul>${notes.map((note: any) => `<li>${escapeHtml(note)}</li>`).join("")}</ul>` : ""}
   </div>`;
@@ -407,6 +483,17 @@ export function renderSetup(opts: any): string {
       </div>`;
     })
     .join("");
+  const noLawChecked = lawChoice === NO_LAW_CHOICE;
+  const noLawCard = `<div class="pile-rule-card${noLawChecked ? " is-checked" : ""}">
+        <label class="pile-rule-pick">
+          <input type="radio" name="rule_id" value="${NO_LAW_CHOICE}"${noLawChecked ? " checked" : ""} />
+          <span class="pile-rule-copy">
+            <strong class="pile-rule-title">My state is not in this list</strong>
+            <span class="pile-rule-meta">Go on with no law. You set each due date by hand.</span>
+          </span>
+        </label>
+        <p class="pile-rule-law">Townlight will not count due dates. Each request says "No due date yet" until you set a date.</p>
+      </div>`;
   return `<section class="pile-setup" aria-labelledby="pile-setup-title">
     <p class="eyebrow">First step</p>
     <h2 id="pile-setup-title">Choose your state's law</h2>
@@ -416,10 +503,36 @@ export function renderSetup(opts: any): string {
       <fieldset class="pile-rule-list">
         <legend class="sr-only">State records law</legend>
         ${cards}
+        ${noLawCard}
       </fieldset>
-      <button type="submit" class="pile-btn pile-btn-primary">Save law</button>
+      <button type="submit" class="pile-btn pile-btn-primary">Save choice</button>
     </form>
   </section>`;
+}
+
+export function renderOriginal(original: any): string {
+  if (!original) return "";
+  if (original.loading) {
+    return `<p class="pile-note" role="status">Opening the original…</p>`;
+  }
+  if (original.error) {
+    return `<p class="pile-notice is-error" role="alert"><span>${escapeHtml(original.error)}</span></p>`;
+  }
+  if (!original.url) return "";
+  const name = escapeHtml(original.fileName || "Original file");
+  const saveButton = `<button type="button" class="pile-btn pile-btn-small" data-pile-action="save-original">Save the original file</button>`;
+  if (original.kind === "image") {
+    return `<figure class="pile-original-figure">
+      <img class="pile-original-img" src="${escapeHtml(original.url)}" alt="Original scan: ${name}" />
+      <figcaption>${name} — shown as a picture. Nothing in the file can run.</figcaption>
+    </figure>
+    ${saveButton}`;
+  }
+  return `<div class="pile-original-file">
+    <p><strong>${name}</strong> is not a picture. Save it and open it in a safe viewer.</p>
+    <p class="pile-help">Nothing in the file runs in Townlight.</p>
+    ${saveButton}
+  </div>`;
 }
 
 function renderRequestDetailBody(opts: any): string {
@@ -433,17 +546,28 @@ function renderRequestDetailBody(opts: any): string {
   const skipped = Array.isArray(detail.skipped_days) ? detail.skipped_days : [];
   const rules = Array.isArray(settings?.rules) ? settings.rules : [];
   const rule = rules.find((item: any) => item?.id === settings?.rule_id) || null;
+  const hasLaw = Boolean(settings?.rule_id);
   const source = detail.source || {};
+  const sourceKind = String(source.kind || "").trim().toLowerCase();
+  const sourceLabel =
+    sourceKind === "files" || sourceKind === "file" || sourceKind === "upload"
+      ? "File"
+      : sourceKind === "mailbox"
+        ? "Mailbox"
+        : sourceKind
+          ? sourceKind.charAt(0).toUpperCase() + sourceKind.slice(1)
+          : "Source";
   const attachments = Array.isArray(source.attachment_names) ? source.attachment_names : [];
   const info = dueInfo(detail, today);
-  const dueText = detail.due_on ? `${info.text} · ${detail.due_on}` : info.text;
+  const dueText = detail.due_on ? `${info.text} · ${formatDate(detail.due_on)}` : info.text;
 
   const markCards = marks.length
     ? marks
         .map((mark: any) => {
           const confirmed = mark.state === "confirmed";
-          const evidence = mark.evidence
-            ? `<p class="pile-evidence"><strong>Evidence:</strong> ${escapeHtml(mark.evidence)}</p>`
+          const evidenceText = formatEvidence(mark.evidence);
+          const evidence = evidenceText
+            ? `<p class="pile-evidence"><strong>Evidence:</strong> ${escapeHtml(evidenceText)}</p>`
             : "";
           const actions = confirmed
             ? `<p class="pile-note">You confirmed this mark.</p>`
@@ -484,7 +608,7 @@ function renderRequestDetailBody(opts: any): string {
       <div><dt>Requester</dt><dd>${escapeHtml(detail.requester || "No name")}</dd></div>
       <div><dt>Received</dt><dd>${escapeHtml(formatReceived(detail.received_at))}${
         detail.received_guessed ? ` <span class="pile-badge pile-badge-warn">Date guessed</span>` : ""
-      }</dd></div>
+      }${detail.received_unreadable ? ` <span class="pile-badge pile-badge-warn">Received date could not be read</span>` : ""}</dd></div>
       <div><dt>Contact</dt><dd>${escapeHtml(detail.contact || "Not given")}</dd></div>
       <div><dt>Status</dt><dd>${escapeHtml(detail.status || "Open")}</dd></div>
     </dl>
@@ -502,7 +626,7 @@ function renderRequestDetailBody(opts: any): string {
       }</p>
       ${
         rule
-          ? `<p class="pile-law">Counted under ${ruleLink(rule)}${rule.days ? ` · ${escapeHtml(rule.days)}` : ""}</p>`
+          ? `<p class="pile-law">Counted under ${ruleLink(rule)}${rule.days ? ` · ${escapeHtml(formatDays(rule.days))}` : ""}</p>`
           : ""
       }
       ${
@@ -510,23 +634,28 @@ function renderRequestDetailBody(opts: any): string {
           ? `<p class="pile-explanation">${escapeHtml(detail.due_explanation)}</p>`
           : `<p class="pile-explanation">Townlight counted this date from the received date, the law, and closed days.</p>`
       }
+      ${hasLaw ? "" : `<p class="pile-note">No law is chosen. Set the due date by hand.</p>`}
       ${
         skipped.length
           ? `<div class="pile-skipped"><h4>Days skipped</h4><ul>${skipped
               .map(
                 (day: any) =>
-                  `<li><strong>${escapeHtml(day?.date || "")}</strong> ${escapeHtml(day?.why || "")}</li>`,
+                  `<li><strong>${escapeHtml(formatDate(day?.date || ""))}</strong> ${escapeHtml(day?.why || "")}</li>`,
               )
               .join("")}</ul></div>`
           : ""
       }
       ${
         detail.outside_limit_on
-          ? `<p class="pile-note">Outside limit on ${escapeHtml(detail.outside_limit_on)}.</p>`
+          ? `<p class="pile-note">Outside limit on ${escapeHtml(formatDate(detail.outside_limit_on))}.</p>`
           : ""
       }
       <div class="pile-due-actions">
-        <button type="button" class="pile-btn" data-pile-action="due-right">The date is right</button>
+        ${
+          hasLaw && detail.due_on
+            ? `<button type="button" class="pile-btn" data-pile-action="due-right">The date is right</button>`
+            : ""
+        }
         <form class="pile-due-form" data-pile-due-form novalidate>
           <label for="pile-due-date-input">Another date</label>
           <input id="pile-due-date-input" type="date" data-pile-due-input value="${escapeHtml(
@@ -548,11 +677,15 @@ function renderRequestDetailBody(opts: any): string {
     </section>
     <section class="pile-section" aria-labelledby="pile-source-heading">
       <h3 id="pile-source-heading">Where this came from</h3>
-      <p>${escapeHtml(source.kind || "Source")}${
+      <p>${escapeHtml(sourceLabel)}${
         source.name ? ` · ${escapeHtml(source.name)}` : ""
       }${source.message_id ? ` · Message ${escapeHtml(source.message_id)}` : ""}</p>
       ${attachments.length ? `<p>Attachments: ${attachments.map((name: any) => escapeHtml(name)).join(", ")}</p>` : ""}
-      ${detail.has_original ? `<p class="pile-note">The original file is saved with this request.</p>` : ""}
+      ${detail.has_original ? `<div class="pile-original-box">
+        <p class="pile-note">The original file is saved with this request. A person must read it.</p>
+        <button type="button" class="pile-btn pile-btn-small" data-pile-action="open-original">Open the original</button>
+        <div data-pile-original-host>${renderOriginal(opts.original)}</div>
+      </div>` : `<p class="pile-note">No original file is saved with this request.</p>`}
     </section>
     <div class="pile-panel-actions">
       <button type="button" class="pile-btn pile-btn-primary" data-pile-work-request="${escapeHtml(
@@ -745,6 +878,14 @@ function renderImportPreview(opts: any): string {
       `<span><strong>${Number(counts.needs_reading)}</strong> need a person to read</span>`,
     );
   }
+  if (typeof importData.mailbox_left === "number") {
+    summaryParts.push(
+      `<span><strong>${importData.mailbox_left}</strong> left in the mailbox</span>`,
+    );
+  }
+  const mailboxMessage = importData.message
+    ? `<p class="pile-import-message" role="status">${escapeHtml(importData.message)}</p>`
+    : "";
   const rowHtml = rows
     .map((row: any) => {
       const key = rowKey(row);
@@ -756,13 +897,15 @@ function renderImportPreview(opts: any): string {
       const sender = row.sender || row.contact || "Unknown sender";
       const stateLabel = problem ? "Problem" : already ? "Already here" : needsReading ? "Needs reading" : "Ready";
       const stateClass = problem ? "is-problem" : already ? "is-already" : needsReading ? "is-reading" : "is-ready";
-      const note = problem
+      const baseNote = problem
         ? row.problem || "This row has a problem."
         : already
           ? "Already in the pile."
           : needsReading
             ? "A person must read this."
             : "";
+      const rowNotice = String(row.notice || "").trim();
+      const note = rowNotice && rowNotice !== baseNote ? (baseNote ? `${baseNote} ${rowNotice}` : rowNotice) : baseNote;
       const guess = row.received_guessed ? " (guessed)" : "";
       const attachments = Array.isArray(row.attachment_names) && row.attachment_names.length
         ? `<span class="pile-sub">Attachments: ${row.attachment_names.map((name: any) => escapeHtml(name)).join(", ")}</span>`
@@ -807,6 +950,7 @@ function renderImportPreview(opts: any): string {
         <p class="pile-card-sub">${summaryParts.join(" · ")}</p>
       </div>
     </div>
+    ${mailboxMessage}
     ${columnNames.length ? `<p class="pile-columns"><strong>Column names:</strong> ${columnNames.map((name: string) => escapeHtml(name)).join(", ")}</p>` : ""}
     ${
       rows.length
@@ -863,7 +1007,7 @@ export function renderAddSection(opts: any): string {
         <p class="eyebrow">Bring requests in</p>
         <h2 id="pile-add-title">Add requests</h2>
       </div>
-      <button type="button" class="pile-btn pile-btn-quiet" data-pile-action="close-add" aria-label="Close Add requests">Close</button>
+      <button type="button" class="pile-btn" data-pile-action="close-add">Back to the list</button>
     </div>
     <p class="pile-help">Choose email files or a list, or read new messages from the mailbox. Townlight adds requests to the pile and sends nothing.</p>
     <div class="pile-add-grid">
@@ -904,19 +1048,19 @@ export function draftFromSettings(settings: any): any {
     count_only_open_weekdays: Boolean(settings?.count_only_open_weekdays),
     open_weekdays: Array.isArray(settings?.open_weekdays)
       ? settings.open_weekdays.map((day: any) => Number(day))
-      : [1, 2, 3, 4, 5],
+      : [0, 1, 2, 3, 4],
     not_kept: notKept,
   };
 }
 
 const WEEKDAYS = [
-  { value: 0, label: "Sunday" },
-  { value: 1, label: "Monday" },
-  { value: 2, label: "Tuesday" },
-  { value: 3, label: "Wednesday" },
-  { value: 4, label: "Thursday" },
-  { value: 5, label: "Friday" },
-  { value: 6, label: "Saturday" },
+  { value: 0, label: "Monday" },
+  { value: 1, label: "Tuesday" },
+  { value: 2, label: "Wednesday" },
+  { value: 3, label: "Thursday" },
+  { value: 4, label: "Friday" },
+  { value: 5, label: "Saturday" },
+  { value: 6, label: "Sunday" },
 ];
 
 export function renderSettingsSection(opts: any): string {
@@ -927,10 +1071,10 @@ export function renderSettingsSection(opts: any): string {
         <p class="eyebrow">Request pile</p>
         <h2 id="pile-settings-title" tabindex="-1">Settings</h2>
       </div>
-      <button type="button" class="pile-btn pile-btn-quiet" data-pile-action="close-settings" aria-label="Close Settings">Close</button>
+      <button type="button" class="pile-btn" data-pile-action="close-settings">Back to the list</button>
     </div>`;
   if (loading && !settings) {
-    return `<div class="pile-section-head"><div><p class="eyebrow">Request pile</p><h2 id="pile-settings-title" tabindex="-1">Settings</h2></div><button type="button" class="pile-btn pile-btn-quiet" data-pile-action="close-settings" aria-label="Close Settings">Close</button></div><div class="pile-state pile-state-inline" role="status" aria-busy="true"><span class="pile-spinner" aria-hidden="true"></span><p>Loading settings…</p></div>`;
+    return `<div class="pile-section-head"><div><p class="eyebrow">Request pile</p><h2 id="pile-settings-title" tabindex="-1">Settings</h2></div><button type="button" class="pile-btn" data-pile-action="close-settings">Back to the list</button></div><div class="pile-state pile-state-inline" role="status" aria-busy="true"><span class="pile-spinner" aria-hidden="true"></span><p>Loading settings…</p></div>`;
   }
   if (error) {
     return `${heading}<div class="pile-notice is-error" role="alert"><p>${escapeHtml(
@@ -989,14 +1133,14 @@ export function renderSettingsSection(opts: any): string {
         <legend>Which law</legend>
         <label for="pile-rule-select">Law</label>
         <select id="pile-rule-select" name="rule_id" data-pile-rule-select>
-          <option value="">Choose a law</option>
+          <option value="">No law — set due dates by hand</option>
           ${rules
             .map(
               (rule: any) =>
                 `<option value="${escapeHtml(rule.id)}" ${
                   draft.rule_id === rule.id ? "selected" : ""
                 }>${escapeHtml(
-                  `${rule.state ? `${rule.state} — ` : ""}${rule.title || rule.id} (${rule.days || "days"})`,
+                  `${rule.state ? `${rule.state} — ` : ""}${rule.title || rule.id}`,
                 )}</option>`,
             )
             .join("")}

@@ -1368,7 +1368,7 @@ pub enum RecordsAction {
 #[derive(Debug, Serialize)]
 pub struct DomainError {
     pub code: &'static str,
-    pub message: &'static str,
+    pub message: String,
     pub outcome_unknown: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub current_revision: Option<u64>,
@@ -1380,10 +1380,10 @@ impl DomainError {
     pub fn maintenance() -> Self {
         Self::new("profile-maintenance", "Profile maintenance is in progress. No Records operation was started; retry after maintenance finishes.", false)
     }
-    pub(crate) fn new(code: &'static str, message: &'static str, outcome_unknown: bool) -> Self {
+    pub(crate) fn new(code: &'static str, message: impl Into<String>, outcome_unknown: bool) -> Self {
         Self {
             code,
-            message,
+            message: message.into(),
             outcome_unknown,
             current_revision: None,
             current_response_sha256: None,
@@ -1641,7 +1641,8 @@ impl RecordsRequest {
                 };
                 if !matches!(
                     view.as_str(),
-                    "due" | "overdue" | "needs_look" | "too_vague" | "not_kept" | "repeats"
+                    "due" | "due_this_week" | "overdue" | "needs_look" | "too_vague"
+                        | "not_kept" | "repeats"
                 ) {
                     return Err(DomainError::new(
                         "invalid-input",
@@ -1727,6 +1728,36 @@ fn status_error(status: StatusCode, writing: bool) -> DomainError {
 }
 
 const DEPARTMENT_STORE_ERROR_LIMIT: usize = 4096;
+
+/// A plain error sentence from the Records service, shown to a clerk only when
+/// it is short and safe. Anything else keeps the general sentence.
+fn safe_service_detail(body: &[u8]) -> Option<String> {
+    if body.is_empty() || body.len() > DEPARTMENT_STORE_ERROR_LIMIT {
+        return None;
+    }
+    let value: Value = serde_json::from_slice(body).ok()?;
+    let detail = value.get("detail")?.as_str()?.trim();
+    if detail.is_empty() || detail.len() > 300 {
+        return None;
+    }
+    if !detail.chars().any(|c| c.is_alphabetic()) {
+        return None;
+    }
+    if detail
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '<' | '>' | '{' | '}' | '`' | '\\'))
+    {
+        return None;
+    }
+    let lower = detail.to_ascii_lowercase();
+    if ["traceback", "exception", "file \"", "sqlalchemy", "http://", "https://"]
+        .iter()
+        .any(|word| lower.contains(word))
+    {
+        return None;
+    }
+    Some(detail.to_string())
+}
 
 fn department_store_error(body: &[u8]) -> Option<DomainError> {
     if body.len() > DEPARTMENT_STORE_ERROR_LIMIT {
@@ -2025,27 +2056,8 @@ async fn send_with_header(
     if !response.status().is_success() {
         let status = response.status();
         let mut error = status_error(status, writing);
-        if status == StatusCode::CONFLICT && shared {
-            if let Ok(Some(bytes)) = response.chunk().await {
-                if bytes.len() <= 4096 {
-                    if let Ok(body) = serde_json::from_slice::<Value>(&bytes) {
-                        if body.get("code").and_then(Value::as_str)
-                            == Some("operation-outcome-unknown")
-                        {
-                            return Err(DomainError::new("operation-outcome-unknown", "The city host did not confirm the previous write. Check the authoritative records before submitting again.", true));
-                        }
-                        error.current_revision =
-                            body.get("current_revision").and_then(Value::as_u64);
-                        error.current_response_sha256 = body
-                            .get("current_response_sha256")
-                            .and_then(Value::as_str)
-                            .map(str::to_string);
-                    }
-                }
-            }
-        }
-        if status == StatusCode::SERVICE_UNAVAILABLE {
-            let mut body = Vec::new();
+        let mut body: Vec<u8> = Vec::new();
+        if status.is_client_error() || status == StatusCode::SERVICE_UNAVAILABLE {
             loop {
                 match response.chunk().await {
                     Ok(Some(chunk)) => {
@@ -2058,11 +2070,30 @@ async fn send_with_header(
                     Ok(None) | Err(_) => break,
                 }
             }
+        }
+        if status == StatusCode::CONFLICT && shared && !body.is_empty() {
+            if let Ok(value) = serde_json::from_slice::<Value>(&body) {
+                if value.get("code").and_then(Value::as_str) == Some("operation-outcome-unknown") {
+                    return Err(DomainError::new("operation-outcome-unknown", "The city host did not confirm the previous write. Check the authoritative records before submitting again.", true));
+                }
+                error.current_revision = value.get("current_revision").and_then(Value::as_u64);
+                error.current_response_sha256 = value
+                    .get("current_response_sha256")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+            }
+        }
+        if status == StatusCode::SERVICE_UNAVAILABLE {
             if let Some(department_error) = department_store_error(&body) {
                 // The server refused before any work ran, so the pending
                 // shared operation is safe to clear and retry fresh.
                 clear_shared_operation(operation.as_ref());
                 return Err(department_error);
+            }
+        }
+        if matches!(status.as_u16(), 400 | 404 | 409 | 413 | 422) {
+            if let Some(detail) = safe_service_detail(&body) {
+                error.message = detail;
             }
         }
         if status.is_client_error()
@@ -2377,6 +2408,12 @@ mod tests {
                 None,
             ),
             (
+                serde_json::json!({"operation": "list-pile-requests", "view": "due_this_week"}),
+                Method::GET,
+                "/desktop/v1/request-pile/requests?view=due_this_week&offset=0&limit=50".into(),
+                None,
+            ),
+            (
                 serde_json::json!({"operation": "list-pile-requests"}),
                 Method::GET,
                 "/desktop/v1/request-pile/requests?view=due&offset=0&limit=50".into(),
@@ -2451,6 +2488,30 @@ mod tests {
             assert_eq!(actual_path, path, "{value}");
             assert_eq!(actual_body, body, "{value}");
         }
+    }
+
+    #[test]
+    fn service_error_detail_shows_only_safe_plain_sentences() {
+        let plain = serde_json::json!({"detail": "Enter the due date as YYYY-MM-DD, or leave it empty."});
+        assert_eq!(
+            safe_service_detail(plain.to_string().as_bytes()).as_deref(),
+            Some("Enter the due date as YYYY-MM-DD, or leave it empty.")
+        );
+        for bad in [
+            serde_json::json!({"detail": "<script>alert(1)</script>"}),
+            serde_json::json!({"detail": "Traceback (most recent call last): File \"x.py\""}),
+            serde_json::json!({"detail": "See https://example.invalid/secret"}),
+            serde_json::json!({"detail": "first line\nsecond line"}),
+            serde_json::json!({"detail": ""}),
+            serde_json::json!({"detail": 42}),
+            serde_json::json!({"other": "plain sentence"}),
+            serde_json::json!({"detail": "x".repeat(301)}),
+            serde_json::json!("plain string"),
+        ] {
+            assert!(safe_service_detail(bad.to_string().as_bytes()).is_none(), "{bad}");
+        }
+        assert!(safe_service_detail(b"not json").is_none());
+        assert!(safe_service_detail(b"").is_none());
     }
 
     #[test]

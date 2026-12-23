@@ -29,6 +29,7 @@ test('Inspections return to Records refreshes the canonical attached copy',async
  const nav=page.getByRole('navigation',{name:'Primary'});
  await expect(nav).toBeVisible();
  await nav.getByRole('button',{name:/Records Requests/}).click();
+ await page.getByRole('tab',{name:'Work on one request'}).click();
  await expect(page.getByRole('heading',{name:'Fictional inspection requester',exact:true})).toBeVisible();
  await expect(page.locator('.workflow-record')).not.toContainText(sha);
  await nav.getByRole('button',{name:/Inspections/}).click();
