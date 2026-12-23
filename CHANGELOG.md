@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Add the Request pile tab to Townlight Records on Windows. It is not in Windows 1.13.0.2.
+- Add requests from email files, lists, and a mailbox that Townlight reads only.
+- Count due dates under the Colorado and Massachusetts records laws, with closed days and after-hours settings.
+- Suggest repeat requests, too-vague requests, and requests for records the town does not keep. A person decides each one.
+- The request pile sends nothing, answers nothing, closes nothing, deletes nothing, and uses no AI.
+
 ## Windows 1.13.0.2 public beta
 
 - Repair release. If the PostgreSQL database cannot be opened for Utilities, Library or Elections, that department now says that it is unavailable and does not open its older local file, so new records are not split between two places.

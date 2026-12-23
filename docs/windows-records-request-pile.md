@@ -1,0 +1,338 @@
+# Townlight Records request pile
+
+**Coming in the next Windows release. Not in 1.13.0.2.**
+
+The request pile puts many open-records requests in one list. It shows what is due first, what repeats, and what needs a person to look at. Many requests arrive at once. Some come from people. Some come from automated tools. The pile handles both.
+
+Open **Records Requests**, then choose the **Request pile** tab. Townlight suggests. You decide.
+
+## What it is for
+
+- Put many requests in one list.
+- Count a due date for each request and list what is due first.
+- Suggest requests that belong together.
+- Suggest marks for requests that are too vague, ask for records the town does not keep, or need a person to read.
+
+The pile reads requests from email files, a list, or a mailbox. It uses no AI model. The same input gives the same result.
+
+## First visit and the state law
+
+On your first visit, the page says **Choose your state's law**. Pick the law your town follows:
+
+- **Colorado Open Records Act** — Colorado, 3 working days. Law: C.R.S. 24-72-203(3)(b). The note says "The law presumes three working days is reasonable."
+- **Massachusetts public records** — Massachusetts, 10 business days. Law: M.G.L. c. 66 s. 10. The note says "A Saturday request counts on the next business day."
+- **My state is not in this list** — "Go on with no law. You set each due date by hand." Townlight will not count due dates. Each request says "No due date yet" until you set a date.
+
+Choose one card, then choose **Save choice**. Each law card links to the law text.
+
+Until you save a choice, the **Add requests** button is disabled. Its hint says "Choose your state's law first."
+
+You can change the law later in **Settings**.
+
+## Add requests
+
+Choose **Add requests**. The page heading is **Add requests**. The help line says "Choose email files or a list, or read new messages from the mailbox. Townlight adds requests to the pile and sends nothing."
+
+Choose **Back to the list** to return to the request list.
+
+### Choose files
+
+The **Choose files** box says: "Email messages (.eml), lists (.csv, .xlsx), text (.txt), pictures (.png, .jpg, .tif), or PDF (.pdf). You can choose several at once."
+
+- `.eml` is a saved email message. Save emails from your mail program as `.eml` files and add them here.
+- `.csv` and `.xlsx` are list files.
+- `.txt` is plain text. Pictures are `.png`, `.jpg`, and `.tif`. PDF files are `.pdf`.
+
+Townlight reads at most **200 files or 24 MB at a time**. Each go has its own preview.
+
+- One file over 24 MB is left out. The screen says: "<file> is over 24 MB and was left out. Townlight reads at most 24 MB for one file."
+- If you choose more than 200 files, or more than 24 MB in all, the screen says: "You chose N files (X MB). Townlight reads at most 200 files or 24 MB at a time. It will do this in N goes, each with its own preview."
+- Choose **Read the first N files (go 1 of 2)** to start the first go. Later buttons say **Read the next N files**.
+- After you add or discard a preview, Townlight starts the next go.
+
+While Townlight reads, it says "Reading file 1 of N…" and then "Reading requests…".
+
+### Read the mailbox
+
+The **Read the mailbox** box says: "Townlight reads new messages only. It never moves, marks, answers, or deletes mail."
+
+If a mailbox login is saved, the box shows it: "Mailbox: <username> on <host> (<folder>)". If none is saved, it says "No mailbox login is set up yet. Open Settings to add it."
+
+Choose **Read the mailbox**. Townlight reads new messages only.
+
+To set up the mailbox, open **Settings** and find **Mailbox login**.
+
+- Fill in **Mail server host**, **Port**, **Username**, **Folder**, and **Password**. The default port is 993. The default folder is INBOX.
+- Choose **Save mailbox login**.
+- Microsoft 365 does not allow a password login for this. Google needs an app password. You can also save the emails as `.eml` files and add them here.
+- If you change the mail server, port, or username, enter the password again before you save.
+- Leave the password blank to keep the saved password. This works only when the mail server, port, and username are the same.
+- Townlight never shows the saved password.
+- Choose **Forget login** to forget the login only. The message says "Mailbox login forgotten. No mail was changed."
+
+The status line shows the saved login, the last read time, and the last problem. It says "Mailbox login is saved." or "No mailbox login is saved." When it has not read yet, it says "Not read yet."
+
+### The preview
+
+The preview shows **Preview: <name>**. Under the heading, it shows the counts:
+
+- rows read
+- ready
+- with a problem
+- already here
+- need a person to read (when there are any)
+- left in the mailbox (for a mailbox read)
+
+For a list file, the preview shows **Column names:** and the columns it found.
+
+The help line says "Tick the rows to add. Clear a row to leave it out." Each row has a state:
+
+- **Ready** — the row can be added. The box is ticked.
+- **Problem** — the row cannot be added. The Note column says why, such as "This row has a problem."
+- **Already here** — the row cannot be added. The Note column says "Already in the pile."
+- **Needs reading** — the row can be added. The Note column says "A person must read this." The request then has the mark **A person must read this**.
+
+A row with attachments lists them under the request text.
+
+Use **Previous** and **Next** to move through the preview rows. The pager says "Rows X–Y of Z".
+
+The main button says **Add N requests**. The number changes as you tick rows. Choose it to add the ticked rows to the pile. Townlight then says:
+
+- "Added N requests."
+- "N left out." when you cleared rows.
+- "N already here." when some rows were already in the pile.
+- "N had a problem." when some rows had a problem.
+- "Townlight suggested N piles and N marks." when it made suggestions.
+- "No message was sent."
+
+Choose **Discard preview** to drop the preview. The message says "Import discarded. Nothing was added."
+
+If no rows were found, the preview says "No requests were found. Check that the files have a list of requests or email messages."
+
+## The list
+
+The top of the list has four count tiles. Each tile is also a button. Choose a tile to show that list.
+
+- **Open** — all open requests.
+- **Overdue** — past the due date.
+- **Due this week** — due today to Sunday.
+- **Needs a look** — needs a check. This includes a mark "A person must read this", a guessed or unreadable received date, or no name.
+
+Below the tiles are four filter buttons:
+
+- **Due first** — all open requests. The earliest due date is first. Requests with no due date are last.
+- **Repeats** — requests that Townlight put in a pile with other requests.
+- **Too vague** — requests with a **Too vague** mark.
+- **We do not keep this** — requests with a **We do not keep this** mark.
+
+Next to the filters, a note says "Townlight finds many repeats, but not all. Use search to look for more."
+
+The search box says "Search requester, number, or text". Type in it, or choose **Search**. Choose **Clear search** to clear it.
+
+The table has these columns:
+
+- **Due** — "Overdue", "N days late", "Due today", "N days left", "No due date yet", or "Due <date>". The counted date is shown under the words.
+- **Number** — the request number. Choose it to open the request.
+- **Requester** — the person's name, or "No name". "Received date guessed" appears if the received date was guessed.
+- **Request** — the start of the request text, or "No text".
+- **Pile** — **Pile of N**, with **Same request** or **Same subject** (or the pile name). Choose it to open the pile. A dash shows when the request is not in a pile.
+- **Marks** — the mark badges. A confirmed mark says "(confirmed)". A dash shows when there is no mark.
+
+Choose a row to open the request. The number under a checked request says "Date checked".
+
+Use **Previous** and **Next** to move through the pages. The pager says "Page X of Y". The heading says "Showing X–Y of Z".
+
+If the list is empty, the screen says one of these:
+
+- "No requests yet" — "Add requests from email files or a list to start the pile."
+- "No requests match your search" — "Try another name, number, or word, or clear the search."
+- "No requests in this view" — "Choose Due first to see all open requests, or add requests."
+
+A note says "Townlight suggests marks and piles. A person decides each one."
+
+## Due dates
+
+Townlight counts a due date from the date the request arrived and the law you chose. The request shows the law, the day count, and a sentence that explains the count. The sentence names the received day, Day 1, any skipped days, and the counted date.
+
+### Colorado Open Records Act
+
+- **3 working days** (C.R.S. 24-72-203(3)(b)). The law presumes three working days is reasonable.
+- Day 1 is the first working day after the receipt date (C.R.S. 2-4-108(1)).
+- The law allows an extension of at most 7 working days, only for listed reasons, with a written finding inside the 3 days. The request pile does not make an extension. If you extend, set the date with **Another date**.
+
+### Massachusetts public records
+
+- **10 business days** (M.G.L. c. 66 s. 10; 950 CMR 32.03(3), 32.06(2)).
+- Day 1 is the first business day after the receipt date.
+- A request that arrives on a Saturday, Sunday, legal holiday, or a day the office is unexpectedly closed is received on the next business day.
+- The law has an outside limit of 25 business days when the town answers in writing within 10 days. After that, the limit moves only by agreement or a supervisor's extension. When this applies, the request shows "Outside limit on <date>."
+
+### Closed days, holidays, and other settings
+
+Legal holidays come from C.R.S. 24-11-101 (Colorado) and M.G.L. c. 4 s. 7 cl. 18 (Massachusetts). A holiday that falls on a Sunday moves to Monday. Neither text moves a holiday that falls on a Saturday.
+
+You can change three things in **Settings**:
+
+- **Closed days** — "Add days the office is closed, one YYYY-MM-DD date per line." Townlight skips these days when it counts. Each skipped day shows on the request under **Days skipped**, with the reason.
+- **After-hours time** — "Requests after this local time count as received on the next working day. Leave empty for none." Enter a time as HH:MM, such as 17:00.
+- **Only open weekdays** — "Skip weekdays on which the office is never open when counting days." Tick the weekdays the office is open, Monday to Sunday.
+
+When the law is silent, Townlight counts the earlier date. The after-hours time and only-open-weekdays settings can make the date later.
+
+### A person checks each date
+
+The due date says **Counted by Townlight** until a person checks it. On the request:
+
+- Choose **The date is right** to accept the counted date. The message says "The counted date is saved as checked by a person." The badge changes to **Checked by a person**. The list shows "Date checked".
+- Choose **Another date**, pick a date, then choose **Use another date**. The message says "Saved your date for this request."
+
+When you save new settings, the screen says "Settings saved. Townlight counted due dates again and refreshed the suggestions." Townlight counts again every due date that no person has reviewed. It also refreshes the marks nobody has decided.
+
+If no law is chosen, the request says "No law is chosen. Set the due date by hand." and "No due date yet". For another state, choose **My state is not in this list** on first visit, or **No law — set due dates by hand** in **Settings**. Then set each date by hand.
+
+The law can change. The town checks the rule. Each law card shows the law text and the date it was checked.
+
+## Repeats and piles
+
+Townlight suggests requests that belong together. It uses two labels, and never mixes them:
+
+- **Same request** — "The same records, the same thing, the same period. One search answers all of them."
+- **Same subject** — "The same thing, but a different ask or period."
+
+Joining two different requests by mistake can give someone a wrong answer. When in doubt, Townlight does not join them.
+
+Open a pile by choosing **Pile of N** in the list, or a pile in the request details. The pile panel shows:
+
+- the heading **Same request** or **Same subject** (or the pile name)
+- the help text for that label
+- a note: "Townlight suggests these requests belong together. You decide."
+- each request in the pile, with its number, requester, due words, request text, and a **Why:** line
+
+To decide:
+
+- Tick **Take out** next to a request to leave it out of the pile.
+- Choose **Yes, keep together** to keep the pile. The message says "Pile kept together." The note says "You said these requests belong together."
+- Choose **No, separate** to say the requests are separate. The message says "Pile separated. These requests stay in the list." The note says "You said these requests are separate."
+
+A separate pile leaves the list. The requests stay in the request list.
+
+A kept pile can get new requests later. The panel says "Townlight may suggest new requests for this pile later. You decide each one." When it finds some, it shows "N new requests may belong here" (or "1 new request may belong here") and "Townlight found new requests that may fit this pile. Decide only these." Tick **Take out** to leave one out, then choose **Yes, add them** or **No**.
+
+- **Yes, add them** — "New requests added to this pile."
+- **No** — "New requests were not added."
+
+Dismissed piles leave the lists. They stay in the audit log.
+
+## Marks and "Records we do not keep"
+
+Townlight can put three marks on a request:
+
+- **Too vague** — the request names no record, thing, or period that a clerk can search.
+- **We do not keep this** — the ask matches the town's own list of records it does not keep. The town writes that list, with who does keep them.
+- **A person must read this** — a scan, or a file with no readable text.
+
+Open a request to see its marks. Each mark shows "Townlight suggests" or "You confirmed this", a reason, and an **Evidence:** line when there is evidence.
+
+- Choose **Yes** to confirm a mark. The message says "Mark confirmed. It stays on this request."
+- Choose **No, it is fine** to dismiss a mark. The message says "Mark dismissed. It left the list."
+
+Dismissed marks leave the lists. They stay in the audit log.
+
+The town writes the **Records we do not keep** list in **Settings**. For each record, fill in:
+
+- **Record name**
+- **Words in a request** — separate words with commas
+- **Who keeps it**
+
+Choose **Add a record we do not keep** to add a row. Choose **Remove** to remove a row. Choose **Save settings** to save the list.
+
+Townlight cannot know that a record does not exist. Only a search shows that.
+
+## Work on one request
+
+Choose a row or a request number in the list. The request panel opens. It shows:
+
+- **Number**, **Requester**, **Received**, **Contact**, and **Status**
+- **Request text**. The help line says "Text from the requester is shown as plain words. Townlight never follows links or runs it."
+- **Due date**, with the law, the count, the explanation, and **Days skipped**
+- **Marks**
+- **Piles**
+- **Where this came from**, with the source, any attachments, and the original file
+
+If the received date was guessed, the panel shows **Date guessed**. If the date could not be read, it shows **Received date could not be read**.
+
+If an original file is saved, the panel says "The original file is saved with this request. A person must read it." Choose **Open the original**.
+
+- A picture is shown as a picture. The caption says "<name> — shown as a picture. Nothing in the file can run."
+- Other files are not shown. The panel says the file "is not a picture. Save it and open it in a safe viewer." and "Nothing in the file runs in Townlight."
+- Choose **Save the original file** to save it.
+
+Choose **Work on this request** to switch to the **Work on one request** tab in Records. That tab opens the same request for Records work. If it cannot open, the screen says "This request could not be opened. Try again."
+
+Choose **Close**, or press Escape, to close the panel.
+
+## Two clerks at the same time
+
+Two clerks can use the pile at the same time. If someone else saved a change first, the screen keeps your typing or choices and asks you to reload. It does not overwrite the other person's work.
+
+- **Request changed:** "This request was changed by someone else. Your date is kept. Reload the request to see the new version, then try again." Choose **Reload request**. The screen says "Request reloaded. Your typing is kept."
+- **Pile changed:** "This pile was changed by someone else. Your choices are kept. Reload the pile to see the new version, then try again." Choose **Reload pile**. The screen says "Pile reloaded. Your choices are kept."
+- **Settings changed:** the screen keeps your values and shows the saved settings for the other fields. It says "Settings were changed by someone else. Your changes are kept. Other fields now show the saved settings. Check them, then save again." If both of you changed the same field, it names both values, marked "yours" and "saved now". Check them, then choose **Save settings** again. If the screen cannot merge, choose **Reload settings**. The screen says "Settings reloaded. Your typing is kept. Save again to apply it."
+- **Law choice changed:** "Settings were changed by someone else. Your choice is kept. Check the other settings and save again." Choose **Save choice again**.
+- **Mailbox login changed:** "The mailbox login was changed by someone else. Your typing is kept. Check the fields and try again."
+- **Preview changed:** "This import changed by someone else. Reload and try again." or "This import was changed by someone else. Reload the preview and try again." Reload the preview, then try again.
+
+## What it does not do
+
+- **It sends nothing.** An import creates no message and no notification. The result says "No message was sent."
+- **It answers nothing.** It does not draft a response.
+- **It closes nothing.** The request status never changes by itself.
+- **It deletes nothing.** **Discard preview** drops the preview only.
+- **It does not change the mailbox.** It never moves, marks, answers, or deletes mail.
+- **It uses no AI.** The same input always gives the same result. It treats request text as plain words. It never follows links or runs text from a request.
+- **It does not find all repeats.** It can miss many repeats. It can put a wrong request in a pile. Look at each pile, and use search to look for more.
+- **It cannot know that a record does not exist.** Only a search shows that.
+- **The law can change.** The town checks the rule. If the law changes, or your town is in another state, set the dates by hand.
+- **Other states:** set the dates by hand. Choose **My state is not in this list** or **No law — set due dates by hand**.
+- It does not approve a group of requests, reuse released records, or publish a public website.
+
+## If something goes wrong
+
+The screen can show a short sentence from the Townlight Records service. Read it and follow it. If the screen shows a **Try again** button, choose it.
+
+| What the screen says | What to do |
+|---|---|
+| "You do not have permission to use the request pile. Ask a Townlight administrator for Records staff access." | Ask a Townlight administrator for Records staff access. |
+| "Requests could not be loaded" or "The request pile did not answer." | Choose **Try again**. |
+| "Counts could not be loaded." or "Counts could not be updated. Showing the last known numbers." | Choose **Try again**. The numbers may be old until they load. |
+| "Some settings could not be loaded. The list still works, but due dates and new imports may not be correct." | Choose **Try again**. Check due dates and new imports after the settings load. |
+| "No laws are available yet. Ask a Townlight administrator to check that the Records service is running." | Ask a Townlight administrator to check the Records service. |
+| "Choose one law to continue, or choose "My state is not in this list"." | Pick one law card, then choose **Save choice**. |
+| "Choose your state's law before adding requests." (hint: "Choose your state's law first.") | Save a law choice first. |
+| "That file or request is too large. Choose a smaller file or fewer files at once." | Choose a smaller file, or fewer files at once. |
+| "<file> is over 24 MB and was left out. Townlight reads at most 24 MB for one file." | Choose a smaller file. |
+| "Townlight could not confirm the result. Reload before trying again." | Reload the page or the item, then try the step again. |
+| "Townlight could not complete that step. Try again." | Choose **Try again**. |
+| "Choose a date first." | Pick a date for **Another date**, then choose **Use another date**. |
+| "Closed days must be dates like 2026-12-25, one per line." | Enter each closed day as YYYY-MM-DD, one on each line. |
+| "After-hours time must be HH:MM, such as 17:00, or empty for none." | Enter a time like 17:00, or clear the box. |
+| "Choose at least one open weekday." | Tick at least one weekday. |
+| "Each record we do not keep needs a record name." | Fill in **Record name**, or remove the row. |
+| "The original file could not be read." | Choose **Open the original** again. If it still fails, ask a Townlight administrator to check the saved file. |
+| "This computer cannot read files safely. Use the Windows app on a secure connection." | Use the Windows app on a secure connection. |
+| "No mailbox login is set up yet. Open Settings to add it." | Open **Settings** and add the mailbox login. |
+| "Enter the mail server host." / "Enter a port number from 1 to 65535." / "Enter the mailbox username." / "Enter the mailbox password." | Fill in the named field. |
+| "Enter the password again because the mail server, port, or username changed." | Type the password again, then choose **Save mailbox login**. |
+| "This request could not be opened. Try again." | Choose **Work on this request** again. |
+| "This request could not be loaded" or "The request did not answer." / "This pile could not be loaded" or "The pile did not answer." | Choose **Try again**. |
+| "This request was changed by someone else. Your date is kept. Reload the request to see the new version, then try again." | Choose **Reload request**, then try again. |
+| "This pile was changed by someone else. Your choices are kept. Reload the pile to see the new version, then try again." | Choose **Reload pile**, then try again. |
+| A note says settings were changed by someone else, and names each field both people changed, with your value and the saved value. Your values stay in the form. | Check the fields, then choose **Save settings** again. |
+| "Settings were changed by someone else. Your changes are kept. Other fields now show the saved settings. Check them, then save again." | Check the fields, then choose **Save settings** again. |
+| "These settings were changed by someone else. Your typing is kept. Reload settings to see the new version, then save again." | Choose **Reload settings**, then save again. |
+| "The mailbox login was changed by someone else. Your typing is kept. Check the fields and try again." | Check the fields, then choose **Save mailbox login** again. |
+| "This import changed by someone else. Reload and try again." or "This import was changed by someone else. Reload the preview and try again." | Reload the preview, then try again. |
+| "No requests were found. Check that the files have a list of requests or email messages." | Check the file. It needs a list of requests or email messages. |
+| "This row has a problem." | Clear the tick on that row, or fix the file and add it again. |
+| "Already in the pile." | Nothing to do. The request is already in the list. |
+| "A person must read this." | Open the request and read the original file. |

@@ -10,6 +10,10 @@ Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh
 
 [Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/Townlight-Windows-x64-1.13.0.2.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md) · [Department workflow guide](docs/windows-utilities-library-elections.md)
 
+## In development
+
+The Request pile tab for Townlight Records is in development. It is not in Windows 1.13.0.2. See the [request pile guide](docs/windows-records-request-pile.md).
+
 ## Windows 1.11.0.1 · Previous Utilities, Library, and Elections release
 
 Windows 1.11.0.1 was the signed public beta that introduced Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows. See its [release and installed acceptance](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.11.0.1).

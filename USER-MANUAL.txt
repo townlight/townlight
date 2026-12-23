@@ -126,6 +126,12 @@ Keep originals and derivatives separate. Review the intended audience before exp
 
 Drafting, review, approval, attachment, export, fulfillment and publication are separate operations. A Townlight workpaper does not itself adopt law, issue a permit, impose a fine or release a records response. The responsible staff member records the applicable decision.
 
+### Request pile (next Windows release)
+
+Coming in the next Windows release. Not in 1.13.0.2.
+
+Townlight Records adds a **Request pile** tab. It puts many records requests in one list, counts due dates, and suggests repeats and marks for a person to decide. Read the [request pile guide](docs/windows-records-request-pile.md) for the buttons, due dates, and limits.
+
 ## Connected workflows
 
 ### Utilities replies to the original 311 case
@@ -483,6 +489,7 @@ When an organization ends testing, it controls retention/export and removes acce
 - **MCP** — [MCP and automation boundary](https://townlight.github.io/manuals/suite.html#mcp-and-automation-boundary).
 - **Originals and provenance** — [Security and permissions](https://townlight.github.io/manuals/suite.html#security-and-permissions).
 - **Recovery** — [Backup recovery and maintenance](https://townlight.github.io/manuals/suite.html#backup-recovery-and-maintenance).
+- **Request pile** — [Daily workflow](https://townlight.github.io/manuals/suite.html#daily-workflow).
 - **Staff procedures** — [Daily workflow](https://townlight.github.io/manuals/suite.html#daily-workflow).
 - **Station configuration** — [Configuration and administration](https://townlight.github.io/manuals/suite.html#configuration-and-administration).
 - **Technical stack** — [Technical specifications](https://townlight.github.io/manuals/suite.html#technical-specifications).
