@@ -10,8 +10,8 @@ Scott removed OIDC migration from the November 2026 cleanup and instructed that 
 
 ## Townlight worker routing
 
-- Use DeepSeek V4.1 Flash 1214 through Ollama as the implementation worker for Townlight code, tests, and substantial documentation edits. For coding, set `think: "high"` for direct Ollama calls, or `model_reasoning_effort="high"` in the existing DeepSeek Codex integration. Use `low` for monitoring and routine checks and reserve `max` for particularly difficult assignments. Keep assignments bounded and follow the authorized data-sharing scope.
-- Codex coordinates, plans, makes architecture decisions, handles authorized administrative work, and audits diffs and evidence. Codex may write implementation code only after it has inspected three failed DeepSeek attempts on the same problem. If DeepSeek is unavailable or cannot receive the material, report the blocker and get Scott's approval before assigning the work to an OpenAI worker. Never silently fall back.
+- This project sets no fixed model for any job. The lead session decides how to do the work. If Scott names a model, use that model.
+- When you use DeepSeek, use V4.1 Flash 1214 through Ollama. Keep assignments bounded and follow the authorized data-sharing scope. Never silently fall back to another model.
 
 ## CHECK TESTS TWICE RULE (Scott, Dec 10 2026) - every project, every agent, every time
 
