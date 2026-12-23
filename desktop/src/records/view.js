@@ -372,6 +372,15 @@ function renderRecordsWorkflow() {
     </section>
   `;
 }
-return { renderRecordsNotificationOutbox, renderRecordsTimeline, renderRecordsPublicStatusEvents, renderRecordsMessages, renderRecordsDocuments, renderRecordsSearchSessions, renderRecordsReleasePackages, renderRecordsExemptionDecisions, renderRecordsWorkflow };
+function renderRecordsTabs(active) {
+  const tab = active === "work" ? "work" : "pile";
+  return `
+    <div class="pile-tabs" role="tablist" aria-label="Records views">
+      <button type="button" role="tab" id="records-tab-pile" aria-controls="records-panel-pile" aria-selected="${tab === "pile"}" tabindex="${tab === "pile" ? 0 : -1}" data-records-tab="pile">Request pile</button>
+      <button type="button" role="tab" id="records-tab-work" aria-controls="records-panel-work" aria-selected="${tab === "work"}" tabindex="${tab === "work" ? 0 : -1}" data-records-tab="work">Work on one request</button>
+    </div>
+  `;
+}
+return { renderRecordsNotificationOutbox, renderRecordsTimeline, renderRecordsPublicStatusEvents, renderRecordsMessages, renderRecordsDocuments, renderRecordsSearchSessions, renderRecordsReleasePackages, renderRecordsExemptionDecisions, renderRecordsWorkflow, renderRecordsTabs };
 }
 

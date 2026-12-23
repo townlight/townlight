@@ -1209,6 +1209,114 @@ pub enum RecordsRequest {
         action: RecordsAction,
         payload: Value,
     },
+    GetPileSettings {},
+    SavePileSettings {
+        #[serde(default)]
+        rule_id: Option<String>,
+        #[serde(default)]
+        after_hours_cutoff: Option<String>,
+        count_only_open_weekdays: bool,
+        open_weekdays: Vec<u8>,
+        closed_dates: Vec<String>,
+        not_kept: Vec<PileNotKept>,
+        version: u64,
+    },
+    SavePileMailbox {
+        host: String,
+        port: u16,
+        username: String,
+        folder: String,
+        password: Option<String>,
+    },
+    ForgetPileMailbox {},
+    CreatePileImport {
+        files: Vec<PileImportFile>,
+        #[serde(default)]
+        mapping: Option<Value>,
+    },
+    CreatePileMailboxImport {},
+    GetPileImport {
+        id: Uuid,
+        #[serde(default)]
+        offset: u32,
+        #[serde(default = "default_pile_limit")]
+        limit: u32,
+    },
+    AddPileImport {
+        id: Uuid,
+        #[serde(default)]
+        leave_out: Vec<String>,
+    },
+    DiscardPileImport {
+        id: Uuid,
+    },
+    ListPileRequests {
+        #[serde(default = "default_pile_view")]
+        view: String,
+        #[serde(default)]
+        search: String,
+        #[serde(default)]
+        offset: u32,
+        #[serde(default = "default_pile_limit")]
+        limit: u32,
+    },
+    GetPileRequest {
+        id: Uuid,
+    },
+    GetPileRequestOriginal {
+        id: Uuid,
+    },
+    SetPileDueDate {
+        #[serde(default)]
+        due_on: Option<String>,
+        id: Uuid,
+        version: u64,
+    },
+    GetPile {
+        id: Uuid,
+    },
+    DecidePile {
+        decision: PileDecision,
+        id: Uuid,
+        #[serde(default)]
+        remove: Vec<Uuid>,
+        version: u64,
+    },
+    DecidePileMark {
+        decision: PileDecision,
+        id: Uuid,
+    },
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PileNotKept {
+    label: String,
+    phrases: Vec<String>,
+    kept_by: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PileImportFile {
+    file_name: String,
+    sha256: String,
+    content_base64: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PileDecision {
+    Confirm,
+    Dismiss,
+}
+
+fn default_pile_limit() -> u32 {
+    50
+}
+
+fn default_pile_view() -> String {
+    "due".into()
 }
 
 #[derive(Deserialize, Serialize)]
@@ -1447,6 +1555,161 @@ impl RecordsRequest {
                 format!("/desktop/v1/requests/{request_id}/actions"),
                 Some(serde_json::json!({"action": action, "payload": payload})),
             ),
+            Self::GetPileSettings {} => (
+                Method::GET,
+                "/desktop/v1/request-pile/settings".into(),
+                None,
+            ),
+            Self::SavePileSettings {
+                rule_id,
+                after_hours_cutoff,
+                count_only_open_weekdays,
+                open_weekdays,
+                closed_dates,
+                not_kept,
+                version,
+            } => (
+                Method::PUT,
+                "/desktop/v1/request-pile/settings".into(),
+                Some(serde_json::json!({
+                    "rule_id": rule_id,
+                    "after_hours_cutoff": after_hours_cutoff,
+                    "count_only_open_weekdays": count_only_open_weekdays,
+                    "open_weekdays": open_weekdays,
+                    "closed_dates": closed_dates,
+                    "not_kept": not_kept,
+                    "version": version,
+                })),
+            ),
+            Self::SavePileMailbox {
+                host,
+                port,
+                username,
+                folder,
+                password,
+            } => (
+                Method::PUT,
+                "/desktop/v1/request-pile/mailbox".into(),
+                Some(serde_json::json!({
+                    "host": host,
+                    "port": port,
+                    "username": username,
+                    "folder": folder,
+                    "password": password,
+                })),
+            ),
+            Self::ForgetPileMailbox {} => (
+                Method::DELETE,
+                "/desktop/v1/request-pile/mailbox".into(),
+                None,
+            ),
+            Self::CreatePileImport { files, mapping } => (
+                Method::POST,
+                "/desktop/v1/request-pile/imports".into(),
+                Some(serde_json::json!({"files": files, "mapping": mapping})),
+            ),
+            Self::CreatePileMailboxImport {} => (
+                Method::POST,
+                "/desktop/v1/request-pile/imports/mailbox".into(),
+                Some(serde_json::json!({})),
+            ),
+            Self::GetPileImport { id, offset, limit } => (
+                Method::GET,
+                format!("/desktop/v1/request-pile/imports/{id}?offset={offset}&limit={limit}"),
+                None,
+            ),
+            Self::AddPileImport { id, leave_out } => (
+                Method::POST,
+                format!("/desktop/v1/request-pile/imports/{id}/add"),
+                Some(serde_json::json!({"leave_out": leave_out})),
+            ),
+            Self::DiscardPileImport { id } => (
+                Method::POST,
+                format!("/desktop/v1/request-pile/imports/{id}/discard"),
+                None,
+            ),
+            Self::ListPileRequests {
+                view,
+                search,
+                offset,
+                limit,
+            } => {
+                let view = if view.trim().is_empty() {
+                    "due".to_string()
+                } else {
+                    view
+                };
+                if !matches!(
+                    view.as_str(),
+                    "due" | "overdue" | "needs_look" | "too_vague" | "not_kept" | "repeats"
+                ) {
+                    return Err(DomainError::new(
+                        "invalid-input",
+                        "The request pile filter is not valid.",
+                        false,
+                    ));
+                }
+                let mut url = reqwest::Url::parse("http://localhost")
+                    .map_err(|_| DomainError::transport(false))?;
+                {
+                    let mut pairs = url.query_pairs_mut();
+                    pairs.append_pair("view", &view);
+                    if !search.is_empty() {
+                        pairs.append_pair("search", &search);
+                    }
+                    pairs.append_pair("offset", &offset.to_string());
+                    pairs.append_pair("limit", &limit.min(100).to_string());
+                }
+                let query = url.query().unwrap_or("").to_string();
+                (
+                    Method::GET,
+                    format!("/desktop/v1/request-pile/requests?{query}"),
+                    None,
+                )
+            }
+            Self::GetPileRequest { id } => (
+                Method::GET,
+                format!("/desktop/v1/request-pile/requests/{id}"),
+                None,
+            ),
+            Self::GetPileRequestOriginal { id } => (
+                Method::GET,
+                format!("/desktop/v1/request-pile/requests/{id}/original"),
+                None,
+            ),
+            Self::SetPileDueDate {
+                id,
+                due_on,
+                version,
+            } => (
+                Method::POST,
+                format!("/desktop/v1/request-pile/requests/{id}/due-date"),
+                Some(serde_json::json!({"due_on": due_on, "version": version})),
+            ),
+            Self::GetPile { id } => (
+                Method::GET,
+                format!("/desktop/v1/request-pile/piles/{id}"),
+                None,
+            ),
+            Self::DecidePile {
+                id,
+                decision,
+                remove,
+                version,
+            } => (
+                Method::POST,
+                format!("/desktop/v1/request-pile/piles/{id}/decide"),
+                Some(serde_json::json!({
+                    "decision": decision,
+                    "remove": remove,
+                    "version": version,
+                })),
+            ),
+            Self::DecidePileMark { id, decision } => (
+                Method::POST,
+                format!("/desktop/v1/request-pile/marks/{id}/decide"),
+                Some(serde_json::json!({"decision": decision})),
+            ),
         })
     }
 }
@@ -1457,6 +1720,7 @@ fn status_error(status: StatusCode, writing: bool) -> DomainError {
         400 | 422 => DomainError::new("invalid-input", "Records rejected the input. Review the required fields; no change was accepted.", false),
         404 => DomainError::new("not-found", "The Records request or operation was not found. Refresh before continuing.", false),
         409 => DomainError::new("conflict", "Records reported a conflict. Refresh before continuing.", false),
+        413 => DomainError::new("too-large", "That file or request is too large. Choose a smaller file or fewer files at once.", false),
         503 => DomainError::new("not-ready", "Records is not ready or migration is not activated. Refresh after service readiness is restored.", writing),
         _ => DomainError::transport(writing),
     }
@@ -2002,5 +2266,215 @@ mod tests {
         }
         assert!(body.len() > DEPARTMENT_STORE_ERROR_LIMIT);
         assert!(department_store_error(body.as_bytes()).is_none());
+    }
+
+    #[test]
+    fn request_pile_operations_use_contract_methods_and_paths() {
+        let id = "11111111-1111-4111-8111-111111111111";
+        let row = "22222222-2222-4222-8222-222222222222";
+        let cases: Vec<(Value, Method, String, Option<Value>)> = vec![
+            (
+                serde_json::json!({"operation": "get-pile-settings"}),
+                Method::GET,
+                "/desktop/v1/request-pile/settings".into(),
+                None,
+            ),
+            (
+                serde_json::json!({
+                    "operation": "save-pile-settings",
+                    "rule_id": "co_cora",
+                    "after_hours_cutoff": "17:00",
+                    "count_only_open_weekdays": true,
+                    "open_weekdays": [1, 2, 3, 4, 5],
+                    "closed_dates": ["2027-12-24"],
+                    "not_kept": [{"label": "Police reports", "phrases": ["police report"], "kept_by": "Police Records"}],
+                    "version": 3
+                }),
+                Method::PUT,
+                "/desktop/v1/request-pile/settings".into(),
+                Some(serde_json::json!({
+                    "rule_id": "co_cora",
+                    "after_hours_cutoff": "17:00",
+                    "count_only_open_weekdays": true,
+                    "open_weekdays": [1, 2, 3, 4, 5],
+                    "closed_dates": ["2027-12-24"],
+                    "not_kept": [{"label": "Police reports", "phrases": ["police report"], "kept_by": "Police Records"}],
+                    "version": 3
+                })),
+            ),
+            (
+                serde_json::json!({
+                    "operation": "save-pile-mailbox",
+                    "host": "mail.example.invalid",
+                    "port": 993,
+                    "username": "clerk@example.invalid",
+                    "folder": "INBOX",
+                    "password": null
+                }),
+                Method::PUT,
+                "/desktop/v1/request-pile/mailbox".into(),
+                Some(serde_json::json!({
+                    "host": "mail.example.invalid",
+                    "port": 993,
+                    "username": "clerk@example.invalid",
+                    "folder": "INBOX",
+                    "password": null
+                })),
+            ),
+            (
+                serde_json::json!({"operation": "forget-pile-mailbox"}),
+                Method::DELETE,
+                "/desktop/v1/request-pile/mailbox".into(),
+                None,
+            ),
+            (
+                serde_json::json!({
+                    "operation": "create-pile-import",
+                    "files": [{"file_name": "request.eml", "sha256": "a".repeat(64), "content_base64": "U3ludGhldGlj"}],
+                    "mapping": null
+                }),
+                Method::POST,
+                "/desktop/v1/request-pile/imports".into(),
+                Some(serde_json::json!({
+                    "files": [{"file_name": "request.eml", "sha256": "a".repeat(64), "content_base64": "U3ludGhldGlj"}],
+                    "mapping": null
+                })),
+            ),
+            (
+                serde_json::json!({"operation": "create-pile-mailbox-import"}),
+                Method::POST,
+                "/desktop/v1/request-pile/imports/mailbox".into(),
+                Some(serde_json::json!({})),
+            ),
+            (
+                serde_json::json!({"operation": "get-pile-import", "id": id, "offset": 50, "limit": 50}),
+                Method::GET,
+                format!("/desktop/v1/request-pile/imports/{id}?offset=50&limit=50"),
+                None,
+            ),
+            (
+                serde_json::json!({"operation": "add-pile-import", "id": id, "leave_out": [row]}),
+                Method::POST,
+                format!("/desktop/v1/request-pile/imports/{id}/add"),
+                Some(serde_json::json!({"leave_out": [row]})),
+            ),
+            (
+                serde_json::json!({"operation": "discard-pile-import", "id": id}),
+                Method::POST,
+                format!("/desktop/v1/request-pile/imports/{id}/discard"),
+                None,
+            ),
+            (
+                serde_json::json!({
+                    "operation": "list-pile-requests",
+                    "view": "overdue",
+                    "search": "trail & park",
+                    "offset": 50,
+                    "limit": 50
+                }),
+                Method::GET,
+                "/desktop/v1/request-pile/requests?view=overdue&search=trail+%26+park&offset=50&limit=50".into(),
+                None,
+            ),
+            (
+                serde_json::json!({"operation": "list-pile-requests"}),
+                Method::GET,
+                "/desktop/v1/request-pile/requests?view=due&offset=0&limit=50".into(),
+                None,
+            ),
+            (
+                serde_json::json!({"operation": "get-pile-request", "id": id}),
+                Method::GET,
+                format!("/desktop/v1/request-pile/requests/{id}"),
+                None,
+            ),
+            (
+                serde_json::json!({"operation": "get-pile-request-original", "id": id}),
+                Method::GET,
+                format!("/desktop/v1/request-pile/requests/{id}/original"),
+                None,
+            ),
+            (
+                serde_json::json!({"operation": "set-pile-due-date", "id": id, "due_on": null, "version": 4}),
+                Method::POST,
+                format!("/desktop/v1/request-pile/requests/{id}/due-date"),
+                Some(serde_json::json!({"due_on": null, "version": 4})),
+            ),
+            (
+                serde_json::json!({"operation": "set-pile-due-date", "id": id, "due_on": "2027-09-03", "version": 4}),
+                Method::POST,
+                format!("/desktop/v1/request-pile/requests/{id}/due-date"),
+                Some(serde_json::json!({"due_on": "2027-09-03", "version": 4})),
+            ),
+            (
+                serde_json::json!({"operation": "get-pile", "id": id}),
+                Method::GET,
+                format!("/desktop/v1/request-pile/piles/{id}"),
+                None,
+            ),
+            (
+                serde_json::json!({
+                    "operation": "decide-pile",
+                    "id": id,
+                    "decision": "confirm",
+                    "remove": [row],
+                    "version": 2
+                }),
+                Method::POST,
+                format!("/desktop/v1/request-pile/piles/{id}/decide"),
+                Some(serde_json::json!({"decision": "confirm", "remove": [row], "version": 2})),
+            ),
+            (
+                serde_json::json!({
+                    "operation": "decide-pile",
+                    "id": id,
+                    "decision": "dismiss",
+                    "remove": [],
+                    "version": 2
+                }),
+                Method::POST,
+                format!("/desktop/v1/request-pile/piles/{id}/decide"),
+                Some(serde_json::json!({"decision": "dismiss", "remove": [], "version": 2})),
+            ),
+            (
+                serde_json::json!({"operation": "decide-pile-mark", "id": id, "decision": "confirm"}),
+                Method::POST,
+                format!("/desktop/v1/request-pile/marks/{id}/decide"),
+                Some(serde_json::json!({"decision": "confirm"})),
+            ),
+        ];
+        for (value, method, path, body) in cases {
+            let request: RecordsRequest = serde_json::from_value(value.clone())
+                .unwrap_or_else(|error| panic!("{value}: {error}"));
+            let (actual_method, actual_path, actual_body) = request.wire().unwrap();
+            assert_eq!(actual_method, method, "{value}");
+            assert_eq!(actual_path, path, "{value}");
+            assert_eq!(actual_body, body, "{value}");
+        }
+    }
+
+    #[test]
+    fn request_pile_rejects_bad_ids_filters_and_fields() {
+        for bad in [
+            serde_json::json!({"operation": "get-pile-request", "id": "../settings"}),
+            serde_json::json!({"operation": "get-pile-import", "id": "../admin"}),
+            serde_json::json!({"operation": "get-pile", "id": "not-a-uuid"}),
+            serde_json::json!({"operation": "list-pile-requests", "view": "everything"}),
+            serde_json::json!({"operation": "get-pile-settings", "url": "https://example.invalid"}),
+            serde_json::json!({"operation": "save-pile-mailbox", "host": "x", "port": 1, "username": "x", "folder": "INBOX", "saved_password": "leak"}),
+            serde_json::json!({"operation": "create-pile-import", "files": [{"file_name": "x", "sha256": "a", "content_base64": "eA==", "path": "C:/secret"}]}),
+            serde_json::json!({"operation": "decide-pile-mark", "id": "11111111-1111-4111-8111-111111111111", "decision": "maybe"}),
+            serde_json::json!({"operation": "set-pile-due-date", "id": "11111111-1111-4111-8111-111111111111", "due_on": null}),
+        ] {
+            let parsed = serde_json::from_value::<RecordsRequest>(bad.clone());
+            if let Ok(request) = parsed {
+                assert!(request.wire().is_err(), "{bad} must be rejected");
+            }
+        }
+        // list view validation happens in wire(), so bad view must error there.
+        let bad_view: RecordsRequest =
+            serde_json::from_value(serde_json::json!({"operation": "list-pile-requests", "view": "everything"}))
+                .unwrap();
+        assert!(bad_view.wire().is_err());
     }
 }

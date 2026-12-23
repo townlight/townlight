@@ -1,0 +1,1075 @@
+/** Pure HTML builders for the request pile. Every value from a request is escaped. */
+
+export function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export const FILTERS = [
+  { value: "due", label: "Due first" },
+  { value: "overdue", label: "Overdue" },
+  { value: "repeats", label: "Repeats" },
+  { value: "too_vague", label: "Too vague" },
+  { value: "not_kept", label: "We do not keep this" },
+  { value: "needs_look", label: "Needs a look" },
+];
+
+export function filterLabel(filter: string): string {
+  if (filter === "due_this_week") return "Due this week";
+  return FILTERS.find((item) => item.value === filter)?.label || "Due first";
+}
+
+export function serverView(filter: string): string {
+  if (filter === "due_this_week") return "due";
+  return FILTERS.some((item) => item.value === filter) ? filter : "due";
+}
+
+export function safeHref(url: unknown): string {
+  if (typeof url !== "string") return "";
+  const trimmed = url.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : "";
+}
+
+const ICON_LATE = `<svg class="pile-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 1.5 15 14H1L8 1.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 5.5v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.8" r="0.9" fill="currentColor"/></svg>`;
+const ICON_SOON = `<svg class="pile-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON_WARN_SMALL = `<svg class="pile-icon pile-icon-small" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 1.5 15 14H1L8 1.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 5.5v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+
+export function formatReceived(value: unknown): string {
+  const text = String(value ?? "").trim();
+  if (!text) return "Not given";
+  if (text.length > 10 && text[10] === "T") return `${text.slice(0, 10)} ${text.slice(11, 16)}`;
+  if (text.length > 10 && text[10] === " ") return `${text.slice(0, 10)} ${text.slice(11, 16)}`;
+  return text;
+}
+
+export function dueInfo(item: any, today?: string): { state: string; text: string } {
+  const dueState = String(item?.due_state || "");
+  if (dueState === "closed") return { state: "closed", text: "Closed" };
+  if (!item?.due_on || dueState === "none") return { state: "none", text: "No due date" };
+  let days: number | null =
+    typeof item?.days_left === "number" && Number.isFinite(item.days_left) ? item.days_left : null;
+  if (days === null && today && typeof item.due_on === "string") {
+    const due = Date.parse(`${item.due_on}T00:00:00Z`);
+    const base = Date.parse(`${today}T00:00:00Z`);
+    if (Number.isFinite(due) && Number.isFinite(base)) {
+      days = Math.round((due - base) / 86400000);
+    }
+  }
+  if (dueState === "overdue" || (days !== null && days < 0)) {
+    const late = days === null ? null : Math.abs(days);
+    const text = late === null || late === 0 ? "Overdue" : `${late} day${late === 1 ? "" : "s"} late`;
+    return { state: "overdue", text };
+  }
+  if (days === 0) return { state: "soon", text: "Due today" };
+  if (days !== null && days > 0) {
+    return {
+      state: dueState === "soon" || days <= 2 ? "soon" : "later",
+      text: `${days} day${days === 1 ? "" : "s"} left`,
+    };
+  }
+  return { state: dueState || "later", text: `Due ${item.due_on}` };
+}
+
+export function markLabel(kind: unknown): string {
+  const key = String(kind ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  if (key === "too_vague" || key === "vague") return "Too vague";
+  if (key === "not_kept" || key === "not_kept_here") return "We do not keep this";
+  if (key === "needs_reading" || key === "must_read" || key === "person_must_read")
+    return "A person must read this";
+  if (!key) return "Mark";
+  return key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, " ");
+}
+
+export function relationKind(relation: unknown): "same_subject" | "same_request" {
+  const text = String(relation ?? "")
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  return text.includes("subject") ? "same_subject" : "same_request";
+}
+
+export function relationLabel(relation: unknown): string {
+  return relationKind(relation) === "same_subject" ? "Same subject" : "Same request";
+}
+
+export function relationHelp(relation: unknown): string {
+  return relationKind(relation) === "same_subject"
+    ? "The same thing, but a different ask or period."
+    : "The same records, the same thing, the same period. One search answers all of them.";
+}
+
+export function renderNotice(notice: any): string {
+  if (!notice || !notice.message) return "";
+  const kind = ["error", "conflict", "success", "info", "warn"].includes(notice.kind)
+    ? notice.kind
+    : "info";
+  const role = kind === "success" || kind === "info" ? "status" : "alert";
+  const action =
+    notice.actionAttr && notice.actionLabel
+      ? `<button type="button" class="pile-btn pile-btn-small" ${notice.actionAttr}>${escapeHtml(notice.actionLabel)}</button>`
+      : "";
+  return `<div class="pile-notice is-${kind}" role="${role}" tabindex="-1"><p>${escapeHtml(notice.message)}</p>${action}</div>`;
+}
+
+export function renderShell(): string {
+  return `<section class="pile" data-pile-view aria-labelledby="pile-title">
+  <header class="pile-head">
+    <div class="pile-head-copy">
+      <p class="eyebrow">Townlight Records</p>
+      <h1 class="pile-title" id="pile-title">Request pile</h1>
+      <p class="pile-lead">See what is due first, what repeats, and what needs a person to look. Townlight suggests. You decide.</p>
+    </div>
+    <div class="pile-head-actions">
+      <button type="button" class="pile-btn pile-btn-primary" data-pile-action="add-requests">Add requests</button>
+      <button type="button" class="pile-btn" data-pile-action="toggle-settings" aria-expanded="false" aria-controls="pile-settings">Settings</button>
+    </div>
+  </header>
+  <div data-pile-banner></div>
+  <div data-pile-live class="sr-only" role="status" aria-live="polite"></div>
+  <div data-pile-setup></div>
+  <div class="pile-work" data-pile-work hidden>
+    <section class="pile-stats" data-pile-stats aria-label="Request counts"></section>
+    <section class="pile-filters" aria-label="Filter requests">
+      <div class="pile-filter-row" data-pile-filters role="group" aria-label="Request filters"></div>
+      <form class="pile-search" data-pile-search-form role="search">
+        <label class="sr-only" for="pile-search-input">Search requests</label>
+        <input class="pile-search-input" id="pile-search-input" type="search" data-pile-search placeholder="Search requester, number, or text" autocomplete="off" />
+        <button type="submit" class="pile-btn">Search</button>
+        <button type="button" class="pile-btn pile-btn-quiet" data-pile-action="clear-search" hidden>Clear search</button>
+      </form>
+    </section>
+    <section data-pile-list aria-live="polite"></section>
+  </div>
+  <section class="pile-inline" id="pile-add" data-pile-add hidden></section>
+  <section class="pile-inline" id="pile-settings" data-pile-settings hidden></section>
+  <div data-pile-panel-host></div>
+</section>`;
+}
+
+export function renderFilters(activeFilter: string): string {
+  return FILTERS.map(
+    (item) =>
+      `<button type="button" class="pile-filter${
+        activeFilter === item.value ? " is-active" : ""
+      }" data-pile-filter="${item.value}" aria-pressed="${activeFilter === item.value}">${escapeHtml(
+        item.label,
+      )}</button>`,
+  ).join("");
+}
+
+export function renderStats(counts: any, activeFilter: string): string {
+  const c = counts || {};
+  const definitions = [
+    { value: "due", label: "Open", hint: "all open requests" },
+    { value: "overdue", label: "Overdue", hint: "past the due date" },
+    { value: "due_this_week", label: "Due this week", hint: "today to Sunday" },
+    { value: "needs_look", label: "Needs a look", hint: "needs a check" },
+  ];
+  const values: Record<string, number> = {
+    due: Number(c.open) || 0,
+    overdue: Number(c.overdue) || 0,
+    due_this_week: Number(c.due_this_week) || 0,
+    needs_look: Number(c.needs_look) || 0,
+  };
+  return definitions
+    .map(
+      (item) => `<button type="button" class="pile-stat${
+        activeFilter === item.value ? " is-active" : ""
+      }" data-pile-stat="${item.value}" aria-label="${escapeHtml(item.label)}" aria-pressed="${
+        activeFilter === item.value
+      }">
+        <span class="pile-stat-label">${escapeHtml(item.label)}</span>
+        <span class="pile-stat-value">${values[item.value]}</span>
+        <span class="pile-stat-hint">${escapeHtml(item.hint)}</span>
+      </button>`,
+    )
+    .join("");
+}
+
+function renderDue(item: any, today?: string): string {
+  const info = dueInfo(item, today);
+  const icon = info.state === "overdue" ? ICON_LATE : info.state === "soon" ? ICON_SOON : "";
+  const cls =
+    info.state === "overdue" ? "pile-due is-late" : info.state === "soon" ? "pile-due is-soon" : "pile-due";
+  const date = item?.due_on ? `<span class="pile-sub">Due ${escapeHtml(item.due_on)}</span>` : "";
+  return `<span class="${cls}">${icon}<span class="pile-due-word">${escapeHtml(
+    info.text,
+  )}</span></span>${date}`;
+}
+
+function renderPileCell(item: any): string {
+  const piles = (Array.isArray(item?.piles) ? item.piles : []).filter(
+    (pile: any) => pile && pile.state !== "dismissed",
+  );
+  if (piles.length === 0) {
+    return `<span class="pile-muted" aria-label="Not in a pile">—</span>`;
+  }
+  const first = piles[0];
+  const size = Number(first.size) || 1;
+  const extra = piles.length > 1 ? `<span class="pile-sub">+${piles.length - 1} more</span>` : "";
+  return `<button type="button" class="pile-link pile-pile-jump" data-pile-open-pile="${escapeHtml(
+    first.id,
+  )}">Pile of ${escapeHtml(size)}</button><span class="pile-sub">${escapeHtml(
+    first.label || relationLabel(first.relation),
+  )}</span>${extra}`;
+}
+
+function renderMarksCell(item: any): string {
+  const marks = (Array.isArray(item?.marks) ? item.marks : []).filter(
+    (mark: any) => mark && mark.state !== "dismissed",
+  );
+  if (marks.length === 0) {
+    return `<span class="pile-muted" aria-label="No marks">—</span>`;
+  }
+  return `<span class="pile-mark-list">${marks
+    .map(
+      (mark: any) =>
+        `<span class="pile-badge pile-badge-mark" title="Townlight suggests">${escapeHtml(
+          markLabel(mark.kind),
+        )}${mark.state === "confirmed" ? " (confirmed)" : ""}</span>`,
+    )
+    .join("")}</span>`;
+}
+
+export function renderList(opts: any): string {
+  const { loading, error, permission, items, total, offset, limit, filter, search, today, selectedId } =
+    opts;
+  if (loading) {
+    return `<div class="pile-state" role="status" aria-busy="true"><span class="pile-spinner" aria-hidden="true"></span><h2>Loading requests…</h2><p>Getting the request pile ready.</p></div>`;
+  }
+  if (error) {
+    if (permission || error.kind === "permission") {
+      return `<div class="pile-state pile-state-error"><h2>You do not have permission</h2><p>${escapeHtml(
+        error.message ||
+          "You do not have permission to use the request pile. Ask a Townlight administrator for Records staff access.",
+      )}</p></div>`;
+    }
+    return `<div class="pile-state pile-state-error" role="alert"><h2>Requests could not be loaded</h2><p>${escapeHtml(
+      error.message || "The request pile did not answer.",
+    )}</p><button type="button" class="pile-btn" data-pile-retry="list">Try again</button></div>`;
+  }
+  const rows = Array.isArray(items) ? items : [];
+  const totalCount = Math.max(0, Number(total) || 0);
+  const query = String(search || "").trim();
+  if (rows.length === 0) {
+    const allOpenEmpty = filter === "due" && !query;
+    const title = query
+      ? "No requests match your search"
+      : filter !== "due"
+        ? "No requests in this view"
+        : "No requests yet";
+    const body = allOpenEmpty
+      ? "Add requests from email files or a list to start the pile."
+      : query
+        ? "Try another name, number, or word, or clear the search."
+        : "Choose Due first to see all open requests, or add requests.";
+    return `<div class="pile-card"><div class="pile-empty"><div class="pile-empty-icon" aria-hidden="true">▤</div><h2>${escapeHtml(
+      title,
+    )}</h2><p>${escapeHtml(body)}</p></div></div>`;
+  }
+  const activeLabel = filterLabel(filter);
+  const pageSize = Number(limit) || 50;
+  const start = totalCount === 0 ? 0 : offset + 1;
+  const end = offset + rows.length;
+  const pages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const pageNumber = Math.floor(offset / pageSize) + 1;
+  const subtitle = query
+    ? `Search: “${escapeHtml(query)}” · Showing ${start}–${end} of ${totalCount}`
+    : `Showing ${start}–${end} of ${totalCount} · Page ${pageNumber} of ${pages}`;
+  const bodyRows = rows
+    .map((item: any) => {
+      const id = String(item?.id ?? "");
+      const selected = selectedId && id === selectedId;
+      return `<tr data-pile-row="${escapeHtml(id)}" class="${selected ? "is-selected" : ""}">
+        <td>${renderDue(item, today)}</td>
+        <td><button type="button" class="pile-link" data-pile-open-request="${escapeHtml(
+          id,
+        )}">${escapeHtml(item?.tracking_number || id)}</button>${
+          item?.due_reviewed ? `<span class="pile-sub">Date checked</span>` : ""
+        }</td>
+        <td>${escapeHtml(item?.requester || "No name")}${
+          item?.received_guessed
+            ? `<span class="pile-sub pile-warn-text">${ICON_WARN_SMALL} Received date guessed</span>`
+            : ""
+        }</td>
+        <td class="pile-text-cell">${escapeHtml(item?.text_start || "No text")}</td>
+        <td>${renderPileCell(item)}</td>
+        <td>${renderMarksCell(item)}</td>
+      </tr>`;
+    })
+    .join("");
+  return `<div class="pile-card">
+    <div class="pile-card-head">
+      <div>
+        <h2 class="pile-card-title">${escapeHtml(activeLabel)}</h2>
+        <p class="pile-card-sub">${subtitle}</p>
+      </div>
+      <p class="pile-suggest-note">Townlight suggests marks and piles. A person decides each one.</p>
+    </div>
+    <div class="pile-table-wrap" role="region" aria-label="Request list" tabindex="0">
+      <table class="pile-table">
+        <caption class="sr-only">Requests, ${escapeHtml(activeLabel)}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Due</th>
+            <th scope="col">Number</th>
+            <th scope="col">Requester</th>
+            <th scope="col">Request</th>
+            <th scope="col">Pile</th>
+            <th scope="col">Marks</th>
+          </tr>
+        </thead>
+        <tbody>${bodyRows}</tbody>
+      </table>
+    </div>
+    <nav class="pile-pager" aria-label="Request pages">
+      <button type="button" class="pile-btn pile-btn-small" data-pile-page="prev" ${
+        offset === 0 ? "disabled" : ""
+      }>Previous</button>
+      <span class="pile-pager-text" aria-live="polite">Page ${pageNumber} of ${pages}</span>
+      <button type="button" class="pile-btn pile-btn-small" data-pile-page="next" ${
+        offset + pageSize >= totalCount ? "disabled" : ""
+      }>Next</button>
+    </nav>
+  </div>`;
+}
+
+function ruleLink(rule: any): string {
+  const url = safeHref(rule?.law_url);
+  const label = String(rule?.law || "Law text");
+  return url
+    ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`
+    : escapeHtml(label);
+}
+
+export function renderRuleDetails(rule: any): string {
+  if (!rule) return `<p class="pile-help">Choose a law to see its days and its link.</p>`;
+  const notes = Array.isArray(rule.notes) ? rule.notes : [];
+  return `<div class="pile-rule-details">
+    <p><strong>${escapeHtml(rule.title || rule.id || "Records law")}</strong>${rule.state ? ` · ${escapeHtml(rule.state)}` : ""}</p>
+    <p>${escapeHtml(rule.days || "")}${rule.checked_on ? ` · Checked ${escapeHtml(rule.checked_on)}` : ""}</p>
+    <p>Law: ${ruleLink(rule)}</p>
+    ${notes.length ? `<ul>${notes.map((note: any) => `<li>${escapeHtml(note)}</li>`).join("")}</ul>` : ""}
+  </div>`;
+}
+
+export function renderSetup(opts: any): string {
+  const { settings, loading, error, lawChoice } = opts;
+  if (loading) {
+    return `<div class="pile-state" role="status" aria-busy="true"><span class="pile-spinner" aria-hidden="true"></span><h2>Loading…</h2><p>Getting the law settings ready.</p></div>`;
+  }
+  if (error) {
+    if (error.kind === "permission") {
+      return `<div class="pile-state pile-state-error"><h2>You do not have permission</h2><p>${escapeHtml(
+        error.message,
+      )}</p></div>`;
+    }
+    return `<section class="pile-setup" aria-labelledby="pile-setup-title">
+      <p class="eyebrow">First step</p>
+      <h2 id="pile-setup-title">Choose your state's law</h2>
+      <div class="pile-notice is-error" role="alert"><p>${escapeHtml(
+        error.message || "The settings could not be loaded.",
+      )}</p><button type="button" class="pile-btn pile-btn-small" data-pile-retry="settings">Try again</button></div>
+    </section>`;
+  }
+  const rules = Array.isArray(settings?.rules) ? settings.rules : [];
+  if (rules.length === 0) {
+    return `<section class="pile-setup" aria-labelledby="pile-setup-title">
+      <p class="eyebrow">First step</p>
+      <h2 id="pile-setup-title">Choose your state's law</h2>
+      <p class="pile-lead">No laws are available yet. Ask a Townlight administrator to check that the Records service is running.</p>
+      <button type="button" class="pile-btn" data-pile-retry="settings">Try again</button>
+    </section>`;
+  }
+  const cards = rules
+    .map((rule: any) => {
+      const id = String(rule.id ?? "");
+      const checked = lawChoice === id ? " checked" : "";
+      const notes = Array.isArray(rule.notes) ? rule.notes : [];
+      return `<div class="pile-rule-card${lawChoice === id ? " is-checked" : ""}">
+        <label class="pile-rule-pick">
+          <input type="radio" name="rule_id" value="${escapeHtml(id)}"${checked} />
+          <span class="pile-rule-copy">
+            <strong class="pile-rule-title">${escapeHtml(rule.title || id || "Records law")}</strong>
+            <span class="pile-rule-meta">${escapeHtml(rule.state || "")}${
+              rule.state ? " · " : ""
+            }${escapeHtml(rule.days || "")}</span>
+          </span>
+        </label>
+        <p class="pile-rule-law">Law: ${ruleLink(rule)}</p>
+        ${notes.length ? `<ul class="pile-rule-notes">${notes.map((note: any) => `<li>${escapeHtml(note)}</li>`).join("")}</ul>` : ""}
+      </div>`;
+    })
+    .join("");
+  return `<section class="pile-setup" aria-labelledby="pile-setup-title">
+    <p class="eyebrow">First step</p>
+    <h2 id="pile-setup-title">Choose your state's law</h2>
+    <p class="pile-lead">Pick the records law this town follows. Townlight uses it to count due dates and to show the law with each count.</p>
+    ${renderNotice(opts.notice)}
+    <form data-pile-law-form novalidate>
+      <fieldset class="pile-rule-list">
+        <legend class="sr-only">State records law</legend>
+        ${cards}
+      </fieldset>
+      <button type="submit" class="pile-btn pile-btn-primary">Save law</button>
+    </form>
+  </section>`;
+}
+
+function renderRequestDetailBody(opts: any): string {
+  const { detail, settings, dueDraft, notice, today } = opts;
+  const marks = (Array.isArray(detail.marks) ? detail.marks : []).filter(
+    (mark: any) => mark && mark.state !== "dismissed",
+  );
+  const piles = (Array.isArray(detail.piles) ? detail.piles : []).filter(
+    (pile: any) => pile && pile.state !== "dismissed",
+  );
+  const skipped = Array.isArray(detail.skipped_days) ? detail.skipped_days : [];
+  const rules = Array.isArray(settings?.rules) ? settings.rules : [];
+  const rule = rules.find((item: any) => item?.id === settings?.rule_id) || null;
+  const source = detail.source || {};
+  const attachments = Array.isArray(source.attachment_names) ? source.attachment_names : [];
+  const info = dueInfo(detail, today);
+  const dueText = detail.due_on ? `${info.text} · ${detail.due_on}` : info.text;
+
+  const markCards = marks.length
+    ? marks
+        .map((mark: any) => {
+          const confirmed = mark.state === "confirmed";
+          const evidence = mark.evidence
+            ? `<p class="pile-evidence"><strong>Evidence:</strong> ${escapeHtml(mark.evidence)}</p>`
+            : "";
+          const actions = confirmed
+            ? `<p class="pile-note">You confirmed this mark.</p>`
+            : `<div class="pile-mark-actions">
+                <button type="button" class="pile-btn pile-btn-small" data-pile-action="mark-yes" data-pile-mark-id="${escapeHtml(mark.id)}">Yes</button>
+                <button type="button" class="pile-btn pile-btn-small" data-pile-action="mark-no" data-pile-mark-id="${escapeHtml(mark.id)}">No, it is fine</button>
+              </div>`;
+          return `<article class="pile-mark" data-pile-mark="${escapeHtml(mark.id)}">
+            <div class="pile-mark-head">
+              <h4>${escapeHtml(markLabel(mark.kind))}</h4>
+              <span class="pile-badge pile-badge-suggest">${confirmed ? "You confirmed this" : "Townlight suggests"}</span>
+            </div>
+            <p class="pile-reason">${escapeHtml(mark.reason || "No reason was given.")}</p>
+            ${evidence}
+            ${actions}
+          </article>`;
+        })
+        .join("")
+    : `<p class="pile-empty-note">No marks on this request.</p>`;
+
+  const pileLinks = piles.length
+    ? piles
+        .map((pile: any) => {
+          const size = Number(pile.size) || 0;
+          return `<button type="button" class="pile-pile-link" data-pile-open-pile="${escapeHtml(pile.id)}">
+            <strong>${escapeHtml(pile.label || relationLabel(pile.relation))}</strong>
+            <span>${escapeHtml(relationLabel(pile.relation))} · ${escapeHtml(size)} request${
+              size === 1 ? "" : "s"
+            }${pile.state === "confirmed" ? " · you kept these together" : ""}</span>
+          </button>`;
+        })
+        .join("")
+    : `<p class="pile-empty-note">This request is not in a pile.</p>`;
+
+  return `<div data-pile-panel-notice>${renderNotice(notice)}</div>
+    <dl class="pile-meta">
+      <div><dt>Number</dt><dd>${escapeHtml(detail.tracking_number || detail.id || "—")}</dd></div>
+      <div><dt>Requester</dt><dd>${escapeHtml(detail.requester || "No name")}</dd></div>
+      <div><dt>Received</dt><dd>${escapeHtml(formatReceived(detail.received_at))}${
+        detail.received_guessed ? ` <span class="pile-badge pile-badge-warn">Date guessed</span>` : ""
+      }</dd></div>
+      <div><dt>Contact</dt><dd>${escapeHtml(detail.contact || "Not given")}</dd></div>
+      <div><dt>Status</dt><dd>${escapeHtml(detail.status || "Open")}</dd></div>
+    </dl>
+    <section class="pile-section" aria-labelledby="pile-text-heading">
+      <h3 id="pile-text-heading">Request text</h3>
+      <p class="pile-help">Text from the requester is shown as plain words. Townlight never follows links or runs it.</p>
+      <div class="pile-fulltext">${escapeHtml(detail.full_text || "No text was found in this request.")}</div>
+    </section>
+    <section class="pile-section" aria-labelledby="pile-due-heading">
+      <h3 id="pile-due-heading">Due date</h3>
+      <p class="pile-due-summary"><strong>${escapeHtml(dueText)}</strong>${
+        detail.due_reviewed
+          ? `<span class="pile-badge pile-badge-ok">Checked by a person</span>`
+          : `<span class="pile-badge">Counted by Townlight</span>`
+      }</p>
+      ${
+        rule
+          ? `<p class="pile-law">Counted under ${ruleLink(rule)}${rule.days ? ` · ${escapeHtml(rule.days)}` : ""}</p>`
+          : ""
+      }
+      ${
+        detail.due_explanation
+          ? `<p class="pile-explanation">${escapeHtml(detail.due_explanation)}</p>`
+          : `<p class="pile-explanation">Townlight counted this date from the received date, the law, and closed days.</p>`
+      }
+      ${
+        skipped.length
+          ? `<div class="pile-skipped"><h4>Days skipped</h4><ul>${skipped
+              .map(
+                (day: any) =>
+                  `<li><strong>${escapeHtml(day?.date || "")}</strong> ${escapeHtml(day?.why || "")}</li>`,
+              )
+              .join("")}</ul></div>`
+          : ""
+      }
+      ${
+        detail.outside_limit_on
+          ? `<p class="pile-note">Outside limit on ${escapeHtml(detail.outside_limit_on)}.</p>`
+          : ""
+      }
+      <div class="pile-due-actions">
+        <button type="button" class="pile-btn" data-pile-action="due-right">The date is right</button>
+        <form class="pile-due-form" data-pile-due-form novalidate>
+          <label for="pile-due-date-input">Another date</label>
+          <input id="pile-due-date-input" type="date" data-pile-due-input value="${escapeHtml(
+            dueDraft || "",
+          )}" />
+          <button type="submit" class="pile-btn">Use another date</button>
+        </form>
+      </div>
+    </section>
+    <section class="pile-section" aria-labelledby="pile-marks-heading">
+      <h3 id="pile-marks-heading">Marks</h3>
+      <p class="pile-help">Townlight suggests marks. A person decides each one.</p>
+      ${markCards}
+    </section>
+    <section class="pile-section" aria-labelledby="pile-piles-heading">
+      <h3 id="pile-piles-heading">Piles</h3>
+      <p class="pile-help">Townlight suggests piles. A person decides each one.</p>
+      <div class="pile-pile-links">${pileLinks}</div>
+    </section>
+    <section class="pile-section" aria-labelledby="pile-source-heading">
+      <h3 id="pile-source-heading">Where this came from</h3>
+      <p>${escapeHtml(source.kind || "Source")}${
+        source.name ? ` · ${escapeHtml(source.name)}` : ""
+      }${source.message_id ? ` · Message ${escapeHtml(source.message_id)}` : ""}</p>
+      ${attachments.length ? `<p>Attachments: ${attachments.map((name: any) => escapeHtml(name)).join(", ")}</p>` : ""}
+      ${detail.has_original ? `<p class="pile-note">The original file is saved with this request.</p>` : ""}
+    </section>
+    <div class="pile-panel-actions">
+      <button type="button" class="pile-btn pile-btn-primary" data-pile-work-request="${escapeHtml(
+        detail.id,
+      )}">Work on this request</button>
+    </div>`;
+}
+
+export function renderRequestPanel(opts: any): string {
+  const { loading, error, detail, permission } = opts;
+  const title = detail ? detail.tracking_number || "Request" : "Request";
+  const eyebrow = "Request";
+  let body = "";
+  if (loading && !detail) {
+    body = `<div class="pile-state pile-state-panel" role="status" aria-busy="true"><span class="pile-spinner" aria-hidden="true"></span><p>Loading request…</p></div>`;
+  } else if (error) {
+    body = `<div data-pile-panel-notice>${renderNotice(opts.notice)}</div><div class="pile-state pile-state-panel pile-state-error" role="alert"><h3>${
+      permission || error.kind === "permission" ? "You do not have permission" : "This request could not be loaded"
+    }</h3><p>${escapeHtml(error.message || "The request did not answer.")}</p>${
+      permission || error.kind === "permission"
+        ? ""
+        : `<button type="button" class="pile-btn" data-pile-retry="detail">Try again</button>`
+    }</div>`;
+  } else if (detail) {
+    body = renderRequestDetailBody(opts);
+  }
+  return `<aside class="pile-panel" data-pile-panel tabindex="-1" aria-labelledby="pile-panel-title">
+    <div class="pile-panel-head">
+      <div>
+        <p class="eyebrow">${escapeHtml(eyebrow)}</p>
+        <h2 id="pile-panel-title">${escapeHtml(title)}</h2>
+      </div>
+      <button type="button" class="pile-btn pile-btn-quiet" data-pile-action="close-panel" aria-label="Close request details">Close</button>
+    </div>
+    <div class="pile-panel-body">${body}</div>
+  </aside>`;
+}
+
+export function renderPilePanel(opts: any): string {
+  const { loading, error, pile, notice, takeOut, today, permission } = opts;
+  let body = "";
+  if (loading && !pile) {
+    body = `<div class="pile-state pile-state-panel" role="status" aria-busy="true"><span class="pile-spinner" aria-hidden="true"></span><p>Loading pile…</p></div>`;
+  } else if (error) {
+    body = `<div data-pile-panel-notice>${renderNotice(notice)}</div><div class="pile-state pile-state-panel pile-state-error" role="alert"><h3>${
+      permission || error.kind === "permission" ? "You do not have permission" : "This pile could not be loaded"
+    }</h3><p>${escapeHtml(error.message || "The pile did not answer.")}</p>${
+      permission || error.kind === "permission"
+        ? ""
+        : `<button type="button" class="pile-btn" data-pile-retry="pile">Try again</button>`
+    }</div>`;
+  } else if (pile) {
+    const members = Array.isArray(pile.members) ? pile.members : [];
+    const stateText =
+      pile.state === "confirmed"
+        ? "You said these requests belong together."
+        : pile.state === "dismissed"
+          ? "You said these requests are separate."
+          : "Townlight suggests these requests belong together. You decide.";
+    const memberItems = members
+      .map((member: any) => {
+        const request = member?.request || {};
+        const id = String(request.id ?? "");
+        const checked = takeOut && takeOut.has(id) ? " checked" : "";
+        const tracking = request.tracking_number || id || "Request";
+        const info = dueInfo(request, today);
+        return `<li class="pile-member">
+          <div class="pile-member-head">
+            <strong class="pile-member-title">${escapeHtml(tracking)}</strong>
+            <span>${escapeHtml(request.requester || "No name")}</span>
+            <span class="pile-due${info.state === "overdue" ? " is-late" : info.state === "soon" ? " is-soon" : ""}">${escapeHtml(
+              info.text,
+            )}</span>
+          </div>
+          <p class="pile-member-text">${escapeHtml(request.text_start || "No text")}</p>
+          <p class="pile-member-reason"><strong>Why:</strong> ${escapeHtml(
+            member?.reason || "Townlight found the same words.",
+          )}</p>
+          <label class="pile-takeout">
+            <input type="checkbox" data-pile-takeout value="${escapeHtml(id)}"${checked} />
+            <span>Take out <span class="sr-only">${escapeHtml(tracking)}</span></span>
+          </label>
+        </li>`;
+      })
+      .join("");
+    body = `<div data-pile-panel-notice>${renderNotice(notice)}</div>
+      <div class="pile-relation-box">
+        <p class="pile-relation-name">${escapeHtml(relationLabel(pile.relation))}</p>
+        <p class="pile-relation-help">${escapeHtml(relationHelp(pile.relation))}</p>
+        <p class="pile-note">${escapeHtml(stateText)}</p>
+      </div>
+      <ul class="pile-member-list">${memberItems}</ul>
+      <div class="pile-decision-actions" role="group" aria-label="Decide this pile">
+        <button type="button" class="pile-btn pile-btn-primary" data-pile-decision="confirm">Yes, keep together</button>
+        <button type="button" class="pile-btn" data-pile-decision="dismiss">No, separate</button>
+      </div>`;
+  }
+  const label = pile?.label || (pile ? relationLabel(pile.relation) : "Pile");
+  return `<aside class="pile-panel" data-pile-panel tabindex="-1" aria-labelledby="pile-panel-title">
+    <div class="pile-panel-head">
+      <div>
+        <p class="eyebrow">Pile</p>
+        <h2 id="pile-panel-title">${escapeHtml(label)}</h2>
+      </div>
+      <button type="button" class="pile-btn pile-btn-quiet" data-pile-action="close-panel" aria-label="Close pile details">Close</button>
+    </div>
+    <div class="pile-panel-body">${body}</div>
+  </aside>`;
+}
+
+export function rowIsProblem(row: any): boolean {
+  return Boolean(row?.problem) || row?.state === "problem";
+}
+
+export function rowIsAlreadyHere(row: any): boolean {
+  return row?.state === "already_here";
+}
+
+export function rowNeedsReading(row: any): boolean {
+  return Boolean(row?.needs_reading) || row?.state === "needs_reading";
+}
+
+export function rowAddable(row: any): boolean {
+  return !rowIsProblem(row) && !rowIsAlreadyHere(row);
+}
+
+export function rowKey(row: any): string {
+  return String(row?.id ?? row?.position ?? "");
+}
+
+export function computeAddCount(rows: any[], checked: Map<string, boolean>, readyTotal?: number): number {
+  const list = Array.isArray(rows) ? rows : [];
+  const addable = list.filter(rowAddable);
+  const unchecked = addable.filter(
+    (row) => checked.has(rowKey(row)) && checked.get(rowKey(row)) === false,
+  ).length;
+  const checkedCount = addable.filter(
+    (row) => (checked.has(rowKey(row)) ? checked.get(rowKey(row)) !== false : true),
+  ).length;
+  const total = Number(readyTotal);
+  if (Number.isFinite(total) && (total > 0 || addable.length === 0) && total >= checkedCount) {
+    return Math.max(0, total - unchecked);
+  }
+  return checkedCount;
+}
+
+export function addButtonLabel(count: number): string {
+  return `Add ${count} request${count === 1 ? "" : "s"}`;
+}
+
+export function buildImportResultText(result: any): string {
+  const added = Number(result?.added) || 0;
+  const leftOut = Number(result?.left_out) || 0;
+  const already = Number(result?.already_here) || 0;
+  const problems = Number(result?.problems ?? result?.problem) || 0;
+  const piles = Array.isArray(result?.piles) ? result.piles.length : Number(result?.piles) || 0;
+  const marks = Array.isArray(result?.marks) ? result.marks.length : Number(result?.marks) || 0;
+  let line = `Added ${added} request${added === 1 ? "" : "s"}.`;
+  if (leftOut) line += ` ${leftOut} left out.`;
+  if (already) line += ` ${already} already here.`;
+  if (problems) line += ` ${problems} had a problem.`;
+  if (piles || marks) {
+    line += ` Townlight suggested ${piles} pile${piles === 1 ? "" : "s"} and ${marks} mark${
+      marks === 1 ? "" : "s"
+    }.`;
+  }
+  line += " No message was sent.";
+  return line;
+}
+
+function renderImportPreview(opts: any): string {
+  const { importData, checked, offset, limit, today } = opts;
+  const counts = importData.counts || {};
+  const rows = Array.isArray(importData.rows) ? importData.rows : [];
+  const columns = Array.isArray(importData.columns) ? importData.columns : [];
+  const total = Math.max(Number(importData.total) || rows.length, rows.length);
+  const columnNames = columns
+    .map((column: any) =>
+      typeof column === "string" ? column : String(column?.name ?? column?.label ?? column?.key ?? ""),
+    )
+    .filter(Boolean);
+  const summaryParts = [
+    `<span><strong>${Number(counts.rows) || rows.length}</strong> rows read</span>`,
+    `<span><strong>${Number(counts.ready) || 0}</strong> ready</span>`,
+    `<span><strong>${Number(counts.problem) || 0}</strong> with a problem</span>`,
+    `<span><strong>${Number(counts.already_here) || 0}</strong> already here</span>`,
+  ];
+  if (Number(counts.needs_reading) > 0) {
+    summaryParts.push(
+      `<span><strong>${Number(counts.needs_reading)}</strong> need a person to read</span>`,
+    );
+  }
+  const rowHtml = rows
+    .map((row: any) => {
+      const key = rowKey(row);
+      const addable = rowAddable(row);
+      const problem = rowIsProblem(row);
+      const already = rowIsAlreadyHere(row);
+      const needsReading = rowNeedsReading(row);
+      const isChecked = addable && (checked.has(key) ? checked.get(key) !== false : true);
+      const sender = row.sender || row.contact || "Unknown sender";
+      const stateLabel = problem ? "Problem" : already ? "Already here" : needsReading ? "Needs reading" : "Ready";
+      const stateClass = problem ? "is-problem" : already ? "is-already" : needsReading ? "is-reading" : "is-ready";
+      const note = problem
+        ? row.problem || "This row has a problem."
+        : already
+          ? "Already in the pile."
+          : needsReading
+            ? "A person must read this."
+            : "";
+      const guess = row.received_guessed ? " (guessed)" : "";
+      const attachments = Array.isArray(row.attachment_names) && row.attachment_names.length
+        ? `<span class="pile-sub">Attachments: ${row.attachment_names.map((name: any) => escapeHtml(name)).join(", ")}</span>`
+        : "";
+      return `<tr>
+        <td><input type="checkbox" data-pile-row-check value="${escapeHtml(key)}"${
+          isChecked ? " checked" : ""
+        }${addable ? "" : " disabled"} aria-label="${
+          addable ? `Add request from ${escapeHtml(sender)}` : `Cannot add ${escapeHtml(sender)}`
+        }" /></td>
+        <td><span class="pile-badge pile-state-badge ${stateClass}">${escapeHtml(stateLabel)}</span></td>
+        <td>${escapeHtml(sender)}</td>
+        <td>${escapeHtml(row.received_at ? formatReceived(row.received_at) + guess : "Not given")}</td>
+        <td class="pile-text-cell">${escapeHtml(row.text_start || "No text")}${attachments}</td>
+        <td>${escapeHtml(note)}</td>
+      </tr>`;
+    })
+    .join("");
+  const addCount = computeAddCount(
+    Array.isArray(opts.observedRows) && opts.observedRows.length ? opts.observedRows : rows,
+    checked,
+    Number(importData.counts?.ready) || 0,
+  );
+  const pageStart = rows.length ? offset + 1 : 0;
+  const pageEnd = offset + rows.length;
+  const pager =
+    total > (Number(limit) || 50) || offset > 0
+      ? `<nav class="pile-pager" aria-label="Preview pages">
+          <button type="button" class="pile-btn pile-btn-small" data-pile-import-page="prev" ${
+            offset === 0 ? "disabled" : ""
+          }>Previous</button>
+          <span class="pile-pager-text" aria-live="polite">Rows ${pageStart}–${pageEnd} of ${total}</span>
+          <button type="button" class="pile-btn pile-btn-small" data-pile-import-page="next" ${
+            pageEnd >= total ? "disabled" : ""
+          }>Next</button>
+        </nav>`
+      : "";
+  return `<div class="pile-import-card">
+    <div class="pile-card-head">
+      <div>
+        <h3>Preview: ${escapeHtml(importData.source_name || "new requests")}</h3>
+        <p class="pile-card-sub">${summaryParts.join(" · ")}</p>
+      </div>
+    </div>
+    ${columnNames.length ? `<p class="pile-columns"><strong>Column names:</strong> ${columnNames.map((name: string) => escapeHtml(name)).join(", ")}</p>` : ""}
+    ${
+      rows.length
+        ? `<p class="pile-help">Tick the rows to add. Clear a row to leave it out.</p>
+      <div class="pile-table-wrap" role="region" aria-label="Preview rows" tabindex="0">
+        <table class="pile-table pile-import-table">
+          <caption class="sr-only">Requests ready to add</caption>
+          <thead><tr><th scope="col">Add</th><th scope="col">State</th><th scope="col">From</th><th scope="col">Received</th><th scope="col">Request</th><th scope="col">Note</th></tr></thead>
+          <tbody>${rowHtml}</tbody>
+        </table>
+      </div>
+      ${pager}
+      <div class="pile-import-actions">
+        <button type="button" class="pile-btn pile-btn-primary" data-pile-action="add-import" ${
+          addCount === 0 ? "disabled" : ""
+        }>${addButtonLabel(addCount)}</button>
+        <button type="button" class="pile-btn" data-pile-action="discard-import">Discard preview</button>
+      </div>`
+        : `<p class="pile-empty-note">No requests were found. Check that the files have a list of requests or email messages.</p>
+      <button type="button" class="pile-btn" data-pile-action="discard-import">Discard preview</button>`
+    }
+  </div>`;
+}
+
+export function renderAddSection(opts: any): string {
+  if (!opts.open) return "";
+  const { settings, loading, error, permission, importData, resultText } = opts;
+  const mailbox = settings?.mailbox;
+  const mailboxConfigured = Boolean(mailbox?.configured);
+  const mailboxLine = mailboxConfigured
+    ? `<p class="pile-mailbox-line">Mailbox: ${escapeHtml(mailbox.username || "")} on ${escapeHtml(
+        mailbox.host || "",
+      )} (${escapeHtml(mailbox.folder || "INBOX")})</p>`
+    : `<p class="pile-help">No mailbox login is set up yet. Open Settings to add it.</p>`;
+  const errorBox = error
+    ? `<div class="pile-notice is-error" role="alert"><p>${escapeHtml(error.message)}</p>${
+        permission || error.kind === "permission"
+          ? ""
+          : `<button type="button" class="pile-btn pile-btn-small" data-pile-action="retry-import">Try again</button>`
+      }</div>`
+    : "";
+  const loadingLine = loading
+    ? `<div class="pile-state pile-state-inline" role="status" aria-busy="true"><span class="pile-spinner" aria-hidden="true"></span><p>${escapeHtml(
+        opts.loadingText || "Reading requests…",
+      )}</p></div>`
+    : "";
+  const resultBox = resultText
+    ? `<div class="pile-result" role="status" aria-live="polite" tabindex="-1"><h3>Requests added</h3><p>${escapeHtml(
+        resultText,
+      )}</p></div>`
+    : "";
+  return `<div class="pile-section-head">
+      <div>
+        <p class="eyebrow">Bring requests in</p>
+        <h2 id="pile-add-title">Add requests</h2>
+      </div>
+      <button type="button" class="pile-btn pile-btn-quiet" data-pile-action="close-add" aria-label="Close Add requests">Close</button>
+    </div>
+    <p class="pile-help">Choose email files or a list, or read new messages from the mailbox. Townlight adds requests to the pile and sends nothing.</p>
+    <div class="pile-add-grid">
+      <div class="pile-add-box">
+        <h3>Choose files</h3>
+        <p class="pile-help">Email messages (.eml), lists (.csv, .xlsx), text (.txt), pictures (.png, .jpg, .tif), or PDF (.pdf). You can choose several at once.</p>
+        <label for="pile-file-input">Files</label>
+        <input id="pile-file-input" type="file" multiple accept=".eml,.csv,.xlsx,.txt,.png,.jpg,.tif,.pdf" data-pile-files />
+      </div>
+      <div class="pile-add-box">
+        <h3>Read the mailbox</h3>
+        <p class="pile-help">Townlight reads new messages only. It never moves, marks, answers, or deletes mail.</p>
+        ${mailboxLine}
+        <button type="button" class="pile-btn" data-pile-action="read-mailbox">Read the mailbox</button>
+      </div>
+    </div>
+    ${renderNotice(opts.notice)}
+    ${loadingLine}
+    ${errorBox}
+    ${importData ? renderImportPreview(opts) : ""}
+    ${resultBox}`;
+}
+
+export function draftFromSettings(settings: any): any {
+  const notKept = Array.isArray(settings?.not_kept)
+    ? settings.not_kept.map((item: any) => ({
+        label: String(item?.label ?? ""),
+        phrases: Array.isArray(item?.phrases) ? item.phrases.map(String) : [],
+        kept_by: String(item?.kept_by ?? ""),
+      }))
+    : [];
+  return {
+    rule_id: settings?.rule_id ? String(settings.rule_id) : "",
+    closed_dates: Array.isArray(settings?.closed_dates)
+      ? settings.closed_dates.join("\n")
+      : String(settings?.closed_dates ?? ""),
+    after_hours_cutoff: settings?.after_hours_cutoff ? String(settings.after_hours_cutoff) : "",
+    count_only_open_weekdays: Boolean(settings?.count_only_open_weekdays),
+    open_weekdays: Array.isArray(settings?.open_weekdays)
+      ? settings.open_weekdays.map((day: any) => Number(day))
+      : [1, 2, 3, 4, 5],
+    not_kept: notKept,
+  };
+}
+
+const WEEKDAYS = [
+  { value: 0, label: "Sunday" },
+  { value: 1, label: "Monday" },
+  { value: 2, label: "Tuesday" },
+  { value: 3, label: "Wednesday" },
+  { value: 4, label: "Thursday" },
+  { value: 5, label: "Friday" },
+  { value: 6, label: "Saturday" },
+];
+
+export function renderSettingsSection(opts: any): string {
+  if (!opts.open) return "";
+  const { loading, error, permission, settings, notice, mailboxNotice } = opts;
+  const heading = `<div class="pile-section-head">
+      <div>
+        <p class="eyebrow">Request pile</p>
+        <h2 id="pile-settings-title" tabindex="-1">Settings</h2>
+      </div>
+      <button type="button" class="pile-btn pile-btn-quiet" data-pile-action="close-settings" aria-label="Close Settings">Close</button>
+    </div>`;
+  if (loading && !settings) {
+    return `<div class="pile-section-head"><div><p class="eyebrow">Request pile</p><h2 id="pile-settings-title" tabindex="-1">Settings</h2></div><button type="button" class="pile-btn pile-btn-quiet" data-pile-action="close-settings" aria-label="Close Settings">Close</button></div><div class="pile-state pile-state-inline" role="status" aria-busy="true"><span class="pile-spinner" aria-hidden="true"></span><p>Loading settings…</p></div>`;
+  }
+  if (error) {
+    return `${heading}<div class="pile-notice is-error" role="alert"><p>${escapeHtml(
+      error.message || "The settings could not be loaded.",
+    )}</p>${
+      permission || error.kind === "permission"
+        ? ""
+        : `<button type="button" class="pile-btn pile-btn-small" data-pile-retry="settings">Try again</button>`
+    }</div>`;
+  }
+  if (!settings) return heading;
+  const draft = opts.draft || draftFromSettings(settings);
+  const rules = Array.isArray(settings.rules) ? settings.rules : [];
+  const selectedRule = rules.find((rule: any) => rule?.id === draft.rule_id) || null;
+  const notKept = Array.isArray(draft.not_kept) ? draft.not_kept : [];
+  const notKeptRows = notKept
+    .map(
+      (row: any, index: number) => `<div class="pile-not-kept-row" data-not-kept-row="${index}">
+        <label>Record name<input type="text" data-not-kept-field="label" data-index="${index}" value="${escapeHtml(
+          row.label || "",
+        )}" /></label>
+        <label>Words in a request<input type="text" data-not-kept-field="phrases" data-index="${index}" value="${escapeHtml(
+          Array.isArray(row.phrases) ? row.phrases.join(", ") : row.phrases || "",
+        )}" /></label>
+        <label>Who keeps it<input type="text" data-not-kept-field="kept_by" data-index="${index}" value="${escapeHtml(
+          row.kept_by || "",
+        )}" /></label>
+        <button type="button" class="pile-btn pile-btn-small" data-pile-action="remove-not-kept" data-index="${index}" aria-label="Remove record we do not keep ${
+          index + 1
+        }">Remove</button>
+      </div>`,
+    )
+    .join("");
+  const weekdayBoxes = WEEKDAYS.map(
+    (day) => `<label class="pile-weekday"><input type="checkbox" data-pile-weekday value="${day.value}" ${
+      draft.open_weekdays.includes(day.value) ? "checked" : ""
+    } /> ${day.label}</label>`,
+  ).join("");
+  const mailbox = opts.mailboxDraft || settings.mailbox || {};
+  const mailboxConfigured = Boolean(settings.mailbox?.configured);
+  const mailboxStatus = mailboxConfigured
+    ? `<p class="pile-mailbox-status"><strong>Mailbox login is saved.</strong> ${escapeHtml(
+        settings.mailbox.username || "",
+      )} on ${escapeHtml(settings.mailbox.host || "")}, port ${escapeHtml(
+        settings.mailbox.port ?? "",
+      )}, folder ${escapeHtml(settings.mailbox.folder || "INBOX")}.${
+        settings.mailbox.last_read_at
+          ? ` Last read ${escapeHtml(formatReceived(settings.mailbox.last_read_at))}.`
+          : " Not read yet."
+      }${settings.mailbox.last_problem ? ` Last problem: ${escapeHtml(settings.mailbox.last_problem)}` : ""}</p>`
+    : `<p class="pile-mailbox-status">No mailbox login is saved.</p>`;
+  return `${heading}
+    ${renderNotice(notice)}
+    <form class="pile-settings-form" data-pile-settings-form novalidate>
+      <fieldset class="pile-fieldset">
+        <legend>Which law</legend>
+        <label for="pile-rule-select">Law</label>
+        <select id="pile-rule-select" name="rule_id" data-pile-rule-select>
+          <option value="">Choose a law</option>
+          ${rules
+            .map(
+              (rule: any) =>
+                `<option value="${escapeHtml(rule.id)}" ${
+                  draft.rule_id === rule.id ? "selected" : ""
+                }>${escapeHtml(
+                  `${rule.state ? `${rule.state} — ` : ""}${rule.title || rule.id} (${rule.days || "days"})`,
+                )}</option>`,
+            )
+            .join("")}
+        </select>
+        <p class="pile-help">Townlight counts due dates with the law you choose here.</p>
+        <div data-pile-rule-details>${renderRuleDetails(selectedRule)}</div>
+      </fieldset>
+      <fieldset class="pile-fieldset">
+        <legend>Closed days</legend>
+        <label for="pile-closed-dates">Closed days</label>
+        <textarea id="pile-closed-dates" name="closed_dates" rows="3" placeholder="2026-12-25">${escapeHtml(
+          draft.closed_dates,
+        )}</textarea>
+        <p class="pile-help">Add days the office is closed, one YYYY-MM-DD date per line.</p>
+      </fieldset>
+      <fieldset class="pile-fieldset">
+        <legend>After-hours time</legend>
+        <label for="pile-after-hours">After-hours time</label>
+        <input id="pile-after-hours" name="after_hours_cutoff" type="text" inputmode="numeric" placeholder="17:00" value="${escapeHtml(
+          draft.after_hours_cutoff,
+        )}" />
+        <p class="pile-help">Requests after this local time count as received on the next working day. Leave empty for none.</p>
+      </fieldset>
+      <fieldset class="pile-fieldset">
+        <legend>Only open weekdays</legend>
+        <label class="pile-check"><input type="checkbox" name="count_only_open_weekdays" ${
+          draft.count_only_open_weekdays ? "checked" : ""
+        } /> Only open weekdays</label>
+        <p class="pile-help">Skip weekdays on which the office is never open when counting days.</p>
+        <div class="pile-weekdays" role="group" aria-label="Open weekdays">${weekdayBoxes}</div>
+      </fieldset>
+      <fieldset class="pile-fieldset">
+        <legend>Records we do not keep</legend>
+        <p class="pile-help">List records this town does not keep, with who does keep them. Townlight cannot know a record does not exist; a search shows that.</p>
+        <div class="pile-not-kept-list" data-pile-not-kept-list>${
+          notKeptRows || `<p class="pile-empty-note">No records listed yet.</p>`
+        }</div>
+        <button type="button" class="pile-btn pile-btn-small" data-pile-action="add-not-kept">Add a record we do not keep</button>
+      </fieldset>
+      <div class="pile-form-actions">
+        <button type="submit" class="pile-btn pile-btn-primary">Save settings</button>
+        <button type="button" class="pile-btn" data-pile-action="reload-settings">Reload settings</button>
+      </div>
+    </form>
+    <section class="pile-mailbox" aria-labelledby="pile-mailbox-heading">
+      <h3 id="pile-mailbox-heading">Mailbox login</h3>
+      <p class="pile-help">Townlight reads new messages only. It never moves, marks, answers, or deletes mail.</p>
+      ${renderNotice(mailboxNotice)}
+      ${mailboxStatus}
+      <form class="pile-mailbox-form" data-pile-mailbox-form novalidate autocomplete="off">
+        <div class="pile-field-grid">
+          <label>Mail server host<input type="text" name="host" value="${escapeHtml(
+            mailbox.host || "",
+          )}" autocomplete="off" /></label>
+          <label>Port<input type="number" name="port" min="1" max="65535" step="1" value="${escapeHtml(
+            mailbox.port ?? 993,
+          )}" /></label>
+          <label>Username<input type="text" name="username" value="${escapeHtml(
+            mailbox.username || "",
+          )}" autocomplete="off" /></label>
+          <label>Folder<input type="text" name="folder" value="${escapeHtml(
+            mailbox.folder || "INBOX",
+          )}" autocomplete="off" /></label>
+          <label class="pile-wide">Password<input type="password" name="password" value="" autocomplete="new-password" placeholder="${
+            mailboxConfigured ? "Leave blank to keep the saved password" : "Mailbox password"
+          }" /></label>
+        </div>
+        <div class="pile-form-actions">
+          <button type="submit" class="pile-btn pile-btn-primary">Save mailbox login</button>
+          <button type="button" class="pile-btn pile-btn-danger" data-pile-action="forget-mailbox" ${
+            mailboxConfigured ? "" : "disabled"
+          }>Forget login</button>
+        </div>
+      </form>
+    </section>`;
+}

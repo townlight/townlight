@@ -12,6 +12,7 @@ import { createLibraryView } from "./library/view.ts";
 import { createElectionsView } from "./elections/view.ts";
 import { createRecordsRenderer } from "./records/view.js";
 import { createRecordsController } from "./records/controller.ts";
+import { createPileView } from "./records/pile-view.ts";
 import { createMeetingsView } from "./meetings/view.js";
 import { bindImportLinks, renderImportLinks } from "./meetings/import-links.js";
 import { createCodeView } from "./code/view.js";
@@ -104,6 +105,24 @@ function openMunicipalLink(area, id) {
 }
 
 const recordsController = createRecordsController(invoke);
+const pileView = createPileView(invoke, {
+  onWorkRequest: (id) => { void openPileRequestForWork(id); }
+});
+async function openPileRequestForWork(id) {
+  if (!id) return;
+  try {
+    const cityWork = await recordsController.refresh(false, state.app?.shared_staff);
+    const requests = Array.isArray(cityWork?.records_requests) ? cityWork.records_requests : [];
+    if (requests.length) state.app.city_work = cityWork;
+    const match = requests.find((item) => String(item?.id ?? "") === id || String(item?.request_id ?? "") === id);
+    state.workSelection.recordsRequestId = match?.id || id;
+  } catch {
+    state.workSelection.recordsRequestId = id;
+  }
+  state.recordsTab = "work";
+  render();
+  document.querySelector("#records-panel-work")?.focus({ preventScroll: true });
+}
 const noticeView = createNoticeView(invoke);
 const meetingsView = createMeetingsView(invoke, openConnectedWork, openImportDraft, () => Boolean(state.app?.shared_staff));
 const codeView = createCodeView(invoke, openConnectedWork);
@@ -761,6 +780,7 @@ const state = {
   pendingModuleReviewAction: null,
   pendingModuleReviewId: null,
   pendingWorkReviewAction: null,
+  recordsTab: "pile",
   workSelection: {
     meetingId: "",
     agendaIntakeId: "",
@@ -4056,7 +4076,7 @@ function renderPublicRecordsWorkflow() {
   `;
 }
 
-const { renderRecordsNotificationOutbox, renderRecordsTimeline, renderRecordsPublicStatusEvents, renderRecordsMessages, renderRecordsDocuments, renderRecordsSearchSessions, renderRecordsReleasePackages, renderRecordsExemptionDecisions, renderRecordsWorkflow } = createRecordsRenderer({
+const { renderRecordsNotificationOutbox, renderRecordsTimeline, renderRecordsPublicStatusEvents, renderRecordsMessages, renderRecordsDocuments, renderRecordsSearchSessions, renderRecordsReleasePackages, renderRecordsExemptionDecisions, renderRecordsWorkflow, renderRecordsTabs } = createRecordsRenderer({
   state, currentNotification, workflowEmpty, escapeHtml, isPublicSurface, renderPublicRecordsWorkflow, cityWork, currentRecordsRequest, accessState, renderDemoTownBanner, renderGuidedWorkReview, renderFilePathField, renderWorkActionResult, formatFeeCents
 });
 
@@ -5299,9 +5319,9 @@ function renderActiveArea() {
       )
         return meetingsView.render();
       return renderMeetingsWorkflow();
-    case "records":
+    case "records": {
       if (isPublicSurface()) return renderRecordsWorkflow();
-      return `${state.app.domain_authority !== "python-records" ? `
+      const workMarkup = `${state.app.domain_authority !== "python-records" ? `
         <section class="section-band" aria-labelledby="records-readiness">
           <h3 id="records-readiness">Prepare Records for linked work</h3>
           <p>Records must be ready before staff can attach a meeting recording or other material from Townlight modules.</p>
@@ -5313,6 +5333,15 @@ function renderActiveArea() {
         ${state.supervisorActionResult?.action === "activate-records" || state.supervisorActionResult?.status === "Working"
           ? renderSupervisorActionResult() : ""}
         ${renderRecordsWorkflow()}`;
+      const canUsePile = state.app?.domain_authority === "python-records"
+        && areaIsEnabled("records") && access.signed_in
+        && ["local-admin", "city-staff", "records-staff"].includes(access.role);
+      if (!canUsePile) return workMarkup;
+      const recordsTab = state.recordsTab === "work" ? "work" : "pile";
+      return `${renderRecordsTabs(recordsTab)}
+        <div id="records-panel-pile" role="tabpanel" aria-labelledby="records-tab-pile" tabindex="-1"${recordsTab === "pile" ? "" : " hidden"}>${recordsTab === "pile" ? pileView.render() : ""}</div>
+        <div id="records-panel-work" role="tabpanel" aria-labelledby="records-tab-work" tabindex="-1"${recordsTab === "work" ? "" : " hidden"}>${recordsTab === "work" ? workMarkup : ""}</div>`;
+    }
     case "code":
       if (isPublicSurface() && state.app?.domain_authority === 'python-records') return publicCodeView.render();
       if (
@@ -5405,6 +5434,7 @@ function render() {
     publicMeetingsView.reset(); publicCodeView.reset();
     noticeView.reset(); planningView.reset(); publicPlanningView.reset(); permittingView.reset(); inspectionsView.reset();
     utilitiesView.reset(); libraryView.reset(); electionsView.reset(); communicationsView.reset();
+    pileView.reset();
     planningAccount = account;
   }
   if (state.appLoadError) {
@@ -5451,6 +5481,34 @@ function render() {
 
 function bindEvents() {
   bindImportLinks(invoke, id => openMunicipalLink("meetings", id));
+  document.querySelectorAll("[data-records-tab]").forEach((button) => {
+    const selectRecordsTab = (nextTab) => {
+      const tab = nextTab === "work" ? "work" : "pile";
+      if (state.recordsTab !== tab) {
+        state.recordsTab = tab;
+        render();
+      }
+      document.querySelector(`[data-records-tab="${tab}"]`)?.focus({ preventScroll: true });
+    };
+    button.addEventListener("click", () => {
+      selectRecordsTab(button.dataset.recordsTab);
+    });
+    button.addEventListener("keydown", (event) => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const tabs = Array.from(document.querySelectorAll("[data-records-tab]"));
+      const index = tabs.indexOf(button);
+      let nextIndex = index;
+      if (event.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+      else if (event.key === "ArrowLeft") nextIndex = (index - 1 + tabs.length) % tabs.length;
+      else if (event.key === "Home") nextIndex = 0;
+      else if (event.key === "End") nextIndex = tabs.length - 1;
+      selectRecordsTab(tabs[nextIndex]?.dataset.recordsTab);
+    });
+  });
+  if (state.activeArea === "records" && state.recordsTab !== "work" && document.querySelector("[data-pile-view]")) {
+    pileView.bind(document);
+  }
   if (state.activeArea === "data" && municipalAccess("data")) {
     void dataView.bind(accessState().role === "local-admin");
   } else if (state.activeArea === "budget" && municipalAccess("budget")) {
