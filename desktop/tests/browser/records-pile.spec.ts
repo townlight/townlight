@@ -2354,6 +2354,22 @@ test("first_visit from settings decides the first step and version is fallback o
   await fallback.close();
 });
 
+test("a problem with the law rules shows above the list", async ({ page }) => {
+  const problem = "The law rules could not be read. Due dates are not counted. Ask a Townlight administrator.";
+  await installMock(page, { settingsOverride: { first_visit: false, rule_id: "co_cora", rules: [], problem } });
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Records Requests/ }).click();
+  await expect(page.locator("[data-pile-banner]")).toContainText(problem);
+  await expect(page.locator("[data-pile-list] [data-pile-row]").first()).toBeVisible();
+  // Saving another setting must send the saved law back, never "no law".
+  await page.locator('[data-pile-action="toggle-settings"]').click();
+  await expect(page.locator("[data-pile-rule-select]")).toHaveValue("co_cora");
+  await page.getByLabel("After-hours time").fill("16:30");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect.poll(async () => (await pileCalls(page, "save-pile-settings")).length).toBe(1);
+  expect((await pileCalls(page, "save-pile-settings"))[0].rule_id).toBe("co_cora");
+});
+
 test("settings shows mailbox sign-in help and the Repeats note", async ({ page }) => {
   await boot(page);
   await expect(

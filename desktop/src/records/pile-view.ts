@@ -553,6 +553,9 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     if (!el) return;
     const parts: string[] = [];
     if (state.bannerNotice) parts.push(renderNotice(state.bannerNotice));
+    if (state.settings?.problem) {
+      parts.push(renderNotice({ kind: "warn", message: state.settings.problem }));
+    }
     if (state.settingsError && state.settings?.rule_id && state.settingsError.kind !== "permission") {
       parts.push(
         renderNotice({

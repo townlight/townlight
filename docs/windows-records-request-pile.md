@@ -304,6 +304,8 @@ The screen can show a short sentence from the Townlight Records service. Read it
 |---|---|
 | "You do not have permission to use the request pile. Ask a Townlight administrator for Records staff access." | Ask a Townlight administrator for Records staff access. |
 | "Requests could not be loaded" or "The request pile did not answer." | Choose **Try again**. |
+| "The law rules could not be read. Due dates are not counted. Ask a Townlight administrator." | Existing due dates do not change. Ask a Townlight administrator to repair the Records service. Requests added in that time get a due date at the next import or settings save after the repair. |
+| "The saved law rule is not in the rule list. Due dates are not counted. Choose a law rule in settings." | Open **Settings**, choose your law, then choose **Save settings**. |
 | "Counts could not be loaded." or "Counts could not be updated. Showing the last known numbers." | Choose **Try again**. The numbers may be old until they load. |
 | "Some settings could not be loaded. The list still works, but due dates and new imports may not be correct." | Choose **Try again**. Check due dates and new imports after the settings load. |
 | "No laws are available yet. Ask a Townlight administrator to check that the Records service is running." | Ask a Townlight administrator to check the Records service. |

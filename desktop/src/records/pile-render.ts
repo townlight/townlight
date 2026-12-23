@@ -1282,6 +1282,11 @@ export function renderSettingsSection(opts: any): string {
           saving ? " disabled" : ""
         }>
           <option value="">No law — set due dates by hand</option>
+          ${
+            draft.rule_id && !selectedRule
+              ? `<option value="${escapeHtml(draft.rule_id)}" selected>The saved law (not in the list now)</option>`
+              : ""
+          }
           ${rules
             .map(
               (rule: any) =>
