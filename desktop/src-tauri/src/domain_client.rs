@@ -1380,7 +1380,11 @@ impl DomainError {
     pub fn maintenance() -> Self {
         Self::new("profile-maintenance", "Profile maintenance is in progress. No Records operation was started; retry after maintenance finishes.", false)
     }
-    pub(crate) fn new(code: &'static str, message: impl Into<String>, outcome_unknown: bool) -> Self {
+    pub(crate) fn new(
+        code: &'static str,
+        message: impl Into<String>,
+        outcome_unknown: bool,
+    ) -> Self {
         Self {
             code,
             message: message.into(),
@@ -1641,8 +1645,13 @@ impl RecordsRequest {
                 };
                 if !matches!(
                     view.as_str(),
-                    "due" | "due_this_week" | "overdue" | "needs_look" | "too_vague"
-                        | "not_kept" | "repeats"
+                    "due"
+                        | "due_this_week"
+                        | "overdue"
+                        | "needs_look"
+                        | "too_vague"
+                        | "not_kept"
+                        | "repeats"
                 ) {
                     return Err(DomainError::new(
                         "invalid-input",
@@ -1750,9 +1759,16 @@ fn safe_service_detail(body: &[u8]) -> Option<String> {
         return None;
     }
     let lower = detail.to_ascii_lowercase();
-    if ["traceback", "exception", "file \"", "sqlalchemy", "http://", "https://"]
-        .iter()
-        .any(|word| lower.contains(word))
+    if [
+        "traceback",
+        "exception",
+        "file \"",
+        "sqlalchemy",
+        "http://",
+        "https://",
+    ]
+    .iter()
+    .any(|word| lower.contains(word))
     {
         return None;
     }
@@ -2503,7 +2519,8 @@ mod tests {
 
     #[test]
     fn service_error_detail_shows_only_safe_plain_sentences() {
-        let plain = serde_json::json!({"detail": "Enter the due date as YYYY-MM-DD, or leave it empty."});
+        let plain =
+            serde_json::json!({"detail": "Enter the due date as YYYY-MM-DD, or leave it empty."});
         assert_eq!(
             safe_service_detail(plain.to_string().as_bytes()).as_deref(),
             Some("Enter the due date as YYYY-MM-DD, or leave it empty.")
@@ -2519,7 +2536,10 @@ mod tests {
             serde_json::json!({"detail": "x".repeat(301)}),
             serde_json::json!("plain string"),
         ] {
-            assert!(safe_service_detail(bad.to_string().as_bytes()).is_none(), "{bad}");
+            assert!(
+                safe_service_detail(bad.to_string().as_bytes()).is_none(),
+                "{bad}"
+            );
         }
         assert!(safe_service_detail(b"not json").is_none());
         assert!(safe_service_detail(b"").is_none());
@@ -2544,9 +2564,10 @@ mod tests {
             }
         }
         // list view validation happens in wire(), so bad view must error there.
-        let bad_view: RecordsRequest =
-            serde_json::from_value(serde_json::json!({"operation": "list-pile-requests", "view": "everything"}))
-                .unwrap();
+        let bad_view: RecordsRequest = serde_json::from_value(
+            serde_json::json!({"operation": "list-pile-requests", "view": "everything"}),
+        )
+        .unwrap();
         assert!(bad_view.wire().is_err());
     }
 
