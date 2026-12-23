@@ -1,7 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 
-const SHOTS = "C:/dev/townlight-build/clerk-pile/shots";
+const SHOTS = "C:/dev/townlight-build/clerk-pile/shots/w47";
+const tauriConfig = JSON.parse(
+  readFileSync(new URL("../../src-tauri/tauri.conf.json", import.meta.url), "utf8"),
+);
+const APP_CSP = Object.entries(tauriConfig.app.security.csp as Record<string, string>)
+  .map(([key, value]) => `${key} ${value}`)
+  .join("; ");
 
 const IDS = {
   R1: "11111111-1111-4111-8111-111111111101",
@@ -29,9 +35,18 @@ type BootOptions = {
   delayList?: number;
   delaySettings?: number;
   hostile?: string;
+  settingsOverride?: Record<string, any>;
 };
 
 async function installMock(page: Page, options: BootOptions = {}) {
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() !== "document") return route.continue();
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), "content-security-policy": APP_CSP },
+    });
+  });
   await page.addInitScript(
     ({ ids, options }) => {
       const w = window as any;
@@ -218,6 +233,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
         },
       };
       if (options.hostile) settings.not_kept[0].label = `Not kept ${options.hostile}`;
+      if (options.settingsOverride) Object.assign(settings, clone(options.settingsOverride));
 
       const piles: Record<string, any> = {
         [ids.P1]: {
@@ -472,6 +488,8 @@ async function installMock(page: Page, options: BootOptions = {}) {
         deny: {},
         conflictOnce: {},
         delay: {},
+        delayNext: {},
+        failSuiteState: false,
       };
       if (options.failListOnce) flags.failOnce["list-pile-requests"] = true;
       if (options.failSettingsOnce) flags.failOnce["get-pile-settings"] = true;
@@ -570,10 +588,14 @@ async function installMock(page: Page, options: BootOptions = {}) {
 
       const finish = async (req: any) => {
         const op = req.operation;
-        if (flags.delay[op]) await new Promise((resolve) => setTimeout(resolve, flags.delay[op]));
+        const failOnceNow = Boolean(flags.failOnce[op]);
+        if (failOnceNow) flags.failOnce[op] = false;
+        if (flags.delayNext[op]?.length) {
+          const ms = flags.delayNext[op].shift();
+          if (ms) await new Promise((resolve) => setTimeout(resolve, ms));
+        } else if (flags.delay[op]) await new Promise((resolve) => setTimeout(resolve, flags.delay[op]));
         if (flags.deny[op]) throw { code: "access-denied", message: "Denied for this test." };
-        if (flags.failOnce[op]) {
-          flags.failOnce[op] = false;
+        if (failOnceNow) {
           throw new Error(flags.failMessage || flags.fail[op] || "The service is offline for this test.");
         }
         if (flags.fail[op]) throw new Error(flags.failMessage || "The service is offline for this test.");
@@ -644,7 +666,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
               source_name: files.map((file: any) => file.file_name).join(", "),
               rows: db.importRows,
             };
-            return buildImport(db.lastImport, 0, 50);
+            return buildImport(db.lastImport, 0, 100);
           }
           case "create-pile-mailbox-import": {
             conflict();
@@ -753,15 +775,27 @@ async function installMock(page: Page, options: BootOptions = {}) {
               throw { code: "conflict", message: "Records reported a conflict." };
             }
             const decision = req.decision === "confirm" || req.decision === "dismiss" ? req.decision : "dismiss";
+            const remove = Array.isArray(req.remove) ? req.remove.map(String) : [];
             if (decision === "confirm") {
-              const remove = Array.isArray(req.remove) ? req.remove.map(String) : [];
-              pile.members = pile.members.filter((member: any) => !remove.includes(String(member.request.id)));
+              pile.members = pile.members
+                .filter((member: any) => !remove.includes(String(member.request.id)))
+                .map((member: any) =>
+                  member.state === "suggested" ? { ...member, state: "confirmed" } : member,
+                );
               pile.state = "confirmed";
+              pile.new_members = 0;
               for (const item of db.items) {
                 item.piles = (item.piles || []).map((entry: any) =>
                   entry.id === pile.id ? { ...entry, state: "confirmed", size: pile.members.length } : entry,
                 );
               }
+            } else if (pile.state === "confirmed") {
+              // New suggestions on a confirmed pile: dismiss removes only those new members.
+              pile.members = pile.members.filter(
+                (member: any) =>
+                  !(member.state === "suggested" && remove.includes(String(member.request.id))),
+              );
+              pile.new_members = 0;
             } else {
               pile.state = "dismissed";
               for (const item of db.items) {
@@ -790,6 +824,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
             return app;
           }
           if (cmd === "suite_domain_request" && args?.request?.operation === "state") {
+            if (flags.failSuiteState) throw new Error("The service is offline for this test.");
             return clone(db.work);
           }
           if (cmd === "records_domain_request") {
@@ -844,7 +879,7 @@ test("first visit shows Choose your state's law and Records opens on Request pil
   expect(settingsCall.version).toBe(1);
   await expect(page.getByRole("heading", { name: "Choose your state's law" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add requests" })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "Open", exact: true })).toBeVisible();
+  await expect(page.locator('[data-pile-stat="due"]')).toBeVisible();
   await expect(page.getByRole("button", { name: "REQ-2027-0001" })).toBeVisible();
   await page.getByRole("tab", { name: "Work on one request" }).click();
   await expect(page.getByRole("heading", { name: "Request Intake" })).toBeVisible();
@@ -858,10 +893,10 @@ test("list shows counts, due words with icons, pile counts, marks, filters, sear
   await expect(page.getByRole("heading", { name: "Request pile" })).toBeVisible();
   const stats = page.locator("[data-pile-stats]");
   const filters = page.locator("[data-pile-filters]");
-  await expect(stats.getByRole("button", { name: "Open", exact: true })).toContainText("3");
-  await expect(stats.getByRole("button", { name: "Overdue", exact: true })).toContainText("1");
-  await expect(stats.getByRole("button", { name: "Due this week", exact: true })).toContainText("1");
-  await expect(stats.getByRole("button", { name: "Needs a look", exact: true })).toContainText("1");
+  await expect(stats.locator('[data-pile-stat="due"]')).toContainText("3");
+  await expect(stats.locator('[data-pile-stat="overdue"]')).toContainText("1");
+  await expect(stats.locator('[data-pile-stat="due_this_week"]')).toContainText("1");
+  await expect(stats.locator('[data-pile-stat="needs_look"]')).toContainText("1");
   await expect(page.getByRole("columnheader", { name: "Due" })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Number" })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Requester", exact: true })).toBeVisible();
@@ -879,12 +914,12 @@ test("list shows counts, due words with icons, pile counts, marks, filters, sear
   await expect(list).toContainText("Too vague");
   await expect(list).toContainText("Townlight suggests");
 
-  await stats.getByRole("button", { name: "Overdue", exact: true }).click();
+  await stats.locator('[data-pile-stat="overdue"]').click();
   await expect.poll(async () => (await pileCalls(page, "list-pile-requests")).at(-1)?.view).toBe("overdue");
   await expect(page.locator("tr[data-pile-row]")).toHaveCount(1);
   await expect(list).toContainText("REQ-2027-0001");
 
-  await stats.getByRole("button", { name: "Due this week", exact: true }).click();
+  await stats.locator('[data-pile-stat="due_this_week"]').click();
   await expect.poll(async () => (await pileCalls(page, "list-pile-requests")).at(-1)?.view).toBe("due_this_week");
   await expect(page.locator("tr[data-pile-row]")).toHaveCount(1);
   await expect(list).toContainText("REQ-2027-0002");
@@ -900,7 +935,7 @@ test("list shows counts, due words with icons, pile counts, marks, filters, sear
   await expect.poll(async () => (await pileCalls(page, "list-pile-requests")).at(-1)?.view).toBe("not_kept");
   await expect(page.locator("tr[data-pile-row]")).toHaveCount(1);
   await expect(list).toContainText("REQ-2027-0003");
-  await stats.getByRole("button", { name: "Needs a look", exact: true }).click();
+  await stats.locator('[data-pile-stat="needs_look"]').click();
   await expect.poll(async () => (await pileCalls(page, "list-pile-requests")).at(-1)?.view).toBe("needs_look");
   await expect(page.locator("tr[data-pile-row]")).toHaveCount(1);
   await expect(list).toContainText("REQ-2027-0002");
@@ -1036,34 +1071,40 @@ test("pile side panel: same request, take out, keep or separate, conflict keeps 
   });
   await expect(panel).toContainText("Pile kept together.");
   await expect(panel).toContainText("You said these requests belong together.");
+  await expect(panel.getByRole("button", { name: "Yes, keep together" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "No, separate" })).toHaveCount(0);
+  await expect(panel).toContainText("Townlight may suggest new requests for this pile later. You decide each one.");
+  await page.keyboard.press("Escape");
 
+  await page.locator(`tr[data-pile-row="${IDS.R2}"] [data-pile-open-pile]`).click();
+  await expect(panel).toContainText("Same subject");
+  await expect(panel).toContainText("The same thing, but a different ask or period.");
   await page.evaluate(() => {
     (window as any).__pile.flags.conflictOnce["decide-pile"] = true;
   });
-  await panel.getByRole("checkbox", { name: /REQ-2027-0001/ }).check();
+  await panel.getByRole("checkbox", { name: /REQ-2027-0002/ }).check();
   await panel.getByRole("button", { name: "No, separate" }).click();
   await expect(panel).toContainText("changed by someone else");
-  await expect(panel.getByRole("checkbox", { name: /REQ-2027-0001/ })).toBeChecked();
+  await expect(panel.getByRole("checkbox", { name: /REQ-2027-0002/ })).toBeChecked();
   await panel.getByRole("button", { name: "Reload pile" }).click();
   await expect(panel).toContainText("Your choices are kept");
-  await expect(panel.getByRole("checkbox", { name: /REQ-2027-0001/ })).toBeChecked();
+  await expect(panel.getByRole("checkbox", { name: /REQ-2027-0002/ })).toBeChecked();
   await panel.getByRole("button", { name: "No, separate" }).click();
   await expect.poll(async () => (await pileCalls(page, "decide-pile")).length).toBe(3);
   decideCalls = await pileCalls(page, "decide-pile");
   expect(decideCalls[2]).toMatchObject({
-    id: IDS.P1,
+    id: IDS.P2,
     decision: "dismiss",
-    remove: [IDS.R1],
-    version: 3,
+    remove: [IDS.R2],
+    version: 1,
   });
   await expect(page.locator("[data-pile-panel]")).toHaveCount(0);
   await expect(page.locator("[data-pile-banner]")).toContainText("Pile separated. These requests stay in the list.");
 
-  await page.getByRole("button", { name: "Pile of 2" }).first().click();
-  await expect(page.locator("[data-pile-panel]")).toContainText("Same subject");
-  await expect(page.locator("[data-pile-panel]")).toContainText(
-    "The same thing, but a different ask or period.",
-  );
+  await page.locator(`tr[data-pile-row="${IDS.R1}"] [data-pile-open-pile]`).click();
+  await expect(page.locator("[data-pile-panel]")).toContainText("Same request");
+  await expect(page.locator("[data-pile-panel]")).toContainText("You said these requests belong together.");
+  await expect(page.locator("[data-pile-panel]").getByRole("button", { name: "No, separate" })).toHaveCount(0);
 });
 
 test("add requests: files send base64 and sha256, preview, leave out, add, mailbox, discard", async ({ page }) => {
@@ -1218,9 +1259,6 @@ test("settings save, conflict keeps typing, mailbox password is never filled bac
   await settings.getByRole("button", { name: "Save settings" }).click();
   await expect(settings).toContainText("changed by someone else");
   await expect(settings.getByLabel("Closed days")).toHaveValue("2027-12-31");
-  await settings.locator(".pile-notice").getByRole("button", { name: "Reload settings" }).click();
-  await expect(settings).toContainText("Your typing is kept");
-  await expect(settings.getByLabel("Closed days")).toHaveValue("2027-12-31");
   await settings.getByRole("button", { name: "Save settings" }).click();
   await expect.poll(async () => (await pileCalls(page, "save-pile-settings")).length).toBe(3);
   const saves = await pileCalls(page, "save-pile-settings");
@@ -1251,11 +1289,11 @@ test("settings save, conflict keeps typing, mailbox password is never filled bac
   );
   await expect(settings).toContainText("Mailbox login saved.");
 
-  await settings.getByLabel("Mail server host").fill("imap2.example.invalid");
+  await settings.getByLabel("Folder").fill("Records");
   await settings.getByRole("button", { name: "Save mailbox login" }).click();
   await expect.poll(async () => (await pileCalls(page, "save-pile-mailbox")).length).toBe(2);
   mailboxCalls = await pileCalls(page, "save-pile-mailbox");
-  expect(mailboxCalls[1]).toMatchObject({ host: "imap2.example.invalid", password: null });
+  expect(mailboxCalls[1]).toMatchObject({ host: "imap.example.invalid", folder: "Records", password: null });
 
   await settings.getByRole("button", { name: "Forget login" }).click();
   await expect.poll(async () => (await pileCalls(page, "forget-pile-mailbox")).length).toBe(1);
@@ -1267,7 +1305,11 @@ test("states: loading, empty, error with Try again, partial, no permission", asy
   await page.goto("/");
   await openRecords(page);
   await expect(page.getByText("Loading…")).toBeVisible();
+  const loadingStats = page.locator("[data-pile-stats]");
+  await expect(loadingStats.locator('[data-pile-stat="due"]')).toHaveAttribute("aria-label", "Open, loading");
+  await expect(loadingStats.locator('[data-pile-stat="due"]')).toContainText("...");
   await expect(page.getByRole("button", { name: "REQ-2027-0001" })).toBeVisible();
+  await expect(loadingStats.locator('[data-pile-stat="due"]')).toContainText("3");
 
   const emptyPage = await page.context().newPage();
   await installMock(emptyPage, { empty: true });
@@ -1489,6 +1531,90 @@ test("save review screenshots at 1400 and 860", async ({ browser, baseURL }) => 
       await page.getByRole("button", { name: "Read the mailbox" }).click();
       await expect(page.locator("#pile-add")).toContainText("Preview: Mailbox new messages");
     });
+    await shot("request", width, async (page) => {
+      await page.getByRole("button", { name: "REQ-2027-0001" }).click();
+      await expect(page.locator("[data-pile-panel]")).toContainText("Request text");
+    });
+    await shot("pile-new-members", width, async (page) => {
+      await page.evaluate((ids) => {
+        const db = (window as any).__pile.db;
+        const pile = db.piles[ids.P1];
+        pile.state = "confirmed";
+        pile.version = 4;
+        pile.new_members = 1;
+        pile.members = pile.members.map((member: any) => ({ ...member, state: "confirmed" }));
+        pile.members.push({
+          request: {
+            ...db.items[0],
+            id: "11111111-1111-4111-8111-111111111105",
+            tracking_number: "REQ-2027-0005",
+            requester: "Erin Example",
+            text_start: "Please send the 2027 trail maintenance schedule.",
+          },
+          reason: "This also asks for trail maintenance schedules.",
+          state: "suggested",
+        });
+      }, IDS);
+      await page.locator(`tr[data-pile-row="${IDS.R1}"] [data-pile-open-pile]`).click();
+      await expect(page.locator("[data-pile-panel]")).toContainText("1 new request may belong here");
+    });
+    await shot("settings", width, async (page) => {
+      await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+      await expect(page.locator("#pile-settings")).toContainText("Microsoft 365 does not allow a password login");
+    });
+    await shot("settings-repassword", width, async (page) => {
+      await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+      await page.locator("#pile-settings").getByLabel("Mail server host").fill("imap2.example.invalid");
+      await expect(page.locator("[data-pile-mailbox-repassword]")).toBeVisible();
+    });
+    await shot("settings-conflict", width, async (page) => {
+      await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+      const settings = page.locator("#pile-settings");
+      await settings.getByLabel("Closed days").fill("2027-12-31");
+      await page.evaluate(() => {
+        const db = (window as any).__pile.db;
+        db.settings.version = 2;
+        db.settings.closed_dates = ["2027-12-25"];
+      });
+      await settings.getByRole("button", { name: "Save settings" }).click();
+      await expect(settings.locator(".pile-notice")).toContainText("changed by someone else");
+    });
+    await shot("batch-limit", width, async (page) => {
+      await page.getByRole("button", { name: "Add requests" }).click();
+      await page.evaluate(() => {
+        const dt = new DataTransfer();
+        for (let index = 0; index < 205; index += 1) {
+          dt.items.add(new File([`Request ${index + 1}`], `file-${index + 1}.txt`, { type: "text/plain" }));
+        }
+        const input = document.querySelector("[data-pile-files]") as HTMLInputElement;
+        input.files = dt.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await expect(page.locator("#pile-add")).toContainText("You chose 205 files");
+    });
+    await shot("preview-files", width, async (page) => {
+      await page.evaluate(() => {
+        const db = (window as any).__pile.db;
+        db.importRows = Array.from({ length: 130 }, (_, index) => ({
+          id: `shot-row-${index + 1}`,
+          position: index + 1,
+          sender: `Shot Sender ${String(index + 1).padStart(3, "0")}`,
+          contact: `sender${index + 1}@example.invalid`,
+          received_at: "2027-08-31T19:58:00-06:00",
+          received_guessed: false,
+          text_start: `Request number ${index + 1} for records.`,
+          state: "ready",
+          needs_reading: false,
+          problem: null,
+          attachment_names: [],
+        }));
+      });
+      await page.getByRole("button", { name: "Add requests" }).click();
+      await page.locator("#pile-add").getByLabel("Files").setInputFiles([
+        { name: "list.csv", mimeType: "text/csv", buffer: Buffer.from("Requester,Request\nShot,List") },
+      ]);
+      await expect(page.locator("#pile-add")).toContainText("Rows 1–100 of 130");
+    });
     await shot(
       "first-visit",
       width,
@@ -1546,6 +1672,21 @@ test("saved no-law choice keeps the first step away and shows No due date yet", 
 
 test("open the original shows a picture safely and saves other files", async ({ page }) => {
   await boot(page);
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z3QAAAABJRU5ErkJggg==";
+  const blobAllowed = await page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+    const img = new Image();
+    const result = await new Promise<boolean>((resolve) => {
+      img.onload = () => resolve(true);
+      img.onerror = () => resolve(false);
+      img.src = url;
+      setTimeout(() => resolve(img.naturalWidth > 0), 800);
+    });
+    URL.revokeObjectURL(url);
+    return result;
+  }, png);
+  expect(blobAllowed).toBe(false);
   await page.getByRole("button", { name: "REQ-2027-0001" }).click();
   const panel = page.locator("[data-pile-panel]");
   await panel.getByRole("button", { name: "Open the original" }).click();
@@ -1556,17 +1697,24 @@ test("open the original shows a picture safely and saves other files", async ({ 
   await expect(panel.locator("script")).toHaveCount(0);
 
   await page.keyboard.press("Escape");
-  await page.evaluate(() => {
+  await page.evaluate((base64) => {
     (window as any).__pile.db.original = {
       file_name: "scan.png",
       media_type: "image/png",
-      content_base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z3QAAAABJRU5ErkJggg==",
+      content_base64: base64,
     };
-  });
+  }, png);
   await page.getByRole("button", { name: "REQ-2027-0001" }).click();
   await panel.getByRole("button", { name: "Open the original" }).click();
   await expect(panel.locator("img.pile-original-img")).toBeVisible();
-  await expect(panel.locator("img.pile-original-img")).toHaveAttribute("src", /^blob:/);
+  await expect(panel.locator("img.pile-original-img")).toHaveAttribute("src", /^data:image\/png;base64,/);
+  await expect
+    .poll(() =>
+      panel
+        .locator("img.pile-original-img")
+        .evaluate((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0),
+    )
+    .toBe(true);
   await expect(panel).toContainText("shown as a picture");
 });
 
@@ -1597,4 +1745,628 @@ test("mark evidence object shows its words, not [object Object]", async ({ page 
   const panel = page.locator("[data-pile-panel]");
   await expect(panel).toContainText("Files: scan.pdf");
   await expect(panel).not.toContainText("[object Object]");
+});
+
+test("a link from another module lands on Work on one request", async ({ page }) => {
+  await boot(page);
+  await expect(page.getByRole("tab", { name: "Request pile" })).toHaveAttribute("aria-selected", "true");
+  await page.evaluate(async (id) => {
+    const mod = await import("/src/main.js");
+    await mod.openModuleRecords(id);
+  }, IDS.R1);
+  await expect(page.getByRole("tab", { name: "Work on one request" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: "Request Intake" })).toBeVisible();
+});
+
+test("work on this request stays on the pile when the refresh fails or the request is missing", async ({ page }) => {
+  await boot(page);
+  await page.getByRole("button", { name: "REQ-2027-0001" }).click();
+  const panel = page.locator("[data-pile-panel]");
+  await page.evaluate(() => {
+    (window as any).__pile.flags.failSuiteState = true;
+  });
+  await panel.getByRole("button", { name: "Work on this request" }).click();
+  await expect(page.locator("[data-pile-banner]")).toContainText(
+    "This request could not be opened. Try again.",
+  );
+  await expect(page.getByRole("tab", { name: "Request pile" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("[data-pile-panel]")).toBeVisible();
+
+  await page.evaluate((ids) => {
+    const pile = (window as any).__pile;
+    pile.flags.failSuiteState = false;
+    pile.db.work.records_requests = [
+      {
+        ...pile.db.work.records_requests[0],
+        id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        request_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        requester: "Other Person",
+      },
+    ];
+  }, IDS);
+  await panel.getByRole("button", { name: "Work on this request" }).click();
+  await expect(page.locator("[data-pile-banner]")).toContainText(
+    "This request could not be opened. Try again.",
+  );
+  await expect(page.getByRole("tab", { name: "Request pile" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".workflow-record").filter({ hasText: "Other Person" })).toHaveCount(0);
+
+  await page.evaluate((ids) => {
+    const pile = (window as any).__pile;
+    const base = pile.db.work.records_requests[0];
+    const asked = { ...base, id: ids.R1, request_id: ids.R1, requester: "Avery Example", public_tracking_number: "REQ-2027-0001", created_at_unix_seconds: 1, updated_at_unix_seconds: 1 };
+    const newest = { ...base, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", request_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", requester: "Newest Other", created_at_unix_seconds: 9999, updated_at_unix_seconds: 9999 };
+    const rest = Array.from({ length: 2398 }, (_, index) => ({
+      ...base,
+      id: `44444444-4444-4444-8444-${String(index + 10).padStart(12, "0")}`,
+      request_id: `44444444-4444-4444-8444-${String(index + 10).padStart(12, "0")}`,
+      requester: `Other ${index + 1}`,
+      created_at_unix_seconds: 2,
+      updated_at_unix_seconds: 2,
+    }));
+    pile.db.work.records_requests = [asked, newest, ...rest];
+  }, IDS);
+  await panel.getByRole("button", { name: "Work on this request" }).click();
+  await expect(page.getByRole("tab", { name: "Work on one request" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".workflow-record").filter({ hasText: "Avery Example" })).toContainText(
+    "Selected for actions",
+  );
+  await expect(page.locator(".workflow-record").filter({ hasText: "Newest Other" })).not.toContainText(
+    "Selected for actions",
+  );
+});
+
+test("a failed pile decision retries that decision, and a new panel clears the old retry", async ({ page }) => {
+  await boot(page);
+  await page.getByRole("button", { name: "REQ-2027-0001" }).click();
+  const panel = page.locator("[data-pile-panel]");
+  await page.evaluate(() => {
+    (window as any).__pile.flags.failOnce["set-pile-due-date"] = true;
+  });
+  await panel.getByRole("button", { name: "The date is right" }).click();
+  await expect(panel).toContainText("Try again");
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Pile of 2" }).first().click();
+  const pilePanel = page.locator("[data-pile-panel]");
+  await expect(pilePanel.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await page.evaluate(() => {
+    (window as any).__pile.flags.failOnce["decide-pile"] = true;
+  });
+  await pilePanel.getByRole("button", { name: "No, separate" }).click();
+  await expect(pilePanel).toContainText("Try again");
+  await pilePanel.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(async () => (await pileCalls(page, "decide-pile")).length).toBe(2);
+  const calls = await pileCalls(page, "decide-pile");
+  expect(calls[1]).toMatchObject({ id: IDS.P1, decision: "dismiss" });
+  expect(await pileCalls(page, "set-pile-due-date")).toHaveLength(1);
+});
+
+test("typed password stays until saved or Settings closes; typed settings survive mailbox actions and back", async ({ page }) => {
+  await boot(page);
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.locator("#pile-settings");
+  const password = settings.locator('input[type="password"]');
+  await expect(password).toHaveValue("");
+
+  await settings.getByLabel("Closed days").fill("2027-11-11");
+  await settings.getByLabel("Mail server host").fill("imap2.example.invalid");
+  await expect(settings.locator("[data-pile-mailbox-repassword]")).toBeVisible();
+  await settings.getByRole("button", { name: "Save mailbox login" }).click();
+  await expect(settings).toContainText(
+    "Enter the password again because the mail server, port, or username changed.",
+  );
+  expect(await pileCalls(page, "save-pile-mailbox")).toHaveLength(0);
+
+  await password.fill("kept-secret-pw");
+  await expect(settings.locator("[data-pile-mailbox-repassword]")).toBeHidden();
+  await page.evaluate(() => {
+    (window as any).__pile.flags.failOnce["save-pile-mailbox"] = true;
+  });
+  await settings.getByRole("button", { name: "Save mailbox login" }).click();
+  await expect(settings).toContainText("Try again");
+  await expect(settings.locator('input[type="password"]')).toHaveValue("kept-secret-pw");
+  await expect(settings.getByLabel("Closed days")).toHaveValue("2027-11-11");
+
+  await settings.getByLabel("Mail server host").fill("");
+  await settings.getByRole("button", { name: "Save mailbox login" }).click();
+  await expect(settings).toContainText("Enter the mail server host.");
+  await expect(settings.locator('input[type="password"]')).toHaveValue("kept-secret-pw");
+
+  await settings.getByLabel("Mail server host").fill("imap2.example.invalid");
+  await settings.getByRole("button", { name: "Save mailbox login" }).click();
+  await expect.poll(async () => (await pileCalls(page, "save-pile-mailbox")).length).toBe(2);
+  const mailboxCalls = await pileCalls(page, "save-pile-mailbox");
+  expect(mailboxCalls[1].password).toBe("kept-secret-pw");
+  await expect(settings.locator('input[type="password"]')).toHaveValue("");
+  await expect(settings.getByLabel("Closed days")).toHaveValue("2027-11-11");
+
+  await settings.getByLabel("Folder").fill("NextFolder");
+  await settings.locator('input[type="password"]').fill("second-secret");
+  await settings.getByRole("button", { name: "Save settings" }).click();
+  await expect.poll(async () => (await pileCalls(page, "save-pile-settings")).length).toBe(1);
+  await expect(settings.getByLabel("Folder")).toHaveValue("NextFolder");
+  await expect(settings.locator('input[type="password"]')).toHaveValue("second-secret");
+
+  await settings.getByLabel("Closed days").fill("2027-12-01");
+  await settings.getByRole("button", { name: "Forget login" }).click();
+  await expect.poll(async () => (await pileCalls(page, "forget-pile-mailbox")).length).toBe(1);
+  await expect(settings.getByLabel("Closed days")).toHaveValue("2027-12-01");
+  await expect(settings.locator('input[type="password"]')).toHaveValue("");
+
+  await settings.locator('input[type="password"]').fill("temp-secret");
+  await settings.getByRole("button", { name: "Back to the list" }).click();
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.locator("#pile-settings input[type=password]")).toHaveValue("");
+});
+
+test("a second click during a write does nothing and buttons say what happens", async ({ page }) => {
+  await boot(page);
+  await page.getByRole("button", { name: "Add requests" }).click();
+  const add = page.locator("#pile-add");
+  await page.evaluate(() => {
+    (window as any).__pile.flags.delayNext["create-pile-mailbox-import"] = [500];
+  });
+  await add.getByRole("button", { name: "Read the mailbox" }).click();
+  const reading = add.getByRole("button", { name: "Reading..." });
+  await expect(reading).toBeDisabled();
+  await reading.click({ force: true });
+  await expect.poll(async () => (await pileCalls(page, "create-pile-mailbox-import")).length).toBe(1);
+  await expect(add.getByRole("button", { name: "Discard preview" })).toBeVisible();
+
+  await page.evaluate(() => {
+    (window as any).__pile.flags.delayNext["discard-pile-import"] = [500];
+  });
+  await add.getByRole("button", { name: "Discard preview" }).click();
+  await expect(add.getByRole("button", { name: "Discarding..." })).toBeDisabled();
+  await expect.poll(async () => (await pileCalls(page, "discard-pile-import")).length).toBe(1);
+  await expect(add.getByRole("button", { name: "Read the mailbox" })).toBeVisible();
+
+  await add.getByRole("button", { name: "Read the mailbox" }).click();
+  await expect(add.getByRole("button", { name: "Add 4 requests" })).toBeVisible();
+  await page.evaluate(() => {
+    (window as any).__pile.flags.delayNext["add-pile-import"] = [500];
+  });
+  await add.getByRole("button", { name: "Add 4 requests" }).click();
+  await expect(add.getByRole("button", { name: "Adding..." })).toBeDisabled();
+  await expect.poll(async () => (await pileCalls(page, "add-pile-import")).length).toBe(1);
+  await add.getByRole("button", { name: "Back to the list" }).click();
+
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.locator("#pile-settings");
+  await settings.getByLabel("Closed days").fill("2027-10-10");
+  await page.evaluate(() => {
+    (window as any).__pile.flags.delayNext["save-pile-settings"] = [500];
+  });
+  await settings.getByRole("button", { name: "Save settings" }).click();
+  await expect(settings.getByRole("button", { name: "Saving..." })).toBeDisabled();
+  await expect.poll(async () => (await pileCalls(page, "save-pile-settings")).length).toBe(1);
+  await expect(settings).toContainText("Settings saved.");
+
+  await settings.locator('input[type="password"]').fill("pw-busy");
+  await page.evaluate(() => {
+    (window as any).__pile.flags.delayNext["save-pile-mailbox"] = [500];
+  });
+  await settings.getByRole("button", { name: "Save mailbox login" }).click();
+  await expect(settings.getByRole("button", { name: "Saving..." })).toBeDisabled();
+  await expect(settings).toContainText("Mailbox login saved.");
+  await expect.poll(async () => (await pileCalls(page, "save-pile-mailbox")).length).toBe(1);
+
+  await page.evaluate(() => {
+    (window as any).__pile.flags.delayNext["forget-pile-mailbox"] = [500];
+  });
+  await settings.getByRole("button", { name: "Forget login" }).click();
+  await expect(settings.getByRole("button", { name: "Forgetting..." })).toBeDisabled();
+  await expect(settings).toContainText("Mailbox login forgotten.");
+  await settings.getByRole("button", { name: "Back to the list" }).click();
+
+  await page.getByRole("button", { name: "REQ-2027-0001" }).click();
+  const panel = page.locator("[data-pile-panel]");
+  await page.evaluate(() => {
+    (window as any).__pile.flags.delayNext["set-pile-due-date"] = [500];
+  });
+  await panel.getByRole("button", { name: "The date is right" }).click();
+  await expect(panel.getByRole("button", { name: "Saving...", exact: true }).first()).toBeDisabled();
+  await expect(panel).toContainText("The counted date is saved as checked by a person.");
+
+  await page.evaluate(() => {
+    (window as any).__pile.flags.delayNext["decide-pile-mark"] = [500];
+  });
+  await panel.getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Saving...", exact: true }).first()).toBeDisabled();
+  await expect(panel).toContainText("You confirmed this mark.");
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Pile of 2" }).first().click();
+  const pilePanel = page.locator("[data-pile-panel]");
+  await page.evaluate(() => {
+    (window as any).__pile.flags.delayNext["decide-pile"] = [500];
+  });
+  await pilePanel.getByRole("button", { name: "No, separate" }).click();
+  await expect(pilePanel.getByRole("button", { name: "Saving...", exact: true }).first()).toBeDisabled();
+  await expect(page.locator("[data-pile-banner]")).toContainText("Pile separated. These requests stay in the list.");
+
+  const lawPage = await page.context().newPage();
+  await installMock(lawPage, { firstVisit: true });
+  await lawPage.goto("/");
+  await lawPage.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Records Requests/ }).click();
+  await lawPage.getByRole("radio", { name: /Colorado Open Records Act/ }).check();
+  await lawPage.evaluate(() => {
+    (window as any).__pile.flags.delayNext["save-pile-settings"] = [500];
+  });
+  await lawPage.getByRole("button", { name: "Save choice" }).click();
+  await expect(lawPage.getByRole("button", { name: "Saving..." })).toBeDisabled();
+  await expect(lawPage.getByRole("heading", { name: "Choose your state's law" })).toHaveCount(0);
+  await lawPage.close();
+});
+
+test("confirmed pile with new suggested members asks about only the new ones", async ({ page }) => {
+  await boot(page);
+  await page.evaluate((ids) => {
+    const db = (window as any).__pile.db;
+    const pile = db.piles[ids.P1];
+    pile.state = "confirmed";
+    pile.version = 4;
+    pile.new_members = 1;
+    pile.members = pile.members.map((member: any) => ({ ...member, state: "confirmed" }));
+    const item5 = {
+      ...db.items[0],
+      id: "11111111-1111-4111-8111-111111111105",
+      tracking_number: "REQ-2027-0005",
+      requester: "Erin Example",
+      text_start: "Please send the 2027 trail maintenance schedule.",
+    };
+    pile.members.push({
+      request: item5,
+      reason: "This also asks for trail maintenance schedules.",
+      state: "suggested",
+    });
+  }, IDS);
+  await page.locator(`tr[data-pile-row="${IDS.R1}"] [data-pile-open-pile]`).click();
+  const panel = page.locator("[data-pile-panel]");
+  await expect(panel).toContainText("1 new request may belong here");
+  await expect(panel).toContainText("REQ-2027-0005");
+  await expect(panel.getByRole("checkbox")).toHaveCount(1);
+  await expect(panel.getByRole("button", { name: "Yes, add them" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "No", exact: true })).toBeVisible();
+  await panel.getByRole("checkbox", { name: /REQ-2027-0005/ }).check();
+  await panel.getByRole("button", { name: "Yes, add them" }).click();
+  await expect.poll(async () => (await pileCalls(page, "decide-pile")).length).toBe(1);
+  let calls = await pileCalls(page, "decide-pile");
+  expect(calls[0]).toMatchObject({
+    id: IDS.P1,
+    decision: "confirm",
+    remove: ["11111111-1111-4111-8111-111111111105"],
+    version: 4,
+  });
+  await expect(panel).toContainText("New requests added to this pile.");
+  await expect(panel.getByRole("button", { name: "Yes, add them" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await page.evaluate((ids) => {
+    const db = (window as any).__pile.db;
+    const pile = db.piles[ids.P1];
+    pile.new_members = 1;
+    const item5 = {
+      ...db.items[0],
+      id: "11111111-1111-4111-8111-111111111105",
+      tracking_number: "REQ-2027-0005",
+      requester: "Erin Example",
+      text_start: "Please send the 2027 trail maintenance schedule.",
+    };
+    pile.members.push({
+      request: item5,
+      reason: "A second new suggestion.",
+      state: "suggested",
+    });
+  }, IDS);
+  await page.locator(`tr[data-pile-row="${IDS.R1}"] [data-pile-open-pile]`).click();
+  await expect(panel).toContainText("1 new request may belong here");
+  await panel.getByRole("button", { name: "No", exact: true }).click();
+  await expect.poll(async () => (await pileCalls(page, "decide-pile")).length).toBe(2);
+  calls = await pileCalls(page, "decide-pile");
+  expect(calls[1]).toMatchObject({
+    id: IDS.P1,
+    decision: "dismiss",
+    remove: ["11111111-1111-4111-8111-111111111105"],
+    version: 5,
+  });
+  await expect(panel).toContainText("New requests were not added.");
+  await expect(panel).toContainText("You said these requests belong together.");
+});
+
+test("settings conflict keeps only changed fields and names fields both changed", async ({ page }) => {
+  await boot(page);
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.locator("#pile-settings");
+  await settings.getByLabel("Closed days").fill("2027-12-31");
+  await settings.getByLabel("After-hours time").fill("16:30");
+  await page.evaluate(() => {
+    const db = (window as any).__pile.db;
+    db.settings.version = 2;
+    db.settings.closed_dates = ["2027-12-25"];
+    db.settings.count_only_open_weekdays = true;
+    db.settings.open_weekdays = [0, 1, 2];
+  });
+  await settings.getByRole("button", { name: "Save settings" }).click();
+  const notice = settings.locator(".pile-notice");
+  await expect(notice).toContainText("changed by someone else");
+  await expect(notice).toContainText("Closed days");
+  await expect(notice).toContainText("yours: 2027-12-31");
+  await expect(notice).toContainText("saved now: 2027-12-25");
+  await expect(notice).not.toContainText("After-hours time (");
+  await expect(settings.getByLabel("Closed days")).toHaveValue("2027-12-31");
+  await expect(settings.getByLabel("After-hours time")).toHaveValue("16:30");
+  await expect(settings.getByLabel("Only open weekdays")).toBeChecked();
+  await expect(settings.locator('[data-pile-weekday][value="2"]')).toBeChecked();
+  await expect(settings.locator('[data-pile-weekday][value="4"]')).not.toBeChecked();
+  await settings.getByRole("button", { name: "Save settings" }).click();
+  await expect.poll(async () => (await pileCalls(page, "save-pile-settings")).length).toBe(2);
+  const saves = await pileCalls(page, "save-pile-settings");
+  expect(saves[1]).toMatchObject({
+    version: 2,
+    closed_dates: ["2027-12-31"],
+    after_hours_cutoff: "16:30",
+    count_only_open_weekdays: true,
+    open_weekdays: [0, 1, 2],
+  });
+});
+
+test("after a decision the list and counts reload and keep panel, scroll and focus", async ({ page }) => {
+  await boot(page);
+  await page.getByRole("button", { name: "REQ-2027-0001" }).click();
+  const panel = page.locator("[data-pile-panel]");
+  await expect(panel).toContainText("Request text");
+  await panel.evaluate((el) => {
+    el.scrollTop = 120;
+  });
+  await page.evaluate(() => {
+    (window as any).__pile.flags.delayNext["list-pile-requests"] = [500];
+  });
+  const before = await panel.evaluate((el) => el.scrollTop);
+  expect(before).toBeGreaterThan(0);
+  await panel.getByRole("button", { name: "The date is right" }).focus();
+  await panel.evaluate((el, value) => {
+    el.scrollTop = value;
+  }, before);
+  const listCallsBefore = (await pileCalls(page, "list-pile-requests")).length;
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement).click();
+  });
+  const stats = page.locator("[data-pile-stats]");
+  await expect(stats).toContainText("Updating counts…");
+  await expect(stats.locator('[data-pile-stat="due"]')).toContainText("3");
+  await expect(panel).toContainText("The counted date is saved as checked by a person.");
+  await expect.poll(async () => (await pileCalls(page, "list-pile-requests")).length).toBeGreaterThan(
+    listCallsBefore,
+  );
+  await expect(stats).not.toContainText("Updating counts…");
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText("The counted date is saved as checked by a person.");
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-pile-action"))).toBe(
+    "due-right",
+  );
+  await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBe(before);
+
+  await page.evaluate(() => {
+    (window as any).__pile.flags.failOnce["list-pile-requests"] = true;
+  });
+  await panel.getByRole("button", { name: "Yes", exact: true }).focus();
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement).click();
+  });
+  await expect(panel).toContainText("You confirmed this mark.");
+  await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.matches("[data-pile-panel]")))).toBe(
+    true,
+  );
+  await expect(stats).toContainText("Counts could not be updated. Showing the last known numbers.");
+  await expect(stats.locator('[data-pile-stat="due"]')).toContainText("3");
+  await expect(page.locator("[data-pile-list]")).toContainText("REQ-2027-0001");
+  await expect(panel).toBeVisible();
+});
+
+test("large file sets are offered in goes and a file over 24 MB is named and left out", async ({ page }) => {
+  await boot(page);
+  await page.getByRole("button", { name: "Add requests" }).click();
+  const add = page.locator("#pile-add");
+  const files = Array.from({ length: 205 }, (_, index) => ({
+    name: `file-${String(index + 1).padStart(3, "0")}.txt`,
+    mimeType: "text/plain",
+    buffer: Buffer.from(`Request ${index + 1}`),
+  }));
+  await add.getByLabel("Files").setInputFiles(files);
+  await expect(add).toContainText("You chose 205 files");
+  await expect(add).toContainText("Townlight reads at most 200 files or 24 MB at a time.");
+  await expect(add).toContainText("2 goes, each with its own preview");
+  const first = add.getByRole("button", { name: "Read the first 200 files (go 1 of 2)" });
+  await expect(first).toBeVisible();
+  await first.click();
+  await expect.poll(async () => (await pileCalls(page, "create-pile-import")).length).toBe(1);
+  let calls = await pileCalls(page, "create-pile-import");
+  expect(calls[0].files).toHaveLength(200);
+  await expect(add).toContainText("Preview:");
+  await add.getByRole("button", { name: "Add 4 requests" }).click();
+  await expect.poll(async () => (await pileCalls(page, "create-pile-import")).length).toBe(2);
+  calls = await pileCalls(page, "create-pile-import");
+  expect(calls[1].files).toHaveLength(5);
+  await expect(add).toContainText("Preview:");
+
+  await add.getByRole("button", { name: "Discard preview" }).click();
+  await expect.poll(async () => (await pileCalls(page, "discard-pile-import")).length).toBe(1);
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array(13 * 1024 * 1024)], "part-a.pdf", { type: "application/pdf" }));
+    dt.items.add(new File([new Uint8Array(13 * 1024 * 1024)], "part-b.pdf", { type: "application/pdf" }));
+    const input = document.querySelector("[data-pile-files]") as HTMLInputElement;
+    input.files = dt.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(add).toContainText("You chose 2 files (26 MB)");
+  await expect(add).toContainText("Read the first 1 file (go 1 of 2)");
+
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array(24 * 1024 * 1024 + 1024)], "huge.pdf", { type: "application/pdf" }));
+    dt.items.add(new File(["Small request"], "small.txt", { type: "text/plain" }));
+    const input = document.querySelector("[data-pile-files]") as HTMLInputElement;
+    input.files = dt.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect.poll(async () => (await pileCalls(page, "create-pile-import")).length).toBe(3);
+  calls = await pileCalls(page, "create-pile-import");
+  expect(calls[2].files.map((file: any) => file.file_name)).toEqual(["small.txt"]);
+  await expect(add).toContainText("huge.pdf is over 24 MB and was left out.");
+});
+
+test("a late answer never changes a newer panel, settings view or Add view", async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => {
+    const pile = (window as any).__pile;
+    pile.flags.failOnce["get-pile-request"] = true;
+    pile.flags.delayNext["get-pile-request"] = [400, 10];
+  });
+  await page.getByRole("button", { name: "REQ-2027-0001" }).click();
+  await page.locator(`[data-pile-open-request="${IDS.R2}"]`).evaluate((el) => (el as HTMLElement).click());
+  const panel = page.locator("[data-pile-panel]");
+  await expect(panel).toContainText("Blake Sample");
+  await page.waitForTimeout(600);
+  await expect(panel).toContainText("Blake Sample");
+  await expect(panel).not.toContainText("This request could not be loaded");
+  await page.keyboard.press("Escape");
+
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.locator("#pile-settings");
+  await settings.getByLabel("Closed days").fill("2027-10-01");
+  await page.evaluate(() => {
+    (window as any).__pile.flags.delayNext["save-pile-settings"] = [400];
+  });
+  await settings.getByRole("button", { name: "Save settings" }).click();
+  await settings.getByRole("button", { name: "Back to the list" }).click();
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.locator("#pile-settings").getByLabel("Closed days")).toHaveValue("2027-08-20");
+  await page.waitForTimeout(600);
+  await expect(page.locator("#pile-settings")).not.toContainText("Settings saved.");
+  await expect(page.locator("#pile-settings").getByLabel("Closed days")).toHaveValue("2027-08-20");
+  await page.locator("#pile-settings").getByRole("button", { name: "Back to the list" }).click();
+
+  await page.getByRole("button", { name: "Add requests" }).click();
+  const add = page.locator("#pile-add");
+  await page.evaluate(() => {
+    (window as any).__pile.flags.delayNext["create-pile-mailbox-import"] = [400];
+  });
+  await add.getByRole("button", { name: "Read the mailbox" }).click();
+  await add.getByRole("button", { name: "Back to the list" }).click();
+  await page.getByRole("button", { name: "Add requests" }).click();
+  await page.waitForTimeout(600);
+  await expect(page.locator("#pile-add")).not.toContainText("Preview:");
+});
+
+test("tile numbers are read by screen readers and only one live status line exists", async ({ page }) => {
+  await boot(page);
+  const stats = page.locator("[data-pile-stats]");
+  await expect(stats.locator('[data-pile-stat="overdue"]')).toHaveAttribute("aria-label", "Overdue, 1");
+  await expect(stats.locator('[data-pile-stat="due"]')).toHaveAttribute("aria-label", "Open, 3");
+  await expect(page.locator("[data-pile-view] [aria-live]")).toHaveCount(1);
+  await expect(page.locator("[data-pile-live]")).toHaveAttribute("aria-live", "polite");
+  expect(await page.locator("[data-pile-list]").getAttribute("aria-live")).toBeNull();
+});
+
+test("a file preview uses the 100 rows the service returned without duplicates", async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => {
+    const db = (window as any).__pile.db;
+    db.importRows = Array.from({ length: 130 }, (_, index) => ({
+      id: `page-row-${index + 1}`,
+      position: index + 1,
+      sender: `Page Sender ${String(index + 1).padStart(3, "0")}`,
+      contact: `sender${index + 1}@example.invalid`,
+      received_at: "2027-08-31T10:00:00",
+      received_guessed: false,
+      text_start: `Request number ${index + 1} for records.`,
+      state: "ready",
+      needs_reading: false,
+      problem: null,
+      attachment_names: [],
+    }));
+  });
+  await page.getByRole("button", { name: "Add requests" }).click();
+  const add = page.locator("#pile-add");
+  await add.getByLabel("Files").setInputFiles([
+    { name: "list.csv", mimeType: "text/csv", buffer: Buffer.from("Requester,Request\nPage,List") },
+  ]);
+  await expect.poll(async () => (await pileCalls(page, "create-pile-import")).length).toBe(1);
+  await expect(add).toContainText("Rows 1–100 of 130");
+  await expect(add.getByRole("checkbox")).toHaveCount(100);
+  await expect(add.getByRole("checkbox", { name: "Add request from Page Sender 100" })).toBeVisible();
+  await add.getByRole("button", { name: "Next" }).click();
+  await expect.poll(async () => (await pileCalls(page, "get-pile-import")).at(-1)?.offset).toBe(100);
+  await expect(add).toContainText("Rows 101–130 of 130");
+  await expect(add.getByRole("checkbox")).toHaveCount(30);
+  await expect(add.getByRole("checkbox", { name: "Add request from Page Sender 101" })).toBeVisible();
+  await expect(add.getByRole("checkbox", { name: "Add request from Page Sender 001" })).toHaveCount(0);
+});
+
+test("received times show as written in 12-hour time without timezone conversion", async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => {
+    const db = (window as any).__pile.db;
+    db.items[0].received_at = "2027-08-17T19:58:00-06:00";
+    db.items[2].received_at = "2027-08-31T00:05:00+09:00";
+  });
+  await page.getByRole("button", { name: "REQ-2027-0001" }).click();
+  const panel = page.locator("[data-pile-panel]");
+  await expect(panel).toContainText("Tue, Aug 17, 2027 7:58 PM");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "REQ-2027-0003" }).click();
+  await expect(panel).toContainText("Tue, Aug 31, 2027 12:05 AM");
+});
+
+test("first_visit from settings decides the first step and version is fallback only", async ({ page }) => {
+  const notFirst = await page.context().newPage();
+  await installMock(notFirst, {
+    settingsOverride: { first_visit: false, rule_id: null, version: 1 },
+  });
+  await notFirst.goto("/");
+  await notFirst.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Records Requests/ }).click();
+  await expect(notFirst.getByRole("heading", { name: "Choose your state's law" })).toHaveCount(0);
+  await expect(notFirst.getByRole("button", { name: "Add requests" })).toBeEnabled();
+  await notFirst.close();
+
+  const stillFirst = await page.context().newPage();
+  await installMock(stillFirst, {
+    settingsOverride: { first_visit: true, rule_id: "co_cora", version: 5 },
+  });
+  await stillFirst.goto("/");
+  await stillFirst.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Records Requests/ }).click();
+  await expect(stillFirst.getByRole("heading", { name: "Choose your state's law" })).toBeVisible();
+  await expect(stillFirst.getByRole("button", { name: "Add requests" })).toBeDisabled();
+  await stillFirst.close();
+
+  const fallback = await page.context().newPage();
+  await installMock(fallback, {
+    settingsOverride: { rule_id: null, version: 2 },
+  });
+  await fallback.goto("/");
+  await fallback.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Records Requests/ }).click();
+  await expect(fallback.getByRole("heading", { name: "Choose your state's law" })).toHaveCount(0);
+  await fallback.close();
+});
+
+test("settings shows mailbox sign-in help and the Repeats note", async ({ page }) => {
+  await boot(page);
+  await expect(
+    page.getByText("Townlight finds many repeats, but not all. Use search to look for more."),
+  ).toBeVisible();
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.locator("#pile-settings");
+  await expect(
+    settings.getByText(
+      "Microsoft 365 does not allow a password login for this. Google needs an app password. You can also save the emails as .eml files and add them here.",
+    ),
+  ).toBeVisible();
+  await expect(
+    settings.getByText(
+      "If you change the mail server, port, or username, enter the password again before you save.",
+    ),
+  ).toBeVisible();
 });

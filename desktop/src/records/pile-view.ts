@@ -29,7 +29,12 @@ type PileInvoke = (
 ) => Promise<unknown>;
 
 type ViewOptions = {
-  onWorkRequest?: (id: string) => void;
+  onWorkRequest?: (
+    id: string,
+  ) =>
+    | Promise<{ ok: boolean; message?: string } | void>
+    | { ok: boolean; message?: string }
+    | void;
 };
 
 type ErrorInfo = { kind: string; message: string };
@@ -50,11 +55,15 @@ function blankState() {
     settingsOpen: false,
     settingsSaving: false,
     settingsDraft: null as any,
+    settingsDraftBase: null as any,
     settingsNotice: null as Notice,
     lawChoice: "",
     lawNotice: null as Notice,
+    lawSaving: false,
     mailboxDraft: null as any,
     mailboxNotice: null as Notice,
+    mailboxBusy: "" as "" | "save" | "forget",
+    mailboxPassword: "",
     list: null as any,
     counts: null as any,
     listLoading: false,
@@ -71,21 +80,32 @@ function blankState() {
     original: null as any,
     panelRetry: null as null | (() => Promise<void>),
     dueDraft: "",
+    dueSaving: false,
+    markBusy: "",
     pileId: "",
     pile: null as any,
     pileLoading: false,
     pileError: null as ErrorInfo | null,
     pileNotice: null as Notice,
-    pileRetry: null as null | (() => Promise<void>),
+    pileSaving: false,
     pileTakeOut: new Set<string>(),
     panelMode: null as null | "request" | "pile",
     panelTrigger: null as null | { type: "request" | "pile"; id: string },
     addOpen: false,
     addLoading: false,
     addLoadingText: "",
+    addBusy: "" as "" | "read" | "files" | "add" | "discard" | "page",
     addError: null as ErrorInfo | null,
     addNotice: null as Notice,
     addRetry: null as null | (() => Promise<void>),
+    importQueue: null as null | {
+      batches: File[][];
+      nextIndex: number;
+      totalFiles: number;
+      totalBytes: number;
+      activeBatch: number;
+    },
+    skippedFiles: [] as string[],
     lastImportAction: null as null | { type: "files"; files: any[] } | { type: "mailbox" },
     importData: null as any,
     importChecked: new Map<string, boolean>(),
@@ -185,12 +205,16 @@ function hexFromBuffer(buffer: ArrayBuffer): string {
   return hex;
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
+async function bytesToBase64(bytes: Uint8Array): Promise<string> {
   const chunk = 0x8000;
   let binary = "";
   for (let index = 0; index < bytes.length; index += chunk) {
     const part = bytes.subarray(index, index + chunk);
     binary += String.fromCharCode.apply(null, Array.from(part) as unknown as number[]);
+    // Let the window paint and respond while a large file is read.
+    if (index > 0 && index % (chunk * 8) === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
   }
   return btoa(binary);
 }
@@ -201,10 +225,11 @@ async function readFilePayload(file: File): Promise<{ file_name: string; sha256:
     throw new Error("This computer cannot read files safely. Use the Windows app on a secure connection.");
   }
   const digest = await globalThis.crypto.subtle.digest("SHA-256", buffer);
+  await new Promise((resolve) => setTimeout(resolve, 0));
   return {
     file_name: file.name,
     sha256: hexFromBuffer(digest),
-    content_base64: bytesToBase64(new Uint8Array(buffer)),
+    content_base64: await bytesToBase64(new Uint8Array(buffer)),
   };
 }
 
@@ -242,7 +267,20 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   let state = blankState();
   let root: HTMLElement | null = null;
   let searchTimer: number | null = null;
-  let listToken = 0;
+  const revisions: Record<string, number> = {};
+
+  /** One check used by every call: a newer call in the same scope wins. */
+  function begin(scope: string): number {
+    revisions[scope] = (revisions[scope] || 0) + 1;
+    return revisions[scope];
+  }
+
+  function alive(scope: string, token: number): boolean {
+    return revisions[scope] === token;
+  }
+
+  const MAX_BATCH_FILES = 200;
+  const MAX_BATCH_BYTES = 24 * 1024 * 1024;
 
   const q = <T extends Element = HTMLElement>(selector: string): T | null =>
     root ? root.querySelector<T>(selector) : null;
@@ -267,6 +305,225 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     if (target && typeof (target as HTMLElement).focus === "function") {
       (target as HTMLElement).focus({ preventScroll: true });
     }
+  }
+
+  type SavedUi = { scrollY: number; panelScroll: number; focusSel: string | null } | null;
+
+  function selectorForFocus(active: HTMLElement | null): string | null {
+    if (!active || !root || !root.contains(active)) return null;
+    if (active.matches("[data-pile-panel]")) return "[data-pile-panel]";
+    if (active.id) return `#${attrEscape(active.id)}`;
+    if (active.dataset.pileMarkId && active.dataset.pileAction) {
+      return `[data-pile-action="${attrEscape(active.dataset.pileAction)}"][data-pile-mark-id="${attrEscape(
+        active.dataset.pileMarkId,
+      )}"]`;
+    }
+    if (active.dataset.pileDecision) {
+      return `[data-pile-decision="${attrEscape(active.dataset.pileDecision)}"]`;
+    }
+    if (active.dataset.pileOpenRequest) {
+      return `[data-pile-open-request="${attrEscape(active.dataset.pileOpenRequest)}"]`;
+    }
+    if (active.dataset.pileOpenPile) {
+      return `[data-pile-open-pile="${attrEscape(active.dataset.pileOpenPile)}"]`;
+    }
+    if (active.dataset.pileAction) return `[data-pile-action="${attrEscape(active.dataset.pileAction)}"]`;
+    if (active.dataset.pileRetry) return `[data-pile-retry="${attrEscape(active.dataset.pileRetry)}"]`;
+    if (active.dataset.pileStat) return `[data-pile-stat="${attrEscape(active.dataset.pileStat)}"]`;
+    if (active.dataset.pileFilter) return `[data-pile-filter="${attrEscape(active.dataset.pileFilter)}"]`;
+    if (active.matches("[data-pile-due-input]")) return "[data-pile-due-input]";
+    if (active.matches("[data-pile-search]")) return "[data-pile-search]";
+    if (active.matches("[data-pile-takeout]")) {
+      return `[data-pile-takeout][value="${attrEscape((active as HTMLInputElement).value)}"]`;
+    }
+    return null;
+  }
+
+  function captureUi(): SavedUi {
+    if (!root) return null;
+    const panel = q("[data-pile-panel]");
+    const active = document.activeElement as HTMLElement | null;
+    return {
+      scrollY: window.scrollY,
+      panelScroll: panel ? panel.scrollTop : 0,
+      focusSel: selectorForFocus(active),
+    };
+  }
+
+  function restoreUi(saved: SavedUi): void {
+    if (!saved || !root) return;
+    window.scrollTo({ top: saved.scrollY });
+    const panel = q("[data-pile-panel]");
+    if (panel) panel.scrollTop = saved.panelScroll;
+    if (saved.focusSel) {
+      const target = q(saved.focusSel);
+      if (target && typeof (target as HTMLElement).focus === "function") {
+        (target as HTMLElement).focus({ preventScroll: true });
+      } else if (panel) {
+        panel.focus({ preventScroll: true });
+      }
+    }
+  }
+
+  const SETTINGS_FIELDS = [
+    { key: "rule_id", label: "Which law" },
+    { key: "closed_dates", label: "Closed days" },
+    { key: "after_hours_cutoff", label: "After-hours time" },
+    { key: "count_only_open_weekdays", label: "Only open weekdays" },
+    { key: "open_weekdays", label: "Open weekdays" },
+    { key: "not_kept", label: "Records we do not keep" },
+  ];
+
+  function normalizeDraft(draft: any): any {
+    const d = draft || {};
+    return {
+      rule_id: String(d.rule_id || ""),
+      closed_dates: String(d.closed_dates ?? "")
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .join("\n"),
+      after_hours_cutoff: String(d.after_hours_cutoff || "").trim(),
+      count_only_open_weekdays: Boolean(d.count_only_open_weekdays),
+      open_weekdays: Array.from(
+        new Set((Array.isArray(d.open_weekdays) ? d.open_weekdays : []).map(Number)),
+      )
+        .filter((day) => Number.isInteger(day))
+        .sort((a, b) => a - b)
+        .join(","),
+      not_kept: (Array.isArray(d.not_kept) ? d.not_kept : [])
+        .map((row: any) => ({
+          label: String(row?.label || "").trim(),
+          phrases: parsePhrases(row?.phrases).join(","),
+          kept_by: String(row?.kept_by || "").trim(),
+        }))
+        .filter((row: any) => row.label || row.phrases || row.kept_by),
+    };
+  }
+
+  function draftFieldChanged(a: any, b: any, key: string): boolean {
+    const na = normalizeDraft(a);
+    const nb = normalizeDraft(b);
+    return JSON.stringify(na[key]) !== JSON.stringify(nb[key]);
+  }
+
+  function describeDraftField(draft: any, key: string, rules: any[] = []): string {
+    const d = draft || {};
+    const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    if (key === "rule_id") {
+      const id = String(d.rule_id || "");
+      if (!id) return "no law";
+      const rule = rules.find((item: any) => item?.id === id);
+      return rule ? `${rule.state ? `${rule.state} — ` : ""}${rule.title || id}` : id;
+    }
+    if (key === "closed_dates") {
+      const dates = String(d.closed_dates ?? "")
+        .split(/\r?\n/)
+        .map((line: string) => line.trim())
+        .filter(Boolean);
+      return dates.length ? dates.join(", ") : "none";
+    }
+    if (key === "after_hours_cutoff") return String(d.after_hours_cutoff || "").trim() || "none";
+    if (key === "count_only_open_weekdays") return d.count_only_open_weekdays ? "on" : "off";
+    if (key === "open_weekdays") {
+      const days = (Array.isArray(d.open_weekdays) ? d.open_weekdays : [])
+        .map(Number)
+        .sort((a: number, b: number) => a - b);
+      return days.length ? days.map((day: number) => dayNames[day] || String(day)).join(", ") : "none";
+    }
+    if (key === "not_kept") {
+      const labels = (Array.isArray(d.not_kept) ? d.not_kept : [])
+        .map((row: any) => String(row?.label || "").trim())
+        .filter(Boolean);
+      return labels.length ? labels.join(", ") : "none";
+    }
+    return String(d[key] ?? "");
+  }
+
+  function rememberSettingsBase(settings: any): void {
+    state.settingsDraftBase = draftFromSettings(settings);
+  }
+
+  function captureDrafts(): void {
+    if (q("[data-pile-settings-form]")) {
+      state.settingsDraft = readSettingsDraft();
+    }
+    if (q("[data-pile-mailbox-form]")) {
+      state.mailboxDraft = readMailboxDraft();
+      const pass = q<HTMLInputElement>('[data-pile-mailbox-form] [name="password"]');
+      if (pass) state.mailboxPassword = pass.value;
+    }
+  }
+
+  function updateMailboxPasswordNote(): void {
+    const note = q<HTMLElement>("[data-pile-mailbox-repassword]");
+    if (!note) return;
+    const form = q<HTMLFormElement>("[data-pile-mailbox-form]");
+    const saved = state.settings?.mailbox || {};
+    if (!form || !saved.configured) {
+      note.hidden = true;
+      return;
+    }
+    const value = (name: string): string =>
+      (form.querySelector(`[name="${name}"]`) as HTMLInputElement | null)?.value ?? "";
+    const changed =
+      value("host") !== String(saved.host ?? "") ||
+      String(value("port")) !== String(saved.port ?? 993) ||
+      value("username") !== String(saved.username ?? "");
+    note.hidden = !(changed && !state.mailboxPassword);
+  }
+
+  function mbText(bytes: number): string {
+    const mb = bytes / (1024 * 1024);
+    return `${mb.toFixed(mb >= 10 ? 0 : 1)} MB`;
+  }
+
+  function splitFileBatches(files: File[]): { batches: File[][]; skipped: string[] } {
+    const skipped: string[] = [];
+    const kept: File[] = [];
+    for (const file of files) {
+      if (file.size > MAX_BATCH_BYTES) skipped.push(file.name);
+      else kept.push(file);
+    }
+    const batches: File[][] = [];
+    let current: File[] = [];
+    let currentBytes = 0;
+    for (const file of kept) {
+      if (
+        current.length >= MAX_BATCH_FILES ||
+        (current.length > 0 && currentBytes + file.size > MAX_BATCH_BYTES)
+      ) {
+        batches.push(current);
+        current = [];
+        currentBytes = 0;
+      }
+      current.push(file);
+      currentBytes += file.size;
+    }
+    if (current.length) batches.push(current);
+    return { batches, skipped };
+  }
+
+  function batchSummary(): any {
+    const queue = state.importQueue;
+    if (!queue) return null;
+    const overFiles = queue.totalFiles > MAX_BATCH_FILES;
+    const overBytes = queue.totalBytes > MAX_BATCH_BYTES;
+    if (!overFiles && !overBytes) return null;
+    const remaining = queue.nextIndex < queue.batches.length ? queue.batches[queue.nextIndex] : null;
+    const text = `You chose ${queue.totalFiles} file${queue.totalFiles === 1 ? "" : "s"} (${mbText(
+      queue.totalBytes,
+    )}). Townlight reads at most ${MAX_BATCH_FILES} files or 24 MB at a time. It will do this in ${
+      queue.batches.length
+    } go${queue.batches.length === 1 ? "" : "es"}, each with its own preview.`;
+    return {
+      text,
+      actionLabel: remaining
+        ? `${queue.nextIndex === 0 ? "Read the first" : "Read the next"} ${remaining.length} file${
+            remaining.length === 1 ? "" : "s"
+          }${queue.batches.length > 1 ? ` (go ${queue.nextIndex + 1} of ${queue.batches.length})` : ""}`
+        : null,
+    };
   }
 
   function renderListRegion(): void {
@@ -347,13 +604,17 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       error: failedWithoutData ? state.settingsError : null,
       lawChoice: state.lawChoice,
       notice: state.lawNotice,
+      busy: state.lawSaving,
     });
   }
 
   function renderStatsRegion(): void {
     const el = q("[data-pile-stats]");
     if (!el) return;
-    el.innerHTML = renderStats(state.list?.counts || {}, state.filter);
+    el.innerHTML = renderStats(state.counts, state.filter, {
+      loading: state.listLoading,
+      error: state.listError,
+    });
   }
 
   function renderFiltersRegion(): void {
@@ -383,6 +644,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       open: state.addOpen,
       settings: state.settings,
       loading: state.addLoading,
+      addBusy: state.addBusy,
       loadingText: state.addLoadingText,
       error: state.addError,
       permission: state.addError?.kind === "permission",
@@ -393,6 +655,8 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       offset: state.importOffset,
       limit: state.importLimit,
       resultText: state.resultText,
+      batch: batchSummary(),
+      skippedFiles: state.skippedFiles,
     });
   }
 
@@ -414,8 +678,15 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       notice: state.settingsNotice,
       mailboxDraft: state.mailboxDraft,
       mailboxNotice: state.mailboxNotice,
+      mailboxBusy: state.mailboxBusy,
+      mailboxPassword: state.mailboxPassword,
+      saving: state.settingsSaving,
       busy: state.settingsSaving,
     });
+    if (state.mailboxPassword) {
+      const pass = el.querySelector<HTMLInputElement>('[data-pile-mailbox-form] [name="password"]');
+      if (pass) pass.value = state.mailboxPassword;
+    }
   }
 
   function renderPanelOnly(focusPanel = false): void {
@@ -437,6 +708,8 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         notice: state.detailNotice,
         today: state.list?.today || "",
         original: state.original,
+        dueSaving: state.dueSaving,
+        markBusy: state.markBusy,
       });
     } else {
       host.innerHTML = renderPilePanel({
@@ -447,6 +720,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         notice: state.pileNotice,
         takeOut: state.pileTakeOut,
         today: state.list?.today || "",
+        pileSaving: state.pileSaving,
       });
     }
     if (focusPanel || hadFocus) {
@@ -486,29 +760,42 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   async function loadSettings(): Promise<void> {
+    const token = begin("settings");
     state.settingsLoading = true;
     state.settingsError = null;
     renderAll();
     try {
       const response = await client.getSettings();
+      if (!alive("settings", token)) return;
       state.settings = response || {};
       state.settingsError = null;
+      if (!state.settingsDraft) state.settingsDraft = draftFromSettings(state.settings);
+      rememberSettingsBase(state.settings);
     } catch (error) {
+      if (!alive("settings", token)) return;
       state.settingsError = describeError(error);
     } finally {
-      state.settingsLoading = false;
-      renderAll();
+      if (alive("settings", token)) {
+        state.settingsLoading = false;
+        renderAll();
+      }
     }
   }
 
-  async function loadRequests(): Promise<void> {
-    const token = ++listToken;
+  async function loadRequests(opts: { keep?: boolean } = {}): Promise<void> {
+    const token = begin("list");
     const filter = state.filter;
     const search = state.search.trim();
+    const keep = Boolean(opts.keep && state.list);
     state.listLoading = true;
     state.listError = null;
-    state.list = null;
-    renderAll();
+    if (!keep) state.list = null;
+    if (keep) {
+      renderStatsRegion();
+      q("[data-pile-list] .pile-card")?.setAttribute("aria-busy", "true");
+    } else {
+      renderAll();
+    }
     try {
       const response = await client.listRequests(
         serverView(filter),
@@ -516,16 +803,17 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.offset,
         state.limit,
       );
-      if (token !== listToken) return;
+      if (!alive("list", token)) return;
       state.list = response || { counts: {}, items: [], total: 0, today: "" };
       if (state.list.counts) state.counts = state.list.counts;
       state.listError = null;
     } catch (error) {
-      if (token !== listToken) return;
-      state.list = null;
-      state.listError = describeError(error);
+      if (!alive("list", token)) return;
+      const info = describeError(error);
+      if (!(keep && state.list)) state.list = null;
+      state.listError = info;
     } finally {
-      if (token === listToken) {
+      if (alive("list", token)) {
         state.listLoading = false;
         renderAll();
       }
@@ -558,23 +846,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   function clearOriginal(): void {
-    if (state.original?.url) {
-      try {
-        URL.revokeObjectURL(state.original.url);
-      } catch {
-        // The URL is already gone.
-      }
-    }
     state.original = null;
-  }
-
-  function base64ToBytes(value: string): Uint8Array {
-    const binary = atob(value || "");
-    const bytes = new Uint8Array(binary.length);
-    for (let index = 0; index < binary.length; index += 1) {
-      bytes[index] = binary.charCodeAt(index);
-    }
-    return bytes;
   }
 
   const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp"]);
@@ -583,18 +855,21 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     const detail = state.detail;
     if (!detail?.id) return;
     const id = state.detailId;
-    clearOriginal();
+    const token = begin("original");
     state.original = { loading: true };
     renderPanelOnly(false);
     try {
       const data = await client.getOriginal(id);
-      if (state.panelMode !== "request" || state.detailId !== id) return;
+      if (!alive("original", token) || state.panelMode !== "request" || state.detailId !== id) return;
       if (!data || typeof data !== "object" || typeof data.content_base64 !== "string") {
         throw new Error("The original file could not be read.");
       }
       const mediaType = String(data.media_type || "application/octet-stream");
-      const bytes = base64ToBytes(data.content_base64);
-      const url = URL.createObjectURL(new Blob([bytes], { type: mediaType }));
+      // CSP allows data: pictures, not blob: URLs. Show bytes as a data address.
+      const safeType = /^[A-Za-z0-9.+-]+\/[A-Za-z0-9.+-]+$/.test(mediaType)
+        ? mediaType
+        : "application/octet-stream";
+      const url = `data:${safeType};base64,${data.content_base64}`;
       state.original = {
         url,
         fileName: String(data.file_name || "Original file"),
@@ -604,7 +879,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       renderPanelOnly(false);
       q("[data-pile-original-host]")?.scrollIntoView({ block: "center" });
     } catch (error) {
-      if (state.panelMode !== "request" || state.detailId !== id) return;
+      if (!alive("original", token) || state.panelMode !== "request" || state.detailId !== id) return;
       const info = describeError(error);
       state.original = { error: info.message };
       renderPanelOnly(false);
@@ -628,6 +903,9 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     id: string,
     trigger: { type: "request"; id: string } | null,
   ): Promise<void> {
+    const token = begin("detail");
+    begin("pile");
+    begin("original");
     clearOriginal();
     state.panelMode = "request";
     state.detailId = id;
@@ -636,6 +914,8 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.detailNotice = null;
     state.detailLoading = true;
     state.dueDraft = "";
+    state.dueSaving = false;
+    state.markBusy = "";
     state.panelRetry = null;
     state.panelTrigger = trigger;
     state.bannerNotice = null;
@@ -643,15 +923,15 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     renderPanelOnly(true);
     try {
       const response = await client.getRequest(id);
-      if (state.detailId !== id || state.panelMode !== "request") return;
+      if (!alive("detail", token) || state.detailId !== id || state.panelMode !== "request") return;
       state.detail = response || null;
       state.detailError = null;
     } catch (error) {
-      if (state.detailId !== id || state.panelMode !== "request") return;
+      if (!alive("detail", token) || state.detailId !== id || state.panelMode !== "request") return;
       state.detailError = describeError(error);
       state.detail = null;
     } finally {
-      if (state.detailId === id && state.panelMode === "request") {
+      if (alive("detail", token) && state.detailId === id && state.panelMode === "request") {
         state.detailLoading = false;
         renderPanelOnly(false);
       }
@@ -659,6 +939,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   async function loadDetailKeep(id: string, keepNotice = false): Promise<void> {
+    const token = begin("detail");
     const keepDraft = state.dueDraft;
     state.detailLoading = true;
     state.detailError = null;
@@ -666,7 +947,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     renderAll();
     try {
       const response = await client.getRequest(id);
-      if (state.detailId !== id || state.panelMode !== "request") return;
+      if (!alive("detail", token) || state.detailId !== id || state.panelMode !== "request") return;
       state.detail = response || null;
       state.dueDraft = keepDraft;
       state.detailError = null;
@@ -674,10 +955,10 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.detailNotice = { kind: "info", message: "Request reloaded. Your typing is kept." };
       }
     } catch (error) {
-      if (state.detailId !== id || state.panelMode !== "request") return;
+      if (!alive("detail", token) || state.detailId !== id || state.panelMode !== "request") return;
       state.detailError = describeError(error);
     } finally {
-      if (state.detailId === id && state.panelMode === "request") {
+      if (alive("detail", token) && state.detailId === id && state.panelMode === "request") {
         state.detailLoading = false;
         renderPanelOnly(false);
       }
@@ -688,29 +969,34 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     id: string,
     trigger: { type: "pile"; id: string } | null,
   ): Promise<void> {
+    const token = begin("pile");
+    begin("detail");
+    begin("original");
+    clearOriginal();
     state.panelMode = "pile";
     state.pileId = id;
     state.pile = null;
     state.pileError = null;
     state.pileNotice = null;
     state.pileLoading = true;
+    state.pileSaving = false;
     state.pileTakeOut = new Set<string>();
-    state.pileRetry = null;
+    state.panelRetry = null;
     state.panelTrigger = trigger;
     state.bannerNotice = null;
     renderAll();
     renderPanelOnly(true);
     try {
       const response = await client.getPile(id);
-      if (state.pileId !== id || state.panelMode !== "pile") return;
+      if (!alive("pile", token) || state.pileId !== id || state.panelMode !== "pile") return;
       state.pile = response || null;
       state.pileError = null;
     } catch (error) {
-      if (state.pileId !== id || state.panelMode !== "pile") return;
+      if (!alive("pile", token) || state.pileId !== id || state.panelMode !== "pile") return;
       state.pileError = describeError(error);
       state.pile = null;
     } finally {
-      if (state.pileId === id && state.panelMode === "pile") {
+      if (alive("pile", token) && state.pileId === id && state.panelMode === "pile") {
         state.pileLoading = false;
         renderPanelOnly(false);
       }
@@ -718,22 +1004,23 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   async function loadPileKeep(id: string): Promise<void> {
+    const token = begin("pile");
     const keep = new Set(state.pileTakeOut);
     state.pileLoading = true;
     state.pileError = null;
     renderAll();
     try {
       const response = await client.getPile(id);
-      if (state.pileId !== id || state.panelMode !== "pile") return;
+      if (!alive("pile", token) || state.pileId !== id || state.panelMode !== "pile") return;
       state.pile = response || null;
       state.pileTakeOut = keep;
       state.pileError = null;
       state.pileNotice = { kind: "info", message: "Pile reloaded. Your choices are kept." };
     } catch (error) {
-      if (state.pileId !== id || state.panelMode !== "pile") return;
+      if (!alive("pile", token) || state.pileId !== id || state.panelMode !== "pile") return;
       state.pileError = describeError(error);
     } finally {
-      if (state.pileId === id && state.panelMode === "pile") {
+      if (alive("pile", token) && state.pileId === id && state.panelMode === "pile") {
         state.pileLoading = false;
         renderPanelOnly(false);
       }
@@ -742,6 +1029,9 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
 
   function closePanel(): void {
     const trigger = state.panelTrigger;
+    begin("detail");
+    begin("pile");
+    begin("original");
     clearOriginal();
     state.panelMode = null;
     state.detailId = "";
@@ -749,13 +1039,17 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.detailError = null;
     state.detailNotice = null;
     state.detailLoading = false;
+    state.dueSaving = false;
+    state.markBusy = "";
     state.pileId = "";
     state.pile = null;
     state.pileError = null;
     state.pileNotice = null;
     state.pileLoading = false;
+    state.pileSaving = false;
     state.pileTakeOut = new Set();
     state.panelTrigger = null;
+    state.panelRetry = null;
     renderAll();
     let target: HTMLElement | null = null;
     if (trigger?.type === "request") {
@@ -773,14 +1067,21 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   async function sendDueDate(dueOn: string | null): Promise<void> {
+    if (state.dueSaving || state.markBusy) return;
     const detail = state.detail;
     if (!detail?.id) return;
+    const token = begin("detail");
     const id = state.detailId;
     const version = Number(detail.version) || 0;
     const typed = dueOn;
+    const ui = captureUi();
+    state.dueSaving = true;
+    state.panelRetry = null;
+    state.detailNotice = null;
+    renderPanelOnly(false);
     try {
       const item = await client.setDueDate(detail.id, dueOn, version);
-      if (state.panelMode !== "request" || state.detailId !== id) return;
+      if (!alive("detail", token) || state.panelMode !== "request" || state.detailId !== id) return;
       state.detail = mergeItemIntoDetail(state.detail, item);
       updateListWithItem(item);
       state.dueDraft = "";
@@ -788,12 +1089,16 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         ? { kind: "success", message: "Saved your date for this request." }
         : { kind: "success", message: "The counted date is saved as checked by a person." };
       announce(state.detailNotice.message || "");
+      await loadRequests({ keep: true });
+      if (!alive("detail", token) || state.panelMode !== "request" || state.detailId !== id) return;
+      state.dueSaving = false;
       renderAll();
-      renderPanelOnly(true);
+      restoreUi(ui);
     } catch (error) {
-      if (state.panelMode !== "request" || state.detailId !== id) return;
+      if (!alive("detail", token) || state.panelMode !== "request" || state.detailId !== id) return;
+      state.dueSaving = false;
       const info = describeError(error);
-      state.dueDraft = typed || state.dueDraft;
+      state.dueDraft = typed ?? state.dueDraft;
       if (info.kind === "conflict") {
         state.detailNotice = {
           kind: "conflict",
@@ -802,6 +1107,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           actionLabel: "Reload request",
           actionAttr: 'data-pile-action="reload-detail"',
         };
+        state.panelRetry = null;
       } else {
         state.detailNotice = {
           kind: "error",
@@ -811,11 +1117,13 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         };
         state.panelRetry = () => sendDueDate(typed);
       }
-      updatePanelNotice(state.detailNotice);
+      renderPanelOnly(false);
+      restoreUi(ui);
     }
   }
 
   function dueFromInput(): void {
+    if (state.dueSaving || state.markBusy) return;
     const input = q<HTMLInputElement>("[data-pile-due-input]");
     const value = (input?.value || state.dueDraft || "").trim();
     state.dueDraft = value;
@@ -829,10 +1137,17 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   async function decideMark(markId: string, decision: "confirm" | "dismiss"): Promise<void> {
+    if (state.markBusy || state.dueSaving) return;
     const id = state.detailId;
+    if (state.panelMode !== "request" || !state.detail) return;
+    const token = begin("detail");
+    const ui = captureUi();
+    state.markBusy = `${markId}:${decision}`;
+    state.panelRetry = null;
+    renderPanelOnly(false);
     try {
       const response = await client.decideMark(markId, decision);
-      if (state.panelMode !== "request" || state.detailId !== id || !state.detail) return;
+      if (!alive("detail", token) || state.panelMode !== "request" || state.detailId !== id || !state.detail) return;
       const apply = (marks: any[]) =>
         decision === "dismiss"
           ? marks.filter((mark) => mark?.id !== markId)
@@ -861,9 +1176,14 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
             : "Mark dismissed. It left the list.",
       };
       announce(state.detailNotice.message || "");
+      await loadRequests({ keep: true });
+      if (!alive("detail", token) || state.panelMode !== "request" || state.detailId !== id) return;
+      state.markBusy = "";
       renderAll();
-      renderPanelOnly(true);
+      restoreUi(ui);
     } catch (error) {
+      if (!alive("detail", token) || state.panelMode !== "request" || state.detailId !== id) return;
+      state.markBusy = "";
       const info = describeError(error);
       state.detailNotice = {
         kind: "error",
@@ -872,49 +1192,84 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         actionAttr: 'data-pile-action="retry-panel-action"',
       };
       state.panelRetry = () => decideMark(markId, decision);
-      updatePanelNotice(state.detailNotice);
+      renderPanelOnly(false);
+      restoreUi(ui);
     }
   }
 
   async function decidePile(decision: "confirm" | "dismiss"): Promise<void> {
+    if (state.pileSaving) return;
     const id = state.pileId;
     if (!state.pile) return;
-    const remove = Array.from(
+    const token = begin("pile");
+    const ui = captureUi();
+    const members = Array.isArray(state.pile.members) ? state.pile.members : [];
+    const pileState = String(state.pile.state || "pending");
+    const pending = pileState !== "confirmed" && pileState !== "dismissed";
+    const suggestedIds = members
+      .filter((member: any) => member?.state === "suggested")
+      .map((member: any) => String(member?.request?.id ?? ""));
+    const declaredNew = Number(state.pile.new_members) || 0;
+    const decidingNew = !pending && (declaredNew > 0 || suggestedIds.length > 0);
+    const checked = Array.from(
       root?.querySelectorAll<HTMLInputElement>("[data-pile-takeout]:checked") || [],
     ).map((input) => input.value);
+    const remove = decidingNew
+      ? decision === "dismiss"
+        ? suggestedIds
+        : checked.filter((value) => suggestedIds.includes(value))
+      : checked;
     const version = Number(state.pile.version) || 0;
+    state.pileSaving = true;
+    state.panelRetry = null;
+    renderPanelOnly(false);
     try {
       const response = await client.decidePile(id, decision, remove, version);
-      if (decision === "dismiss") {
+      if (!alive("pile", token) || state.panelMode !== "pile" || state.pileId !== id) return;
+      if (decision === "dismiss" && !decidingNew) {
+        begin("detail");
+        begin("original");
         state.panelMode = null;
         state.pileId = "";
         state.pile = null;
         state.pileTakeOut = new Set();
         state.panelTrigger = null;
+        state.pileSaving = false;
         state.bannerNotice = {
           kind: "success",
           message: "Pile separated. These requests stay in the list.",
         };
         announce("Pile separated. These requests stay in the list.");
-        await loadRequests();
+        await loadRequests({ keep: true });
         renderAll();
+        restoreUi(ui);
         focusSelector("#pile-search-input");
         return;
       }
-      if (state.panelMode !== "pile" || state.pileId !== id) return;
       state.pile =
         response && typeof response === "object"
           ? { ...state.pile, ...response }
-          : { ...state.pile, state: "confirmed" };
+          : {
+              ...state.pile,
+              ...(decidingNew ? {} : { state: decision === "confirm" ? "confirmed" : "dismissed" }),
+            };
       state.pileTakeOut = new Set();
-      state.pileNotice = { kind: "success", message: "Pile kept together." };
+      const message = decidingNew
+        ? decision === "confirm"
+          ? "New requests added to this pile."
+          : "New requests were not added."
+        : "Pile kept together.";
+      state.pileNotice = { kind: "success", message };
       state.bannerNotice = null;
-      announce("Pile kept together.");
-      await loadRequests();
+      announce(message);
+      await loadRequests({ keep: true });
+      if (!alive("pile", token) || state.panelMode !== "pile" || state.pileId !== id) return;
+      state.pileSaving = false;
       renderAll();
-      renderPanelOnly(true);
+      restoreUi(ui);
     } catch (error) {
-      if (state.panelMode !== "pile" || state.pileId !== id) return;
+      if (!alive("pile", token) || state.panelMode !== "pile" || state.pileId !== id) return;
+      state.pileSaving = false;
       const info = describeError(error);
       if (info.kind === "conflict") {
         state.pileNotice = {
@@ -924,6 +1279,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           actionLabel: "Reload pile",
           actionAttr: 'data-pile-action="reload-pile"',
         };
+        state.panelRetry = null;
       } else {
         state.pileNotice = {
           kind: "error",
@@ -931,9 +1287,10 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           actionLabel: "Try again",
           actionAttr: 'data-pile-action="retry-panel-action"',
         };
-        state.pileRetry = () => decidePile(decision);
+        state.panelRetry = () => decidePile(decision);
       }
-      updatePanelNotice(state.pileNotice);
+      renderPanelOnly(false);
+      restoreUi(ui);
     }
   }
 
@@ -942,6 +1299,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.filter = filter;
     state.offset = 0;
     state.bannerNotice = null;
+    state.panelRetry = null;
     await loadRequests();
     focusSelector(
       focusKey === "stat" ? `[data-pile-stat="${filter}"]` : `[data-pile-filter="${filter}"]`,
@@ -956,6 +1314,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       if (state.offset + state.limit >= total) return;
       state.offset = state.offset + state.limit;
     }
+    state.panelRetry = null;
     await loadRequests();
     focusSelector(`[data-pile-page="${direction}"]`);
   }
@@ -966,6 +1325,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.search = next;
     state.offset = 0;
     state.bannerNotice = null;
+    state.panelRetry = null;
     await loadRequests();
     const clearBtn = q<HTMLButtonElement>('[data-pile-action="clear-search"]');
     if (clearBtn) clearBtn.hidden = !state.search;
@@ -976,6 +1336,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     searchTimer = null;
     state.search = "";
     state.offset = 0;
+    state.panelRetry = null;
     const input = q<HTMLInputElement>("[data-pile-search]");
     if (input) input.value = "";
     void loadRequests();
@@ -986,17 +1347,28 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.settingsOpen = !state.settingsOpen;
     if (state.settingsOpen) {
       state.settingsDraft = state.settings ? draftFromSettings(state.settings) : null;
+      if (state.settings) rememberSettingsBase(state.settings);
       state.settingsNotice = null;
       state.mailboxNotice = null;
       state.mailboxDraft = null;
+      state.mailboxPassword = "";
       if (!state.settings && !state.settingsLoading) {
         void loadSettings().then(() => {
           if (state.settings && !state.settingsDraft) {
             state.settingsDraft = draftFromSettings(state.settings);
+            rememberSettingsBase(state.settings);
             renderSettingsRegion();
           }
         });
       }
+    } else {
+      begin("settings");
+      begin("mailbox");
+      begin("law");
+      state.settingsSaving = false;
+      state.mailboxBusy = "";
+      state.lawSaving = false;
+      state.mailboxPassword = "";
     }
     renderAll();
     if (state.settingsOpen) {
@@ -1056,6 +1428,8 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   async function saveSettingsFromDraft(prefilled?: any): Promise<void> {
+    if (state.settingsSaving || state.mailboxBusy) return;
+    captureDrafts();
     const draft = prefilled || readSettingsDraft();
     if (!draft || !state.settings) return;
     state.settingsDraft = draft;
@@ -1115,13 +1489,16 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       not_kept: notKept,
       version: Number(state.settings.version) || 0,
     };
+    const token = begin("settings");
     state.settingsSaving = true;
     state.settingsNotice = null;
     renderSettingsRegion();
     try {
       const response = await client.saveSettings(payload);
+      if (!alive("settings", token)) return;
       state.settings = response || { ...state.settings, ...payload };
       state.settingsDraft = null;
+      rememberSettingsBase(state.settings);
       state.settingsNotice = {
         kind: "success",
         message: "Settings saved. Townlight counted due dates again and refreshed the suggestions.",
@@ -1129,20 +1506,66 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.lawNotice = null;
       announce("Settings saved.");
       await loadRequests();
+      if (!alive("settings", token)) return;
+      state.settingsSaving = false;
       renderAll();
       renderSettingsRegion();
       focusSelector("#pile-settings-title");
     } catch (error) {
+      if (!alive("settings", token)) return;
       const info = describeError(error);
       if (info.kind === "conflict") {
-        state.settingsNotice = {
-          kind: "conflict",
-          message:
-            "These settings were changed by someone else. Your typing is kept. Reload settings to see the new version, then save again.",
-          actionLabel: "Reload settings",
-          actionAttr: 'data-pile-action="reload-settings"',
-        };
+        let fresh: any = null;
+        try {
+          fresh = await client.getSettings();
+        } catch {
+          fresh = null;
+        }
+        if (!alive("settings", token)) return;
+        state.settingsSaving = false;
+        if (fresh) {
+          const base = state.settingsDraftBase || draftFromSettings(state.settings);
+          const freshDraft = draftFromSettings(fresh);
+          const merged: any = {};
+          const both: { field: any; mine: string; theirs: string }[] = [];
+          for (const field of SETTINGS_FIELDS) {
+            const mineChanged = draftFieldChanged(draft, base, field.key);
+            const theirsChanged = draftFieldChanged(freshDraft, base, field.key);
+            if (mineChanged && theirsChanged) {
+              merged[field.key] = (draft as any)[field.key];
+              both.push({
+                field,
+                mine: describeDraftField(draft, field.key, fresh.rules),
+                theirs: describeDraftField(freshDraft, field.key, fresh.rules),
+              });
+            } else if (mineChanged) {
+              merged[field.key] = (draft as any)[field.key];
+            } else {
+              merged[field.key] = freshDraft[field.key];
+            }
+          }
+          state.settings = fresh;
+          state.settingsDraft = merged;
+          state.settingsDraftBase = freshDraft;
+          state.settingsNotice = {
+            kind: "conflict",
+            message: both.length
+              ? `Settings were changed by someone else. Both you and someone else changed: ${both
+                  .map((item) => `${item.field.label} (yours: ${item.mine}; saved now: ${item.theirs})`)
+                  .join("; ")}. Your values stay in the form there. Check them, then save again.`
+              : "Settings were changed by someone else. Your changes are kept. Other fields now show the saved settings. Check them, then save again.",
+          };
+        } else {
+          state.settingsNotice = {
+            kind: "conflict",
+            message:
+              "These settings were changed by someone else. Your typing is kept. Reload settings to see the new version, then save again.",
+            actionLabel: "Reload settings",
+            actionAttr: 'data-pile-action="reload-settings"',
+          };
+        }
       } else {
+        state.settingsSaving = false;
         state.settingsNotice = {
           kind: "error",
           message: info.message,
@@ -1151,17 +1574,20 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         };
       }
       renderSettingsRegion();
-    } finally {
-      state.settingsSaving = false;
     }
   }
 
   async function reloadSettings(): Promise<void> {
+    if (state.settingsSaving || state.mailboxBusy) return;
+    const token = begin("settings");
+    captureDrafts();
     const keepDraft = state.settingsDraft;
     try {
       const response = await client.getSettings();
+      if (!alive("settings", token)) return;
       state.settings = response || {};
       state.settingsError = null;
+      rememberSettingsBase(state.settings);
       if (keepDraft) {
         state.settingsDraft = keepDraft;
         state.settingsNotice = {
@@ -1179,6 +1605,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       renderAll();
       if (state.settingsOpen) focusSelector(".pile-notice");
     } catch (error) {
+      if (!alive("settings", token)) return;
       const info = describeError(error);
       if (state.settingsOpen) {
         state.settingsNotice = {
@@ -1200,7 +1627,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   async function saveLawFromChoice(): Promise<void> {
-    if (!state.settings) return;
+    if (state.lawSaving || !state.settings) return;
     const selected = root?.querySelector<HTMLInputElement>("[data-pile-law-form] input[name='rule_id']:checked");
     if (selected && selected.value) state.lawChoice = selected.value;
     if (!state.lawChoice) {
@@ -1210,6 +1637,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       first?.focus();
       return;
     }
+    const token = begin("law");
     const noLaw = state.lawChoice === NO_LAW_CHOICE;
     const base = draftFromSettings(state.settings);
     const payload = {
@@ -1221,12 +1649,15 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       not_kept: Array.isArray(state.settings.not_kept) ? state.settings.not_kept : [],
       version: Number(state.settings.version) || 0,
     };
+    state.lawSaving = true;
     state.lawNotice = null;
     renderAll();
     try {
       const response = await client.saveSettings(payload);
+      if (!alive("law", token)) return;
       state.settings = response || { ...state.settings, ...payload };
       state.settingsDraft = null;
+      rememberSettingsBase(state.settings);
       state.lawNotice = null;
       state.lawChoice = "";
       state.settingsNotice = noLaw
@@ -1244,18 +1675,50 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         : `Law saved${rule?.law ? `: ${rule.law}` : ""}. Townlight now counts due dates with this law.`;
       announce(text);
       await loadRequests();
+      if (!alive("law", token)) return;
+      state.lawSaving = false;
       renderAll();
       focusSelector("#pile-search-input");
     } catch (error) {
+      if (!alive("law", token)) return;
       const info = describeError(error);
       if (info.kind === "conflict") {
-        state.lawNotice = {
-          kind: "conflict",
-          message:
-            "These settings were changed by someone else. Your choice is kept. Reload settings to see the new version, then save again.",
-          actionLabel: "Reload settings",
-          actionAttr: 'data-pile-action="reload-settings"',
-        };
+        let fresh: any = null;
+        try {
+          fresh = await client.getSettings();
+        } catch {
+          fresh = null;
+        }
+        if (!alive("law", token)) return;
+        if (fresh) {
+          const baseDraft = state.settingsDraftBase || draftFromSettings(state.settings);
+          const freshDraft = draftFromSettings(fresh);
+          const both =
+            draftFieldChanged({ ...baseDraft, rule_id: state.lawChoice === NO_LAW_CHOICE ? "" : state.lawChoice }, baseDraft, "rule_id") &&
+            draftFieldChanged(freshDraft, baseDraft, "rule_id");
+          state.settings = fresh;
+          state.settingsDraftBase = freshDraft;
+          state.lawNotice = {
+            kind: "conflict",
+            message: both
+              ? `Settings were changed by someone else. Both you and someone else changed: Which law (yours: ${describeDraftField(
+                  { rule_id: state.lawChoice === NO_LAW_CHOICE ? "" : state.lawChoice },
+                  "rule_id",
+                  fresh.rules,
+                )}; saved now: ${describeDraftField(freshDraft, "rule_id", fresh.rules)}). Your choice is kept. Check it and save again.`
+              : "Settings were changed by someone else. Your choice is kept. Check the other settings and save again.",
+            actionLabel: "Save choice again",
+            actionAttr: 'data-pile-action="retry-save-law"',
+          };
+        } else {
+          state.lawNotice = {
+            kind: "conflict",
+            message:
+              "These settings were changed by someone else. Your choice is kept. Reload settings to see the new version, then save again.",
+            actionLabel: "Reload settings",
+            actionAttr: 'data-pile-action="reload-settings"',
+          };
+        }
       } else {
         state.lawNotice = {
           kind: "error",
@@ -1264,6 +1727,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           actionAttr: 'data-pile-action="retry-save-law"',
         };
       }
+      state.lawSaving = false;
       renderAll();
     }
   }
@@ -1282,12 +1746,15 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   async function saveMailboxFromForm(): Promise<void> {
+    if (state.mailboxBusy || state.settingsSaving) return;
     const form = q<HTMLFormElement>("[data-pile-mailbox-form]");
     if (!form) return;
+    captureDrafts();
     const draft = readMailboxDraft();
     state.mailboxDraft = draft;
     const passwordInput = form.querySelector<HTMLInputElement>('[name="password"]');
-    const password = passwordInput?.value || "";
+    const password = passwordInput?.value || state.mailboxPassword || "";
+    state.mailboxPassword = password;
     const host = String(draft.host || "").trim();
     const port = Number(draft.port);
     const username = String(draft.username || "").trim();
@@ -1295,18 +1762,44 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     if (!host) {
       state.mailboxNotice = { kind: "error", message: "Enter the mail server host." };
       renderSettingsRegion();
+      focusSelector('[data-pile-mailbox-form] [name="host"]');
       return;
     }
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       state.mailboxNotice = { kind: "error", message: "Enter a port number from 1 to 65535." };
       renderSettingsRegion();
+      focusSelector('[data-pile-mailbox-form] [name="port"]');
       return;
     }
     if (!username) {
       state.mailboxNotice = { kind: "error", message: "Enter the mailbox username." };
       renderSettingsRegion();
+      focusSelector('[data-pile-mailbox-form] [name="username"]');
       return;
     }
+    const saved = state.settings?.mailbox || {};
+    const changedConnection =
+      Boolean(saved.configured) &&
+      (host !== String(saved.host ?? "") ||
+        port !== Number(saved.port ?? 993) ||
+        username !== String(saved.username ?? ""));
+    if (changedConnection && !password) {
+      state.mailboxNotice = {
+        kind: "error",
+        message: "Enter the password again because the mail server, port, or username changed.",
+      };
+      renderSettingsRegion();
+      focusSelector('[data-pile-mailbox-form] [name="password"]');
+      return;
+    }
+    if (!saved.configured && !password) {
+      state.mailboxNotice = { kind: "error", message: "Enter the mailbox password." };
+      renderSettingsRegion();
+      focusSelector('[data-pile-mailbox-form] [name="password"]');
+      return;
+    }
+    const token = begin("mailbox");
+    state.mailboxBusy = "save";
     state.mailboxNotice = null;
     renderSettingsRegion();
     try {
@@ -1317,40 +1810,55 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         folder,
         password: password ? password : null,
       });
+      if (!alive("mailbox", token)) return;
       state.settings = { ...state.settings, mailbox: response };
       state.mailboxDraft = null;
+      state.mailboxPassword = "";
+      state.mailboxBusy = "";
       state.mailboxNotice = {
         kind: "success",
-        message: "Mailbox login saved. Townlight reads new messages only.",
+        message: password
+          ? "Mailbox login saved. Townlight reads new messages only."
+          : "Mailbox login saved. The saved password is kept. Townlight reads new messages only.",
       };
       announce("Mailbox login saved.");
       renderAll();
       renderSettingsRegion();
     } catch (error) {
+      if (!alive("mailbox", token)) return;
+      state.mailboxBusy = "";
       const info = describeError(error);
       state.mailboxDraft = { host, port, username, folder };
       state.mailboxNotice = {
         kind: info.kind === "conflict" ? "conflict" : "error",
         message:
           info.kind === "conflict"
-            ? "The mailbox login was changed by someone else. Enter the password again and try again."
+            ? "The mailbox login was changed by someone else. Your typing is kept. Check the fields and try again."
             : info.message,
         actionLabel: "Try again",
         actionAttr: 'data-pile-action="retry-save-mailbox"',
       };
-      state.settingsDraft = state.settingsDraft;
       renderSettingsRegion();
     }
   }
 
   async function forgetMailbox(): Promise<void> {
+    if (state.mailboxBusy || state.settingsSaving) return;
+    captureDrafts();
+    const token = begin("mailbox");
+    state.mailboxBusy = "forget";
+    state.mailboxNotice = null;
+    renderSettingsRegion();
     try {
       const response = await client.forgetMailbox();
+      if (!alive("mailbox", token)) return;
       state.settings = {
         ...state.settings,
         mailbox: response && typeof response === "object" ? response : { ...state.settings?.mailbox, configured: false },
       };
       state.mailboxDraft = null;
+      state.mailboxPassword = "";
+      state.mailboxBusy = "";
       state.mailboxNotice = {
         kind: "success",
         message: "Mailbox login forgotten. No mail was changed.",
@@ -1359,6 +1867,8 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       renderAll();
       renderSettingsRegion();
     } catch (error) {
+      if (!alive("mailbox", token)) return;
+      state.mailboxBusy = "";
       const info = describeError(error);
       state.mailboxNotice = {
         kind: "error",
@@ -1375,8 +1885,15 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       announce("Choose your state's law before adding requests.");
       return;
     }
+    begin("import");
+    if (state.settingsOpen) {
+      begin("settings");
+      begin("mailbox");
+      begin("law");
+    }
     state.addOpen = true;
     state.addLoading = false;
+    state.addBusy = "";
     state.addError = null;
     state.addNotice = null;
     state.resultText = "";
@@ -1384,22 +1901,33 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.importChecked = new Map();
     state.importRowsById = new Map();
     state.importOffset = 0;
+    state.importLimit = 50;
+    state.importQueue = null;
+    state.skippedFiles = [];
     state.lastImportAction = null;
     state.addRetry = null;
     state.bannerNotice = null;
     state.settingsOpen = false;
+    state.settingsSaving = false;
+    state.mailboxBusy = "";
+    state.lawSaving = false;
+    state.mailboxPassword = "";
     renderAll();
     focusSelector("#pile-file-input");
   }
 
   function closeAdd(): void {
+    begin("import");
     state.addOpen = false;
     state.addLoading = false;
+    state.addBusy = "";
     state.addError = null;
     state.addNotice = null;
     state.importData = null;
     state.importChecked = new Map();
     state.importRowsById = new Map();
+    state.importQueue = null;
+    state.skippedFiles = [];
     state.resultText = "";
     state.lastImportAction = null;
     state.addRetry = null;
@@ -1414,16 +1942,23 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     }
   }
 
-  async function ensureImportRows(): Promise<void> {
+  function adoptImportPageSize(importData: any): void {
+    const rows = Array.isArray(importData?.rows) ? importData.rows : [];
+    if (rows.length > 0) state.importLimit = Math.max(1, Math.min(1000, rows.length));
+  }
+
+  async function ensureImportRows(token: number): Promise<void> {
     if (!state.importData?.id) return;
     const rows = Array.isArray(state.importData.rows) ? state.importData.rows : null;
     const total = Number(state.importData.total) || 0;
     if ((!rows || (rows.length === 0 && total > 0)) && (total > 0 || !rows)) {
       try {
         const page = await client.getImport(state.importData.id, 0, state.importLimit);
+        if (!alive("import", token)) return;
         if (page && typeof page === "object") {
           state.importData = { ...state.importData, ...page };
           state.importOffset = 0;
+          adoptImportPageSize(state.importData);
           rememberImportRows(state.importData);
         }
       } catch {
@@ -1437,9 +1972,12 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   async function runImport(
     action: { type: "files"; files: any[] } | { type: "mailbox" },
     loadingText: string,
+    busyKind: "files" | "read" = action.type === "mailbox" ? "read" : "files",
+    token = begin("import"),
   ): Promise<void> {
     state.lastImportAction = action;
     state.addLoading = true;
+    state.addBusy = busyKind;
     state.addLoadingText = loadingText;
     state.addError = null;
     state.addNotice = null;
@@ -1448,15 +1986,19 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.importRowsById = new Map();
     state.importOffset = 0;
     state.resultText = "";
-    state.addRetry = () => runImport(action, loadingText);
+    state.addRetry = () => runImport(action, loadingText, busyKind);
     renderAll();
     try {
       const response =
         action.type === "files" ? await client.createImport(action.files, null) : await client.readMailbox();
+      if (!alive("import", token)) return;
       state.importData = response || null;
       state.importOffset = 0;
-      await ensureImportRows();
+      adoptImportPageSize(state.importData);
+      await ensureImportRows(token);
+      if (!alive("import", token)) return;
     } catch (error) {
+      if (!alive("import", token)) return;
       state.addError = describeError(error);
       if (state.addError.kind === "conflict") {
         state.addError = {
@@ -1465,70 +2007,161 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         };
       }
     } finally {
-      state.addLoading = false;
-      renderAll();
-      if (state.importData) {
-        const counts = state.importData.counts || {};
-        announce(
-          `Preview ready. ${Number(counts.ready) || 0} ready, ${Number(counts.problem) || 0} with a problem, ${Number(
-            counts.already_here,
-          ) || 0} already here.`,
-        );
-        focusSelector('[data-pile-action="add-import"], #pile-file-input');
+      if (alive("import", token)) {
+        state.addLoading = false;
+        state.addBusy = "";
+        renderAll();
+        if (state.importData) {
+          const counts = state.importData.counts || {};
+          announce(
+            `Preview ready. ${Number(counts.ready) || 0} ready, ${Number(counts.problem) || 0} with a problem, ${Number(
+              counts.already_here,
+            ) || 0} already here.`,
+          );
+          focusSelector('[data-pile-action="add-import"], #pile-file-input');
+        }
       }
+    }
+  }
+
+  async function readFileBatch(batch: File[], batchLabel: string): Promise<void> {
+    const token = begin("import");
+    state.addOpen = true;
+    state.addLoading = true;
+    state.addBusy = "files";
+    state.addLoadingText = `Reading ${batch.length} file${batch.length === 1 ? "" : "s"}${batchLabel}…`;
+    state.addError = null;
+    state.addNotice = null;
+    state.importData = null;
+    state.importChecked = new Map();
+    state.importRowsById = new Map();
+    state.importOffset = 0;
+    state.resultText = "";
+    state.addRetry = () => readFileBatch(batch, batchLabel);
+    renderAll();
+    try {
+      const payloads = [];
+      for (let index = 0; index < batch.length; index += 1) {
+        if (!alive("import", token)) return;
+        const text = `Reading file ${index + 1} of ${batch.length}${batchLabel}…`;
+        state.addLoadingText = text;
+        const status = q("[data-pile-add] .pile-state-inline p");
+        if (status) status.textContent = text;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        payloads.push(await readFilePayload(batch[index]));
+      }
+      if (!alive("import", token)) return;
+      await runImport({ type: "files", files: payloads }, "Reading requests…", "files", token);
+    } catch (error) {
+      if (!alive("import", token)) return;
+      state.addError = describeError(error);
+      state.addLoading = false;
+      state.addBusy = "";
+      state.addRetry = () => readFileBatch(batch, batchLabel);
+      renderAll();
+    }
+  }
+
+  function startNextBatch(): void {
+    const queue = state.importQueue;
+    if (!queue || state.addLoading) return;
+    if (queue.nextIndex >= queue.batches.length) {
+      state.importQueue = null;
+      renderAddRegion();
+      return;
+    }
+    const batch = queue.batches[queue.nextIndex];
+    const label = queue.batches.length > 1 ? ` (go ${queue.nextIndex + 1} of ${queue.batches.length})` : "";
+    queue.nextIndex += 1;
+    void readFileBatch(batch, label);
+  }
+
+  function advanceQueue(): void {
+    const queue = state.importQueue;
+    if (!queue) return;
+    if (queue.nextIndex < queue.batches.length) {
+      startNextBatch();
+    } else {
+      state.importQueue = null;
     }
   }
 
   async function readFiles(files: FileList | File[] | null): Promise<void> {
+    if (state.addLoading) return;
     const list = Array.from(files || []);
     if (list.length === 0) return;
     state.addOpen = true;
-    state.addLoading = true;
-    state.addLoadingText = `Reading ${list.length} file${list.length === 1 ? "" : "s"}…`;
     state.addError = null;
     state.addNotice = null;
-    state.importData = null;
     state.resultText = "";
-    renderAll();
-    try {
-      const payloads = [];
-      for (const file of list) {
-        payloads.push(await readFilePayload(file));
-      }
-      await runImport({ type: "files", files: payloads }, "Reading requests…");
-    } catch (error) {
-      state.addError = describeError(error);
+    state.importData = null;
+    state.importChecked = new Map();
+    state.importRowsById = new Map();
+    state.importOffset = 0;
+    state.addRetry = null;
+    const { batches, skipped } = splitFileBatches(list);
+    state.skippedFiles = skipped;
+    const totalBytes = list.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
+    const keptFiles = batches.flat();
+    const keptBytes = keptFiles.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
+    const overLimit = keptFiles.length > MAX_BATCH_FILES || keptBytes > MAX_BATCH_BYTES;
+    if (batches.length === 0) {
+      state.importQueue = null;
       state.addLoading = false;
-      state.addRetry = () => readFiles(list);
+      state.addBusy = "";
       renderAll();
+      return;
     }
+    if (overLimit || batches.length > 1) {
+      state.importQueue = {
+        batches,
+        nextIndex: 0,
+        totalFiles: list.length,
+        totalBytes,
+        activeBatch: -1,
+      };
+      state.addLoading = false;
+      state.addBusy = "";
+      renderAll();
+      return;
+    }
+    state.importQueue = null;
+    void readFileBatch(batches[0], "");
   }
 
   async function readMailbox(): Promise<void> {
+    if (state.addLoading) return;
     state.addOpen = true;
-    await runImport({ type: "mailbox" }, "Reading the mailbox for new messages…");
+    await runImport({ type: "mailbox" }, "Reading the mailbox for new messages…", "read");
   }
 
   async function fetchImportPage(offset: number): Promise<void> {
-    if (!state.importData?.id) return;
+    if (state.addLoading || !state.importData?.id) return;
+    const token = begin("import");
     state.addLoading = true;
+    state.addBusy = "page";
     state.addLoadingText = "Loading preview rows…";
     state.addError = null;
     renderAll();
     try {
       const page = await client.getImport(state.importData.id, offset, state.importLimit);
+      if (!alive("import", token)) return;
       if (page && typeof page === "object") {
         state.importData = { ...state.importData, ...page };
         state.importOffset = offset;
         rememberImportRows(state.importData);
       }
     } catch (error) {
+      if (!alive("import", token)) return;
       state.addError = describeError(error);
       state.addRetry = () => fetchImportPage(offset);
     } finally {
-      state.addLoading = false;
-      renderAll();
-      focusSelector(offset > 0 ? '[data-pile-import-page="next"]' : '[data-pile-import-page="prev"]');
+      if (alive("import", token)) {
+        state.addLoading = false;
+        state.addBusy = "";
+        renderAll();
+        focusSelector(offset > 0 ? '[data-pile-import-page="next"]' : '[data-pile-import-page="prev"]');
+      }
     }
   }
 
@@ -1540,19 +2173,21 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     const count = computeAddCount(rows, state.importChecked, Number(state.importData?.counts?.ready) || 0);
     const button = q<HTMLButtonElement>('[data-pile-action="add-import"]');
     if (button) {
-      button.textContent = addButtonLabel(count);
-      button.disabled = count === 0;
+      button.textContent = state.addBusy === "add" ? "Adding..." : addButtonLabel(count);
+      button.disabled = count === 0 || state.addLoading;
     }
   }
 
   async function addImport(): Promise<void> {
-    if (!state.importData?.id) return;
+    if (state.addLoading || !state.importData?.id) return;
     const leaveOut: string[] = [];
     for (const [key, row] of state.importRowsById.entries()) {
       if (!rowAddable(row)) continue;
       if (state.importChecked.get(key) === false) leaveOut.push(key);
     }
+    const token = begin("import");
     state.addLoading = true;
+    state.addBusy = "add";
     state.addLoadingText = "Adding requests to the pile…";
     state.addError = null;
     state.addNotice = null;
@@ -1560,17 +2195,25 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     renderAll();
     try {
       const result = await client.addImport(state.importData.id, leaveOut);
+      if (!alive("import", token)) return;
       state.resultText = buildImportResultText(result);
       state.importData = null;
       state.importChecked = new Map();
       state.importRowsById = new Map();
       state.lastImportAction = null;
       state.addNotice = null;
+      state.addLoading = false;
+      state.addBusy = "";
       announce(state.resultText);
       await loadRequests();
+      if (!alive("import", token)) return;
       renderAll();
       focusSelector(".pile-result");
+      advanceQueue();
     } catch (error) {
+      if (!alive("import", token)) return;
+      state.addLoading = false;
+      state.addBusy = "";
       const info = describeError(error);
       if (info.kind === "conflict") {
         state.addError = {
@@ -1582,15 +2225,15 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.addError = info;
         state.addRetry = () => addImport();
       }
-    } finally {
-      state.addLoading = false;
       renderAll();
     }
   }
 
   async function discardImport(): Promise<void> {
-    if (!state.importData?.id) return;
+    if (state.addLoading || !state.importData?.id) return;
+    const token = begin("import");
     state.addLoading = true;
+    state.addBusy = "discard";
     state.addLoadingText = "Discarding preview…";
     state.addError = null;
     state.addNotice = null;
@@ -1598,24 +2241,30 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     renderAll();
     try {
       await client.discardImport(state.importData.id);
+      if (!alive("import", token)) return;
       state.importData = null;
       state.importChecked = new Map();
       state.importRowsById = new Map();
       state.resultText = "";
       state.lastImportAction = null;
+      state.addLoading = false;
+      state.addBusy = "";
       state.addNotice = { kind: "success", message: "Import discarded. Nothing was added." };
       announce("Import discarded. Nothing was added.");
+      renderAll();
+      advanceQueue();
     } catch (error) {
+      if (!alive("import", token)) return;
+      state.addLoading = false;
+      state.addBusy = "";
       state.addError = describeError(error);
       state.addRetry = () => discardImport();
-    } finally {
-      state.addLoading = false;
       renderAll();
     }
   }
 
   async function reloadImport(): Promise<void> {
-    if (!state.importData?.id) return;
+    if (state.addLoading || !state.importData?.id) return;
     await fetchImportPage(state.importOffset);
   }
 
@@ -1635,13 +2284,24 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.dueDraft = target.value;
       return;
     }
+    if (target.closest("[data-pile-settings-form]")) {
+      state.settingsDraft = readSettingsDraft();
+      return;
+    }
+    if (target.closest("[data-pile-mailbox-form]")) {
+      if (target.matches('[name="password"]')) state.mailboxPassword = target.value;
+      state.mailboxDraft = readMailboxDraft();
+      updateMailboxPasswordNote();
+      return;
+    }
   }
 
   function onChange(event: Event): void {
     const target = event.target as HTMLInputElement | HTMLSelectElement | null;
     if (!target) return;
     if (target.matches("[data-pile-files]")) {
-      const files = (target as HTMLInputElement).files;
+      const files = Array.from((target as HTMLInputElement).files || []);
+      (target as HTMLInputElement).value = "";
       void readFiles(files);
       return;
     }
@@ -1655,13 +2315,23 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       else state.pileTakeOut.delete(target.value);
       return;
     }
-    if (target.matches("[data-pile-rule-select]")) {
+    if (target.closest("[data-pile-settings-form]")) {
       const draft = readSettingsDraft();
       state.settingsDraft = draft;
-      const rules = Array.isArray(state.settings?.rules) ? state.settings.rules : [];
-      const rule = rules.find((item: any) => item?.id === draft?.rule_id) || null;
-      const details = q("[data-pile-rule-details]");
-      if (details) details.innerHTML = renderRuleDetails(rule);
+      if (target.matches("[data-pile-rule-select]")) {
+        const rules = Array.isArray(state.settings?.rules) ? state.settings.rules : [];
+        const rule = rules.find((item: any) => item?.id === draft?.rule_id) || null;
+        const details = q("[data-pile-rule-details]");
+        if (details) details.innerHTML = renderRuleDetails(rule);
+      }
+      return;
+    }
+    if (target.closest("[data-pile-mailbox-form]")) {
+      if (target.matches('[name="password"]')) {
+        state.mailboxPassword = (target as HTMLInputElement).value;
+      }
+      state.mailboxDraft = readMailboxDraft();
+      updateMailboxPasswordNote();
       return;
     }
     if (target.matches("[data-pile-law-form] input[name='rule_id']")) {
@@ -1749,7 +2419,13 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           toggleSettings();
           return;
         case "close-settings":
+          begin("settings");
+          begin("mailbox");
+          begin("law");
           state.settingsOpen = false;
+          state.settingsSaving = false;
+          state.mailboxBusy = "";
+          state.mailboxPassword = "";
           renderAll();
           focusSelector('[data-pile-action="toggle-settings"]');
           return;
@@ -1780,6 +2456,9 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           return;
         case "read-mailbox":
           void readMailbox();
+          return;
+        case "read-batch":
+          startNextBatch();
           return;
         case "add-import":
           void addImport();
@@ -1819,7 +2498,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           void loadDetailKeep(state.detailId, true);
           return;
         case "retry-panel-action":
-          void state.panelRetry?.();
+          if (state.panelRetry) void state.panelRetry();
           return;
         case "reload-pile":
           state.pileNotice = null;
@@ -1869,7 +2548,20 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     const workButton = target.closest<HTMLElement>("[data-pile-work-request]");
     if (workButton) {
       const id = workButton.dataset.pileWorkRequest || state.detailId;
-      if (id && options.onWorkRequest) options.onWorkRequest(id);
+      if (id && options.onWorkRequest) {
+        const token = begin("work");
+        void Promise.resolve(options.onWorkRequest(id)).then((result: any) => {
+          if (!alive("work", token)) return;
+          if (result && result.ok === false) {
+            state.bannerNotice = {
+              kind: "error",
+              message: String(result.message || "This request could not be opened. Try again."),
+            };
+            renderAll();
+            announce(state.bannerNotice.message || "");
+          }
+        });
+      }
       return;
     }
     if (target.closest(".pile-link, button, a, input, label, select, textarea")) return;
@@ -1906,7 +2598,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     clearOriginal();
     if (searchTimer !== null) window.clearTimeout(searchTimer);
     searchTimer = null;
-    listToken += 1;
+    for (const key of Object.keys(revisions)) revisions[key] += 1;
     state = blankState();
     root = null;
   }

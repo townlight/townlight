@@ -1985,6 +1985,23 @@ pub async fn download_records_attachment(
     result
 }
 
+/// How long one Records HTTP call may take. Most calls stay at 60 seconds.
+/// A pile import can add thousands of rows, and a mailbox read can take
+/// several minutes, so those two get longer limits.
+fn request_timeout_for(path: &str) -> u64 {
+    if path == "/desktop/v1/portal/publications/recording" {
+        // The host verifies and seals the already-approved managed recording
+        // before acknowledging that it is safe to retry after a restart.
+        300
+    } else if path.starts_with("/desktop/v1/request-pile/imports/mailbox") {
+        900
+    } else if path.starts_with("/desktop/v1/request-pile/imports") {
+        300
+    } else {
+        60
+    }
+}
+
 pub(crate) async fn send(
     method: Method,
     path: String,
@@ -2008,13 +2025,7 @@ async fn send_with_header(
     } else {
         MAX_RESPONSE_BYTES
     };
-    let request_timeout = if path == "/desktop/v1/portal/publications/recording" {
-        // The host verifies and seals the already-approved managed recording
-        // before acknowledging that it is safe to retry after a restart.
-        300
-    } else {
-        60
-    };
+    let request_timeout = request_timeout_for(&path);
     // Do not forward the proof through a system proxy or a server redirect.
     let client = Client::builder()
         .no_proxy()
@@ -2537,5 +2548,16 @@ mod tests {
             serde_json::from_value(serde_json::json!({"operation": "list-pile-requests", "view": "everything"}))
                 .unwrap();
         assert!(bad_view.wire().is_err());
+    }
+
+    #[test]
+    fn request_pile_import_and_mailbox_calls_get_longer_timeouts() {
+        assert_eq!(request_timeout_for("/desktop/v1/request-pile/requests"), 60);
+        assert!(request_timeout_for("/desktop/v1/request-pile/imports") > 60);
+        assert!(request_timeout_for("/desktop/v1/request-pile/imports/mailbox") > 60);
+        assert!(
+            request_timeout_for("/desktop/v1/request-pile/imports/mailbox")
+                > request_timeout_for("/desktop/v1/request-pile/imports")
+        );
     }
 }

@@ -33,7 +33,7 @@ const municipalView = createMunicipalView(invoke, escapeHtml, openMunicipalLink)
 const dataView = createDataView(invoke, escapeHtml);
 const budgetView = createBudgetView(invoke);
 const grantsView = createGrantsView(invoke);
-async function openModuleRecords(id) {
+export async function openModuleRecords(id) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error("Invalid records request id.");
   const cityWork = await recordsController.refresh(false, state.app.shared_staff);
   const requests = Array.isArray(cityWork?.records_requests) ? cityWork.records_requests : [];
@@ -41,6 +41,7 @@ async function openModuleRecords(id) {
   state.app.city_work = cityWork;
   state.workSelection.recordsRequestId = id;
   state.activeArea = "records";
+  state.recordsTab = "work";
   render();
 }
 async function openModuleServiceRequest(id) {
@@ -106,22 +107,33 @@ function openMunicipalLink(area, id) {
 
 const recordsController = createRecordsController(invoke);
 const pileView = createPileView(invoke, {
-  onWorkRequest: (id) => { void openPileRequestForWork(id); }
+  onWorkRequest: (id) => openPileRequestForWork(id)
 });
+let pileWorkOpenToken = 0;
 async function openPileRequestForWork(id) {
-  if (!id) return;
+  if (!id) return { ok: false, message: "This request could not be opened. Try again." };
+  const token = ++pileWorkOpenToken;
+  let cityWork = null;
   try {
-    const cityWork = await recordsController.refresh(false, state.app?.shared_staff);
-    const requests = Array.isArray(cityWork?.records_requests) ? cityWork.records_requests : [];
-    if (requests.length) state.app.city_work = cityWork;
-    const match = requests.find((item) => String(item?.id ?? "") === id || String(item?.request_id ?? "") === id);
-    state.workSelection.recordsRequestId = match?.id || id;
+    cityWork = await recordsController.refresh(false, state.app?.shared_staff);
   } catch {
-    state.workSelection.recordsRequestId = id;
+    if (token === pileWorkOpenToken) {
+      return { ok: false, message: "This request could not be opened. Try again." };
+    }
+    return { ok: true };
   }
+  if (token !== pileWorkOpenToken) return { ok: true };
+  const requests = Array.isArray(cityWork?.records_requests) ? cityWork.records_requests : [];
+  const match = requests.find((item) => String(item?.id ?? "") === id || String(item?.request_id ?? "") === id);
+  if (!match?.id) {
+    return { ok: false, message: "This request could not be opened. Try again." };
+  }
+  state.app.city_work = cityWork;
+  state.workSelection.recordsRequestId = match.id;
   state.recordsTab = "work";
   render();
   document.querySelector("#records-panel-work")?.focus({ preventScroll: true });
+  return { ok: true };
 }
 const noticeView = createNoticeView(invoke);
 const meetingsView = createMeetingsView(invoke, openConnectedWork, openImportDraft, () => Boolean(state.app?.shared_staff));
@@ -2106,7 +2118,10 @@ function currentPublicComment(work = cityWork()) {
 }
 
 function currentRecordsRequest(work = cityWork()) {
-  return selectedFrom(work.records_requests || [], state.workSelection.recordsRequestId);
+  const requests = work.records_requests || [];
+  const selectedId = state.workSelection.recordsRequestId;
+  if (selectedId) return requests.find((request) => request.id === selectedId) || null;
+  return newestRecord(requests);
 }
 
 function currentRecordsDocument(work = cityWork()) {
