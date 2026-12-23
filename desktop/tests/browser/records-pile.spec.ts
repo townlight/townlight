@@ -2368,6 +2368,7 @@ test("a problem with the law rules shows above the list", async ({ page }) => {
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect.poll(async () => (await pileCalls(page, "save-pile-settings")).length).toBe(1);
   expect((await pileCalls(page, "save-pile-settings"))[0].rule_id).toBe("co_cora");
+  await expect(page.getByText("Townlight did not count due dates.")).toBeVisible();
 });
 
 test("settings shows mailbox sign-in help and the Repeats note", async ({ page }) => {

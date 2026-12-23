@@ -999,7 +999,7 @@ function renderImportPreview(opts: any): string {
       const isChecked = addable && (checked.has(key) ? checked.get(key) !== false : true);
       const sender = row.sender || row.contact || "Unknown sender";
       const stateLabel = problem ? "Problem" : already ? "Already here" : row.state === "left_out" ? "Left out" : needsReading ? "Needs reading" : "Ready";
-      const stateClass = problem ? "is-problem" : already ? "is-already" : needsReading ? "is-reading" : "is-ready";
+      const stateClass = problem ? "is-problem" : already || row.state === "left_out" ? "is-already" : needsReading ? "is-reading" : "is-ready";
       const baseNote = problem
         ? row.problem || "This row has a problem."
         : already

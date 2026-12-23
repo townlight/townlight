@@ -186,7 +186,7 @@ The due date says **Counted by Townlight** until a person checks it. On the requ
 - Choose **The date is right** to accept the counted date. The message says "The counted date is saved as checked by a person." The badge changes to **Checked by a person**. The list shows "Date checked".
 - Choose **Another date**, pick a date, then choose **Use another date**. The message says "Saved your date for this request."
 
-When you save new settings, the screen says "Settings saved. Townlight counted due dates again and refreshed the suggestions." Townlight counts again every due date that no person has reviewed. It also refreshes the marks nobody has decided.
+When you save new settings, the screen says "Settings saved. Townlight counted due dates again and refreshed the suggestions." Townlight counts again every due date that no person has reviewed. It also refreshes the marks nobody has decided. If no law is chosen, or the law cannot be read, the screen says "Settings saved. Townlight did not count due dates. It refreshed the suggestions."
 
 If no law is chosen, the request says "No law is chosen. Set the due date by hand." and "No due date yet". For another state, choose **My state is not in this list** on first visit, or **No law — set due dates by hand** in **Settings**. Then set each date by hand.
 
