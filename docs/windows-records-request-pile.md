@@ -201,6 +201,10 @@ Townlight suggests requests that belong together. It uses two labels, and never 
 
 Joining two different requests by mistake can give someone a wrong answer. When in doubt, Townlight does not join them.
 
+Townlight finds copies, form letters, and requests with small changes in the wording. It does not find most repeats that people tell in their own words. Use search for those. It does not join two requests when the house number, street, case number, name, board, period, or kind of record is different.
+
+Your town records can help. One request can give a parcel, account, or case number. Another request can give the address. If a stored record holds both, Townlight can suggest one pile. The **Why:** line names that record. Open the record and check it. Townlight does not use a record that belongs to one department for this.
+
 Open a pile by choosing **Pile of N** in the list, or a pile in the request details. The pile panel shows:
 
 - the heading **Same request** or **Same subject** (or the pile name)
@@ -289,7 +293,7 @@ Two clerks can use the pile at the same time. If someone else saved a change fir
 - **It closes nothing.** The request status never changes by itself.
 - **It deletes nothing.** **Discard preview** drops the preview only.
 - **It does not change the mailbox.** It never moves, marks, answers, or deletes mail.
-- **It uses no AI.** The same input always gives the same result. It treats request text as plain words. It never follows links or runs text from a request.
+- **It uses no AI.** The same requests and the same town records always give the same result. It treats request text as plain words. It never follows links or runs text from a request.
 - **It does not find all repeats.** It can miss many repeats. It can put a wrong request in a pile. Look at each pile, and use search to look for more.
 - **It cannot know that a record does not exist.** Only a search shows that.
 - **The law can change.** The town checks the rule. If the law changes, or your town is in another state, set the dates by hand.
