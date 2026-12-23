@@ -1,5 +1,15 @@
 # Downstream Pin Lockstep Record
 
+## December 22, 2026 — Records request pile source-pin refresh
+
+The Townlight Records `source_commit` pin in `installer/modules.json` and
+`config/suite-state.json` moves from
+`0f3a1fda610b3ffd648d543138b0995d7ffd0e55` to
+`6c3fce32ad1dfef149f8e4d40997eed7ce42d49c` (1.8.3, no version change). The new
+pin adds the request pile service that the new Request pile tab needs.
+No module package version changes. No module release, signing, tag or
+publication is performed, and no new release claim is made.
+
 ## December 20, 2026 — Core 1.3.0.dev4 and module source-pin refresh
 
 The pinned Townlight Core package version moves to `1.3.0.dev4`, Townlight

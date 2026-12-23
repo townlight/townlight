@@ -7,6 +7,7 @@
 - Count due dates under the Colorado and Massachusetts records laws, with closed days and after-hours settings.
 - Suggest repeat requests, too-vague requests, and requests for records the town does not keep. A person decides each one.
 - The request pile sends nothing, answers nothing, closes nothing, deletes nothing, and uses no AI.
+- Move the Records source pin to the commit that has the request pile service (1.8.3, no version change).
 
 ## Windows 1.13.0.2 public beta
 

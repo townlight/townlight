@@ -10,6 +10,8 @@ As of 2026-12-09 the Townlight Station pin is the storage-fix commit
 As of 2026-12-20 the pinned Core package version is 1.3.0.dev4; Records is
 1.8.3, Meetings 1.0.9 and Code 1.0.11, and the other modules are re-pinned with
 no version change.
+As of 2026-12-22 the Townlight Records pin is the request pile commit
+6c3fce32ad1dfef149f8e4d40997eed7ce42d49c (1.8.3, no version change).
 """
 from candidate_verifier import main
 

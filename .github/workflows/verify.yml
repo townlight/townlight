@@ -176,7 +176,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: townlight/sunshine
-          ref: 0f3a1fda610b3ffd648d543138b0995d7ffd0e55
+          ref: 6c3fce32ad1dfef149f8e4d40997eed7ce42d49c
           path: townlight_records
 
       - name: Check out Townlight Utilities source
