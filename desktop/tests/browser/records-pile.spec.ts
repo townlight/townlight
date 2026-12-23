@@ -2371,6 +2371,17 @@ test("a problem with the law rules shows above the list", async ({ page }) => {
   await expect(page.getByText("Townlight did not count due dates.")).toBeVisible();
 });
 
+test("choosing no law in settings says that unchecked due dates were removed", async ({ page }) => {
+  await boot(page);
+  await page.locator('[data-pile-action="toggle-settings"]').click();
+  await page.locator("[data-pile-rule-select]").selectOption("");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect.poll(async () => (await pileCalls(page, "save-pile-settings")).length).toBe(1);
+  expect((await pileCalls(page, "save-pile-settings"))[0].rule_id).toBeNull();
+  await expect(page.getByText("Townlight removed the due dates that no person checked.")).toBeVisible();
+  await expect(page.getByText("Townlight did not count due dates.")).toHaveCount(0);
+});
+
 test("settings shows mailbox sign-in help and the Repeats note", async ({ page }) => {
   await boot(page);
   await expect(

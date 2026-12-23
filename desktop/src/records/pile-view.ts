@@ -1505,8 +1505,10 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.settingsNotice = {
         kind: "success",
         message:
-          state.settings.problem || !state.settings.rule_id
+          state.settings.problem
             ? "Settings saved. Townlight did not count due dates. It refreshed the suggestions."
+            : !state.settings.rule_id
+            ? "Settings saved. No law is chosen, so Townlight removed the due dates that no person checked. It refreshed the suggestions."
             : "Settings saved. Townlight counted due dates again and refreshed the suggestions.",
       };
       state.lawNotice = null;
