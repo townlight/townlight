@@ -869,6 +869,10 @@ export function renderPilePanel(opts: any): string {
           }>${busy ? "Saving..." : "No"}</button>
         </div>
       </div>`;
+    } else {
+      membersHtml = `<ul class="pile-member-list">${members
+        .map((member: any) => memberItem(member, false))
+        .join("")}</ul>`;
     }
     body = `<div data-pile-panel-notice>${renderNotice(notice)}</div>
       <div class="pile-relation-box">
@@ -906,7 +910,7 @@ export function rowNeedsReading(row: any): boolean {
 }
 
 export function rowAddable(row: any): boolean {
-  return !rowIsProblem(row) && !rowIsAlreadyHere(row);
+  return !rowIsProblem(row) && !rowIsAlreadyHere(row) && row?.state !== "left_out";
 }
 
 export function rowKey(row: any): string {
@@ -994,7 +998,7 @@ function renderImportPreview(opts: any): string {
       const needsReading = rowNeedsReading(row);
       const isChecked = addable && (checked.has(key) ? checked.get(key) !== false : true);
       const sender = row.sender || row.contact || "Unknown sender";
-      const stateLabel = problem ? "Problem" : already ? "Already here" : needsReading ? "Needs reading" : "Ready";
+      const stateLabel = problem ? "Problem" : already ? "Already here" : row.state === "left_out" ? "Left out" : needsReading ? "Needs reading" : "Ready";
       const stateClass = problem ? "is-problem" : already ? "is-already" : needsReading ? "is-reading" : "is-ready";
       const baseNote = problem
         ? row.problem || "This row has a problem."

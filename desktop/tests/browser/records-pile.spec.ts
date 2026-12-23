@@ -2041,6 +2041,8 @@ test("confirmed pile with new suggested members asks about only the new ones", a
   });
   await expect(panel).toContainText("New requests added to this pile.");
   await expect(panel.getByRole("button", { name: "Yes, add them" })).toHaveCount(0);
+  await expect(panel.locator(".pile-member").first()).toContainText("REQ-2027-0001");
+  await expect(panel.getByRole("checkbox")).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   await page.evaluate((ids) => {
