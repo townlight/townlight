@@ -1,5 +1,15 @@
 # Downstream Pin Lockstep Record
 
+## December 24, 2026 — Records local AI step source-pin refresh
+
+The Townlight Records `source_commit` pin in `installer/modules.json` and
+`config/suite-state.json` moves from
+`6cf2aa3d83baf73e05e7167e029971b8d38b9051` to
+`332d4a1676a4c88cbba6d5d3440b441023e08376` (1.8.3, no version change). The new
+pin adds an optional local AI step to the request pile, off by default, and corrects three reading faults.
+No module package version changes. No module release, signing, tag or
+publication is performed, and no new release claim is made.
+
 ## December 23, 2026 — Records repeat finder source-pin refresh
 
 The Townlight Records `source_commit` pin in `installer/modules.json` and
