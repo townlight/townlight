@@ -1229,6 +1229,10 @@ pub enum RecordsRequest {
         password: Option<String>,
     },
     ForgetPileMailbox {},
+    GetPileLocalAi {},
+    SetPileLocalAi {
+        enabled: bool,
+    },
     CreatePileImport {
         files: Vec<PileImportFile>,
         #[serde(default)]
@@ -1606,6 +1610,16 @@ impl RecordsRequest {
                 Method::DELETE,
                 "/desktop/v1/request-pile/mailbox".into(),
                 None,
+            ),
+            Self::GetPileLocalAi {} => (
+                Method::GET,
+                "/desktop/v1/request-pile/local-ai".into(),
+                None,
+            ),
+            Self::SetPileLocalAi { enabled } => (
+                Method::PUT,
+                "/desktop/v1/request-pile/local-ai".into(),
+                Some(serde_json::json!({"enabled": enabled})),
             ),
             Self::CreatePileImport { files, mapping } => (
                 Method::POST,
@@ -2384,6 +2398,18 @@ mod tests {
                 Method::DELETE,
                 "/desktop/v1/request-pile/mailbox".into(),
                 None,
+            ),
+            (
+                serde_json::json!({"operation": "get-pile-local-ai"}),
+                Method::GET,
+                "/desktop/v1/request-pile/local-ai".into(),
+                None,
+            ),
+            (
+                serde_json::json!({"operation": "set-pile-local-ai", "enabled": true}),
+                Method::PUT,
+                "/desktop/v1/request-pile/local-ai".into(),
+                Some(serde_json::json!({"enabled": true})),
             ),
             (
                 serde_json::json!({

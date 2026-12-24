@@ -51,6 +51,8 @@ export function createPileClient(invoke: PileInvoke) {
     saveMailbox: (payload: PileMailboxInput): Promise<any> =>
       call("save-pile-mailbox", { ...payload }),
     forgetMailbox: (): Promise<any> => call("forget-pile-mailbox"),
+    getLocalAI: (): Promise<any> => call("get-pile-local-ai"),
+    setLocalAI: (enabled: boolean): Promise<any> => call("set-pile-local-ai", { enabled }),
     createImport: (files: PileFileInput[], mapping: unknown = null): Promise<any> =>
       call("create-pile-import", { files, mapping }),
     readMailbox: (): Promise<any> => call("create-pile-mailbox-import"),

@@ -2886,6 +2886,9 @@ fn service_environment(service: &ServiceDefinition) -> Result<Vec<(String, Strin
     }
     if service.id == "model-runtime" {
         env.push(("OLLAMA_HOST".to_string(), "127.0.0.1:15434".to_string()));
+        // Ollama 0.30.10 stops with "ggml-cuda/fattn.cu: fatal error" when Gemma 4 E4B, the model
+        // of the Records repeat finder, runs with flash attention on an NVIDIA card.
+        env.push(("OLLAMA_FLASH_ATTENTION".to_string(), "0".to_string()));
         env.push((
             "OLLAMA_MODELS".to_string(),
             data.join("models")
@@ -5662,6 +5665,9 @@ mod tests {
             assert!(env
                 .iter()
                 .any(|(name, value)| name == "OLLAMA_HOST" && value == "127.0.0.1:15434"));
+            assert!(env
+                .iter()
+                .any(|(name, value)| name == "OLLAMA_FLASH_ATTENTION" && value == "0"));
             assert!(env
                 .iter()
                 .any(|(name, value)| name == "OLLAMA_MODELS" && value == &expected_models));

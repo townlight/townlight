@@ -36,6 +36,7 @@ type BootOptions = {
   delaySettings?: number;
   hostile?: string;
   settingsOverride?: Record<string, any>;
+  localAI?: Record<string, any>;
 };
 
 async function installMock(page: Page, options: BootOptions = {}) {
@@ -499,7 +500,22 @@ async function installMock(page: Page, options: BootOptions = {}) {
       if (options.delayList) flags.delay["list-pile-requests"] = options.delayList;
       if (options.delaySettings) flags.delay["get-pile-settings"] = options.delaySettings;
 
-      const state = { calls: [] as any[], db, flags };
+      (db as any).localAI = {
+        enabled: false,
+        phase: "off",
+        step: 0,
+        done: 0,
+        total: 0,
+        seconds_left: null,
+        problem: "",
+        finished_at: null,
+        worker_running: true,
+        may_change: true,
+        download_bytes: 7222807363,
+        models: [],
+        ...options.localAI,
+      };
+      const state = { calls: [] as any[], db: db as any, flags };
       w.__pile = state;
 
       const liveItem = (item: any) => {
@@ -646,6 +662,11 @@ async function installMock(page: Page, options: BootOptions = {}) {
             };
             return clone(db.settings.mailbox);
           }
+          case "get-pile-local-ai":
+            return clone(db.localAI);
+          case "set-pile-local-ai":
+            db.localAI = { ...db.localAI, enabled: req.enabled, phase: req.enabled ? "waiting" : "off" };
+            return clone(db.localAI);
           case "forget-pile-mailbox": {
             db.settings.mailbox = {
               configured: false,
@@ -2399,4 +2420,81 @@ test("settings shows mailbox sign-in help and the Repeats note", async ({ page }
       "If you change the mail server, port, or username, enter the password again before you save.",
     ),
   ).toBeVisible();
+});
+
+async function openLocalAI(page: Page, localAI: Record<string, any> = {}) {
+  await boot(page, { localAI });
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+  const section = page.locator("[data-pile-ai]");
+  await expect(section.locator("[data-pile-ai-state], .pile-notice").first()).toBeVisible();
+  return section;
+}
+
+test("local AI is off at first, says what it costs, and an administrator can turn it on and off", async ({ page }) => {
+  const section = await openLocalAI(page);
+  await expect(section).toContainText("Off. Townlight finds repeats with fixed rules. It uses no AI.");
+  await expect(section).toContainText("No request text leaves that computer.");
+  await expect(section).toContainText("You confirm or dismiss each pile.");
+  await page.locator("#pile-closed-dates").fill("2027-12-24");
+  await section.getByRole("button", { name: "Turn on and download 7.2 GB" }).click();
+  await expect(section).toContainText("The local AI is on. The work starts soon.");
+  const off = section.getByRole("button", { name: "Turn off the local AI" });
+  await expect(off).toBeFocused();
+  await expect(page.locator("#pile-closed-dates")).toHaveValue("2027-12-24");
+  await off.click();
+  await expect(section).toContainText("fixed rules again");
+  expect((await pileCalls(page, "set-pile-local-ai")).map((call: any) => call.enabled)).toEqual([true, false]);
+});
+
+test("staff who are not administrators see the local AI state but no button", async ({ page }) => {
+  const section = await openLocalAI(page, { may_change: false });
+  await expect(section).toContainText("Only a Townlight administrator can turn this on.");
+  await expect(section.getByRole("button")).toHaveCount(0);
+});
+
+for (const [name, state, words] of [
+  ["downloading", { phase: "downloading", done: 3.6e9, total: 7222807363 }, "Downloading the models. 3.6 of 7.2 GB."],
+  ["comparing", { phase: "comparing", step: 2, done: 40, total: 900, seconds_left: 4000 },
+    "Step 2: 40 of 900 done. About 67 minutes left in this step."],
+  ["ready", { phase: "ready", finished_at: "2027-09-01T18:00:00+00:00" }, "All open requests are compared."],
+  ["problem", { phase: "problem", problem: "The local AI program does not answer." },
+    "there is a problem. The local AI program does not answer."],
+  ["stopped", { phase: "comparing", worker_running: false }, "On, but not working now."],
+] as [string, Record<string, any>, string][]) {
+  test(`local AI state: ${name}`, async ({ page }) => {
+    const section = await openLocalAI(page, { enabled: true, ...state });
+    await expect(section).toContainText(words);
+    await expect(section.getByRole("button", { name: "Turn off the local AI" })).toBeVisible();
+    await expect(section.locator("progress")).toHaveCount(["downloading", "comparing"].includes(name) ? 1 : 0);
+    await page.setViewportSize({ width: 390, height: 800 });
+    expect(await section.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  });
+}
+
+test("the local AI state moves by itself and the list is read again when it is ready", async ({ page }) => {
+  const section = await openLocalAI(page, { enabled: true, phase: "comparing", step: 1, done: 1, total: 9 });
+  const lists = (await pileCalls(page, "list-pile-requests")).length;
+  await page.evaluate(() => {
+    Object.assign((window as any).__pile.db.localAI, {
+      phase: "ready",
+      finished_at: "2027-09-01T18:00:00+00:00",
+    });
+  });
+  await expect(section).toContainText("All open requests are compared.", { timeout: 9000 });
+  await page.locator("[data-pile-settings]").getByRole("button", { name: "Back to the list" }).click();
+  await expect.poll(async () => (await pileCalls(page, "list-pile-requests")).length).toBe(lists + 1);
+});
+
+test("a failed local AI switch and a failed load say so and can be tried again", async ({ page }) => {
+  const section = await openLocalAI(page);
+  await page.evaluate(() => { (window as any).__pile.flags.failOnce["set-pile-local-ai"] = true; });
+  await section.getByRole("button", { name: /Turn on/ }).click();
+  await expect(section.getByRole("alert")).toBeVisible();
+  await expect(section.getByRole("button", { name: /Turn on/ })).toBeEnabled();
+  const settings = page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true });
+  await settings.click();
+  await page.evaluate(() => { (window as any).__pile.flags.failOnce["get-pile-local-ai"] = true; });
+  await settings.click();
+  await section.getByRole("button", { name: "Try again" }).click();
+  await expect(section.getByRole("button", { name: /Turn on/ })).toBeVisible();
 });

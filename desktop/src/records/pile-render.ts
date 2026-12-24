@@ -1198,6 +1198,82 @@ const WEEKDAYS = [
   { value: 6, label: "Sunday" },
 ];
 
+/** A moment the service gives in UTC, in the time of this computer. */
+function formatMoment(value: unknown): string {
+  const moment = new Date(String(value ?? ""));
+  if (Number.isNaN(moment.getTime())) return "Not given";
+  const local = new Date(moment.getTime() - moment.getTimezoneOffset() * 60000);
+  return formatReceived(local.toISOString().slice(0, 16));
+}
+
+function aboutTime(seconds: unknown): string {
+  const value = Number(seconds);
+  if (seconds === null || seconds === undefined || !Number.isFinite(value)) return "";
+  if (value < 90) return " About 1 minute left in this step.";
+  if (value < 5400) return ` About ${Math.round(value / 60)} minutes left in this step.`;
+  return ` About ${Math.round(value / 3600)} hours left in this step.`;
+}
+
+/** The local AI step of the repeat finder: what it does, how far it is, and one on/off button. */
+export function renderLocalAI(opts: any): string {
+  const { status, loading, error, notice, busy } = opts;
+  const heading = `<h3 id="pile-ai-heading" tabindex="-1">Find repeats with a local AI</h3>`;
+  if (!status) {
+    if (error) {
+      return `${heading}${renderNotice({
+        kind: "error",
+        message: error.message,
+        ...(error.kind === "permission"
+          ? {}
+          : { actionLabel: "Try again", actionAttr: 'data-pile-action="reload-local-ai"' }),
+      })}`;
+    }
+    return loading
+      ? `${heading}<p class="pile-ai-status" role="status" aria-busy="true">Loading…</p>`
+      : heading;
+  }
+  const on = Boolean(status.enabled);
+  const size = `${(Number(status.download_bytes || 0) / 1e9).toFixed(1)} GB`;
+  const done = Number(status.done) || 0;
+  const total = Number(status.total) || 0;
+  const bar = (label: string) =>
+    total > 0
+      ? `<progress class="pile-ai-bar" max="${total}" value="${Math.min(done, total)}" aria-label="${label}"></progress>`
+      : "";
+  let state = "";
+  if (!on) {
+    state = `<p class="pile-ai-status"><strong>Off.</strong> Townlight finds repeats with fixed rules. It uses no AI.</p>`;
+  } else if (!status.worker_running && status.phase === "waiting") {
+    state = `<p class="pile-ai-status"><strong>On.</strong> The work starts soon.</p>`;
+  } else if (!status.worker_running) {
+    state = `<p class="pile-ai-status"><strong>On, but not working now.</strong> Townlight has seen no work for some time. If this stays, ask your administrator to look at System Health.</p>`;
+  } else if (status.phase === "downloading") {
+    state = `<p class="pile-ai-status"><strong>On. Downloading the models.</strong> ${(done / 1e9).toFixed(1)} of ${(total / 1e9).toFixed(1)} GB.</p>${bar("Download")}`;
+  } else if (status.phase === "comparing") {
+    state = `<p class="pile-ai-status"><strong>On. Comparing requests.</strong> Step ${Number(status.step) || 1}: ${done} of ${total} done.${escapeHtml(aboutTime(status.seconds_left))} More steps can follow. You can keep working.</p>${bar("Comparing requests")}`;
+  } else if (status.phase === "ready") {
+    state = `<p class="pile-ai-status"><strong>On. All open requests are compared.</strong> Last finished: ${escapeHtml(formatMoment(status.finished_at))}.</p>`;
+  } else if (status.phase === "problem") {
+    state = `<p class="pile-ai-status"><strong>On, but there is a problem.</strong> ${escapeHtml(status.problem)}</p>`;
+  } else {
+    state = `<p class="pile-ai-status"><strong>On.</strong> The work starts soon.</p>`;
+  }
+  const button = status.may_change
+    ? `<div class="pile-form-actions"><button type="button" class="pile-btn${on ? "" : " pile-btn-primary"}" data-pile-action="${
+        on ? "local-ai-off" : "local-ai-on"
+      }"${busy ? " disabled" : ""}>${
+        busy ? "Saving..." : on ? "Turn off the local AI" : `Turn on and download ${size}`
+      }</button></div>`
+    : `<p class="pile-help">Only a Townlight administrator can turn this ${on ? "off" : "on"}.</p>`;
+  return `${heading}
+    <p class="pile-help">The local AI finds more people who ask for the same records in their own words. It runs on the city computer. No request text leaves that computer.</p>
+    <p class="pile-help">It only suggests piles, and it can be wrong. You confirm or dismiss each pile. It sends nothing and answers nobody.</p>
+    <p class="pile-help">It needs two models, a ${size} download from ollama.com, and about 5 GB of free memory. With a graphics card, a few hundred requests can take one or more hours. Without one, they can take days.</p>
+    ${renderNotice(notice)}
+    <div data-pile-ai-state>${state}</div>
+    ${button}`;
+}
+
 export function renderSettingsSection(opts: any): string {
   if (!opts.open) return "";
   const { loading, error, permission, settings, notice, mailboxNotice } = opts;
@@ -1342,6 +1418,9 @@ export function renderSettingsSection(opts: any): string {
         }>Reload settings</button>
       </div>
     </form>
+    <section class="pile-mailbox pile-ai" data-pile-ai aria-labelledby="pile-ai-heading">${renderLocalAI(
+      opts.localAI || {},
+    )}</section>
     <section class="pile-mailbox" aria-labelledby="pile-mailbox-heading">
       <h3 id="pile-mailbox-heading">Mailbox login</h3>
       <p class="pile-help">Townlight reads new messages only. It never moves, marks, answers, or deletes mail.</p>

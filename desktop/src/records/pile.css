@@ -1772,3 +1772,16 @@
   font-size: 13px;
   margin: 10px 16px 0;
 }
+
+.pile-ai-status {
+  margin: 0.75rem 0;
+  overflow-wrap: anywhere;
+}
+
+.pile-ai-bar {
+  display: block;
+  width: 100%;
+  max-width: 28rem;
+  height: 0.75rem;
+  accent-color: currentColor;
+}

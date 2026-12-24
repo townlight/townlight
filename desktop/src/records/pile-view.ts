@@ -4,6 +4,7 @@ import {
   buildImportResultText,
   computeAddCount,
   draftFromSettings,
+  renderLocalAI,
   escapeHtml,
   firstVisitDone,
   NO_LAW_CHOICE,
@@ -64,6 +65,12 @@ function blankState() {
     mailboxNotice: null as Notice,
     mailboxBusy: "" as "" | "save" | "forget",
     mailboxPassword: "",
+    localAI: null as any,
+    localAILoading: false,
+    localAIError: null as ErrorInfo | null,
+    localAINotice: null as Notice,
+    localAIBusy: false,
+    listStale: false,
     list: null as any,
     counts: null as any,
     listLoading: false,
@@ -267,6 +274,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   let state = blankState();
   let root: HTMLElement | null = null;
   let searchTimer: number | null = null;
+  let localAITimer = 0;
   const revisions: Record<string, number> = {};
 
   /** One check used by every call: a newer call in the same scope wins. */
@@ -683,12 +691,113 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       mailboxNotice: state.mailboxNotice,
       mailboxBusy: state.mailboxBusy,
       mailboxPassword: state.mailboxPassword,
+      localAI: localAIOptions(),
       saving: state.settingsSaving,
       busy: state.settingsSaving,
     });
     if (state.mailboxPassword) {
       const pass = el.querySelector<HTMLInputElement>('[data-pile-mailbox-form] [name="password"]');
       if (pass) pass.value = state.mailboxPassword;
+    }
+  }
+
+  function localAIOptions(): any {
+    return {
+      status: state.localAI,
+      loading: state.localAILoading,
+      error: state.localAIError,
+      notice: state.localAINotice,
+      busy: state.localAIBusy,
+    };
+  }
+
+  /** Draws only this part, so typed text in the other settings stays. */
+  function renderLocalAIRegion(): void {
+    const el = q("[data-pile-ai]");
+    if (!el) return;
+    const focused = el.contains(document.activeElement);
+    const html = renderLocalAI(localAIOptions());
+    if (el.innerHTML === html) return;
+    el.innerHTML = html;
+    if (focused) {
+      (el.querySelector<HTMLElement>("button:not([disabled])") || q("#pile-ai-heading"))?.focus({
+        preventScroll: true,
+      });
+    }
+  }
+
+  /** The piles changed while Settings was open. Read the list when it is on the screen again. */
+  function refreshStaleList(): void {
+    if (!state.listStale) return;
+    state.listStale = false;
+    void loadRequests({ keep: true });
+  }
+
+  function watchLocalAI(): void {
+    window.clearTimeout(localAITimer);
+    if (!state.settingsOpen || !state.localAI?.enabled) return;
+    localAITimer = window.setTimeout(() => {
+      if (root?.isConnected && state.settingsOpen && !state.localAIBusy) void loadLocalAI();
+    }, 5000);
+  }
+
+  async function loadLocalAI(): Promise<void> {
+    const token = begin("local-ai");
+    const before = state.localAI?.finished_at;
+    state.localAILoading = true;
+    if (!state.localAI) {
+      state.localAIError = null;
+      renderLocalAIRegion();
+    }
+    try {
+      const response = await client.getLocalAI();
+      if (!alive("local-ai", token)) return;
+      const known = Boolean(state.localAI);
+      state.localAI = response || null;
+      state.localAIError = null;
+      if (known && state.localAI?.finished_at && state.localAI.finished_at !== before) {
+        announce("The local AI has compared all open requests.");
+        state.listStale = true;
+      }
+    } catch (error) {
+      if (!alive("local-ai", token)) return;
+      state.localAI = null;
+      state.localAIError = describeError(error);
+    } finally {
+      if (alive("local-ai", token)) {
+        state.localAILoading = false;
+        renderLocalAIRegion();
+        watchLocalAI();
+      }
+    }
+  }
+
+  async function setLocalAI(enabled: boolean): Promise<void> {
+    if (state.localAIBusy) return;
+    const token = begin("local-ai");
+    state.localAIBusy = true;
+    state.localAINotice = null;
+    renderLocalAIRegion();
+    try {
+      const response = await client.setLocalAI(enabled);
+      if (!alive("local-ai", token)) return;
+      state.localAI = response || null;
+      const message = enabled
+        ? "The local AI is on. The work starts soon."
+        : "The local AI is off. Townlight finds repeats with its fixed rules again.";
+      state.localAINotice = { kind: "success", message };
+      announce(message);
+      state.listStale = true;
+    } catch (error) {
+      if (!alive("local-ai", token)) return;
+      state.localAINotice = { kind: "error", message: describeError(error).message };
+    } finally {
+      if (alive("local-ai", token)) {
+        state.localAIBusy = false;
+        renderLocalAIRegion();
+        q<HTMLElement>("[data-pile-ai] .pile-btn")?.focus({ preventScroll: true });
+        watchLocalAI();
+      }
     }
   }
 
@@ -1355,6 +1464,9 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.mailboxNotice = null;
       state.mailboxDraft = null;
       state.mailboxPassword = "";
+      state.localAINotice = null;
+      state.localAIBusy = false;
+      void loadLocalAI();
       if (!state.settings && !state.settingsLoading) {
         void loadSettings().then(() => {
           if (state.settings && !state.settingsDraft) {
@@ -1377,6 +1489,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     if (state.settingsOpen) {
       focusSelector("#pile-rule-select");
     } else {
+      refreshStaleList();
       focusSelector('[data-pile-action="toggle-settings"]');
     }
   }
@@ -1894,6 +2007,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       return;
     }
     begin("import");
+    refreshStaleList();
     if (state.settingsOpen) {
       begin("settings");
       begin("mailbox");
@@ -2435,6 +2549,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           state.mailboxBusy = "";
           state.mailboxPassword = "";
           renderAll();
+          refreshStaleList();
           focusSelector('[data-pile-action="toggle-settings"]');
           return;
         case "close-add":
@@ -2497,6 +2612,15 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           return;
         case "retry-save-mailbox":
           void saveMailboxFromForm();
+          return;
+        case "reload-local-ai":
+          void loadLocalAI();
+          return;
+        case "local-ai-on":
+          void setLocalAI(true);
+          return;
+        case "local-ai-off":
+          void setLocalAI(false);
           return;
         case "forget-mailbox":
           void forgetMailbox();

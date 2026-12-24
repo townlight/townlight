@@ -694,11 +694,20 @@ def create_runtime_app(*, domain_enabled: bool = False):
             )
             parks_catalog.start()
             product_threads.append(parks_catalog)
+        # The Records lifespan does not run here, so its repeat finder worker starts here.
+        # It does nothing until an administrator turns the local AI on.
+        pile_ai = None
+        if domain_app.state.desktop_domain_enabled and "townlight_records" in modules:
+            from townlight_records.request_pile.ai.runner import start_pile_ai
+            pile_ai = await start_pile_ai()
         try:
             yield
         finally:
             try:
                 stop.set()
+                if pile_ai is not None:
+                    from townlight_records.request_pile.ai.runner import stop_pile_ai
+                    await stop_pile_ai(pile_ai)
                 for thread in product_threads:
                     await asyncio.to_thread(thread.join, 35)
                 if any(thread.is_alive() for thread in product_threads):
