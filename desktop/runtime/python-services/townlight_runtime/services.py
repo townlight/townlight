@@ -697,10 +697,10 @@ def create_runtime_app(*, domain_enabled: bool = False):
         # The Records lifespan does not run here, so its repeat finder worker starts here.
         # It does nothing until an administrator turns the local AI on.
         pile_ai = None
-        if domain_app.state.desktop_domain_enabled and "townlight_records" in modules:
-            from townlight_records.request_pile.ai.runner import start_pile_ai
-            pile_ai = await start_pile_ai()
         try:
+            if domain_app.state.desktop_domain_enabled and "townlight_records" in modules:
+                from townlight_records.request_pile.ai.runner import start_pile_ai
+                pile_ai = await start_pile_ai()
             yield
         finally:
             try:

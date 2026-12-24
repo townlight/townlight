@@ -243,13 +243,13 @@ The local AI reads the open requests and finds more people who ask for the same 
 - **Download:** two models, 7.2 GB in all, from ollama.com. Only the models come in. No town data goes out.
 - **Memory:** about 5 GB of free memory while it works.
 - **Time:** with a graphics card, a few hundred requests can take one or more hours the first time. Without one, they can take days. Later, it reads only the new requests.
-- When staff use another local AI in Townlight, this work waits.
+- After staff use another local AI in Townlight, this work rests for a minute. A draft can still take longer while this work runs.
 
 ### Turn it on or off
 
 Open **Settings** and find **Find repeats with a local AI**.
 
-- Choose **Turn on and download 7.2 GB**. The download starts by itself.
+- Choose **Turn on the local AI**. The download starts by itself. If the models are already on the computer, nothing is downloaded.
 - Choose **Turn off the local AI** to stop. The AI piles that nobody decided go away, and the rule piles come back. Piles that a person decided stay.
 - Other staff see the state but no button. The screen says "Only a Townlight administrator can turn this on."
 - Townlight writes each change in the audit log.

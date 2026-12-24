@@ -1243,8 +1243,6 @@ export function renderLocalAI(opts: any): string {
   let state = "";
   if (!on) {
     state = `<p class="pile-ai-status"><strong>Off.</strong> Townlight finds repeats with fixed rules. It uses no AI.</p>`;
-  } else if (!status.worker_running && status.phase === "waiting") {
-    state = `<p class="pile-ai-status"><strong>On.</strong> The work starts soon.</p>`;
   } else if (!status.worker_running) {
     state = `<p class="pile-ai-status"><strong>On, but not working now.</strong> Townlight has seen no work for some time. If this stays, ask your administrator to look at System Health.</p>`;
   } else if (status.phase === "downloading") {
@@ -1262,13 +1260,14 @@ export function renderLocalAI(opts: any): string {
     ? `<div class="pile-form-actions"><button type="button" class="pile-btn${on ? "" : " pile-btn-primary"}" data-pile-action="${
         on ? "local-ai-off" : "local-ai-on"
       }"${busy ? " disabled" : ""}>${
-        busy ? "Saving..." : on ? "Turn off the local AI" : `Turn on and download ${size}`
+        busy ? "Saving..." : on ? "Turn off the local AI" : "Turn on the local AI"
       }</button></div>`
     : `<p class="pile-help">Only a Townlight administrator can turn this ${on ? "off" : "on"}.</p>`;
   return `${heading}
     <p class="pile-help">The local AI finds more people who ask for the same records in their own words. It runs on the city computer. No request text leaves that computer.</p>
     <p class="pile-help">It only suggests piles, and it can be wrong. You confirm or dismiss each pile. It sends nothing and answers nobody.</p>
     <p class="pile-help">It needs two models, a ${size} download from ollama.com, and about 5 GB of free memory. With a graphics card, a few hundred requests can take one or more hours. Without one, they can take days.</p>
+    ${renderNotice(error ? { kind: "warn", message: "Townlight could not read the newest state. It tries again by itself." } : null)}
     ${renderNotice(notice)}
     <div data-pile-ai-state>${state}</div>
     ${button}`;

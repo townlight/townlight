@@ -37,6 +37,7 @@ type BootOptions = {
   hostile?: string;
   settingsOverride?: Record<string, any>;
   localAI?: Record<string, any>;
+  failLocalAIOnce?: boolean;
 };
 
 async function installMock(page: Page, options: BootOptions = {}) {
@@ -493,6 +494,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
         failSuiteState: false,
       };
       if (options.failListOnce) flags.failOnce["list-pile-requests"] = true;
+      if (options.failLocalAIOnce) flags.failOnce["get-pile-local-ai"] = true;
       if (options.failSettingsOnce) flags.failOnce["get-pile-settings"] = true;
       if (options.denyList) flags.deny["list-pile-requests"] = true;
       if (options.denySettings) flags.deny["get-pile-settings"] = true;
@@ -2436,7 +2438,7 @@ test("local AI is off at first, says what it costs, and an administrator can tur
   await expect(section).toContainText("No request text leaves that computer.");
   await expect(section).toContainText("You confirm or dismiss each pile.");
   await page.locator("#pile-closed-dates").fill("2027-12-24");
-  await section.getByRole("button", { name: "Turn on and download 7.2 GB" }).click();
+  await section.getByRole("button", { name: "Turn on the local AI" }).click();
   await expect(section).toContainText("The local AI is on. The work starts soon.");
   const off = section.getByRole("button", { name: "Turn off the local AI" });
   await expect(off).toBeFocused();
@@ -2485,16 +2487,49 @@ test("the local AI state moves by itself and the list is read again when it is r
   await expect.poll(async () => (await pileCalls(page, "list-pile-requests")).length).toBe(lists + 1);
 });
 
-test("a failed local AI switch and a failed load say so and can be tried again", async ({ page }) => {
+test("a failed local AI switch says so and can be tried again", async ({ page }) => {
   const section = await openLocalAI(page);
   await page.evaluate(() => { (window as any).__pile.flags.failOnce["set-pile-local-ai"] = true; });
   await section.getByRole("button", { name: /Turn on/ }).click();
   await expect(section.getByRole("alert")).toBeVisible();
-  await expect(section.getByRole("button", { name: /Turn on/ })).toBeEnabled();
-  const settings = page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true });
-  await settings.click();
-  await page.evaluate(() => { (window as any).__pile.flags.failOnce["get-pile-local-ai"] = true; });
-  await settings.click();
-  await section.getByRole("button", { name: "Try again" }).click();
-  await expect(section.getByRole("button", { name: /Turn on/ })).toBeVisible();
+  await section.getByRole("button", { name: /Turn on/ }).click();
+  await expect(section).toContainText("The local AI is on.");
+});
+
+test("a failed first look at the local AI can be tried again", async ({ page }) => {
+  await boot(page, { failLocalAIOnce: true });
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.locator("[data-pile-ai]").getByRole("button", { name: /Turn on/ })).toBeVisible();
+});
+
+test("typing stays where it is while the local AI state moves and a switch is saved", async ({ page }) => {
+  const section = await openLocalAI(page, { enabled: true, phase: "comparing", step: 1, done: 1, total: 9 });
+  const days = page.locator("#pile-closed-dates");
+  await page.evaluate(() => { (window as any).__pile.flags.delayNext["set-pile-local-ai"] = [1500]; });
+  await section.getByRole("button", { name: "Turn off the local AI" }).click();
+  await days.click();
+  await days.pressSequentially("2027-12-24", { delay: 20 });
+  await expect(section).toContainText("fixed rules again");
+  await expect(days).toBeFocused();
+  await expect(days).toHaveValue(/2027-12-24$/);
+});
+
+test("one failed look keeps the local AI state and its off button, and goes on", async ({ page }) => {
+  const section = await openLocalAI(page, { enabled: true, phase: "comparing", step: 1, done: 1, total: 9 });
+  await page.evaluate(() => {
+    const pile = (window as any).__pile;
+    pile.flags.failOnce["get-pile-local-ai"] = true;
+    pile.db.localAI.done = 7;
+  });
+  await expect(section).toContainText("could not read the newest state", { timeout: 9000 });
+  await expect(section.getByRole("button", { name: "Turn off the local AI" })).toBeVisible();
+  await expect(section).toContainText("7 of 9 done", { timeout: 9000 });
+  await expect(section).not.toContainText("could not read the newest state");
+});
+
+test("a person who is no longer an administrator gets a clear answer", async ({ page }) => {
+  const section = await openLocalAI(page);
+  await page.evaluate(() => { (window as any).__pile.flags.deny["set-pile-local-ai"] = true; });
+  await section.getByRole("button", { name: /Turn on/ }).click();
+  await expect(section.getByRole("alert")).toContainText("Only a Townlight administrator can turn the local AI on or off.");
 });

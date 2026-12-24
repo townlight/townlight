@@ -711,57 +711,88 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     };
   }
 
-  /** Draws only this part, so typed text in the other settings stays. */
+  /** Draws only what changed here, so typed text and focus stay where they are. */
   function renderLocalAIRegion(): void {
     const el = q("[data-pile-ai]");
     if (!el) return;
-    const focused = el.contains(document.activeElement);
-    const html = renderLocalAI(localAIOptions());
-    if (el.innerHTML === html) return;
-    el.innerHTML = html;
-    if (focused) {
-      (el.querySelector<HTMLElement>("button:not([disabled])") || q("#pile-ai-heading"))?.focus({
-        preventScroll: true,
-      });
+    const next = document.createElement("div");
+    next.innerHTML = renderLocalAI(localAIOptions());
+    const oldState = el.querySelector("[data-pile-ai-state]");
+    const newState = next.querySelector("[data-pile-ai-state]");
+    if (oldState && newState) {
+      if (oldState.innerHTML !== newState.innerHTML) oldState.innerHTML = newState.innerHTML;
+      newState.innerHTML = oldState.innerHTML;
     }
+    if (el.innerHTML === next.innerHTML) return;
+    const focused = el.contains(document.activeElement);
+    el.innerHTML = next.innerHTML;
+    if (focused) focusLocalAI();
   }
 
-  /** The piles changed while Settings was open. Read the list when it is on the screen again. */
+  function focusLocalAI(): void {
+    (q("[data-pile-ai] button:not([disabled])") || q("#pile-ai-heading"))?.focus({
+      preventScroll: true,
+    });
+  }
+
+  /** The piles changed. Read the list now, or when it is on the screen again. */
+  function pilesChanged(): void {
+    if (state.settingsOpen || state.addOpen) state.listStale = true;
+    else void loadRequests({ keep: true });
+  }
+
   function refreshStaleList(): void {
-    if (!state.listStale) return;
+    if (!state.listStale || state.addOpen) return;
     state.listStale = false;
     void loadRequests({ keep: true });
   }
 
   function watchLocalAI(): void {
     window.clearTimeout(localAITimer);
-    if (!state.settingsOpen || !state.localAI?.enabled) return;
-    localAITimer = window.setTimeout(() => {
-      if (root?.isConnected && state.settingsOpen && !state.localAIBusy) void loadLocalAI();
-    }, 5000);
+    if (!state.localAI?.enabled) return;
+    localAITimer = window.setTimeout(
+      () => {
+        if (root?.isConnected && !state.localAIBusy) void loadLocalAI();
+        else watchLocalAI();
+      },
+      state.settingsOpen ? 5000 : 60000,
+    );
   }
 
+  const localAIPhase = (status: any): string =>
+    !status?.enabled ? "off" : status.worker_running ? String(status.phase) : "stopped";
+  const LOCAL_AI_NEWS: Record<string, string> = {
+    downloading: "The local AI is downloading its models.",
+    comparing: "The local AI is comparing requests.",
+    ready: "The local AI has compared all open requests.",
+    problem: "The local AI has a problem. Settings shows the reason.",
+    stopped: "The local AI is on, but it is not working now.",
+  };
+
   async function loadLocalAI(): Promise<void> {
+    if (state.localAIBusy) return;
     const token = begin("local-ai");
-    const before = state.localAI?.finished_at;
     state.localAILoading = true;
-    if (!state.localAI) {
-      state.localAIError = null;
-      renderLocalAIRegion();
-    }
+    if (!state.localAI) state.localAIError = null;
+    renderLocalAIRegion();
     try {
       const response = await client.getLocalAI();
       if (!alive("local-ai", token)) return;
-      const known = Boolean(state.localAI);
+      const before = state.localAI;
       state.localAI = response || null;
       state.localAIError = null;
-      if (known && state.localAI?.finished_at && state.localAI.finished_at !== before) {
-        announce("The local AI has compared all open requests.");
-        state.listStale = true;
+      if (before) {
+        const phase = localAIPhase(state.localAI);
+        if (phase !== localAIPhase(before) && LOCAL_AI_NEWS[phase]) announce(LOCAL_AI_NEWS[phase]);
+        if (
+          state.localAI?.finished_at !== before.finished_at ||
+          state.localAI?.enabled !== before.enabled
+        ) {
+          pilesChanged();
+        }
       }
     } catch (error) {
       if (!alive("local-ai", token)) return;
-      state.localAI = null;
       state.localAIError = describeError(error);
     } finally {
       if (alive("local-ai", token)) {
@@ -775,29 +806,36 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   async function setLocalAI(enabled: boolean): Promise<void> {
     if (state.localAIBusy) return;
     const token = begin("local-ai");
+    let known = true;
     state.localAIBusy = true;
     state.localAINotice = null;
     renderLocalAIRegion();
     try {
       const response = await client.setLocalAI(enabled);
-      if (!alive("local-ai", token)) return;
       state.localAI = response || null;
       const message = enabled
         ? "The local AI is on. The work starts soon."
         : "The local AI is off. Townlight finds repeats with its fixed rules again.";
       state.localAINotice = { kind: "success", message };
       announce(message);
-      state.listStale = true;
+      pilesChanged();
     } catch (error) {
-      if (!alive("local-ai", token)) return;
-      state.localAINotice = { kind: "error", message: describeError(error).message };
+      known = false;
+      const info = describeError(error);
+      state.localAINotice = {
+        kind: "error",
+        message:
+          info.kind === "permission"
+            ? "Only a Townlight administrator can turn the local AI on or off."
+            : info.message,
+      };
     } finally {
-      if (alive("local-ai", token)) {
-        state.localAIBusy = false;
-        renderLocalAIRegion();
-        q<HTMLElement>("[data-pile-ai] .pile-btn")?.focus({ preventScroll: true });
-        watchLocalAI();
-      }
+      state.localAIBusy = false;
+      const active = document.activeElement;
+      renderLocalAIRegion();
+      if (state.settingsOpen && (!active || active === document.body)) focusLocalAI();
+      if (known) watchLocalAI();
+      else if (alive("local-ai", token)) void loadLocalAI();
     }
   }
 
@@ -937,6 +975,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.settingsLoading = true;
     state.listLoading = true;
     renderAll();
+    void loadLocalAI();
     await Promise.all([loadSettings(), loadRequests()]);
   }
 
@@ -1464,8 +1503,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.mailboxNotice = null;
       state.mailboxDraft = null;
       state.mailboxPassword = "";
-      state.localAINotice = null;
-      state.localAIBusy = false;
+      if (!state.localAIBusy) state.localAINotice = null;
       void loadLocalAI();
       if (!state.settings && !state.settingsLoading) {
         void loadSettings().then(() => {
@@ -2007,7 +2045,6 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       return;
     }
     begin("import");
-    refreshStaleList();
     if (state.settingsOpen) {
       begin("settings");
       begin("mailbox");
@@ -2054,6 +2091,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.lastImportAction = null;
     state.addRetry = null;
     renderAll();
+    refreshStaleList();
     focusSelector('[data-pile-action="add-requests"]');
   }
 
