@@ -1266,7 +1266,7 @@ export function renderLocalAI(opts: any): string {
   return `${heading}
     <p class="pile-help">The local AI finds more people who ask for the same records in their own words. It runs on the city computer. No request text leaves that computer.</p>
     <p class="pile-help">It only suggests piles, and it can be wrong. You confirm or dismiss each pile. It sends nothing and answers nobody.</p>
-    <p class="pile-help">It needs two models, a ${size} download from ollama.com, and about 5 GB of free memory. With a graphics card, a few hundred requests can take one or more hours. Without one, they can take days.</p>
+    <p class="pile-help">It needs two models, a ${size} download from ollama.com, and about 5 GB of free memory. With a graphics card, a few hundred requests can take a few hours. Without one, they can take days.</p>
     ${renderNotice(error ? { kind: "warn", message: "Townlight could not read the newest state. It tries again by itself." } : null)}
     ${renderNotice(notice)}
     <div data-pile-ai-state>${state}</div>

@@ -242,8 +242,8 @@ The local AI reads the open requests and finds more people who ask for the same 
 
 - **Download:** two models, 7.2 GB in all, from ollama.com. Only the models come in. No town data goes out.
 - **Memory:** about 5 GB of free memory while it works.
-- **Time:** with a graphics card, a few hundred requests can take one or more hours the first time. Without one, they can take days. Later, it reads only the new requests.
-- After staff use another local AI in Townlight, this work rests for a minute. A draft can still take longer while this work runs.
+- **Time:** with a graphics card, a few hundred requests can take a few hours the first time. Without one, they can take days. Later, it reads only the new requests.
+- After staff use another local AI in Townlight, this work rests for a minute. It also stops for a few seconds in each minute, so that a waiting draft can start. A draft can still take about a minute longer while this work runs, and more on a computer without a graphics card.
 
 ### Turn it on or off
 
@@ -266,7 +266,7 @@ The screen shows how far the work is:
 
 ### How good is it
 
-We tested it with 338 made-up requests. It found 149 of 182 repeat pairs. The fixed rules found 4. In its piles, 3 of 130 requests were in the wrong pile. When fewer requests are repeats, more of its piles can be wrong: up to about 9 of 100 requests in our tests. Real requests can give other numbers. So read each pile before you confirm it.
+We tested it with 338 made-up requests. It found 150 of 182 repeat pairs. The fixed rules found 4. In its piles, 6 of 130 requests were in the wrong pile. When fewer requests are repeats, more of its piles can be wrong: up to about 9 of 100 requests in our earlier trial. Real requests can give other numbers. So read each pile before you confirm it.
 
 If your town promised people that they can ask for work without AI, keep the local AI off. There is no switch for one single request.
 
