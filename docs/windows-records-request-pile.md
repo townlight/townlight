@@ -13,7 +13,7 @@ Open **Records Requests**, then choose the **Request pile** tab. Townlight sugge
 - Suggest requests that belong together.
 - Suggest marks for requests that are too vague, ask for records the town does not keep, or need a person to read.
 
-The pile reads requests from email files, a list, or a mailbox. It uses no AI model. The same input gives the same result.
+The pile reads requests from email files, a list, or a mailbox. It uses no AI unless your town turns it on. See [Find repeats with a local AI](#find-repeats-with-a-local-ai).
 
 ## First visit and the state law
 
@@ -201,7 +201,7 @@ Townlight suggests requests that belong together. It uses two labels, and never 
 
 Joining two different requests by mistake can give someone a wrong answer. When in doubt, Townlight does not join them.
 
-Townlight finds copies, form letters, and requests with small changes in the wording. It does not find most repeats that people tell in their own words. Use search for those. It does not join two requests when the house number, street, case number, name, board, period, or kind of record is different.
+Townlight finds copies, form letters, and requests with small changes in the wording. It does not find most repeats that people tell in their own words. Use search for those, or turn on the [local AI](#find-repeats-with-a-local-ai). Townlight does not join two requests when the house number, street, case number, name, board, period, or kind of record is different.
 
 Your town records can help. One request can give a parcel, account, or case number. Another request can give the address. If a stored record holds both, Townlight can suggest one pile. The **Why:** line names that record. Open the record and check it. Townlight never names a record that belongs to one department. Such a record can only stop a match.
 
@@ -226,6 +226,49 @@ A kept pile can get new requests later. The panel says "Townlight may suggest ne
 - **No** — "New requests were not added."
 
 Dismissed piles leave the lists. They stay in the audit log.
+
+## Find repeats with a local AI
+
+This is **off** until a Townlight administrator turns it on. With it off, Townlight finds repeats with fixed rules and no AI.
+
+The local AI reads the open requests and finds more people who ask for the same records in their own words. It has only this one job.
+
+- It runs on the city computer. No request text leaves that computer.
+- It only suggests piles, and it can be wrong. You confirm or dismiss each pile, the same as before.
+- It sends nothing and answers nobody. It writes no letter and sets no date.
+- Each pile it finds says "The local AI suggests this pile. Read the requests before you confirm it."
+
+### Before you turn it on
+
+- **Download:** two models, 7.2 GB in all, from ollama.com. Only the models come in. No town data goes out.
+- **Memory:** about 5 GB of free memory while it works.
+- **Time:** with a graphics card, a few hundred requests can take one or more hours the first time. Without one, they can take days. Later, it reads only the new requests.
+- When staff use another local AI in Townlight, this work waits.
+
+### Turn it on or off
+
+Open **Settings** and find **Find repeats with a local AI**.
+
+- Choose **Turn on and download 7.2 GB**. The download starts by itself.
+- Choose **Turn off the local AI** to stop. The AI piles that nobody decided go away, and the rule piles come back. Piles that a person decided stay.
+- Other staff see the state but no button. The screen says "Only a Townlight administrator can turn this on."
+- Townlight writes each change in the audit log.
+
+The screen shows how far the work is:
+
+- **Off** — fixed rules only.
+- **On. The work starts soon.**
+- **On. Downloading the models.** — with the part that is here.
+- **On. Comparing requests.** — with the step and the time left in this step. You can keep working. The old piles stay until the work is done.
+- **On. All open requests are compared.** — with the time it finished.
+- **On, but there is a problem.** — with the reason. Townlight tries again by itself. Until then you keep the piles you have.
+- **On, but not working now.** — if this stays, ask your administrator to look at System Health.
+
+### How good is it
+
+We tested it with 338 made-up requests. It found 149 of 182 repeat pairs. The fixed rules found 4. In its piles, 3 of 130 requests were in the wrong pile. When fewer requests are repeats, more of its piles can be wrong: up to about 9 of 100 requests in our tests. Real requests can give other numbers. So read each pile before you confirm it.
+
+If your town promised people that they can ask for work without AI, keep the local AI off. There is no switch for one single request.
 
 ## Marks and "Records we do not keep"
 
@@ -293,7 +336,7 @@ Two clerks can use the pile at the same time. If someone else saved a change fir
 - **It closes nothing.** The request status never changes by itself.
 - **It deletes nothing.** **Discard preview** drops the preview only.
 - **It does not change the mailbox.** It never moves, marks, answers, or deletes mail.
-- **It uses no AI.** The same requests and the same town records always give the same result. It treats request text as plain words. It never follows links or runs text from a request.
+- **It uses no AI unless your town turns it on.** With the local AI off, the same requests and the same town records always give the same result. Townlight treats request text as plain words. It never follows links or runs text from a request.
 - **It does not find all repeats.** It can miss many repeats. It can put a wrong request in a pile. Look at each pile, and use search to look for more.
 - **It cannot know that a record does not exist.** Only a search shows that.
 - **The law can change.** The town checks the rule. If the law changes, or your town is in another state, set the dates by hand.
@@ -341,4 +384,9 @@ The screen can show a short sentence from the Townlight Records service. Read it
 | "No requests were found. Check that the files have a list of requests or email messages." | Check the file. It needs a list of requests or email messages. |
 | "This row has a problem." | Clear the tick on that row, or fix the file and add it again. |
 | "Already in the pile." | Nothing to do. The request is already in the list. |
+| "The local AI program on the city computer does not answer. Ask your Townlight administrator to look at System Health." | Ask the administrator to check **Local AI model** in System Health. |
+| "The models could not be downloaded. Check the internet connection and the free disk space. Townlight tries again by itself." | Check the internet connection and that 8 GB of disk space is free. |
+| "The downloaded model is not the version that we tested, so it is not used. The piles you have now stay." | Nothing is broken. Turn the local AI off, or wait for a Townlight update. |
+| "The local AI fails again and again on this computer. It may need more memory. The piles you have now stay. Townlight tries again by itself." | Close other programs, or turn the local AI off. |
+| "Something went wrong in the local AI step. Townlight tries again by itself." | Wait a few minutes. If it stays, ask the administrator. |
 | "A person must read this." | Open the request and read the original file. |

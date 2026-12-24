@@ -6,7 +6,9 @@
 - Add requests from email files, lists, and a mailbox that Townlight reads only.
 - Count due dates under the Colorado and Massachusetts records laws, with closed days and after-hours settings.
 - Suggest repeat requests, too-vague requests, and requests for records the town does not keep. A person decides each one.
-- The request pile sends nothing, answers nothing, closes nothing, deletes nothing, and uses no AI.
+- The request pile sends nothing, answers nothing, closes nothing, deletes nothing. It uses no AI unless the town turns it on.
+- Add **Find repeats with a local AI** to the request pile settings. It is off until a Townlight administrator turns it on. It runs only on the city computer, needs a 7.2 GB download, and only suggests piles. A person decides each pile.
+- The local model program now starts with flash attention off for all models. With it on, the model for this job stopped the program on NVIDIA cards.
 - Move the Records source pin to the commit that has the request pile service (1.8.3, no version change).
 - The request pile finds more copies, form letters and small rewordings, and keeps different requests apart. It does not find most repeats that people tell in their own words. The Records source pin moves to that commit (1.8.3, no version change).
 

@@ -335,6 +335,9 @@ The faster-whisper large-v3 weights are downloaded at first run from
 The Cactus Whistle model and Needle engine are pinned and shipped in `python/inspections/`.
 The Gemma 4 12B model is downloaded at first run and is Apache-2.0 per
 `desktop/runtime/gemma4-model.json`. It is not part of this payload.
+Two more models are downloaded only when an administrator turns on the local AI of the Records
+request pile: `gemma4:e4b` (Gemma 4 E4B, Google) and `qwen3-embedding:0.6b`
+(Qwen3-Embedding 0.6B, Alibaba Qwen). Both are Apache-2.0. They are not part of this payload.
 
 ## npm packages
 

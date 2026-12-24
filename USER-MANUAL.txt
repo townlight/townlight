@@ -130,7 +130,7 @@ Drafting, review, approval, attachment, export, fulfillment and publication are 
 
 Coming in the next Windows release. Not in 1.13.0.2.
 
-Townlight Records adds a **Request pile** tab. It puts many records requests in one list, counts due dates, and suggests repeats and marks for a person to decide. Read the [request pile guide](docs/windows-records-request-pile.md) for the buttons, due dates, and limits.
+Townlight Records adds a **Request pile** tab. It puts many records requests in one list, counts due dates, and suggests repeats and marks for a person to decide. It uses no AI unless an administrator turns on the local AI that finds more repeats. Read the [request pile guide](docs/windows-records-request-pile.md) for the buttons, due dates, and limits.
 
 ## Connected workflows
 
