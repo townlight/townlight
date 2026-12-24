@@ -12,6 +12,8 @@ As of 2026-12-20 the pinned Core package version is 1.3.0.dev4; Records is
 no version change.
 As of 2026-12-22 the Townlight Records pin is the request pile commit
 6c3fce32ad1dfef149f8e4d40997eed7ce42d49c (1.8.3, no version change).
+As of 2026-12-23 the Townlight Records pin is the repeat finder commit
+6cf2aa3d83baf73e05e7167e029971b8d38b9051 (1.8.3, no version change).
 """
 from candidate_verifier import main
 

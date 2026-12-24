@@ -1,5 +1,15 @@
 # Downstream Pin Lockstep Record
 
+## December 23, 2026 — Records repeat finder source-pin refresh
+
+The Townlight Records `source_commit` pin in `installer/modules.json` and
+`config/suite-state.json` moves from
+`6c3fce32ad1dfef149f8e4d40997eed7ce42d49c` to
+`6cf2aa3d83baf73e05e7167e029971b8d38b9051` (1.8.3, no version change). The new
+pin makes the request pile find more repeats and keep different requests apart.
+No module package version changes. No module release, signing, tag or
+publication is performed, and no new release claim is made.
+
 ## December 22, 2026 — Records request pile source-pin refresh
 
 The Townlight Records `source_commit` pin in `installer/modules.json` and

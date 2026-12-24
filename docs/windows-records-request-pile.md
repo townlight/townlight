@@ -203,7 +203,7 @@ Joining two different requests by mistake can give someone a wrong answer. When 
 
 Townlight finds copies, form letters, and requests with small changes in the wording. It does not find most repeats that people tell in their own words. Use search for those. It does not join two requests when the house number, street, case number, name, board, period, or kind of record is different.
 
-Your town records can help. One request can give a parcel, account, or case number. Another request can give the address. If a stored record holds both, Townlight can suggest one pile. The **Why:** line names that record. Open the record and check it. Townlight does not use a record that belongs to one department for this.
+Your town records can help. One request can give a parcel, account, or case number. Another request can give the address. If a stored record holds both, Townlight can suggest one pile. The **Why:** line names that record. Open the record and check it. Townlight never names a record that belongs to one department. Such a record can only stop a match.
 
 Open a pile by choosing **Pile of N** in the list, or a pile in the request details. The pile panel shows:
 
