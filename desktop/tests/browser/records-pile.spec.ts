@@ -3601,7 +3601,7 @@ const REAL_ANSWERS = {
     ]
   },
   "letter": {
-    "request_id": "c525a88d-7705-4eb1-bf8a-922a7d6c07c2",
+    "request_id": "75fc332b-c770-43c2-bd58-00e3d1050ae9",
     "number": "REQ-0001",
     "kind": "not_kept",
     "kinds": [
@@ -3636,18 +3636,19 @@ const REAL_ANSWERS = {
     "basis_sha256": "3a950e9c211944375ebf2e655a518b75f778aca291f5e9238b7341b649eab0f0",
     "confirms_mark": true,
     "next_step": "approve",
+    "before_close": [],
     "more_words": []
   },
   "ask": {
     "kind": "not_kept",
     "text": "Dear Eve Marsh,\nAbout REQ-0001: the town does not keep police reports.\nThe county sheriff keeps them.\nRecords office",
-    "pile_id": "3d440b23-43e4-4712-baab-e1ba28770d59",
+    "pile_id": "1d8935af-11bf-404c-a0bd-ba1ce005ed63",
     "expected_response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "basis_sha256": "e7cc2e251bbde02a5514682dc201b6141da4fa0bd2a5b5a39e9c271bba0aa355",
     "asks_nothing_else": true
   },
   "approved": {
-    "request_id": "c525a88d-7705-4eb1-bf8a-922a7d6c07c2",
+    "request_id": "75fc332b-c770-43c2-bd58-00e3d1050ae9",
     "number": "REQ-0001",
     "kind": "not_kept",
     "kinds": [
@@ -3679,9 +3680,10 @@ const REAL_ANSWERS = {
     "contact": "eve@example.org",
     "saved_response_sha256": "e90672555ba40aa4c71c088816d0acdd157f48225193459eb9a61866c2fa7ef1",
     "approved_response_sha256": "e90672555ba40aa4c71c088816d0acdd157f48225193459eb9a61866c2fa7ef1",
-    "basis_sha256": "dc1cbb00533927224434ccec44487de775f585d0e4ee21f0c8caf006df686497",
+    "basis_sha256": "e31372f544ae82619728861560add4e96e3e0f0ec9bba398e87bceb3046de20d",
     "confirms_mark": false,
     "next_step": "export",
+    "before_close": [],
     "more_words": []
   },
   "pile": {
@@ -3701,31 +3703,31 @@ const REAL_ANSWERS = {
     },
     "members": [
       {
-        "request_id": "4db3fb1d-8bd0-4b74-871b-e5692d7e94ad",
+        "request_id": "008f56f9-ae91-4981-9cef-5949567ebc2f",
+        "number": "REQ-0002",
+        "name": "Ann Ordway",
+        "state": "to_approve",
+        "why": ""
+      },
+      {
+        "request_id": "1bacfbee-7749-493c-83e0-e16afbe3846f",
         "number": "REQ-0003",
         "name": "Eve Marsh",
         "state": "needs_look",
         "why": "Not confirmed in this pile."
       },
       {
-        "request_id": "c525a88d-7705-4eb1-bf8a-922a7d6c07c2",
+        "request_id": "75fc332b-c770-43c2-bd58-00e3d1050ae9",
         "number": "REQ-0001",
         "name": "Eve Marsh",
         "state": "approved",
         "why": ""
-      },
-      {
-        "request_id": "d2291d4c-3373-4c95-9eb4-9f5fb8983f87",
-        "number": "REQ-0002",
-        "name": "Ann Ordway",
-        "state": "to_approve",
-        "why": ""
       }
     ],
-    "next_request_id": "d2291d4c-3373-4c95-9eb4-9f5fb8983f87"
+    "next_request_id": "008f56f9-ae91-4981-9cef-5949567ebc2f"
   },
   "none": {
-    "request_id": "4db3fb1d-8bd0-4b74-871b-e5692d7e94ad",
+    "request_id": "1bacfbee-7749-493c-83e0-e16afbe3846f",
     "number": "REQ-0003",
     "kind": null,
     "kinds": [
@@ -3760,6 +3762,7 @@ const REAL_ANSWERS = {
     "basis_sha256": null,
     "confirms_mark": false,
     "next_step": "approve",
+    "before_close": [],
     "more_words": []
   },
   "reset": {
@@ -3798,6 +3801,7 @@ const REAL_ANSWERS = {
     "basis_sha256": "0e1742e150c749143a42aa1f7b2332ec6872e25078941557b539d20165a24e28",
     "confirms_mark": false,
     "next_step": "approve",
+    "before_close": [],
     "more_words": []
   },
   "chosen": {
@@ -3830,6 +3834,7 @@ const REAL_ANSWERS = {
     "basis_sha256": "f9c564ce2fdbe3f508aa01f58012bfc3dd5488ba2916bff497e5aee007454d4e",
     "confirms_mark": true,
     "next_step": "approve",
+    "before_close": [],
     "more_words": [
       "payroll records"
     ]
@@ -3864,6 +3869,7 @@ const REAL_ANSWERS = {
     "basis_sha256": "5ccc946e8d1a21e39a9261facfd0d737ad3560a297cf48e961199b4447dfe6bf",
     "confirms_mark": false,
     "next_step": "approve",
+    "before_close": [],
     "more_words": []
   },
   "guessed": {
@@ -3896,29 +3902,30 @@ const REAL_ANSWERS = {
     "basis_sha256": null,
     "confirms_mark": false,
     "next_step": "approve",
+    "before_close": [],
     "more_words": []
   },
   "members": [
     {
-      "request_id": "aa073eb7-56d5-43a6-b6a9-9497d096fe9e",
+      "request_id": "3ca5299e-685b-420d-9367-4e60389dafff",
+      "number": "REQ-0004",
+      "name": "Eve Marsh",
+      "state": "needs_look",
+      "why": "The request may ask for more than the records on your list. Read the whole request, then choose the letter."
+    },
+    {
+      "request_id": "73e9c8e8-73cb-40ba-ac37-9df0d21efa83",
       "number": "REQ-0006",
       "name": "Eve Marsh",
       "state": "needs_look",
       "why": "The received date is a guess, and nobody has checked it. Confirm or correct the received date first."
     },
     {
-      "request_id": "d2e6ac01-a1a5-47ea-b03c-3a3bfa2509bd",
+      "request_id": "fd325eaf-e8f6-4ade-a060-554b44de41f0",
       "number": "REQ-0005",
       "name": "Eve Marsh",
       "state": "needs_look",
-      "why": "Townlight has no standard answer for this request. Write your own answer."
-    },
-    {
-      "request_id": "d538cd0d-eece-4a20-af4c-ee6a705830a5",
-      "number": "REQ-0004",
-      "name": "Eve Marsh",
-      "state": "needs_look",
-      "why": "Townlight has no standard answer for this request. Write your own answer."
+      "why": "A file of this request has no text that Townlight can read. Open the file, read it, and press: I read the file."
     }
   ],
   "receivedAsk": {
@@ -3926,7 +3933,7 @@ const REAL_ANSWERS = {
     "version": 2
   },
   "received": {
-    "id": "afef2dd4-97ed-4e02-b646-22c26f072e9e",
+    "id": "a6ecf51b-54bd-45f2-b7b7-45c4494a2517",
     "tracking_number": "REQ-0008",
     "requester": "Eve Marsh",
     "contact": "eve@example.org",
@@ -3935,7 +3942,7 @@ const REAL_ANSWERS = {
     "received_unreadable": false,
     "received_checked": true,
     "received_checked_by": "Synthetic Records Officer",
-    "received_checked_at": "2026-12-25T12:13:42.944593-07:00",
+    "received_checked_at": "2026-12-25T13:33:56.887884-07:00",
     "due_on": "2026-11-10",
     "days_left": -45,
     "due_state": "overdue",
@@ -3951,6 +3958,21 @@ const REAL_ANSWERS = {
     "kind": "not_kept",
     "next_step": "approve",
     "why": "Synthetic Records Officer confirmed that the town does not keep police reports. The words of the request changed after the letter was approved. Read and approve the letter again."
+  },
+  "missing": {
+    "kind": "copies",
+    "next_step": "approve",
+    "before_close": [
+      "Save release, redact, or exempt decisions before building a release package."
+    ]
+  },
+  "missingCopy": {
+    "kind": "copies",
+    "next_step": "export",
+    "before_close": [
+      "Attach a redacted copy before packaging these decisions.",
+      "The file of the release copy copy-fff993.txt is missing or was changed. Attach the release copy again."
+    ]
   }
 };
 
@@ -4716,10 +4738,7 @@ test("reasons stand in full where the clerk needs them, also in the pile", async
   await expect(letterBox(page)).toHaveValue(/does not keep police body camera video/);
 });
 
-const BEFORE = [
-  "Record a decision to release or redact for each document.",
-  "Attach a release copy for the document Budget 2019.",
-];
+const BEFORE: string[] = REAL_ANSWERS.missingCopy.before_close;
 const beforeBox = (page: Page) => answerBox(page).locator(".pile-answer-before");
 const setBefore = (page: Page, id: string, list: string[]) =>
   setPile(page, `(pile.db.answers["${id}"] ||= { draft: "", approved: null, kind: null, letters: [], done: [], copies: [] }).beforeClose = ${JSON.stringify(list)};`);
@@ -4752,7 +4771,7 @@ test("what is missing before the close stands above the approval and above the c
   await box.getByRole("button", { name: "Copy the letter" }).click();
   await expect(box).toContainText(/The letter is copied|could not copy the letter/);
   await expect(close).toBeDisabled();
-  await expect(close).toHaveAccessibleDescription(/Do this before you close the request:.*Record a decision/);
+  await expect(close).toHaveAccessibleDescription(/Do this before you close the request:.*Attach a redacted copy/);
   await letterBox(page).focus();
   await letterBox(page).evaluate((el) => el.scrollIntoView({ block: "end" }));
   await page.keyboard.press("Control+Enter");
