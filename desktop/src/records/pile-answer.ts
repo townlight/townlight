@@ -426,7 +426,7 @@ export function createAnswerDesk(host: AnswerHost) {
         : showed === own.text
           ? "Another letter was saved for this request. It is in the box."
           : "The text in the box is new.";
-    const next = data.next_step === "done" || !saved ? "" : " Read it first.";
+    const next = data.next_step === "done" || !saved ? "" : " Read the new letter first.";
     own.notice = { kind: "conflict", message: [`${which} ${SENT_ANOTHER}${next}`, words].filter(Boolean).join(" ") };
   }
 
