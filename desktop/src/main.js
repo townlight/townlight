@@ -137,6 +137,10 @@ async function openPileRequestForWork(id) {
   }
   state.app.city_work = cityWork;
   state.workSelection.recordsRequestId = match.id;
+  // The screen shows the first document then. So use that one, not the document of the request before.
+  if (!recordById(match.documents || [], state.workDraft.releaseDocumentId)) {
+    state.workDraft.releaseDocumentId = match.documents?.[0]?.id || "";
+  }
   state.recordsTab = "work";
   render();
   document.querySelector("#records-panel-work")?.focus({ preventScroll: true });
