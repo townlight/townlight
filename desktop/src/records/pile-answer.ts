@@ -27,8 +27,21 @@ export type AnswerHost = {
 const TEXT_LIMIT = 20000;
 const BOXES = "[data-pile-answer], [data-pile-run], [data-pile-wording], [data-pile-texts], [data-pile-unsaved]";
 const PAGE = 50;
+const MAIN_BUTTON = '[data-answer-action="save"], [data-answer-action="finish"], [data-answer-action="read-new"]';
 /** Members of a pile that still need a press of a person. */
 const WAITING = ["to_approve", "approved"];
+
+/** The states in which an approval counts and the request is not closed yet. */
+const APPROVED_STEPS = ["export", "package", "fulfil", "close"];
+const SENT_ANOTHER = "If you already sent a letter, you sent a different one.";
+
+/** The hash of the service for a text: SHA-256 of the exact text in UTF-8, nothing trimmed or changed
+ *  (text_hash in requests/artifacts.py). Without it nothing counts as approved. */
+async function textHash(text: string): Promise<string> {
+  if (!globalThis.crypto?.subtle) return "";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 /** A text box gives back "\n" for every line end, so compare in that form. */
 const plain = (value: unknown): string => String(value ?? "").replace(/\r\n?/g, "\n");
@@ -43,6 +56,28 @@ export function createAnswerDesk(host: AnswerHost) {
   let texts: any = blankTexts();
   let unsaved = new Map<string, any>();
   let away: any = null;
+  /** One object for each signed-in person. An answer that comes after a change of person says nothing. */
+  let session = {};
+  /** The approved letter that this person had on the screen, by request: its hash. */
+  let read = new Map<string, string>();
+  /** Words said a moment ago that the next words must not wipe out. */
+  let carry = "";
+  /** Keys that are down now. A key counts once, until it is released. */
+  const down = new Set<string>();
+  const again = new WeakSet<Event>();
+
+  /** Says something that more words follow at once. */
+  function say(message: string): void {
+    carry = [carry, message].filter(Boolean).join(" ");
+    announce(carry);
+  }
+
+  /** Says the words after the ones of a moment ago. */
+  function sayLast(message: string): void {
+    const all = [carry, message].filter(Boolean).join(" ");
+    carry = "";
+    if (message) announce(all);
+  }
 
   function blankTexts(): any {
     return { items: null, fields: [], loading: false, error: null, busy: "", drafts: {}, kept: {}, notices: {} };
@@ -113,7 +148,7 @@ export function createAnswerDesk(host: AnswerHost) {
     if (runBox) runBox.innerHTML = renderRunBar(run && { ...run, busy: run.busy || letter?.busy });
     const box = q("[data-pile-answer]");
     if (box && letter) {
-      box.innerHTML = renderAnswerBox({ ...letter, approved: approved() });
+      box.innerHTML = renderAnswerBox({ ...letter, approved: approved(), matches: matches(letter), other: otherApproved(), unread: unread() });
       setValue("#pile-answer-text", letter.text);
       setValue("#pile-answer-kept", letter.kept);
       watchShown(letter);
@@ -149,7 +184,12 @@ export function createAnswerDesk(host: AnswerHost) {
         if (letter !== mine || mine.version !== version || mine.loading || mine.busy || mine.shown) return;
         if (!q("#pile-answer-text")) return;
         mine.shown = true;
-        q('[data-answer-action="save"]')?.removeAttribute("disabled");
+        if (approved() && !read.has(mine.id)) read.set(mine.id, mine.hash);
+        const main = q(MAIN_BUTTON);
+        main?.removeAttribute("disabled");
+        // The close button lost the focus while it was busy. Give it back for the second press.
+        if (mine.focusMain && document.activeElement?.id === "pile-answer-heading") main?.focus({ preventScroll: true });
+        mine.focusMain = false;
       }),
     );
   }
@@ -193,7 +233,7 @@ export function createAnswerDesk(host: AnswerHost) {
           pileId: letter.pileId,
           mark: markOf(letter.data),
         });
-        announce(`The letter for ${letter.number} is not saved. Townlight keeps it until you close the app.`);
+        say(`The letter for ${letter.number} is not saved. Townlight keeps it until you close the app.`);
       } else {
         unsaved.delete(place);
       }
@@ -211,7 +251,7 @@ export function createAnswerDesk(host: AnswerHost) {
           kind: wording.kind,
           mark: wordingMark(wording.data),
         });
-        announce(`The text for the pile ${wording.label} is not saved. Townlight keeps it until you close the app.`);
+        say(`The text for the pile ${wording.label} is not saved. Townlight keeps it until you close the app.`);
       } else {
         unsaved.delete(place);
       }
@@ -237,14 +277,22 @@ export function createAnswerDesk(host: AnswerHost) {
   const markOf = (data: any): string =>
     [data?.kind, data?.basis_sha256, data?.saved_response_sha256, data?.approved_response_sha256].join("|");
 
-  function approved(): boolean {
-    const data = letter?.data;
-    return Boolean(
-      data?.approved_response_sha256 &&
-        !letter.reopened &&
-        ["export", "package", "fulfil", "close"].includes(data.next_step),
-    );
-  }
+  /** The exact text in the box is the text that was approved. Nothing else may be called approved. */
+  const matches = (item: any): boolean =>
+    Boolean(item?.hash && !edited(item) && item.hash === item.data?.approved_response_sha256);
+
+  /** The letter on the screen is approved, and the request can be closed with it. */
+  const approved = (): boolean =>
+    matches(letter) && !letter.reopened && !letter.sent && APPROVED_STEPS.includes(letter.data.next_step);
+
+  /** An approved letter exists, but it is not the text in the box. */
+  const otherApproved = (): boolean =>
+    Boolean(letter?.data?.approved_response_sha256) &&
+    APPROVED_STEPS.includes(letter.data.next_step) &&
+    !approved();
+
+  /** Another letter was approved after this person had one on the screen. */
+  const unread = (): boolean => approved() && read.has(letter.id) && read.get(letter.id) !== letter.hash;
 
   function openLetter(id: string): void {
     const earlier = unsaved.get(key("request", id));
@@ -260,6 +308,8 @@ export function createAnswerDesk(host: AnswerHost) {
       busy: "",
       text: "",
       base: "",
+      /** Hash of the exact text that the service gave. It is valid as long as nobody typed. */
+      hash: "",
       kept: "",
       standard: Boolean(earlier?.standard),
       reopened: false,
@@ -288,12 +338,15 @@ export function createAnswerDesk(host: AnswerHost) {
       const data = await client.getRequestAnswer(own.id, own.kind || null, own.pileId, own.standard);
       if (letter !== own || own.load !== load) return;
       if (data?.request_id !== own.id) throw new Error("");
+      const hash = await textHash(String(data.text ?? ""));
+      if (letter !== own || own.load !== load) return;
       own.loading = false;
-      adopt(own, data, mine);
-      if (notice && !own.notice) own.notice = notice;
+      adopt(own, data, hash, mine);
+      if (notice) {
+        own.notice = own.notice ? { ...own.notice, message: `${notice.message} ${own.notice.message}` } : notice;
+      }
       draw();
-      if (own.notice) announce(own.notice.message);
-      if (run) announce(`The letter for ${own.number} is ready. Read it, then approve it.`);
+      sayLast([own.notice?.message, run && !before ? runWords(own) : ""].filter(Boolean).join(" "));
     } catch (error) {
       if (letter !== own || own.load !== load) return;
       own.loading = false;
@@ -309,40 +362,71 @@ export function createAnswerDesk(host: AnswerHost) {
       if (before) {
         own.kind = before.kind || "";
         own.notice = reloadNotice(info);
-        announce(info.message);
       } else {
         own.error = info;
       }
+      sayLast(info.message);
       draw();
     }
   }
 
-  function adopt(own: any, data: any, mine: any): void {
+  /** What the clerk can do now with the request that the run opened. */
+  function runWords(own: any): string {
+    if (own.data.next_step === "done") return `${own.number} is answered and closed already.`;
+    if (unread()) return "";
+    if (approved()) return `The letter for ${own.number} is already approved. Mark the request answered after you sent it.`;
+    if (!own.data.kind) return `There is no letter to approve for ${own.number}. ${own.data.why || ""}`.trim();
+    return isMessageKind(own.data.kind)
+      ? `The letter for ${own.number} is ready. Read it, then save it.`
+      : `The letter for ${own.number} is ready. Read it, then approve it.`;
+  }
+
+  /** Can the clerk change the text in the box and save it? */
+  const writable = (own: any): boolean =>
+    Boolean(own?.data?.kind && !own.sent && own.data.next_step !== "done" && !approved());
+
+  function adopt(own: any, data: any, hash: string, mine: any): void {
     const typed = edited(own) ? own.text : "";
+    const showed = own.data ? own.text : null;
     own.data = data;
     own.kind = data.kind || "";
     own.number = data.number || own.number;
     own.contact = data.contact ?? own.contact;
     own.base = plain(data.text);
     own.text = own.base;
+    own.hash = hash;
     own.sent = "";
     own.shown = false;
     own.version += 1;
     own.kept = joinKept(own.kept, mine?.kept || "");
-    if (data.next_step === "done") own.reopened = false;
+    own.reopened = Boolean(mine?.reopened && mine.mark === markOf(data) && data.next_step !== "done");
     const text = mine ? mine.text : typed;
-    if (!text || text === own.base) return;
-    if (mine && mine.mark === markOf(data)) {
-      own.text = text;
-      own.reopened = Boolean(mine.reopened);
-      own.notice = { kind: "info", message: "Your text that was not saved is in the box again." };
-      return;
+    let words = "";
+    if (text && text !== own.base) {
+      if (mine && mine.mark === markOf(data) && writable(own)) {
+        own.text = text;
+        words = "Your text that was not saved is in the box again.";
+      } else {
+        own.kept = joinKept(text, own.kept);
+        words = data.text
+          ? "The letter in the box is new. Your earlier text is below it. It is not saved."
+          : "Your earlier text is still here. It is not saved.";
+      }
     }
-    own.kept = joinKept(text, own.kept);
-    own.notice = {
-      kind: "info",
-      message: "The letter in the box is new. Your earlier text is below it. It is not saved.",
-    };
+    if (words) own.notice = { kind: "info", message: words };
+    // The letter that this person approved, or read as approved, is not the saved one any more.
+    const mineBefore = read.get(own.id);
+    if (!mineBefore || mineBefore === data.saved_response_sha256) return;
+    const saved = own.hash === data.saved_response_sha256;
+    const which = !saved
+      ? "Another letter was saved for this request."
+      : data.next_step === "done"
+        ? "This request was closed with another letter. The text in the box is new."
+        : showed === own.text
+          ? "Another letter was saved for this request. It is in the box."
+          : "The text in the box is new.";
+    const next = data.next_step === "done" || !saved ? "" : " Read it first.";
+    own.notice = { kind: "conflict", message: [`${which} ${SENT_ANOTHER}${next}`, words].filter(Boolean).join(" ") };
   }
 
   const reloadNotice = (info: ErrorInfo): any => ({
@@ -402,32 +486,41 @@ export function createAnswerDesk(host: AnswerHost) {
       q("#pile-answer-text")?.focus();
       return;
     }
+    const mine = session;
     const kind = own.data.kind;
     const text = own.text;
     own.busy = "save";
     own.notice = null;
     draw();
     try {
-      const data = await client.saveRequestAnswer(own.id, {
+      const answer = await client.saveRequestAnswer(own.id, {
         kind,
         text,
         pile_id: own.pileId,
         expected_response_sha256: own.data.saved_response_sha256,
         basis_sha256: own.data.basis_sha256,
       });
-      own.busy = "";
-      if (data?.request_id !== own.id) throw { outcome_unknown: true };
       const message = isMessageKind(kind);
+      const hash = await textHash(text);
+      if (session !== mine) return;
+      own.busy = "";
+      // Only the text that was sent can be the approved one. Anything else is not confirmed.
+      if (answer?.request_id !== own.id || (!message && answer.approved_response_sha256 !== hash)) {
+        throw { outcome_unknown: true };
+      }
+      if (!message) read.set(own.id, hash);
+      if (away?.id === own.id) away = null;
       if (letter !== own) {
-        if (unsaved.get(key("request", own.id))?.text === text) unsaved.delete(key("request", own.id));
+        savedAway(key("request", own.id), text);
         tellAway(own, "success", `The answer for ${own.number} is ${message ? "saved" : "approved"}.`);
         return;
       }
-      own.data = message ? { ...data, kind } : data;
+      own.data = message ? { ...answer, kind } : answer;
       own.kind = kind === "acknowledgement" ? "" : kind;
-      own.text = message ? text : plain(data.text);
-      own.base = own.text;
-      own.kept = "";
+      own.text = text;
+      own.base = text;
+      own.hash = hash;
+      if (own.kept === text) own.kept = "";
       own.standard = false;
       own.reopened = false;
       own.sent = message ? kind : "";
@@ -444,10 +537,11 @@ export function createAnswerDesk(host: AnswerHost) {
       moveOn(own, '[data-answer-action="copy-letter"]');
       host.requestChanged(own.id);
     } catch (error) {
+      if (session !== mine) return;
       own.busy = "";
       const info = describeError(error);
       if (letter !== own) {
-        tellAway(own, "error", `The answer for ${own.number} was not saved. ${info.message}`);
+        tellAway(own, "error", notSaved(`The answer for ${own.number}`, info));
         return;
       }
       own.notice = reloadNotice(info);
@@ -465,9 +559,20 @@ export function createAnswerDesk(host: AnswerHost) {
     if (inside) (q(selector) || q("#pile-answer-heading"))?.focus();
   }
 
+  /** A text was saved after the clerk left it. An earlier text next to it stays. */
+  function savedAway(place: string, text: string): void {
+    const entry = unsaved.get(place);
+    if (entry?.text !== text) return;
+    if (entry.kept && entry.kept !== text) entry.text = "";
+    else unsaved.delete(place);
+  }
+
+  const notSaved = (what: string, info: ErrorInfo): string =>
+    info.kind === "unknown" ? `${what}: ${info.message}` : `${what} was not saved. ${info.message}`;
+
   /** An answer came for a request that is not on the screen. Name the request. */
   function tellAway(own: any, kind: string, message: string): void {
-    away = { kind, message };
+    away = { id: own.id, kind, message };
     announce(message);
     if (letter?.id === own.id && !letter.busy) reloadLetter();
     else draw();
@@ -476,25 +581,32 @@ export function createAnswerDesk(host: AnswerHost) {
 
   async function finishLetter(): Promise<void> {
     const own = letter;
-    if (!own || !approved() || own.busy || own.loading) return;
-    const hash = own.data.approved_response_sha256;
+    if (!own || !approved() || unread() || !own.shown || own.busy || own.loading) return;
+    const mine = session;
+    // The hash of the text on the screen, not a hash that came with other text.
+    const hash = own.hash;
     own.busy = "finish";
     own.notice = null;
     draw();
     try {
       const data = await client.finishRequest(own.id, hash);
+      if (session !== mine) return;
       own.busy = "";
-      if (data?.request_id !== own.id || data.next_step !== "done") throw { outcome_unknown: true };
+      if (data?.request_id !== own.id || data.next_step !== "done" || data.approved_response_sha256 !== hash) {
+        throw { outcome_unknown: true };
+      }
+      if (away?.id === own.id) away = null;
       if (letter !== own) {
         tellAway(own, "success", `${own.number} is answered and closed.`);
         return;
       }
       closed(own, data);
     } catch (error) {
+      if (session !== mine) return;
       own.busy = "";
       const info = describeError(error);
       if (letter !== own) {
-        tellAway(own, "error", `${own.number} is not closed yet. ${info.message}`);
+        tellAway(own, "error", `Look at ${own.number} again. Townlight could not confirm that it is closed. ${info.message}`);
         return;
       }
       await afterFailedFinish(own, info);
@@ -507,7 +619,7 @@ export function createAnswerDesk(host: AnswerHost) {
     own.notice = { kind: "success", message: "This request is answered and closed." };
     if (run) {
       run.moved = true;
-      announce(`${own.number} is answered and closed.`);
+      say(`${own.number} is answered and closed.`);
       host.listChanged();
       void nextMember();
       return;
@@ -521,41 +633,39 @@ export function createAnswerDesk(host: AnswerHost) {
     own.loading = true;
     const load = ++own.load;
     let data: any = null;
+    let hash = "";
     try {
       data = await client.getRequestAnswer(own.id, null, own.pileId, false);
+      hash = await textHash(String(data?.text ?? ""));
     } catch {
       data = null;
     }
     if (letter !== own || own.load !== load) return;
     own.loading = false;
     if (data?.request_id === own.id) {
-      if (data.next_step === "done") {
+      const same = data.approved_response_sha256 === own.hash && hash === own.hash;
+      if (data.next_step === "done" && same) {
+        if (away?.id === own.id) away = null;
         closed(own, data);
         return;
       }
-      if (markOf(data) === markOf(own.data)) {
-        own.data = data;
-      } else {
-        adopt(own, data, null);
-      }
+      own.notice = null;
+      adopt(own, data, hash, null);
+      if (same) own.focusMain = true;
     }
-    const again = data && approved() ? " The request is not closed yet. Press the button again." : "";
-    own.notice = {
-      ...reloadNotice(info),
-      message: `${info.message}${again}`,
-    };
+    // With another letter in the box, the notice of adopt says so. Never ask to press again then.
+    if (own.notice?.kind !== "conflict") {
+      const press = data && approved() ? " The request is not closed yet. Press the button again." : "";
+      own.notice = { ...reloadNotice(info), message: `${info.message}${press}` };
+    }
     announce(own.notice.message);
     draw();
-    // The button lost the focus while it was busy. Give it back for the second press.
-    if (document.activeElement?.id === "pile-answer-heading") {
-      q('[data-answer-action="finish"]')?.focus({ preventScroll: true });
-    }
     host.requestChanged(own.id);
   }
 
   async function copy(what: "letter" | "address"): Promise<void> {
     const own = letter;
-    if (!own) return;
+    if (!own || (what === "letter" && !approved() && !own.sent)) return;
     const value = what === "letter" ? own.text : String(own.contact || "");
     try {
       await navigator.clipboard.writeText(value);
@@ -675,9 +785,10 @@ export function createAnswerDesk(host: AnswerHost) {
     await host.openPile(pileId);
     if (message && wording?.id === pileId) {
       wording.notice = { kind: "info", message };
-      announce(message);
+      sayLast(message);
       draw();
     }
+    carry = "";
     q("#pile-panel-title")?.focus({ preventScroll: true });
   }
 
@@ -734,6 +845,7 @@ export function createAnswerDesk(host: AnswerHost) {
         own.standard ? null : client.getAnswerTexts(),
       ]);
       if (wording !== own || own.load !== load) return;
+      if (!run) carry = "";
       if (standard) {
         own.standard = Array.isArray(standard.texts) ? standard.texts : [];
         own.fields = standard.fields;
@@ -798,6 +910,7 @@ export function createAnswerDesk(host: AnswerHost) {
       draw();
       return;
     }
+    const mine = session;
     const text = own.text;
     const kind = own.kind;
     own.busy = true;
@@ -810,9 +923,11 @@ export function createAnswerDesk(host: AnswerHost) {
         version: Number(own.data.answer?.version) || 0,
         pile_version: own.version,
       });
+      if (session !== mine) return;
       own.busy = false;
+      if (away?.id === own.id) away = null;
       if (wording !== own) {
-        if (unsaved.get(key("pile", own.id))?.text === text) unsaved.delete(key("pile", own.id));
+        savedAway(key("pile", own.id), text);
         tellAway(own, "success", `The text for the pile ${own.label} is saved.`);
         return;
       }
@@ -820,16 +935,17 @@ export function createAnswerDesk(host: AnswerHost) {
       own.base = plain(answer?.body ?? text);
       own.text = own.base;
       own.savedKind = kind;
-      own.kept = "";
+      if (own.kept === text) own.kept = "";
       unsaved.delete(key("pile", own.id));
       own.notice = { kind: "success", message: "The text is saved for this pile. No request is approved." };
       announce(own.notice.message);
       draw();
     } catch (error) {
+      if (session !== mine) return;
       own.busy = false;
       const info = describeError(error);
       if (wording !== own) {
-        tellAway(own, "error", `The text for the pile ${own.label} was not saved. ${info.message}`);
+        tellAway(own, "error", notSaved(`The text for the pile ${own.label}`, info));
         return;
       }
       own.notice = {
@@ -984,10 +1100,19 @@ export function createAnswerDesk(host: AnswerHost) {
           q("#pile-answer-text")?.focus();
         }
         break;
+      case "read-new":
+        if (unread() && letter.shown && !letter.busy && !letter.loading) {
+          read.set(letter.id, letter.hash);
+          letter.notice = null;
+          draw();
+          q('[data-answer-action="copy-letter"]')?.focus();
+        }
+        break;
       case "keep-approved":
         if (letter && !letter.busy) {
-          letter.reopened = false;
           letter.standard = false;
+          letter.kind = "";
+          letter.picked = false;
           void readLetter();
         }
         break;
@@ -1071,7 +1196,8 @@ export function createAnswerDesk(host: AnswerHost) {
   }
 
   function useKept(item: any): void {
-    if (!item?.kept) return;
+    // Never put a text into a box that cannot be changed or that is not there.
+    if (!item?.kept || (item === letter && !writable(item))) return;
     const now = edited(item) ? item.text : "";
     item.text = item.kept;
     item.kept = now;
@@ -1117,22 +1243,23 @@ export function createAnswerDesk(host: AnswerHost) {
 
   function onKeydown(event: KeyboardEvent): boolean {
     const target = event.target as HTMLElement;
-    const press = event.key === "Enter" || event.key === " ";
-    // A held key sends the same press again and again. Only the first one counts.
+    // A held key sends the same press again and again. Only the first one counts, until it is released.
     if (
-      press &&
-      event.repeat &&
-      target.closest?.("[data-pile-panel], [data-pile-texts]") &&
+      again.has(event) &&
+      target.closest?.(`[data-pile-panel], ${BOXES}`) &&
       (event.ctrlKey || target.closest("button, summary"))
     ) {
       event.preventDefault();
       return true;
     }
     if (event.key !== "Enter" || !event.ctrlKey || event.shiftKey || event.altKey) return false;
-    if (!letter?.data || !q("[data-pile-answer]")) return false;
+    if (!letter?.data || !target.closest?.("[data-pile-answer]")) return false;
     event.preventDefault();
     const main = q('[data-answer-action="save"], [data-answer-action="finish"]') as HTMLButtonElement | null;
-    if (!main) return true;
+    if (!main) {
+      if (unread()) announce("Read the new letter. Then use the button “I read the new letter”.");
+      return true;
+    }
     if (!letterVisible()) {
       q("#pile-answer-text")?.scrollIntoView({ block: "center" });
       announce("Here is the letter. Read it, then press Ctrl and Enter again.");
@@ -1141,6 +1268,20 @@ export function createAnswerDesk(host: AnswerHost) {
     if (!main.disabled) main.click();
     return true;
   }
+
+  // Watch the keys everywhere, so that a key pressed in another field also counts as down.
+  globalThis.window?.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      if (event.repeat || down.has(event.key)) again.add(event);
+      down.add(event.key);
+    },
+    true,
+  );
+  globalThis.window?.addEventListener("keyup", (event) => down.delete(event.key), true);
+  // Another window can take the key up away.
+  globalThis.window?.addEventListener("blur", () => down.clear());
 
   globalThis.window?.addEventListener("beforeunload", (event) => {
     if (!anyUnsaved()) return;
@@ -1178,6 +1319,9 @@ export function createAnswerDesk(host: AnswerHost) {
       reloadLetter();
     },
     reset: () => {
+      session = {};
+      read = new Map();
+      carry = "";
       letter = null;
       wording = null;
       run = null;
