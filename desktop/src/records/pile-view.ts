@@ -1153,6 +1153,8 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         if (detailsRead !== read) return isOpen() ? detailsRead : null;
         if (!isOpen()) return null;
         if (!response) throw new Error("");
+        // The tick was for the words of before.
+        if (state.detail && response.words_sha256 !== state.detail.words_sha256) desk.clearTick();
         state.detail = response;
         state.detailError = null;
         updateListWithItem(response);
