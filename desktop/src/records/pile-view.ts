@@ -88,6 +88,7 @@ function blankState() {
     detailNotice: null as Notice,
     original: null as any,
     panelRetry: null as null | (() => Promise<void>),
+    textOpen: false,
     dueDraft: "",
     dueSaving: false,
     markBusy: "",
@@ -886,6 +887,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         dueSaving: state.dueSaving,
         markBusy: state.markBusy,
         inRun: desk.running(),
+        textOpen: state.textOpen,
       });
     } else {
       host.innerHTML = renderPilePanel({
@@ -1094,6 +1096,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.detailError = null;
     state.detailNotice = null;
     state.detailLoading = true;
+    state.textOpen = false;
     state.dueDraft = "";
     state.dueSaving = false;
     state.markBusy = "";
@@ -2665,6 +2668,11 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           return;
         case "close-panel":
           closePanel();
+          return;
+        case "toggle-text":
+          state.textOpen = !state.textOpen;
+          renderPanelOnly(false);
+          q('[data-pile-action="toggle-text"]')?.focus({ preventScroll: true });
           return;
         case "open-original":
           void openOriginal();

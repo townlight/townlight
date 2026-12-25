@@ -523,18 +523,46 @@ async function installMock(page: Page, options: BootOptions = {}) {
         ...options.localAI,
       };
       // ---- answers: the same shape and rules as request_pile/answers.py of the service, in small.
-      const fakeHash = (text: string) => {
-        let value = 7;
-        for (const char of text) value = (value * 31 + char.codePointAt(0)!) % 4294967291;
-        return value.toString(16).padStart(64, "0");
+      /** SHA-256 of the exact text in UTF-8, as text_hash of the service does it. Without a promise. */
+      const textHash = (text: string) => {
+        const primes: number[] = [];
+        for (let n = 2; primes.length < 64; n += 1) if (primes.every((p) => n % p)) primes.push(n);
+        const part = (value: number) => ((value - Math.floor(value)) * 2 ** 32) | 0;
+        const k = primes.map((p) => part(Math.cbrt(p)));
+        let h = primes.slice(0, 8).map((p) => part(Math.sqrt(p)));
+        const input = new TextEncoder().encode(text);
+        const size = Math.ceil((input.length + 9) / 64) * 64;
+        const bytes = new Uint8Array(size);
+        bytes.set(input);
+        bytes[input.length] = 0x80;
+        new DataView(bytes.buffer).setUint32(size - 4, input.length * 8);
+        const turn = (x: number, n: number) => (x >>> n) | (x << (32 - n));
+        for (let at = 0; at < size; at += 64) {
+          const block = new DataView(bytes.buffer, at, 64);
+          const w: number[] = Array.from({ length: 16 }, (_, n) => block.getInt32(n * 4));
+          for (let n = 16; n < 64; n += 1) {
+            const a = w[n - 15];
+            const b = w[n - 2];
+            w[n] = (w[n - 16] + (turn(a, 7) ^ turn(a, 18) ^ (a >>> 3)) + w[n - 7] + (turn(b, 17) ^ turn(b, 19) ^ (b >>> 10))) | 0;
+          }
+          let [a, b, c, d, e, f, g, i] = h;
+          for (let n = 0; n < 64; n += 1) {
+            const one = (i + (turn(e, 6) ^ turn(e, 11) ^ turn(e, 25)) + ((e & f) ^ (~e & g)) + k[n] + w[n]) | 0;
+            const two = ((turn(a, 2) ^ turn(a, 13) ^ turn(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+            [i, g, f, e, d, c, b, a] = [g, f, e, (d + one) | 0, c, b, a, (one + two) | 0];
+          }
+          h = [a, b, c, d, e, f, g, i].map((value, n) => (value + h[n]) | 0);
+        }
+        return h.map((value) => (value >>> 0).toString(16).padStart(8, "0")).join("");
       };
       const KINDS = ["copies", "not_kept", "question", "acknowledgement"];
       const FIELDS = ["name", "number", "received", "due", "records", "keepers", "missing", "copies"];
+      // The exact texts of the service.
       const builtIn: Record<string, string> = {
-        copies: "Dear {name},\nThis is the answer to your records request {number}, received {received}.\nWe release these copies:\n{copies}\nRecords office",
-        not_kept: "Dear {name},\nThis is about your records request {number}, received {received}.\nThe town does not keep {records}.\n{keepers}\nRecords office",
-        question: "Dear {name},\nThis is about your records request {number}, received {received}.\nWe need to know more before we can search. Please tell us {missing}.\nRecords office",
-        acknowledgement: "Dear {name},\nWe received your records request on {received}. Its number is {number}.\nRecords office",
+        copies: "Dear {name},\n\nThis is the answer to your records request {number}, received {received}.\n\nWe release these copies:\n\n{copies}\n\nRecords office",
+        not_kept: "Dear {name},\n\nThis is about your records request {number}, received {received}.\n\nThe town does not keep {records}.\n\n{keepers}\n\nIf you think this is wrong, or you want other records, please answer this letter.\n\nRecords office",
+        question: "Dear {name},\n\nThis is about your records request {number}, received {received}.\n\nWe need to know more before we can search. Please tell us {missing}.\n\nRecords office",
+        acknowledgement: "Dear {name},\n\nWe received your records request on {received}. Its number is {number}.\n\nWe plan to answer by {due}.\n\nRecords office",
       };
       db.answerTexts = KINDS.map((kind) => ({ kind, body: builtIn[kind], built_in: true, version: 0 }));
       db.answers = {};
@@ -609,9 +637,9 @@ async function installMock(page: Page, options: BootOptions = {}) {
           source: showSaved ? "saved" : own ? "pile" : "standard",
           copies: saved.copies,
           contact: item.contact,
-          saved_response_sha256: fakeHash(saved.draft),
+          saved_response_sha256: textHash(saved.draft),
           approved_response_sha256: saved.approved,
-          basis_sha256: kind && !done ? fakeHash([kind, body, JSON.stringify(values), saved.letters.length].join("|")) : null,
+          basis_sha256: kind && !done ? textHash([kind, body, JSON.stringify(values), saved.letters.length].join("|")) : null,
           confirms_mark: kind === "not_kept" && !done && mark?.state !== "confirmed",
           next_step: step,
           ...(db.answerExtra?.[item.id] || {}),
@@ -631,7 +659,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
           return readAnswer({ id: req.id, pile_id: req.pile_id });
         }
         saved.draft = req.text;
-        saved.approved = fakeHash(req.text);
+        saved.approved = textHash(req.text);
         saved.kind = req.kind;
         saved.done = [];
         item.status = "approved";
@@ -639,13 +667,28 @@ async function installMock(page: Page, options: BootOptions = {}) {
         if (req.kind === "not_kept" && mark) mark.state = "confirmed";
         return readAnswer({ id: req.id, pile_id: req.pile_id });
       };
-      /** What the desktop shell does: only the steps that are missing, stop at the first error. */
+      /** Another person saves and approves a letter. */
+      db.approveOther = (id: string, text: string) => {
+        const saved = answerOf(id);
+        Object.assign(saved, { draft: text, approved: textHash(text), kind: "not_kept", done: [] });
+        db.items.find((entry: any) => entry.id === id).status = "approved";
+      };
+      /** finish_steps of domain_client.rs: before each step it reads the answer, compares the approved
+       *  hash, and then does the step that the answer names. It stops at the first error. */
       const finishAnswer = (req: any) => {
         const item = db.items.find((entry: any) => entry.id === req.id);
         const saved = answerOf(item.id);
-        if (saved.approved !== req.approved_response_sha256)
-          throw { code: "conflict", message: "Someone else changed the answer of this request. Reload and read it again." };
-        for (let step = nextStep(item); step !== "done"; step = nextStep(item)) {
+        const done: string[] = [];
+        for (;;) {
+          const answer = readAnswer({ id: req.id });
+          if (answer.approved_response_sha256 !== req.approved_response_sha256)
+            throw { code: "conflict", message: "Someone else changed the answer of this request. Reload and read it again." };
+          const step = answer.next_step;
+          if (step === "done") return answer;
+          if (step === "approve")
+            throw { code: "conflict", message: "This answer is not approved now. Read and approve the letter again." };
+          if (done.includes(step) || done.length >= 4)
+            throw { code: "not-finished", message: "Townlight did a step, but the request does not show it. Reload the request and look at it before you go on." };
           if (flags.failStep === step) {
             flags.failStep = "";
             throw { code: "invalid-input", message: "Records could not do this step." };
@@ -653,8 +696,12 @@ async function installMock(page: Page, options: BootOptions = {}) {
           saved.done.push(step);
           (db.steps ||= []).push(`${item.tracking_number}:${step}`);
           if (step === "close") item.status = "closed";
+          done.push(step);
+          if (flags.otherAfterStep === step) {
+            flags.otherAfterStep = "";
+            db.approveOther(item.id, "Letter B of another clerk.");
+          }
         }
-        return readAnswer({ id: req.id });
       };
       const memberState = (item: any, wording: any): [string, string] => {
         const saved = answerOf(item.id);
@@ -1078,6 +1125,11 @@ async function installMock(page: Page, options: BootOptions = {}) {
             state.calls.push({ command: cmd, operation: request.operation, request: clone(request) });
             if (request.operation === "state") return clone(db.work);
             return finish(request);
+          }
+          if (cmd === "auth_action" && args?.action === "sign-out") {
+            // The next person signs in at once.
+            db.appState.access.operator_email = "next@example.invalid";
+            return { accepted: true, status: "Signed out", message: "Signed out.", next_action: "" };
           }
           throw new Error(`Unexpected command ${cmd} ${args?.request?.operation || ""}`);
         },
@@ -2773,7 +2825,7 @@ test("one request: read the letter, approve, copy, mark answered and close, in f
   await boot(page);
   await page.getByRole("button", { name: "REQ-2027-0003" }).click();
   const box = answerBox(page);
-  await expect(letterBox(page)).toHaveValue(/Dear Casey Muster,\n[^]*REQ-2027-0003[^]*does not keep police body camera video\.\nPolice Records Unit keeps it\./);
+  await expect(letterBox(page)).toHaveValue(/Dear Casey Muster,\n[^]*REQ-2027-0003[^]*does not keep police body camera video\.\n\nPolice Records Unit keeps it\.\n\nIf you think this is wrong, or you want other records, please answer this letter\.\n\nRecords office$/);
   await expect(box).toContainText("Nobody has confirmed this yet.");
   await expect(box).toContainText("This also confirms the mark: We do not keep this.");
   await expect(box).toContainText("Townlight sends nothing. Send the letter yourself, then mark the request answered.");
@@ -2819,7 +2871,10 @@ for (const [name, key] of [["Enter on the button", "Enter"], ["Ctrl+Enter", "Con
     const approve = page.getByRole("button", { name: "Approve this answer" });
     await expect(approve).toBeEnabled();
     if (key === "Enter") await approve.focus();
-    else await page.keyboard.down("Control");
+    else {
+      await letterBox(page).focus();
+      await page.keyboard.down("Control");
+    }
     await page.keyboard.down("Enter");
     // The key stays down: the browser sends the same press again and again.
     for (let i = 0; i < 25; i += 1) {
@@ -2872,6 +2927,7 @@ test("approve works only after the letter is painted, and Ctrl+Enter only when i
   await expect(letterBox(page)).toHaveValue(/Casey Muster/);
   const approve = answerBox(page).getByRole("button", { name: "Approve this answer" });
   await expect(approve).toBeDisabled();
+  await letterBox(page).focus();
   await page.keyboard.press("Control+Enter");
   expect(await pileCalls(page, "save-request-answer")).toHaveLength(0);
   await page.evaluate(() => {
@@ -2881,9 +2937,9 @@ test("approve works only after the letter is painted, and Ctrl+Enter only when i
   });
   await expect(approve).toBeEnabled();
 
+  await letterBox(page).focus();
   await page.locator("[data-pile-panel]").evaluate((panel) => {
     panel.scrollTop = 0;
-    (panel as HTMLElement).focus();
   });
   await expect(letterBox(page)).not.toBeInViewport();
   await page.keyboard.press("Control+Enter");
@@ -3392,25 +3448,25 @@ const REAL_ANSWERS = {
     "texts": [
       {
         "kind": "copies",
-        "body": "Dear {name},\nThis is the answer to your records request {number}, received {received}.\nWe release these copies:\n{copies}\nRecords office",
+        "body": "Dear {name},\n\nThis is the answer to your records request {number}, received {received}.\n\nWe release these copies:\n\n{copies}\n\nRecords office",
         "built_in": true,
         "version": 0
       },
       {
         "kind": "not_kept",
-        "body": "Dear {name},\nThis is about your records request {number}, received {received}.\nThe town does not keep {records}.\n{keepers}\nIf you think this is wrong, or you want other records, please answer this letter.\nRecords office",
+        "body": "Dear {name},\n\nThis is about your records request {number}, received {received}.\n\nThe town does not keep {records}.\n\n{keepers}\n\nIf you think this is wrong, or you want other records, please answer this letter.\n\nRecords office",
         "built_in": true,
         "version": 0
       },
       {
         "kind": "question",
-        "body": "Dear {name},\nThis is about your records request {number}, received {received}.\nWe need to know more before we can search. Please tell us {missing}.\nRecords office",
+        "body": "Dear {name},\n\nThis is about your records request {number}, received {received}.\n\nWe need to know more before we can search. Please tell us {missing}.\n\nRecords office",
         "built_in": true,
         "version": 0
       },
       {
         "kind": "acknowledgement",
-        "body": "Dear {name},\nWe received your records request on {received}. Its number is {number}.\nWe plan to answer by {due}.\nRecords office",
+        "body": "Dear {name},\n\nWe received your records request on {received}. Its number is {number}.\n\nWe plan to answer by {due}.\n\nRecords office",
         "built_in": true,
         "version": 0
       }
@@ -3427,7 +3483,7 @@ const REAL_ANSWERS = {
     ]
   },
   "letter": {
-    "request_id": "a10c10b6-6e27-4057-bd14-9a124bd29af7",
+    "request_id": "be0e162a-3bb0-40d4-bbcf-433e25ec1e64",
     "number": "REQ-0001",
     "kind": "not_kept",
     "kinds": [
@@ -3453,18 +3509,18 @@ const REAL_ANSWERS = {
       }
     ],
     "why": "Your list says that the town does not keep police reports. Nobody has confirmed this yet.",
-    "text": "Dear Eve Marsh,\nThis is about your records request REQ-0001, received August 2, 2027.\nThe town does not keep police reports.\nThe county sheriff keeps them.\nIf you think this is wrong, or you want other records, please answer this letter.\nRecords office",
+    "text": "Dear Eve Marsh,\n\nThis is about your records request REQ-0001, received August 2, 2027.\n\nThe town does not keep police reports.\n\nThe county sheriff keeps them.\n\nIf you think this is wrong, or you want other records, please answer this letter.\n\nRecords office",
     "source": "standard",
     "copies": [],
     "contact": "eve@example.org",
     "saved_response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "approved_response_sha256": null,
-    "basis_sha256": "21f2d7ac63156297c3652b3e4e6b79a8c59964bf759168f67f132a7bc83117a4",
+    "basis_sha256": "f5dc9941ce34513b8c2897e1ef5c5f781e6fceb03781c36577bb704f6e90755f",
     "confirms_mark": true,
     "next_step": "approve"
   },
   "approved": {
-    "request_id": "a10c10b6-6e27-4057-bd14-9a124bd29af7",
+    "request_id": "be0e162a-3bb0-40d4-bbcf-433e25ec1e64",
     "number": "REQ-0001",
     "kind": "not_kept",
     "kinds": [
@@ -3496,7 +3552,7 @@ const REAL_ANSWERS = {
     "contact": "eve@example.org",
     "saved_response_sha256": "e90672555ba40aa4c71c088816d0acdd157f48225193459eb9a61866c2fa7ef1",
     "approved_response_sha256": "e90672555ba40aa4c71c088816d0acdd157f48225193459eb9a61866c2fa7ef1",
-    "basis_sha256": "f7422f63413c5f703adfd3f5970e4ad74ce9d3a68d22676ffd349ac22ecc69f4",
+    "basis_sha256": "2718d98ed7364c2bede1575d39a060f206376c4dcdaefe5b9b30c0f53073fa74",
     "confirms_mark": false,
     "next_step": "export"
   },
@@ -3517,31 +3573,31 @@ const REAL_ANSWERS = {
     },
     "members": [
       {
-        "request_id": "5758a4b7-dee1-421a-adfc-19946430e35c",
+        "request_id": "09aedaea-371f-48fe-9bf6-df34cdfce3d7",
         "number": "REQ-0003",
         "name": "Eve Marsh",
         "state": "needs_look",
         "why": "Not confirmed in this pile."
       },
       {
-        "request_id": "94f86c33-4ce5-46bd-9e1c-6acef1c56c87",
+        "request_id": "3a0ecc98-a60d-4e9a-9f85-0c02ff56d60f",
         "number": "REQ-0002",
         "name": "Ann Ordway",
         "state": "to_approve",
         "why": ""
       },
       {
-        "request_id": "a10c10b6-6e27-4057-bd14-9a124bd29af7",
+        "request_id": "be0e162a-3bb0-40d4-bbcf-433e25ec1e64",
         "number": "REQ-0001",
         "name": "Eve Marsh",
         "state": "approved",
         "why": ""
       }
     ],
-    "next_request_id": "94f86c33-4ce5-46bd-9e1c-6acef1c56c87"
+    "next_request_id": "3a0ecc98-a60d-4e9a-9f85-0c02ff56d60f"
   },
   "none": {
-    "request_id": "5758a4b7-dee1-421a-adfc-19946430e35c",
+    "request_id": "09aedaea-371f-48fe-9bf6-df34cdfce3d7",
     "number": "REQ-0003",
     "kind": null,
     "kinds": [
@@ -3650,6 +3706,307 @@ test("the real answers of the service show the right letter, states and buttons"
     expected_response_sha256: REAL_ANSWERS.letter.saved_response_sha256,
     basis_sha256: REAL_ANSWERS.letter.basis_sha256,
   });
+});
+
+// ---- the text on the screen is the text that is approved, copied and closed with ----
+
+const APPROVED = "Approved letter of this test.";
+const approveOther = (page: Page, id: string, text: string) =>
+  setPile(page, `pile.db.approveOther(${JSON.stringify(id)}, ${JSON.stringify(text)});`);
+const notApproved = async (page: Page) => {
+  const box = answerBox(page);
+  await expect(box.locator("label[for='pile-answer-text']")).not.toHaveText("Approved letter");
+  await expect(box.locator(".pile-badge-ok", { hasText: "Approved" })).toHaveCount(0);
+  await expect(box.getByRole("button", { name: "Mark answered and close" })).toHaveCount(0);
+};
+
+test("another kind of letter never stands as the approved one", async ({ page }) => {
+  await boot(page);
+  await setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R3}").marks.push({ ...pile.db.items.find((item) => item.id === "${IDS.R1}").marks[0], state: "confirmed" });`);
+  await approveOther(page, IDS.R3, APPROVED);
+  await openRequest(page, IDS.R3);
+  const box = answerBox(page);
+  await expect(letterBox(page)).toHaveValue(APPROVED);
+  await expect(box.getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+  await box.getByRole("button", { name: "Change the letter" }).click();
+  await box.getByLabel("Kind of answer").selectOption("question");
+  await expect(letterBox(page)).toHaveValue(/Please tell us/);
+  await notApproved(page);
+  await box.getByRole("button", { name: "Save this question" }).click();
+  await expect(box).toContainText("The question is saved in the local list of notices.");
+  await notApproved(page);
+  await box.getByRole("button", { name: "Write another question" }).click();
+  await expect(box.getByRole("button", { name: "Save this question" })).toBeEnabled();
+  await expect(letterBox(page)).toHaveValue(/Please tell us/);
+  await notApproved(page);
+  await expect(box).toContainText("The approved letter counts until you approve the new one.");
+  await box.getByRole("button", { name: "Keep the approved letter" }).click();
+  await expect(letterBox(page)).toHaveValue(APPROVED);
+  await expect(box.getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+  expect(await pileCalls(page, "finish-records-request")).toHaveLength(0);
+});
+
+test("the standard letter never stands as approved after the draft was approved on the other tab", async ({ page }) => {
+  await boot(page);
+  await setPile(page, `pile.db.answers["${IDS.R3}"] = { draft: "A person wrote this.", approved: null, kind: null, letters: [], done: [], copies: [] };`);
+  await openRequest(page, IDS.R3);
+  const box = answerBox(page);
+  await box.getByRole("button", { name: "Use the standard answer instead" }).click();
+  await expect(letterBox(page)).toHaveValue(/does not keep police body camera video/);
+  await page.getByRole("tab", { name: "Work on one request" }).evaluate((el) => (el as HTMLElement).click());
+  await expect(page.getByRole("heading", { name: "Request Intake" })).toBeVisible();
+  await approveOther(page, IDS.R3, "A person wrote this.");
+  const reads = (await pileCalls(page, "get-request-answer")).length;
+  await page.getByRole("tab", { name: "Request pile" }).click();
+  await expect.poll(async () => (await pileCalls(page, "get-request-answer")).length).toBeGreaterThan(reads);
+  await expect(letterBox(page)).toHaveValue(/does not keep police body camera video/);
+  await expect(box.getByRole("button", { name: "Approve this answer" })).toBeEnabled();
+  await notApproved(page);
+  await box.getByRole("button", { name: "Keep the approved letter" }).click();
+  await expect(letterBox(page)).toHaveValue("A person wrote this.");
+  await expect(box.getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+});
+
+test("a wrong approved hash is never shown as approved, and Windows line ends are no difference", async ({ page }) => {
+  await boot(page);
+  await approveOther(page, IDS.R3, "Line one.\r\nLine two.");
+  await openRequest(page, IDS.R3);
+  await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+  await expect(letterBox(page)).toHaveValue("Line one.\nLine two.");
+  await openRequest(page, IDS.R2);
+  await approveOther(page, IDS.R3, "Line one.");
+  await setPile(page, `pile.db.answers["${IDS.R3}"].approved = "a".repeat(64);`);
+  await openRequest(page, IDS.R3);
+  await expect(letterBox(page)).toHaveValue("Line one.");
+  await notApproved(page);
+  await expect(answerBox(page).getByRole("button", { name: "Copy the letter" })).toHaveCount(0);
+});
+
+for (const [when, change] of [
+  ["before the close", 'pile.db.approveOther(ID, "Letter B of another clerk.");'],
+  ["between two steps of the close", 'pile.flags.otherAfterStep = "export";'],
+]) {
+  test(`someone else approved another letter ${when}: it needs its own reading press`, async ({ page }) => {
+    await boot(page);
+    await openRequest(page, IDS.R3);
+    const box = answerBox(page);
+    const close = box.getByRole("button", { name: "Mark answered and close" });
+    await box.getByRole("button", { name: "Approve this answer" }).click();
+    await expect(close).toBeEnabled();
+    await setPile(page, change.replace("ID", JSON.stringify(IDS.R3)));
+    await close.click();
+    await expect(letterBox(page)).toHaveValue("Letter B of another clerk.");
+    await expect(box.getByRole("alert")).toContainText("The text in the box is new.");
+    await expect(box.getByRole("alert")).toContainText("If you already sent a letter, you sent a different one.");
+    await expect(box).not.toContainText("Press the button again.");
+    await expect(close).toHaveCount(0);
+    await letterBox(page).focus();
+    await page.keyboard.press("Control+Enter");
+    expect(await pileCalls(page, "finish-records-request")).toHaveLength(1);
+    // Leaving and coming back does not count as reading.
+    await openRequest(page, IDS.R2);
+    await openRequest(page, IDS.R3);
+    await expect(letterBox(page)).toHaveValue("Letter B of another clerk.");
+    await expect(close).toHaveCount(0);
+    await box.getByRole("button", { name: "I read the new letter" }).click();
+    await close.click();
+    await expect(box).toContainText("This request is answered and closed.");
+    const finishes = await pileCalls(page, "finish-records-request");
+    expect(finishes).toHaveLength(2);
+    expect(finishes[1].approved_response_sha256).not.toBe(finishes[0].approved_response_sha256);
+  });
+}
+
+test("someone else closed the request with another letter: the screen does not call it yours", async ({ page }) => {
+  await boot(page);
+  await openRequest(page, IDS.R3);
+  const box = answerBox(page);
+  await box.getByRole("button", { name: "Approve this answer" }).click();
+  await approveOther(page, IDS.R3, "Letter B of another clerk.");
+  await setPile(page, `pile.db.answers["${IDS.R3}"].done = ["export", "fulfil", "close"]; pile.db.items.find((item) => item.id === "${IDS.R3}").status = "closed";`);
+  await box.getByRole("button", { name: "Mark answered and close" }).click();
+  await expect(letterBox(page)).toHaveValue("Letter B of another clerk.");
+  await expect(box.getByRole("alert")).toContainText("If you already sent a letter, you sent a different one.");
+});
+
+for (const place of ["#pile-search-input", "#pile-text-not_kept", "[data-pile-panel]"]) {
+  test(`Ctrl+Enter outside the Answer box does nothing, held or not: ${place}`, async ({ page }) => {
+    await boot(page, { answerPile: 3 });
+    await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(page.locator("#pile-text-not_kept")).toBeVisible();
+    if (place === "#pile-search-input") {
+      await page.locator("#pile-settings").getByRole("button", { name: "Back to the list" }).click();
+    }
+    await openAnswerPile(page);
+    await page.getByRole("button", { name: "Start with the first" }).click();
+    await expect(page.getByRole("button", { name: "Approve this answer" })).toBeEnabled();
+    await letterBox(page).scrollIntoViewIfNeeded();
+    await page.locator(place).evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+    await page.keyboard.down("Control");
+    for (let i = 0; i < 40; i += 1) {
+      await page.keyboard.down("Enter");
+      await page.waitForTimeout(20);
+    }
+    await page.keyboard.up("Enter");
+    await page.keyboard.up("Control");
+    expect(await pileCalls(page, "save-request-answer")).toHaveLength(0);
+    expect(await pileCalls(page, "finish-records-request")).toHaveLength(0);
+  });
+}
+
+test("a key that is still down after an approval does nothing, also when the browser does not say repeat", async ({ page }) => {
+  await boot(page);
+  await openRequest(page, IDS.R3);
+  await expect(answerBox(page).getByRole("button", { name: "Approve this answer" })).toBeEnabled();
+  await letterBox(page).focus();
+  const down = () =>
+    page.evaluate(() =>
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true })),
+    );
+  await down();
+  await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+  await down();
+  await page.waitForTimeout(100);
+  expect(await pileCalls(page, "finish-records-request")).toHaveLength(0);
+  await page.evaluate(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true })));
+  await down();
+  await expect(answerBox(page)).toContainText("This request is answered and closed.");
+  expect(await pileCalls(page, "finish-records-request")).toHaveLength(1);
+});
+
+test("typed text never disappears: no kind fits, or a new letter is approved", async ({ page }) => {
+  await boot(page);
+  await openRequest(page, IDS.R3);
+  await expect(letterBox(page)).toHaveValue(/Casey Muster/);
+  await letterBox(page).fill("My typed words.");
+  await setPile(page, `Object.assign(pile.db.items.find((item) => item.id === "${IDS.R3}"), { marks: [], status: "searching" });`);
+  const box = answerBox(page);
+  await box.getByRole("button", { name: "Approve this answer" }).click();
+  await box.getByRole("button", { name: "Reload the answer" }).click();
+  await expect(box.getByRole("button", { name: "Write my own answer" })).toBeVisible();
+  const earlier = page.getByLabel("Your earlier text (not saved)");
+  await expect(earlier).toHaveValue("My typed words.");
+  await expect(box.getByRole("button", { name: "Use my earlier text" })).toBeDisabled();
+  await openRequest(page, IDS.R2);
+  await openRequest(page, IDS.R3);
+  await expect(earlier).toHaveValue("My typed words.");
+
+  // An earlier text that is still on the screen stays after an approval.
+  await openRequest(page, IDS.R2);
+  await letterBox(page).fill("Words for Blake.");
+  await setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R2}").requester = "Blake Newname";`);
+  await box.getByRole("button", { name: "Save this acknowledgement" }).click();
+  await box.getByRole("button", { name: "Reload the answer" }).click();
+  await expect(earlier).toHaveValue("Words for Blake.");
+  await box.getByRole("button", { name: "Save this acknowledgement" }).click();
+  await expect(box).toContainText("The acknowledgement is saved in the local list of notices.");
+  await expect(earlier).toHaveValue("Words for Blake.");
+});
+
+for (const ending of ["good", "bad"]) {
+  test(`a late ${ending} answer after sign-out says nothing to the next person`, async ({ page }) => {
+    await boot(page);
+    await openRequest(page, IDS.R3);
+    await expect(answerBox(page).getByRole("button", { name: "Approve this answer" })).toBeEnabled();
+    await setPile(page, `pile.flags.delayNext["save-request-answer"] = [700]; pile.flags.conflictOnce["save-request-answer"] = ${ending === "bad"};`);
+    await answerBox(page).getByRole("button", { name: "Approve this answer" }).click();
+    await page.getByRole("button", { name: "Sign Out" }).evaluate((el) => (el as HTMLElement).click());
+    await expect(page.locator("[data-pile-panel]")).toHaveCount(0);
+    await openRecords(page);
+    await expect(page.locator('[data-pile-open-request="' + IDS.R3 + '"]')).toBeVisible();
+    await page.waitForTimeout(1000);
+    await expect(page.locator("[data-pile-view]")).not.toContainText("The answer for");
+    await expect(page.locator("[data-pile-live]")).not.toContainText("REQ-2027-0003");
+  });
+}
+
+test("the not-saved message about a request goes away when that request is saved", async ({ page }) => {
+  await boot(page);
+  await openRequest(page, IDS.R3);
+  const approve = answerBox(page).getByRole("button", { name: "Approve this answer" });
+  await expect(approve).toBeEnabled();
+  await setPile(page, 'pile.flags.delayNext["save-request-answer"] = [300]; pile.flags.conflictOnce["save-request-answer"] = true;');
+  await approve.click();
+  await openRequest(page, IDS.R2);
+  const panel = page.locator("[data-pile-panel]");
+  await expect(panel).toContainText("The answer for REQ-2027-0003 was not saved.");
+  await openRequest(page, IDS.R3);
+  await approve.click();
+  await expect(answerBox(page)).toContainText("Approved. Copy the letter");
+  await expect(panel).not.toContainText("was not saved");
+});
+
+test("the run says what is true for each request, and keeps the message before it", async ({ page }) => {
+  await boot(page, { answerPile: 4 });
+  await approveOther(page, memberId(2), APPROVED);
+  await openAnswerPile(page);
+  const live = page.locator("[data-pile-live]");
+  await page.getByRole("button", { name: "Start with the first" }).click();
+  await expect(live).toContainText("The letter for REQ-2027-1001 is ready. Read it, then approve it.");
+  await letterBox(page).fill("Half a letter.");
+  await page.getByRole("button", { name: "Skip" }).click();
+  await expect(live).toContainText("The letter for REQ-2027-1001 is not saved.");
+  await expect(live).toContainText("The letter for REQ-2027-1002 is already approved.");
+  await expect(live).not.toContainText("then approve it");
+  await page.getByRole("button", { name: "Skip" }).click();
+  await expect(live).toHaveText("The letter for REQ-2027-1003 is ready. Read it, then approve it.");
+  await page.getByRole("button", { name: "Approve this answer" }).click();
+  await page.getByRole("button", { name: "Mark answered and close" }).click();
+  await expect(live).toContainText("REQ-2027-1003 is answered and closed.");
+  await expect(live).toContainText("The letter for REQ-2027-1004 is ready.");
+});
+
+test("the run says when a request has no letter to approve", async ({ page }) => {
+  await boot(page, { answerPile: 2 });
+  await openAnswerPile(page);
+  await expect(page.getByRole("button", { name: "Start with the first" })).toBeEnabled();
+  await setPile(page, `Object.assign(pile.db.items.find((item) => item.id === "${memberId(1)}"), { marks: [], status: "searching" });`);
+  await page.getByRole("button", { name: "Start with the first" }).click();
+  const live = page.locator("[data-pile-live]");
+  await expect(live).toContainText("There is no letter to approve for REQ-2027-1001.");
+  await expect(live).not.toContainText("is ready");
+});
+
+test("the words of the request stand above the letter, long ones with Show all", async ({ page }) => {
+  await boot(page, { answerPile: 2 });
+  const long = Array.from({ length: 40 }, (_, n) => `Line ${n + 1} of the request.`).join("\n");
+  await setPile(page, `pile.db.details["${memberId(1)}"].full_text = ${JSON.stringify(long)};`);
+  const above = async () => {
+    const text = (await page.locator(".pile-fulltext").boundingBox())!;
+    const box = (await answerBox(page).boundingBox())!;
+    expect(text.y + text.height).toBeLessThanOrEqual(box.y);
+  };
+  await openRequest(page, IDS.R3);
+  await expect(letterBox(page)).toHaveValue(/Casey Muster/);
+  await above();
+  await expect(page.getByRole("button", { name: /^Show all/ })).toHaveCount(0);
+  await openAnswerPile(page);
+  await page.getByRole("button", { name: "Start with the first" }).click();
+  await expect(letterBox(page)).toHaveValue(/Member 1/);
+  await above();
+  const words = page.locator(".pile-fulltext");
+  await expect(words).toContainText("Line 1 of the request.");
+  await expect(words).not.toContainText("Line 40 of the request.");
+  const all = page.getByRole("button", { name: "Show all of the request" });
+  await expect(all).toHaveAttribute("aria-expanded", "false");
+  await all.click();
+  await expect(words).toContainText("Line 40 of the request.");
+  const less = page.getByRole("button", { name: "Show less of the request" });
+  await expect(less).toBeFocused();
+  await expect(less).toHaveAttribute("aria-expanded", "true");
+  await above();
+});
+
+test("a whole standard letter shows without scrolling inside its box", async ({ page }) => {
+  await boot(page);
+  const whole = (selector: string) =>
+    page.locator(selector).evaluate((el: HTMLTextAreaElement) => el.scrollHeight - el.clientHeight);
+  await openRequest(page, IDS.R3);
+  await expect(letterBox(page)).toHaveValue(/please answer this letter\.\n\nRecords office$/);
+  expect(await whole("#pile-answer-text")).toBeLessThanOrEqual(0);
+  await answerBox(page).getByRole("button", { name: "Approve this answer" }).click();
+  await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+  expect(await whole("#pile-answer-text")).toBeLessThanOrEqual(0);
 });
 
 test("answer screens: names, zoom to 200 percent, no side scroll, and pictures", async ({ browser, baseURL }) => {
