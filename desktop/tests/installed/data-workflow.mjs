@@ -38,16 +38,23 @@ export async function installedData({page, native, startPortal, publicOrigin}) {
   assert.deepEqual(Object.keys(rows[0]).sort(), ['contract_id', 'expiration_date', 'start_date', 'title', 'vendor_name']);
   await page.locator('[data-role="confirm-publish"]').check();
   await page.locator('[data-action="publish"]').click();
-  await waitForJob('retrying', 'publish');
+  const waiting = await waitForJob('retrying', 'publish');
+  const sameFile = {payload: {id: preview.id, expected_sha256: preview.sha256, confirm: true}};
+  const replay = await call('publish-data', sameFile);
+  assert.equal(replay.sequence, waiting.sequence, 'A file that still waits must keep its delivery sequence');
   await startPortal();
   const first = await waitForJob('delivered', 'publish');
-  const replay = await call('publish-data', {payload: {id: preview.id, expected_sha256: preview.sha256, confirm: true}});
-  assert.equal(replay.sequence, first.sequence, 'Retry must preserve the delivery sequence');
+  assert.equal(first.sequence, waiting.sequence, 'Retry must preserve the delivery sequence');
+  // A delivered file goes out again: a restored website may not have it any more.
+  const again = await call('publish-data', sameFile);
+  assert(again.sequence > first.sequence, 'A delivered file must be sent again');
+  const resent = await waitForJob('delivered', 'publish');
+  assert.equal(resent.sequence, again.sequence, 'The website must accept the same file again');
   const correctedId = await register('Corrected Fixture');
   const correction = await call('preview-data', {payload: {agreement_ids: [correctedId]}});
   await call('publish-data', {payload: {id: correction.id, expected_sha256: correction.sha256, confirm: true}});
   const corrected = await waitForJob('delivered', 'publish');
-  assert(corrected.sequence > first.sequence);
+  assert(corrected.sequence > resent.sequence);
   for (const file of files) {
     const response = await download(corrected, file);
     assert.equal(response.status, 200, file);
