@@ -3386,6 +3386,272 @@ test("hostile words stay plain text in every answer box", async ({ page }) => {
   await expect(page.locator("[data-pile-view] script, [data-pile-view] img")).toHaveCount(0);
 });
 
+/** Real answers of the Records service, made in its own test run with made-up data. Do not edit by hand. */
+const REAL_ANSWERS = {
+  "texts": {
+    "texts": [
+      {
+        "kind": "copies",
+        "body": "Dear {name},\nThis is the answer to your records request {number}, received {received}.\nWe release these copies:\n{copies}\nRecords office",
+        "built_in": true,
+        "version": 0
+      },
+      {
+        "kind": "not_kept",
+        "body": "Dear {name},\nThis is about your records request {number}, received {received}.\nThe town does not keep {records}.\n{keepers}\nIf you think this is wrong, or you want other records, please answer this letter.\nRecords office",
+        "built_in": true,
+        "version": 0
+      },
+      {
+        "kind": "question",
+        "body": "Dear {name},\nThis is about your records request {number}, received {received}.\nWe need to know more before we can search. Please tell us {missing}.\nRecords office",
+        "built_in": true,
+        "version": 0
+      },
+      {
+        "kind": "acknowledgement",
+        "body": "Dear {name},\nWe received your records request on {received}. Its number is {number}.\nWe plan to answer by {due}.\nRecords office",
+        "built_in": true,
+        "version": 0
+      }
+    ],
+    "fields": [
+      "name",
+      "number",
+      "received",
+      "due",
+      "records",
+      "keepers",
+      "missing",
+      "copies"
+    ]
+  },
+  "letter": {
+    "request_id": "a10c10b6-6e27-4057-bd14-9a124bd29af7",
+    "number": "REQ-0001",
+    "kind": "not_kept",
+    "kinds": [
+      {
+        "kind": "copies",
+        "can_use": false,
+        "why_not": "No document is attached to this request."
+      },
+      {
+        "kind": "not_kept",
+        "can_use": true,
+        "why_not": null
+      },
+      {
+        "kind": "question",
+        "can_use": false,
+        "why_not": "Nobody confirmed that this request is too vague."
+      },
+      {
+        "kind": "acknowledgement",
+        "can_use": true,
+        "why_not": null
+      }
+    ],
+    "why": "Your list says that the town does not keep police reports. Nobody has confirmed this yet.",
+    "text": "Dear Eve Marsh,\nThis is about your records request REQ-0001, received August 2, 2027.\nThe town does not keep police reports.\nThe county sheriff keeps them.\nIf you think this is wrong, or you want other records, please answer this letter.\nRecords office",
+    "source": "standard",
+    "copies": [],
+    "contact": "eve@example.org",
+    "saved_response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "approved_response_sha256": null,
+    "basis_sha256": "21f2d7ac63156297c3652b3e4e6b79a8c59964bf759168f67f132a7bc83117a4",
+    "confirms_mark": true,
+    "next_step": "approve"
+  },
+  "approved": {
+    "request_id": "a10c10b6-6e27-4057-bd14-9a124bd29af7",
+    "number": "REQ-0001",
+    "kind": "not_kept",
+    "kinds": [
+      {
+        "kind": "copies",
+        "can_use": false,
+        "why_not": "No document is attached to this request."
+      },
+      {
+        "kind": "not_kept",
+        "can_use": true,
+        "why_not": null
+      },
+      {
+        "kind": "question",
+        "can_use": false,
+        "why_not": "Nobody confirmed that this request is too vague."
+      },
+      {
+        "kind": "acknowledgement",
+        "can_use": false,
+        "why_not": "Work on this request already started, so it needs no acknowledgement."
+      }
+    ],
+    "why": "Synthetic Records Officer confirmed that the town does not keep police reports.",
+    "text": "Dear Eve Marsh,\nAbout REQ-0001: the town does not keep police reports.\nThe county sheriff keeps them.\nRecords office",
+    "source": "saved",
+    "copies": [],
+    "contact": "eve@example.org",
+    "saved_response_sha256": "e90672555ba40aa4c71c088816d0acdd157f48225193459eb9a61866c2fa7ef1",
+    "approved_response_sha256": "e90672555ba40aa4c71c088816d0acdd157f48225193459eb9a61866c2fa7ef1",
+    "basis_sha256": "f7422f63413c5f703adfd3f5970e4ad74ce9d3a68d22676ffd349ac22ecc69f4",
+    "confirms_mark": false,
+    "next_step": "export"
+  },
+  "pile": {
+    "answer": {
+      "kind": "not_kept",
+      "body": "Dear {name},\nAbout {number}: the town does not keep {records}.\n{keepers}\nRecords office",
+      "version": 1
+    },
+    "counts": {
+      "total": 2,
+      "new_members": 1,
+      "answered": 0,
+      "approved": 1,
+      "question_saved": 0,
+      "to_approve": 1,
+      "needs_look": 1
+    },
+    "members": [
+      {
+        "request_id": "5758a4b7-dee1-421a-adfc-19946430e35c",
+        "number": "REQ-0003",
+        "name": "Eve Marsh",
+        "state": "needs_look",
+        "why": "Not confirmed in this pile."
+      },
+      {
+        "request_id": "94f86c33-4ce5-46bd-9e1c-6acef1c56c87",
+        "number": "REQ-0002",
+        "name": "Ann Ordway",
+        "state": "to_approve",
+        "why": ""
+      },
+      {
+        "request_id": "a10c10b6-6e27-4057-bd14-9a124bd29af7",
+        "number": "REQ-0001",
+        "name": "Eve Marsh",
+        "state": "approved",
+        "why": ""
+      }
+    ],
+    "next_request_id": "94f86c33-4ce5-46bd-9e1c-6acef1c56c87"
+  },
+  "none": {
+    "request_id": "5758a4b7-dee1-421a-adfc-19946430e35c",
+    "number": "REQ-0003",
+    "kind": null,
+    "kinds": [
+      {
+        "kind": "copies",
+        "can_use": false,
+        "why_not": "No document is attached to this request."
+      },
+      {
+        "kind": "not_kept",
+        "can_use": false,
+        "why_not": "Townlight did not find a record from your list in this request."
+      },
+      {
+        "kind": "question",
+        "can_use": false,
+        "why_not": "Nobody confirmed that this request is too vague."
+      },
+      {
+        "kind": "acknowledgement",
+        "can_use": false,
+        "why_not": "Work on this request already started, so it needs no acknowledgement."
+      }
+    ],
+    "why": "Townlight has no standard answer for this request. Write your own answer.",
+    "text": "",
+    "source": "standard",
+    "copies": [],
+    "contact": "eve@example.org",
+    "saved_response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "approved_response_sha256": null,
+    "basis_sha256": null,
+    "confirms_mark": false,
+    "next_step": "approve"
+  }
+};
+
+test("the real answers of the service show the right letter, states and buttons", async ({ page }) => {
+  await boot(page, { answerPile: 2 });
+  // Hand the answers of the service to the screen as they are. Only the ids fit the list of this test.
+  await page.evaluate(
+    ({ real, ids }) => {
+      const w = window as any;
+      const core = w.__TAURI__?.core ?? w.__TAURI_INTERNALS__;
+      const before = core.invoke;
+      const first = real.letter.request_id;
+      const map: Record<string, string> = {
+        [real.none.request_id]: ids.R1,
+        [first]: ids.M1,
+        [real.pile.next_request_id]: ids.M2,
+      };
+      const fit = (value: any) =>
+        JSON.parse(Object.entries(map).reduce((text, [from, to]) => text.split(from).join(to), JSON.stringify(value)));
+      w.realCalls = [];
+      let saved = false;
+      core.invoke = async (command: string, args: any) => {
+        const req = args?.request;
+        const answers: Record<string, () => any> = {
+          "get-answer-texts": () => real.texts,
+          "list-pile-answers": () => real.pile,
+          "get-request-answer": () =>
+            req.id === ids.R1 ? real.none
+              : req.id === ids.M2 ? { ...real.none, request_id: ids.M2, text: "A draft of a person.", source: "saved" }
+                : saved ? real.approved : real.letter,
+          "save-request-answer": () => ((saved = true), real.approved),
+        };
+        const answer = command === "records_domain_request" && answers[req?.operation];
+        if (!answer) return before(command, args);
+        w.realCalls.push(req);
+        return fit(answer());
+      };
+    },
+    { real: REAL_ANSWERS, ids: { R1: IDS.R1, M1: memberId(1), M2: memberId(2) } },
+  );
+  const box = answerBox(page);
+  await openRequest(page, IDS.R1);
+  await expect(box).toContainText("Why: Townlight has no standard answer for this request. Write your own answer.");
+  await expect(box.getByRole("button", { name: "Write my own answer" })).toBeVisible();
+  await expect(box.locator('[data-answer-action="save"]')).toHaveCount(0);
+
+  await openAnswerPile(page);
+  const pile = page.locator("[data-pile-wording]");
+  await expect(pile).toContainText("0 of 2 answered. 1 needs a look.");
+  await expect(pile.getByRole("listitem").filter({ hasText: "REQ-0003" })).toContainText("Needs a look");
+  await expect(pile.getByRole("listitem").filter({ hasText: "REQ-0003" })).toContainText("Not confirmed in this pile.");
+  await expect(pile.getByRole("listitem").filter({ hasText: "REQ-0002" })).toContainText("To approve");
+  await expect(pile.getByRole("listitem").filter({ hasText: "REQ-0001" })).toContainText("Approved");
+  await expect(pile.getByLabel("Text with fields")).toHaveValue(REAL_ANSWERS.pile.answer.body);
+  // The list says "To approve", but the full check finds no letter that fits.
+  await pile.getByRole("button", { name: "Start with the first" }).click();
+  await expect(letterBox(page)).toHaveValue("A draft of a person.");
+  await expect(letterBox(page)).toHaveJSProperty("readOnly", true);
+  await expect(box.locator('[data-answer-action="save"]')).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Skip" })).toBeEnabled();
+
+  await openRequest(page, memberId(1));
+  await expect(letterBox(page)).toHaveValue(REAL_ANSWERS.letter.text);
+  await expect(box).toContainText("This also confirms the mark: We do not keep this.");
+  await box.getByRole("button", { name: "Approve this answer" }).click();
+  await expect(box.getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+  await expect(letterBox(page)).toHaveValue(REAL_ANSWERS.approved.text);
+  const calls = await page.evaluate(() => (window as any).realCalls);
+  expect(calls.at(-1)).toMatchObject({
+    operation: "save-request-answer",
+    kind: "not_kept",
+    expected_response_sha256: REAL_ANSWERS.letter.saved_response_sha256,
+    basis_sha256: REAL_ANSWERS.letter.basis_sha256,
+  });
+});
+
 test("answer screens: names, zoom to 200 percent, no side scroll, and pictures", async ({ browser, baseURL }) => {
   test.setTimeout(180_000);
   // 200 percent of a 1400 by 1000 window is a page of 700 by 500.
