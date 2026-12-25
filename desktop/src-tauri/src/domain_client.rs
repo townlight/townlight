@@ -1372,6 +1372,49 @@ pub enum RecordsRequest {
         id: Uuid,
         approved_response_sha256: String,
     },
+    /// The copies of one request, and who may have each one.
+    GetRequestCopies {
+        id: Uuid,
+    },
+    /// One answer of a person for one copy: who may have it.
+    SaveCopyAudience {
+        id: Uuid,
+        copy_id: Uuid,
+        audience: CopyAudience,
+        reason: String,
+        /// The person ticked that the copy is not about a private person.
+        checked: bool,
+        version: u64,
+    },
+    /// Copies of earlier answers that fit this request. It changes nothing.
+    GetReleasedBefore {
+        id: Uuid,
+    },
+    /// Attaches one copy of an earlier answer. It approves and closes nothing.
+    AttachReleasedCopy {
+        id: Uuid,
+        copy_id: Uuid,
+        #[serde(deserialize_with = "sha256_text")]
+        sha256: String,
+        version: u64,
+        reason: String,
+    },
+    /// Writes one released copy to a new file on this computer.
+    SaveReleaseCopy {
+        copy_id: Uuid,
+        file_name: String,
+        #[serde(deserialize_with = "sha256_text")]
+        sha256: String,
+        size_bytes: u64,
+    },
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CopyAudience {
+    Anyone,
+    RequesterOnly,
+    Withdrawn,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -1605,9 +1648,10 @@ impl RecordsRequest {
                 format!("/desktop/v1/requests/{request_id}/meetings-sources"),
                 Some(serde_json::json!({"source_id":source_id,"expected_sha256":expected_sha256})),
             ),
-            Self::Export { .. } | Self::Suggest { .. } | Self::FinishRecordsRequest { .. } => {
-                return Err(DomainError::transport(false))
-            }
+            Self::Export { .. }
+            | Self::Suggest { .. }
+            | Self::FinishRecordsRequest { .. }
+            | Self::SaveReleaseCopy { .. } => return Err(DomainError::transport(false)),
             Self::State {} => (Method::GET, "/desktop/v1/records-state".into(), None),
             Self::MarkNotification { notification_id } => (
                 Method::POST,
@@ -1787,6 +1831,7 @@ impl RecordsRequest {
                         | "too_vague"
                         | "not_kept"
                         | "repeats"
+                        | "answered"
                 ) {
                     return Err(DomainError::new(
                         "invalid-input",
@@ -1945,6 +1990,48 @@ impl RecordsRequest {
                     limit.min(50)
                 ),
                 None,
+            ),
+            Self::GetRequestCopies { id } => (
+                Method::GET,
+                format!("/desktop/v1/request-pile/requests/{id}/copies"),
+                None,
+            ),
+            Self::SaveCopyAudience {
+                id,
+                copy_id,
+                audience,
+                reason,
+                checked,
+                version,
+            } => (
+                Method::PUT,
+                format!("/desktop/v1/request-pile/requests/{id}/copies/{copy_id}/reuse"),
+                Some(serde_json::json!({
+                    "audience": audience,
+                    "reason": reason,
+                    "checked": checked,
+                    "version": version,
+                })),
+            ),
+            Self::GetReleasedBefore { id } => (
+                Method::GET,
+                format!("/desktop/v1/request-pile/requests/{id}/released-before"),
+                None,
+            ),
+            Self::AttachReleasedCopy {
+                id,
+                copy_id,
+                sha256,
+                version,
+                reason,
+            } => (
+                Method::POST,
+                format!("/desktop/v1/request-pile/requests/{id}/released-before/{copy_id}"),
+                Some(serde_json::json!({
+                    "sha256": sha256,
+                    "version": version,
+                    "reason": reason,
+                })),
             ),
         })
     }
@@ -2231,6 +2318,7 @@ pub async fn execute(request: RecordsRequest, proof: String) -> Result<Value, Do
             RecordsRequest::Suggest { .. }
                 | RecordsRequest::Export { .. }
                 | RecordsRequest::FinishRecordsRequest { .. }
+                | RecordsRequest::SaveReleaseCopy { .. }
         )
     {
         return Err(DomainError::new(
@@ -2269,12 +2357,101 @@ pub async fn execute(request: RecordsRequest, proof: String) -> Result<Value, Do
             id,
             approved_response_sha256,
         } => return finish_request(id, &approved_response_sha256, &proof).await,
+        RecordsRequest::SaveReleaseCopy {
+            copy_id,
+            file_name,
+            sha256,
+            size_bytes,
+        } => return save_release_copy(copy_id, &file_name, &sha256, size_bytes, &proof).await,
         other => other,
     };
     let (method, path, body) = tauri::async_runtime::spawn_blocking(move || request.wire())
         .await
         .map_err(|_| DomainError::transport(false))??;
     send(method, path, body, &proof).await
+}
+
+/// How long the service may take to read a whole released file.
+const RELEASE_COPY_TIMEOUT: u64 = 300;
+
+/// Reads one released copy as a stream and writes a new file in the exports folder. The bytes must
+/// be the copy that the screen showed. It never gives the original and never replaces a file.
+async fn save_release_copy(
+    copy_id: Uuid,
+    file_name: &str,
+    expected_hash: &str,
+    expected_size: u64,
+    proof: &str,
+) -> Result<Value, DomainError> {
+    let failed = |why: String| {
+        DomainError::new(
+            "file-not-saved",
+            format!("The copy was not saved. {why}"),
+            false,
+        )
+    };
+    let changed = || failed("The file is not the copy on the screen. Reload the request.".into());
+    let client = Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
+        .connect_timeout(Duration::from_secs(3))
+        .timeout(Duration::from_secs(RELEASE_COPY_TIMEOUT))
+        .build()
+        .map_err(|_| DomainError::transport(false))?;
+    let mut response = client
+        .get(format!(
+            "{}/desktop/v1/request-pile/copies/{copy_id}/file",
+            domain_origin()
+        ))
+        .header("X-Townlight-Session", proof)
+        .send()
+        .await
+        .map_err(|_| DomainError::transport(false))?;
+    if !response.status().is_success() {
+        let mut error = status_error(response.status(), false);
+        if matches!(response.status().as_u16(), 400 | 404 | 409 | 422) {
+            let mut body = Vec::new();
+            while let Ok(Some(chunk)) = response.chunk().await {
+                body.extend_from_slice(&chunk);
+                if body.len() > DEPARTMENT_STORE_ERROR_LIMIT {
+                    break;
+                }
+            }
+            if let Some(detail) = safe_service_detail(&body) {
+                error.message = detail;
+            }
+        }
+        return Err(error);
+    }
+    let header_hash = response
+        .headers()
+        .get("X-Content-SHA256")
+        .and_then(|value| value.to_str().ok());
+    if header_hash != Some(expected_hash) || response.content_length() != Some(expected_size) {
+        return Err(changed());
+    }
+    let mut file = crate::domain_files::NewExport::start().map_err(failed)?;
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| DomainError::transport(false))?
+    {
+        file.write(&chunk).map_err(failed)?;
+        if file.size() > expected_size {
+            return Err(changed());
+        }
+    }
+    if file.size() != expected_size || file.sha256() != expected_hash {
+        return Err(changed());
+    }
+    let path = file.finish(file_name).map_err(failed)?;
+    Ok(serde_json::json!({
+        "path": path.to_string_lossy(),
+        "file_name": path.file_name().map(|name| name.to_string_lossy()),
+        "size_bytes": expected_size,
+        "sha256": expected_hash,
+    }))
 }
 
 pub async fn download_records_attachment(
@@ -2396,7 +2573,11 @@ fn request_timeout_for(path: &str) -> u64 {
         300
     } else if path.starts_with("/desktop/v1/request-pile/imports/mailbox") {
         900
-    } else if path.starts_with("/desktop/v1/request-pile/imports") {
+    } else if path.starts_with("/desktop/v1/request-pile/imports")
+        // The service reads the whole released file before it attaches it.
+        || (path.starts_with("/desktop/v1/request-pile/requests/")
+            && path.contains("/released-before/"))
+    {
         300
     } else {
         60
@@ -3008,6 +3189,36 @@ mod tests {
                 format!("/desktop/v1/request-pile/piles/{id}/answers?offset=50&limit=50"),
                 None,
             ),
+            (
+                serde_json::json!({"operation": "list-pile-requests", "view": "answered"}),
+                Method::GET,
+                "/desktop/v1/request-pile/requests?view=answered&offset=0&limit=50".into(),
+                None,
+            ),
+            (
+                serde_json::json!({"operation": "get-request-copies", "id": id}),
+                Method::GET,
+                format!("/desktop/v1/request-pile/requests/{id}/copies"),
+                None,
+            ),
+            (
+                serde_json::json!({"operation": "save-copy-audience", "id": id, "copy_id": row, "audience": "requester_only", "reason": "", "checked": false, "version": 0}),
+                Method::PUT,
+                format!("/desktop/v1/request-pile/requests/{id}/copies/{row}/reuse"),
+                Some(serde_json::json!({"audience": "requester_only", "reason": "", "checked": false, "version": 0})),
+            ),
+            (
+                serde_json::json!({"operation": "get-released-before", "id": id}),
+                Method::GET,
+                format!("/desktop/v1/request-pile/requests/{id}/released-before"),
+                None,
+            ),
+            (
+                serde_json::json!({"operation": "attach-released-copy", "id": id, "copy_id": row, "sha256": "a".repeat(64), "version": 2, "reason": "My own reason"}),
+                Method::POST,
+                format!("/desktop/v1/request-pile/requests/{id}/released-before/{row}"),
+                Some(serde_json::json!({"sha256": "a".repeat(64), "version": 2, "reason": "My own reason"})),
+            ),
         ];
         for (value, method, path, body) in cases {
             let request: RecordsRequest = serde_json::from_value(value.clone())
@@ -3070,6 +3281,34 @@ mod tests {
             "The received date is a guess, and nobody has checked it. Confirm or correct the received date first.",
             "The due date was counted from a guessed received date. Check the received date, or set the due date yourself.",
             "A file of this request has no text that Townlight can read. Open the file, read it, and press: I read the file.",
+            // And every sentence about released copies.
+            "This copy was not found.",
+            "Someone else changed this choice. Reload and try again.",
+            "Write why this copy must not be offered any more.",
+            "Check first that this copy is not about a private person.",
+            "The reason is longer than 2,000 characters. Make it shorter.",
+            "The reason has a character that Townlight cannot save.",
+            "This copy is no longer offered to others. Reload the page.",
+            "This released file is missing or was changed. Townlight did not attach it.",
+            "This copy is already attached to this request.",
+            "This request changed. Reload and read it again.",
+            "Write your own reason for the blacked-out parts.",
+            "This released file is missing or was changed. Townlight did not save it.",
+            "A copy in this answer is no longer offered to others. Attach another copy or start a new request.",
+            "This request may be about the person who asked. Townlight offers no copies of earlier answers for it.",
+            "This request has the mark: too vague. Townlight offers no copies of earlier answers for it.",
+            "This request has no text that Townlight can read.",
+            "Answer this request first. After that you can say who may have this copy.",
+            "This copy was released before, for an earlier request. Who may have it is answered there.",
+            "This answer came from an older Townlight file. Its copies cannot be offered to others.",
+            "The document of this copy belongs to one department. Townlight does not offer it to others.",
+            "This is a note about a file, not the file itself. Townlight does not offer it to others.",
+            "A newer copy took the place of this copy.",
+            "This copy is saved as blacked out, but it is the same file as the original. Townlight does not offer it to others.",
+            "Townlight finds no valid approval for this answer. Its copies cannot be offered to others.",
+            "This copy is not in the release package of this answer. Townlight does not offer it to others.",
+            "The source of this document changed or is not public any more. Townlight does not offer it to others.",
+            "For another answer with the same file, a person said that it must not be offered.",
         ] {
             let body = serde_json::json!({ "detail": sentence }).to_string();
             assert_eq!(
@@ -3125,6 +3364,14 @@ mod tests {
             serde_json::json!({"operation": "save-pile-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "acknowledgement", "body": "x", "version": 0, "pile_version": 1}),
             serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "ids": [], "kind": "not_kept", "text": "x", "expected_response_sha256": "a".repeat(64), "basis_sha256": "b", "words_sha256": "c".repeat(64)}),
             serde_json::json!({"operation": "finish-records-request", "id": "11111111-1111-4111-8111-111111111111"}),
+            serde_json::json!({"operation": "save-copy-audience", "id": "11111111-1111-4111-8111-111111111111", "copy_id": "22222222-2222-4222-8222-222222222222", "audience": "everyone", "reason": "", "checked": true, "version": 0}),
+            serde_json::json!({"operation": "save-copy-audience", "id": "11111111-1111-4111-8111-111111111111", "copy_id": "22222222-2222-4222-8222-222222222222", "audience": "anyone", "reason": "", "version": 0}),
+            serde_json::json!({"operation": "save-copy-audience", "id": "11111111-1111-4111-8111-111111111111", "copy_id": ["22222222-2222-4222-8222-222222222222"], "audience": "anyone", "reason": "", "checked": true, "version": 0}),
+            serde_json::json!({"operation": "attach-released-copy", "id": "11111111-1111-4111-8111-111111111111", "copy_id": "../file", "sha256": "a".repeat(64), "version": 1, "reason": ""}),
+            serde_json::json!({"operation": "attach-released-copy", "id": "11111111-1111-4111-8111-111111111111", "copy_id": "22222222-2222-4222-8222-222222222222", "sha256": "", "version": 1, "reason": ""}),
+            serde_json::json!({"operation": "save-release-copy", "copy_id": "../original", "file_name": "a.txt", "sha256": "a".repeat(64), "size_bytes": 1}),
+            serde_json::json!({"operation": "save-release-copy", "copy_id": "22222222-2222-4222-8222-222222222222", "file_name": "a.txt", "sha256": "A".repeat(64), "size_bytes": 1}),
+            serde_json::json!({"operation": "save-release-copy", "copy_id": "22222222-2222-4222-8222-222222222222", "file_name": "a.txt", "sha256": "a".repeat(64), "size_bytes": 1, "target": "C:/x"}),
         ] {
             let parsed = serde_json::from_value::<RecordsRequest>(bad.clone());
             if let Ok(request) = parsed {
@@ -3148,6 +3395,177 @@ mod tests {
             request_timeout_for("/desktop/v1/request-pile/imports/mailbox")
                 > request_timeout_for("/desktop/v1/request-pile/imports")
         );
+        let request = "/desktop/v1/request-pile/requests/11111111-1111-4111-8111-111111111111";
+        assert_eq!(
+            request_timeout_for(&format!("{request}/released-before")),
+            60
+        );
+        assert_eq!(
+            request_timeout_for(&format!(
+                "{request}/released-before/22222222-2222-4222-8222-222222222222"
+            )),
+            300
+        );
+    }
+
+    /// Runs `save-release-copy` against a made-up service that gives each answer once.
+    /// It gives the results, the first lines of the calls, and the files of the exports folder.
+    fn save_copies(
+        answers: Vec<String>,
+        file_name: &str,
+        hash: &str,
+    ) -> (
+        Vec<Result<Value, DomainError>>,
+        Vec<String>,
+        Vec<(String, String)>,
+    ) {
+        use std::io::{BufRead, BufReader};
+        let _lock = crate::first_run::test_env_lock()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let root = std::env::temp_dir().join(format!("townlight-copy-test-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(root.join("config")).unwrap();
+        std::fs::write(
+            root.join("config").join("locations.json"),
+            serde_json::json!({"install_root": root, "data_root": root, "backup_root": root})
+                .to_string(),
+        )
+        .unwrap();
+        let before = std::env::var_os("TOWNLIGHT_DESKTOP_STATE_DIR");
+        std::env::set_var("TOWNLIGHT_DESKTOP_STATE_DIR", &root);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        FAKE_ORIGIN.set(Some(format!("http://{}", listener.local_addr().unwrap())));
+        let count = answers.len();
+        let service = std::thread::spawn(move || {
+            let mut calls = Vec::new();
+            for answer in answers {
+                let (stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream);
+                let mut lines = Vec::new();
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                    lines.push(line.trim().to_string());
+                }
+                calls.push(lines[0].clone());
+                assert!(lines.iter().any(|line| line
+                    .to_ascii_lowercase()
+                    .starts_with("x-townlight-session: proof")));
+                reader.get_mut().write_all(answer.as_bytes()).unwrap();
+            }
+            calls
+        });
+        let mut results = Vec::new();
+        for _ in 0..count {
+            let request: RecordsRequest = serde_json::from_value(serde_json::json!({
+                "operation": "save-release-copy",
+                "copy_id": "22222222-2222-4222-8222-222222222222",
+                "file_name": file_name,
+                "sha256": hash,
+                "size_bytes": 12
+            }))
+            .unwrap();
+            results.push(tauri::async_runtime::block_on(execute(
+                request,
+                "proof".into(),
+            )));
+        }
+        FAKE_ORIGIN.set(None);
+        match before {
+            Some(value) => std::env::set_var("TOWNLIGHT_DESKTOP_STATE_DIR", value),
+            None => std::env::remove_var("TOWNLIGHT_DESKTOP_STATE_DIR"),
+        }
+        let mut files: Vec<(String, String)> = std::fs::read_dir(root.join("exports/records"))
+            .map(|entries| {
+                entries
+                    .map(|entry| entry.unwrap())
+                    .map(|entry| {
+                        (
+                            entry.file_name().to_string_lossy().into_owned(),
+                            std::fs::read_to_string(entry.path()).unwrap(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        files.sort();
+        let _ = std::fs::remove_dir_all(&root);
+        (results, service.join().unwrap(), files)
+    }
+
+    fn copy_answer(body: &str, hash: &str) -> String {
+        format!(
+            "HTTP/1.1 200 OK\r\ncontent-type: application/octet-stream\r\nx-content-sha256: {hash}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    fn hash_of(text: &str) -> String {
+        use sha2::{Digest, Sha256};
+        format!("{:x}", Sha256::digest(text))
+    }
+
+    #[test]
+    fn a_released_copy_is_saved_as_a_new_file_and_replaces_nothing() {
+        let hash = hash_of("Made-up copy");
+        let good = copy_answer("Made-up copy", &hash);
+        let (results, calls, files) =
+            save_copies(vec![good.clone(), good], "..\\C:road plan.txt", &hash);
+        let route =
+            "GET /desktop/v1/request-pile/copies/22222222-2222-4222-8222-222222222222/file HTTP/1.1";
+        assert_eq!(calls, [route, route]);
+        let names: Vec<String> = results
+            .into_iter()
+            .map(|result| result.unwrap()["file_name"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(names, ["C_road plan.txt", "C_road plan (2).txt"]);
+        // No part file stays, and the first file is still whole.
+        let made_up = || "Made-up copy".to_string();
+        assert_eq!(
+            files,
+            [
+                ("C_road plan (2).txt".to_string(), made_up()),
+                ("C_road plan.txt".to_string(), made_up())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_wrong_or_stopped_copy_leaves_no_file() {
+        let hash = hash_of("Made-up copy");
+        let refused = serde_json::json!({"detail": "This copy was not found."}).to_string();
+        let (results, _, files) = save_copies(
+            vec![
+                // Other bytes under the right header.
+                copy_answer("Made-up c0py", &hash),
+                // The header names another file.
+                copy_answer("Made-up copy", &hash_of("original")),
+                // Another size.
+                copy_answer("Made-up copy and more", &hash),
+                format!(
+                    "HTTP/1.1 404 Not Found\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{refused}",
+                    refused.len()
+                ),
+                // The connection stops in the middle.
+                copy_answer("Made-up copy", &hash).replace("Made-up copy", "Made"),
+            ],
+            "plan.txt",
+            &hash,
+        );
+        let errors: Vec<DomainError> = results.into_iter().map(|r| r.unwrap_err()).collect();
+        for error in &errors[..3] {
+            assert_eq!(
+                error.message,
+                "The copy was not saved. The file is not the copy on the screen. Reload the request."
+            );
+        }
+        assert_eq!(errors[3].code, "not-found");
+        assert_eq!(errors[3].message, "This copy was not found.");
+        assert_eq!(errors[4].code, "service-unavailable");
+        assert!(files.is_empty(), "{files:?}");
     }
 
     #[test]
