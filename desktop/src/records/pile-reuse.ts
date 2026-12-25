@@ -1,6 +1,20 @@
 /** The boxes about released copies: "These copies were released before" on an open request, and
  *  "Released copies" on an answered one. A person decides for one copy at a time. */
-import { copyNotice, copyTitle, isOpenQuestion, isRedacted, QUESTION, REASON_LIMIT, renderReuse, reuseId } from "./pile-reuse-render.ts";
+import {
+  canAttach,
+  copyNotice,
+  copyTitle,
+  isOffered,
+  isOpenQuestion,
+  isRedacted,
+  oneLine,
+  outgoing,
+  QUESTION,
+  REASON_LIMIT,
+  renderReuse,
+  reuseId,
+  TITLE_LIMIT,
+} from "./pile-reuse-render.ts";
 
 type ErrorInfo = { kind: string; message: string; again?: boolean };
 
@@ -62,7 +76,7 @@ export function createReuseDesk(host: ReuseHost) {
       notices: {},
       /** Copies whose question waits: "Decide later". */
       later: new Set<string>(),
-      /** The open form of a copy: "choose" or "stop". */
+      /** The open form of a copy: "choose", "stop" or "title". */
       forms: {},
       /** "I checked: this copy is not about ..." Never ticked in advance. */
       checked: new Set<string>(),
@@ -78,7 +92,8 @@ export function createReuseDesk(host: ReuseHost) {
       if (entry.id !== view.id || !entry.text) return false;
       if (answered) return !(entry.what === "stop-reason" && view.forms[entry.copyId] === "stop" && findCopy(entry.copyId));
       const offer = findCopy(entry.copyId);
-      return !(entry.what === "reason" && offer && isRedacted(offer) && !offer.attached);
+      if (!offer || offer.attached) return true;
+      return entry.what === "title" ? !(offer.needs_title || view.forms[entry.copyId] === "title") : !(entry.what === "reason" && isRedacted(offer));
     });
   }
 
@@ -273,10 +288,13 @@ export function createReuseDesk(host: ReuseHost) {
       own.copies = own.copies.map((item: any) => (item.copy_id === id ? saved : item));
       own.checked.delete(id);
       delete own.forms[id];
-      own.notices[id] = { kind: "success", message: SAID[audience] };
+      // "Anyone" can be saved while Townlight still does not offer the copy. The service says why.
+      const held = audience === "anyone" && !isOffered(saved);
+      const said = held ? `Saved, but Townlight does not offer this copy yet. ${saved.why_not || saved.waiting || ""}`.trim() : SAID[audience];
+      own.notices[id] = { kind: held ? "warn" : "success", message: said };
       const [next] = questions();
       moveOn(
-        next ? `${SAID[audience]} Next copy: ${copyTitle(next)}. ${QUESTION}` : SAID[audience],
+        next ? `${said} Next copy: ${copyTitle(next)}. ${QUESTION}` : said,
         next ? headingOf(next.copy_id) : host.running() ? '[data-answer-action="skip"]' : headingOf(id),
       );
       // One "no" also counts for the same file in another copy.
@@ -300,11 +318,17 @@ export function createReuseDesk(host: ReuseHost) {
     const id = offer.copy_id;
     if (own.busy || attaching.has(own.id) || offer.attached) return;
     const redacted = isRedacted(offer);
-    if (!redacted && !offer.new_basis) return;
+    if (!canAttach(offer, textOf)) return;
     const reason = redacted ? textOf("reason", id) : "";
     const wrong = redacted ? reasonProblem(reason, "Write your own reason for the blacked-out parts.") : "";
     if (wrong) {
       refuse(offer, wrong, "reason");
+      return;
+    }
+    const typedTitle = textOf("title", id);
+    const newTitle = oneLine(typedTitle);
+    if (Array.from(newTitle).length > TITLE_LIMIT) {
+      refuse(offer, "The title is longer than 300 characters. Make it shorter.", "title");
       return;
     }
     if (!host.lock(own.id)) {
@@ -313,7 +337,7 @@ export function createReuseDesk(host: ReuseHost) {
     }
     const session = host.session();
     const request = { id: own.id, number: host.numberOf(own.id) };
-    const title = copyTitle(offer);
+    const title = newTitle || copyTitle(offer);
     attaching.set(own.id, id);
     delete own.notices[id];
     host.draw();
@@ -324,12 +348,15 @@ export function createReuseDesk(host: ReuseHost) {
         sha256: offer.sha256,
         version: Number(offer.version) || 0,
         reason,
+        title: newTitle,
       });
       if (host.session() !== session) return;
       attaching.delete(own.id);
       if (answer?.attached !== true || answer.sha256 !== offer.sha256) throw { outcome_unknown: true };
-      const place = textKey("reason", own.id, id);
-      if (texts.get(place)?.text === reason) texts.delete(place);
+      for (const [what, text] of [["reason", reason], ["title", typedTitle]]) {
+        const place = textKey(what, own.id, id);
+        if (texts.get(place)?.text === text) texts.delete(place);
+      }
       const said = `“${title}” is attached. Nothing is approved or sent. Read the answer, then approve it.`;
       if (view?.id !== own.id) {
         host.tellAway(request, "success", `“${title}” is attached to ${request.number}.`);
@@ -453,6 +480,17 @@ export function createReuseDesk(host: ReuseHost) {
         view.history[id] = !view.history[id];
         host.draw();
         break;
+      case "title-field": {
+        const opens = view.forms[id] !== "title";
+        if (opens) view.forms[id] = "title";
+        else {
+          delete view.forms[id];
+          texts.delete(textKey("title", view.id, id));
+        }
+        host.draw();
+        q(escapeId(reuseId(opens ? "title" : "title-field", id)))?.focus();
+        break;
+      }
       case "anyone":
       case "requester_only":
       case "withdrawn":
@@ -503,8 +541,14 @@ export function createReuseDesk(host: ReuseHost) {
       texts.delete(key);
     }
     // Change only the button. A new drawing would disturb a person who types.
-    const main = q(escapeId(reuseId(what === "reason" ? "attach" : "withdrawn", copyId)));
-    main?.toggleAttribute("disabled", !field.value.trim() || Boolean(view.busy) || attaching.has(view.id));
+    const stops = what === "stop-reason";
+    const good = stops ? Boolean(field.value.trim()) : Boolean(copy) && canAttach(copy, textOf);
+    q(escapeId(reuseId(stops ? "withdrawn" : "attach", copyId)))?.toggleAttribute(
+      "disabled",
+      !good || Boolean(view.busy) || attaching.has(view.id),
+    );
+    const out = what === "title" && copy ? q(escapeId(reuseId("out", copyId))) : null;
+    if (out) out.textContent = outgoing(copy, field.value);
     return true;
   }
 
@@ -521,7 +565,7 @@ export function createReuseDesk(host: ReuseHost) {
   /** The number of the request can come after the typing. */
   const named = (entry: any): any => {
     if (entry.id === view?.id) entry.number = host.numberOf(entry.id);
-    return { ...entry, label: `your reason for “${entry.title}” in ${entry.number}` };
+    return { ...entry, label: `your ${entry.what === "title" ? "title" : "reason"} for “${entry.title}” in ${entry.number}` };
   };
 
   return {

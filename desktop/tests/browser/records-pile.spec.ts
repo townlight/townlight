@@ -814,6 +814,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
       (db as any).copies = {};
       (db as any).offers = {};
       const NOT_YET = "Answer this request first. After that you can say who may have this copy.";
+      const OTHER_TITLE = "This title may also name the earlier request or the person who asked. Write another title.";
       const ownCopies = (id: string) => {
         const item = db.items.find((entry: any) => entry.id === id);
         const answered = ["done", "close"].includes(nextStep(item));
@@ -832,6 +833,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
           throw { code: "invalid-input", message: "Check first that this copy is not about a private person." };
         Object.assign(copy, {
           audience: req.audience, reason: req.reason, decided_by: "Dana Lee", decided_on: today,
+          ...(req.audience === "anyone" && copy.held_after ? { waiting: copy.held_after } : {}),
           version: copy.version + 1, needs_check: Boolean(copy.warning) || req.audience === "withdrawn",
         });
         return clone(copy);
@@ -843,12 +845,14 @@ async function installMock(page: Page, options: BootOptions = {}) {
         if (offer.attached) throw { code: "conflict", message: "This copy is already attached to this request." };
         if (offer.status === "redacted copy" && !req.reason.trim())
           throw { code: "invalid-input", message: "Write your own reason for the blacked-out parts." };
+        const title = req.title || offer.title;
+        if (offer.needs_title && title.includes(offer.title)) throw { code: "invalid-input", message: req.title ? OTHER_TITLE : offer.title_note };
         offer.attached = true;
         const saved = answerOf(req.id);
-        saved.copies.push({ id: `new-${offer.copy_id}`, title: offer.title, file_name: offer.file_name, status: offer.status, sha256: offer.sha256 });
+        saved.copies.push({ id: `new-${offer.copy_id}`, title, file_name: offer.new_file_name, status: offer.status, sha256: offer.sha256 });
         Object.assign(saved, { approved: null, done: [] });
         (db.copies[req.id] ||= []).push({
-          ...offer, copy_id: `new-${offer.copy_id}`, audience: null, reason: "", decided_by: "", decided_on: null, version: 0, warning: "",
+          ...offer, copy_id: `new-${offer.copy_id}`, title, file_name: offer.new_file_name, audience: null, reason: "", decided_by: "", decided_on: null, version: 0, warning: "",
           needs_check: false, can_offer: false, reused: true, stopped: false, first_number: offer.number, given_to_answers: 0,
           why_not: "This copy was released before, for an earlier request. Who may have it is answered there.",
         });
@@ -5633,7 +5637,8 @@ const offerOf = (change: any = {}) => ({
   copy_id: COPY, title: "Trail plan 2026", file_name: "trail-plan.pdf", size_bytes: 1536, sha256: HASH, status: "release-ready copy",
   number: "REQ-2027-0900", released_on: "2027-08-02", released_by: "Robin Clerk", why: "Same records: trail schedules. Same period: 2026.",
   decisions: [{ decision: "release", basis: "Open record", person: "Robin Clerk", on: "2027-08-02" }],
-  decisions_note: "", new_basis: "Same copy as released before", version: 1, attached: false, ...change,
+  decisions_note: "", new_basis: "Same copy as released before", version: 1, attached: false,
+  needs_title: false, title_note: "", new_file_name: change.file_name ?? "trail-plan.pdf", ...change,
 });
 const redactedOffer = (change: any = {}) =>
   offerOf({
@@ -5643,7 +5648,7 @@ const redactedOffer = (change: any = {}) =>
 const copyOf = (change: any = {}) => ({
   copy_id: COPY, title: "Trail plan 2026", file_name: "trail-plan.pdf", size_bytes: 1536, sha256: HASH, status: "release-ready copy",
   audience: null, reason: "", decided_by: "", decided_on: null, version: 0, warning: "", needs_check: false, can_offer: true,
-  why_not: null, reused: false, stopped: false, first_number: "", given_to_answers: 0, ...change,
+  why_not: null, waiting: "", reused: false, stopped: false, first_number: "", given_to_answers: 0, ...change,
 });
 const WARNING = "This request may be about the person who asked.";
 const TICK = "I checked: this copy is not about the requester or another private person.";
@@ -5676,11 +5681,12 @@ test("a copy that was released before: seen, attached with one press, then appro
     "Same records: trail schedules. Same period: 2026.", HASH, "You decide for each copy.",
     "the law still allows it, it is not about a private person, and no newer version exists",
     "Your press attaches this one copy and saves this decision for this request, in your name: Release: “Same copy as released before”",
-    "It approves nothing and closes nothing.",
+    "It approves nothing and closes nothing.", "The requester will read: “Trail plan 2026”, trail-plan.pdf",
   ]) await expect(box).toContainText(words);
   // The exact sentence stands above the button, and the button points to it.
   const button = attachButton(page);
-  const record = page.locator(`#${await button.getAttribute("aria-describedby")}`);
+  const record = box.locator('[id^="pile-reuse-record-"]');
+  expect((await button.getAttribute("aria-describedby"))!.split(" ")).toContain(await record.getAttribute("id"));
   await expect(record).toContainText("Same copy as released before");
   expect((await record.boundingBox())!.y).toBeLessThan((await button.boundingBox())!.y);
   expect(await pileCalls(page, "attach-released-copy")).toHaveLength(0);
@@ -5690,7 +5696,7 @@ test("a copy that was released before: seen, attached with one press, then appro
   await button.click();
   await expect(box).toContainText("Attached This request has this copy.");
   await expect(button).toHaveCount(0);
-  expect(await pileCalls(page, "attach-released-copy")).toEqual([{ id: IDS.R1, copy_id: COPY, sha256: HASH, version: 1, reason: "" }]);
+  expect(await pileCalls(page, "attach-released-copy")).toEqual([{ id: IDS.R1, copy_id: COPY, sha256: HASH, version: 1, reason: "", title: "" }]);
   // Attaching approves and closes nothing. The answer is read again.
   await expect(letterBox(page)).toHaveValue(/We release these copies:\n\nTrail plan 2026, trail-plan\.pdf/);
   expect((await pileCalls(page, "get-request-answer")).length).toBeGreaterThan(reads);
@@ -5762,6 +5768,70 @@ test("a copy with blacked-out parts: the earlier reason is history, and the cler
   await button.click();
   await expect(box).toContainText("Attached");
   expect((await pileCalls(page, "attach-released-copy"))[0]).toMatchObject({ copy_id: COPY2, reason: "An account number is private today too." });
+});
+
+test("a title that names the first requester: it is history, and the clerk writes a new one", async ({ page }) => {
+  await boot(page);
+  const note = "The title of this copy may name the earlier request or the person who asked. Write a new title for it.";
+  await setOffers(page, IDS.R1, [redactedOffer({ title: "Contract for Casey Muster", file_name: "muster.pdf", new_file_name: "released-copy.pdf", needs_title: true, title_note: note })]);
+  await openRequest(page, IDS.R1);
+  const box = reuseBox(page);
+  const title = box.getByLabel("New title for this request");
+  const reason = box.getByLabel("Your reason for the blacked-out parts");
+  const button = attachButton(page, "Contract for Casey Muster");
+  await expect(box).toContainText("Title then: Contract for Casey Muster");
+  await expect(box).toContainText(note);
+  await expect(title).toHaveValue("");
+  const out = box.locator(".pile-reuse-out");
+  await expect(out).toHaveText("The requester will read: a new title that you still have to write, released-copy.pdf");
+  // Both fields are needed. One alone does not turn the button on.
+  await reason.fill("Account number.");
+  await expect(button).toBeDisabled();
+  await title.pressSequentially("Bridge  contract\n2021");
+  await expect(title).toBeFocused();
+  await expect(out).toHaveText("The requester will read: “Bridge contract 2021”, released-copy.pdf");
+  await expect(button).toBeEnabled();
+  await reason.fill("");
+  await expect(button).toBeDisabled();
+  await reason.fill("Account number.");
+  expect((await out.boundingBox())!.y).toBeLessThan((await button.boundingBox())!.y);
+  // No typed text shows twice as "not saved" while its field is there.
+  await expect(box.locator("[data-reuse-left]")).toHaveCount(0);
+  await title.fill("Contract for Casey Muster again");
+  await button.click();
+  await expect(box.getByRole("alert")).toContainText("This title may also name the earlier request");
+  await expect(title).toHaveValue("Contract for Casey Muster again");
+  await title.fill("x".repeat(301));
+  await button.click();
+  await expect(box.getByRole("alert")).toContainText("The title is longer than 300 characters.");
+  await expect(title).toBeFocused();
+  await title.fill("Bridge contract 2021");
+  await button.click();
+  await expect(box).toContainText("“Bridge contract 2021” is attached.");
+  expect((await pileCalls(page, "attach-released-copy")).at(-1)).toMatchObject({ title: "Bridge contract 2021", reason: "Account number." });
+  await expect(letterBox(page)).toHaveValue(/Bridge contract 2021, released-copy\.pdf/);
+  await expect(letterBox(page)).not.toHaveValue(/Casey Muster/);
+});
+
+test("a clerk can give every copy another title, and take it back", async ({ page }) => {
+  await boot(page);
+  await setOffers(page, IDS.R1, [offerOf()]);
+  await openRequest(page, IDS.R1);
+  const box = reuseBox(page);
+  await expect(box.locator("textarea")).toHaveCount(0);
+  await audience(page, "Use another title").click();
+  const title = box.getByLabel("New title for this request");
+  await expect(title).toBeFocused();
+  await title.fill("Plan of the trails");
+  await expect(box.locator(".pile-reuse-out")).toContainText("“Plan of the trails”");
+  await audience(page, "Keep the title").click();
+  await expect(box.locator(".pile-reuse-out")).toContainText("“Trail plan 2026”");
+  await audience(page, "Use another title").click();
+  await expect(title).toHaveValue("");
+  await title.fill("Plan of the trails");
+  await attachButton(page).click();
+  await expect(box).toContainText("Attached");
+  expect((await pileCalls(page, "attach-released-copy"))[0]).toMatchObject({ title: "Plan of the trails", reason: "" });
 });
 
 test("the earlier decision of a copy that is released as is opens on a press", async ({ page }) => {
@@ -5851,6 +5921,21 @@ test("a copy that must not be offered: Anyone is off, with the reason of the ser
   await expect(audience(page, ANYONE)).toBeDisabled();
   await expect(reuseBox(page).getByLabel(TICK)).toHaveCount(0);
   await expect(audience(page, "Only this requester")).toBeEnabled();
+});
+
+test("Anyone is saved while another answer with the same file says no: the screen does not say that it is offered", async ({ page }) => {
+  await boot(page);
+  const held = "For another answer with the same file, a person said no. This copy is offered only after that choice is changed to anyone too.";
+  await setAnswered(page, IDS.R1, [copyOf({ held_after: held })]);
+  await openRequest(page, IDS.R1);
+  await audience(page, ANYONE).click();
+  await expect(reuseBox(page)).toContainText(`Saved, but Townlight does not offer this copy yet. ${held}`);
+  await expect(reuseBox(page)).toContainText("A person said that anyone may have this copy, but Townlight does not offer it now.");
+  await expect(reuseBox(page)).not.toContainText("Saved. Anyone who asks may have this copy.");
+  await expect(audience(page, "Save a copy")).toHaveCount(0);
+  await openRequest(page, IDS.R3);
+  await openRequest(page, IDS.R1);
+  await expect(reuseBox(page)).toContainText(held);
 });
 
 test("stop a copy: a reason is needed, and the screen says what cannot be taken back", async ({ page }) => {
@@ -6104,7 +6189,7 @@ test("names, reasons and texts of the service about copies stay text, and nothin
   await boot(page);
   const bad = `"><img src=x onerror=window.__pwned=9><script>window.__pwned=8</script>`;
   await setOffers(page, IDS.R1, [
-    offerOf({ title: bad, file_name: bad, number: bad, released_by: bad, why: bad, new_basis: bad, sha256: bad, decisions: [{ decision: bad, basis: bad, person: bad, on: "2027-08-02" }] }),
+    offerOf({ title: bad, file_name: bad, new_file_name: bad, needs_title: true, title_note: bad, number: bad, released_by: bad, why: bad, new_basis: bad, sha256: bad, decisions: [{ decision: bad, basis: bad, person: bad, on: "2027-08-02" }] }),
     redactedOffer({ decisions: [], decisions_note: bad }),
   ]);
   await openRequest(page, IDS.R1);
@@ -6167,7 +6252,13 @@ test("boxes about released copies: names, zoom to 200 percent, no side scroll, a
     await audience(page, "Save a copy to look at").click();
     await expect(reuseBox(page)).toContainText("Saved as a new file");
     await check("6-saved");
+    await setOffers(page, IDS.R3, [offerOf({ title: "Trail plan for Avery Example", new_file_name: "released-copy.pdf", needs_title: true, title_note: "The title of this copy may name the earlier request or the person who asked. Write a new title for it." })]);
+    await openRequest(page, IDS.R3);
+    await reuseBox(page).getByLabel("New title for this request").fill("Trail plan 2026");
+    await check("13-new-title", "[id^='pile-reuse-history-']");
+    await setOffers(page, IDS.R3, []);
     await setCopies(page, IDS.R3, [copyOf({ reused: true, stopped: true, can_offer: false })]);
+    await openRequest(page, IDS.R2);
     await openRequest(page, IDS.R3);
     await expect(reuseBox(page)).toContainText("No longer offered to others");
     await check("7-stopped");

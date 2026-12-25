@@ -473,6 +473,10 @@ function ReleasedBeforeCard() {
             </label>
             <div id="reuse-help" style={{ fontSize: 12, color: 'var(--ink-3)' }}>The reason also shows on the public status page of this request.</div>
             <div>Attach it only if it is right for this requester today: the law still allows it, it is not about a private person, and no newer version exists.</div>
+            {/* When the old title names the first requester: "Title then: ..." as history, and an empty field "New title for this request".
+                Else the quiet button "Use another title". The next line follows the typed title. */}
+            <div><button className="btn ghost">Use another title</button></div>
+            <div>The requester will read: “Trail contract”, contract.pdf</div>
             <div id="reuse-record">Your press attaches this one copy and saves this decision for this request, in your name: <b>Redact, with your own reason from the field above.</b> It approves nothing and closes nothing.</div>
             <div><button className="btn primary" disabled={!reason.trim()} aria-describedby="reuse-record reuse-help" onClick={() => setAttached(true)}>Attach this copy</button></div>
           </>
