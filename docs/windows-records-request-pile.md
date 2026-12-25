@@ -321,7 +321,7 @@ If an original file is saved, the panel says "The original file is saved with th
 - Other files are not shown. The panel says the file "is not a picture. Save it and open it in a safe viewer." and "Nothing in the file runs in Townlight."
 - Choose **Save the original file** to save it.
 
-Choose **Work on this request** to switch to the **Work on one request** tab in Records. That tab opens the same request for Records work. If it cannot open, the screen says "This request could not be opened. Try again."
+Choose **Work on this request** to switch to the **Work on one request** tab in Records. That tab opens the same request for Records work. What you typed there for one request goes away when you open another one, so finish one request first. The review before **Attach Release Copy** names the document and the request number. Read both. If it cannot open, the screen says "This request could not be opened. Try again."
 
 Choose **Close**, or press Escape, to close the panel.
 
@@ -431,7 +431,7 @@ Open the new request. If a released copy fits, the box **These copies were relea
 
 1. Choose **Save a copy to look at**, and read the copy. Townlight saves the released copy as a new file and shows where it is. It checks the file, never replaces a file, and never gives you the original.
 2. Ask yourself: is it right for this requester today? The law must still allow it, it must not be about a private person, and no newer version may exist.
-3. Read the lines above the button. They show the title and the file name that the requester will read, and the exact decision that Townlight saves in your name.
+3. Read the lines above the button. They show the title, the file name and the note "Same copy as released before", which the requester will read, and the exact decision that Townlight saves in your name.
 4. Choose **Attach this copy**. One press attaches one copy. There is no button for all copies.
 5. The **Answer** box now shows the letter for released copies. Read it, approve it, copy it, send it, and close the request, as always.
 
@@ -446,7 +446,7 @@ Townlight does not offer copies for every request. It searches the newest 1,000 
 You find a mistake in a copy, or the law changed:
 
 1. Choose the filter **Answered** and open the request where the copy was released first.
-2. In **Released copies**, choose **Do not offer this copy any more**.
+2. In **Released copies**, choose **Do not offer this copy any more**. You can do this also before anybody answered the question about the copy.
 3. The box says how many answered requests got the copy again. Townlight cannot take those back.
 4. Write the reason. Then choose **Do not offer this copy any more** again.
 
