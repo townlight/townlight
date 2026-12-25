@@ -32,9 +32,10 @@ from .resident_forms import (
 GENERIC = "We could not complete that request. Please try again."
 NOT_FOUND = "That resident request is not available."
 RECOVERY_FAILED = (
-    "We could not restore access. The code may be wrong, or it may have run out. "
-    "Start again to get a new code."
+    "We could not restore access. The code may be wrong, or it may have run out."
 )
+# The 311 service accepts five tries of one code and does not say how many are left.
+RECOVERY_TRIES = 5
 # What to say when one of the forms on the request page needs a correction.
 RETRY_TITLES = {
     "comment": "Your comment was not sent",
@@ -273,6 +274,24 @@ def _read_detail(request, command_id, row, source):
     return _render_request(request, row, source)
 
 
+def _refused_code(request, command_id):
+    """The 311 service gives one answer to a wrong, a used and an expired code."""
+    challenge_id, tries = resident_session.recovery_tries(request.session, command_id)
+    left = RECOVERY_TRIES - tries
+    if not challenge_id or left < 1:
+        return _render(request, {
+            "mode": "message", "title": "Request not completed",
+            "message": RECOVERY_FAILED, "start_again": True,
+        }, 400)
+    return _render(request, {
+        "mode": "recovery_complete",
+        "title": "Try your recovery code again",
+        "refused": RECOVERY_FAILED,
+        "tries_left": left,
+        "form": RecoveryCompleteForm(initial={"challenge_id": challenge_id}),
+    }, 400)
+
+
 @require_http_methods(["GET"])
 def command(request, command_id):
     try:
@@ -320,7 +339,7 @@ def command(request, command_id):
         request_id = resident_session.mark_recovered(request.session, command_id)
         token = resident_session.pending_token(request.session, command_id)
         if not request_id or not token:
-            return _error(request, "Recovery could not be completed.", 400)
+            return _refused_code(request, command_id)
         return _render(request, {
             "mode": "recovered",
             "title": "Access restored",

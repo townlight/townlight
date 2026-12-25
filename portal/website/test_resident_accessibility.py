@@ -198,7 +198,40 @@ class ResidentPagesTests(TestCase):
         self.assertContains(page, "works for 10 minutes")
         self.assertContains(page, 'href="%s"' % RECOVER)
 
-    def test_a_failed_recovery_says_to_get_a_new_code(self):
+    # townlight/311 072af2a1, the version in installer/modules.json, gives this
+    # one answer to a wrong, used or expired code, as a completed command.
+    REFUSED = {"recovered": False, "detail": "Recovery code is invalid or expired."}
+
+    def try_code(self, page, challenge):
+        self.send(page, RECOVER, {
+            "action": "complete", "command_id": str(uuid.uuid4()),
+            "challenge_id": challenge, "code": "123456"})
+        return self.client.get(self.answer(self.REFUSED))
+
+    def test_a_refused_code_can_be_tried_again_until_the_tries_run_out(self):
+        page = self.open_code_page()
+        challenge = re.search(r'name="challenge_id" value="([^"]+)"', page.content.decode()).group(1)
+        for left in ("4 tries", "3 tries", "2 tries", "1 try"):
+            page = self.try_code(page, challenge)
+            self.assertContains(page, "We could not restore access.", status_code=400)
+            self.assertContains(page, "%s left" % left, status_code=400)
+            self.assertContains(page, 'href="%s"' % RECOVER, status_code=400)
+            self.assertNotContains(page, "123456", status_code=400)
+            self.assertEqual([f["name"] for f in Fields(page).fields], ["code"])
+        page = self.try_code(page, challenge)
+        self.assertContains(page, "We could not restore access.", status_code=400)
+        self.assertContains(page, 'href="%s"' % RECOVER, status_code=400)
+        self.assertEqual(Fields(page).fields, [], "the host accepts no sixth try")
+
+    def test_tries_for_an_old_code_do_not_count_for_a_new_one(self):
+        page = self.open_code_page()
+        for _ in range(2):
+            challenge = re.search(
+                r'name="challenge_id" value="([^"]+)"', page.content.decode()).group(1)
+            self.assertContains(self.try_code(page, challenge), "4 tries left", status_code=400)
+            page = self.open_code_page()
+
+    def test_a_recovery_that_could_not_run_says_to_start_again(self):
         page = self.open_code_page()
         challenge = re.search(r'name="challenge_id" value="([^"]+)"', page.content.decode()).group(1)
         self.send(page, RECOVER, {
