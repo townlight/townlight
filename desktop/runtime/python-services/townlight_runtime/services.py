@@ -61,6 +61,7 @@ def _required_module_imports(profile: str) -> list[tuple[str, str]]:
         imports.append(("townlight_utilities", "civicutility.workflow"))
         imports.append(("townlight_library", "civiclibrary.publication"))
         imports.append(("townlight_elections", "civicelections.publication"))
+        imports.append(("townlight_safety", "civicsafety.d20"))
     return imports
 
 
@@ -530,6 +531,8 @@ def create_runtime_app(*, domain_enabled: bool = False):
         domain_app.include_router(library_staff_router)
         from townlight_runtime.elections_staff import router as elections_staff_router
         domain_app.include_router(elections_staff_router)
+        from townlight_runtime.safety_staff import router as safety_staff_router
+        domain_app.include_router(safety_staff_router)
         from townlight_runtime.election_official_settings import (
             router as election_official_settings_router,
         )

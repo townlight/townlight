@@ -24,12 +24,13 @@ from townlight_runtime.staff_session_backend import (
     create_session_backend,
 )
 
-SCOPES = ("library", "elections", "utilities")
+SCOPES = ("library", "elections", "safety", "utilities")
 
 # Department: (package, SQLite module + repository, PostgreSQL module + repository)
 _FAKES = {
     "library": ("civiclibrary", "publication", "LibraryPublicationRepository", "publication_pg", "LibraryPublicationPgRepository"),
     "elections": ("civicelections", "publication", "ElectionPublicationRepository", "publication_pg", "ElectionPublicationPgRepository"),
+    "safety": ("civicsafety", "d20", "SafetyD20SqliteRepository", "d20_pg", "SafetyD20PgRepository"),
     "utilities": ("civicutility", "workflow", "UtilityWorkflowRepository", "workflow_pg", "UtilityWorkflowPgRepository"),
 }
 
@@ -53,8 +54,9 @@ def _install_department_fakes(monkeypatch, scope):
     def _repo_type(name):
         init_calls: list[tuple[object, ...]] = []
 
-        def init(self, *args):
+        def init(self, *args, **kwargs):
             self.args = args
+            self.kwargs = kwargs
             init_calls.append(args)
 
         repo_type = type(name, (), {"__init__": init})
@@ -91,6 +93,8 @@ def _open_department(scope, tmp_path, engine):
         return department_pg_switch.open_elections_store(
             path, frozenset({"official-1"}), engine=engine
         )
+    if scope == "safety":
+        return department_pg_switch.open_safety_store(path, engine=engine)
     return department_pg_switch.open_utilities_store(path, object(), engine=engine)
 
 

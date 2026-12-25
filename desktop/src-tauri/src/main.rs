@@ -193,6 +193,11 @@ fn navigation() -> Vec<NavigationItem> {
             description: "Sourced checklists and designated official approval",
         },
         NavigationItem {
+            id: "safety",
+            label: "Safety",
+            description: "Approved public information, training and aggregate statistics",
+        },
+        NavigationItem {
             id: "search",
             label: "Search City Knowledge",
             description: "Cross-module local search with citations",
@@ -1636,6 +1641,34 @@ async fn elections_request(
 }
 
 #[tauri::command]
+async fn safety_request(
+    request: department_workpapers_client::SafetyRequest,
+) -> Result<Value, domain_client::DomainError> {
+    use domain_client::DomainError;
+    if shared_staff::configured() {
+        let proof = shared_staff::proof().map_err(|_| DomainError::denied())?;
+        return department_workpapers_client::execute_safety(request, proof).await;
+    }
+    let _guard = profile_gate::operation().map_err(|_| DomainError::maintenance())?;
+    let access = auth::require_signed_in_session().map_err(|_| DomainError::denied())?;
+    let selection = module_registry::module_selection_state().map_err(|_| DomainError::denied())?;
+    if selection.profile_id != "inspections-preview"
+        || !selection
+            .enabled_module_ids
+            .iter()
+            .any(|id| id == "townlight_safety")
+        || !access
+            .role
+            .as_deref()
+            .is_some_and(auth::role_allows_safety)
+    {
+        return Err(DomainError::denied());
+    }
+    let proof = auth::domain_session_proof().map_err(|_| DomainError::denied())?;
+    department_workpapers_client::execute_safety(request, proof).await
+}
+
+#[tauri::command]
 async fn municipal_staff_request(
     request: municipal_staff::StaffRequest,
 ) -> Result<Value, domain_client::DomainError> {
@@ -1833,6 +1866,7 @@ pub fn run() {
         utilities_request,
         library_request,
         elections_request,
+        safety_request,
         parks_request,
         permitting_pick_bundle,
         planning_public_request,
@@ -1879,6 +1913,7 @@ pub fn run() {
                         | "utilities_request"
                         | "library_request"
                         | "elections_request"
+                        | "safety_request"
                         | "parks_request"
                         | "open_domain_exports"
                 )
@@ -2115,6 +2150,7 @@ mod tests {
             "utilities",
             "library",
             "elections",
+            "safety",
         ];
         let main_js = include_str!("../../src/main.js");
         let start = main_js

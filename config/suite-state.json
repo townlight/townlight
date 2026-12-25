@@ -74,7 +74,8 @@
         "parks",
         "utilities",
         "library",
-        "elections"
+        "elections",
+        "safety"
       ],
       "disabled": false,
       "development_only": false
@@ -218,7 +219,8 @@
     "parks",
     "utilities",
     "library",
-    "elections"
+    "elections",
+    "safety"
   ],
   "modules": {
     "core": {
@@ -1419,6 +1421,58 @@
         "role": "elections workflow",
         "status": "windows_candidate_acceptance_pending",
         "source_commit": "0132311d95b38e0fb89fa38860d9da881956f88a"
+      }
+    },
+    "safety": {
+      "public_name": "Townlight Safety",
+      "public_slug": "safety",
+      "legacy": {
+        "technical_id": "townlight_safety",
+        "product_names": [
+          "Townlight Safety"
+        ],
+        "package_names": [
+          "civicsafety"
+        ]
+      },
+      "repository": {
+        "name": "townlight/safety",
+        "aliases": [],
+        "default_branch": "main",
+        "manifest_path": "pyproject.toml"
+      },
+      "versions": {
+        "development": "0.1.1",
+        "released": null,
+        "installer": "0.1.1",
+        "public_status": null
+      },
+      "release": {
+        "tag": null,
+        "published_at": null,
+        "asset_policy": "python-package"
+      },
+      "compatibility": {
+        "development_core": "1.3.0.dev4",
+        "installer_core": "1.3.0.dev4",
+        "public_status_core": "1.3.0.dev4"
+      },
+      "dependencies": [
+        "core",
+        "records"
+      ],
+      "maturity": {
+        "state": "candidate",
+        "availability": "runtime",
+        "arch_tier": 3,
+        "legacy_grade": "candidate",
+        "public_status_released_at": null
+      },
+      "installer": {
+        "tier": 3,
+        "role": "public safety workflow",
+        "status": "windows_candidate_acceptance_pending",
+        "source_commit": "33699dd111226cea12127f6653a3516312da0e14"
       }
     }
   }

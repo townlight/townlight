@@ -57,7 +57,7 @@ Status labels below are the suite's shared status set, generated from
 - **Candidate â€” installed acceptance pending:** Prepared software; completion and publication require the recorded exact-candidate acceptance.
 - **Published beta capability:** Available in a published bounded Townlight desktop beta or recorded standalone release; select the documented profile and read its limits.
 
-## Module Status (23 kept modules)
+## Module Status (24 kept modules)
 
 | Module | Version | Status | Released | Note |
 |---|---|---|---|---|
@@ -84,6 +84,7 @@ Status labels below are the suite's shared status set, generated from
 | Townlight Utilities | — | Published beta capability | 2026-11-28 | Version 0.2.0 in the Windows 1.11.0.1 beta. Hosted checks covered cited 311 replies and replay. |
 | Townlight Library | — | Published beta capability | 2026-11-28 | Version 0.2.0 in the Windows 1.11.0.1 beta. Hosted workflows and post-exit portal, mail, and archive verified. |
 | Townlight Elections | — | Published beta capability | 2026-11-28 | Version 0.2.0 in the Windows 1.11.0.1 beta. Hosted fresh publication and correction verified. |
+| Townlight Safety | — | Candidate â€” installed acceptance pending | — | Unpublished candidate in the inspections-preview build; installed acceptance pending. D20 approved public information, non-sensitive training records and reviewed aggregate statistics only; no police records, CJI, CAD/RMS, dispatch, case management, Maps or live AI. No standalone release. |
 
 <!-- END GENERATED MODULE STATUS -->
 

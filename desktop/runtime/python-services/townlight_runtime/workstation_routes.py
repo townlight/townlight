@@ -5,8 +5,8 @@
 The shared staff gateway asks this registry instead of keeping its own
 regular expressions.  Each route names the method, the exact path pattern,
 the module that owns it, whether it reads or writes, and which query string
-policy it accepts.  The department (Utilities, Library, Elections) and Parks
-proxies register their routes here too and ask this registry.
+policy it accepts.  The department (Utilities, Library, Elections, Safety) and
+Parks proxies register their routes here too and ask this registry.
 """
 
 from __future__ import annotations
@@ -28,10 +28,11 @@ COMMUNICATIONS = "townlight_comms"
 UTILITIES = "townlight_utilities"
 LIBRARY = "townlight_library"
 ELECTIONS = "townlight_elections"
+SAFETY = "townlight_safety"
 PARKS = "townlight_parks"
 PARKS_DATA = "townlight_parks_data"
 
-DEPARTMENT_MODULES: frozenset[str] = frozenset({UTILITIES, LIBRARY, ELECTIONS})
+DEPARTMENT_MODULES: frozenset[str] = frozenset({UTILITIES, LIBRARY, ELECTIONS, SAFETY})
 
 
 class Access(str, Enum):
@@ -212,7 +213,7 @@ COMMUNICATIONS_WRITE_PATTERNS: tuple[str, ...] = (
     rf"/desktop/v1/communications/articles/{UUID}/attachments/{UUID}/remove",
 )
 
-# Department proxy routes (Utilities, Library, Elections).
+# Department proxy routes (Utilities, Library, Elections, Safety).
 DEPARTMENT_ROUTES: tuple[tuple[str, str, str, Access, QueryPolicy], ...] = (
     ("GET", r"/desktop/v1/utilities/policies", UTILITIES, Access.READ, QueryPolicy.NONE),
     ("POST", r"/desktop/v1/utilities/policies", UTILITIES, Access.WRITE, QueryPolicy.NONE),
@@ -238,6 +239,17 @@ DEPARTMENT_ROUTES: tuple[tuple[str, str, str, Access, QueryPolicy], ...] = (
      ELECTIONS, Access.WRITE, QueryPolicy.NONE),
     ("GET", r"/desktop/v1/elections/settings", ELECTIONS, Access.READ, QueryPolicy.NONE),
     ("POST", r"/desktop/v1/elections/settings", ELECTIONS, Access.WRITE, QueryPolicy.NONE),
+    ("GET", r"/desktop/v1/safety/items", SAFETY, Access.READ, QueryPolicy.NONE),
+    ("POST", r"/desktop/v1/safety/items", SAFETY, Access.WRITE, QueryPolicy.NONE),
+    ("GET", rf"/desktop/v1/safety/items/{UUID}", SAFETY, Access.READ,
+     QueryPolicy.REVISION),
+    ("GET", rf"/desktop/v1/safety/items/{UUID}/source", SAFETY, Access.READ,
+     QueryPolicy.REVISION),
+    ("GET", rf"/desktop/v1/safety/items/{UUID}/audit", SAFETY, Access.READ,
+     QueryPolicy.NONE),
+    ("GET", r"/desktop/v1/safety/audit/verify", SAFETY, Access.READ, QueryPolicy.NONE),
+    ("POST", rf"/desktop/v1/safety/items/{UUID}/(?:revisions|approval|publish|retraction)",
+     SAFETY, Access.WRITE, QueryPolicy.NONE),
 )
 
 # Parks proxy routes.  The root and the fixed data root are kept apart so the

@@ -1,5 +1,9 @@
 # Downstream Pin Lockstep Record
 
+## December 25, 2026 — Safety D20 candidate pin
+
+Townlight Safety (`civicsafety` 0.1.1, module `townlight_safety`, repository `townlight/safety`) is added to `installer/modules.json` and `config/suite-state.json` at source pin `33699dd111226cea12127f6653a3516312da0e14`, and to `config/inspections-preview-sources.json` for the unpublished `inspections-preview` candidate on Core `1.3.0.dev4`. Installed acceptance is pending; the module is not in Windows 1.13.0.2. No module release, signing, tag or publication is performed, and no new release claim is made.
+
 ## December 24, 2026 — Records local AI step source-pin refresh
 
 The Townlight Records `source_commit` pin in `installer/modules.json` and

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Wire Townlight Safety 0.1.1 (`civicsafety`) D20 workpapers into the Windows staff host as an unpublished `inspections-preview` candidate. It is not in Windows 1.13.0.2, has no standalone release, and installed acceptance is pending.
+- Safety stores only approved public information, non-sensitive training records and reviewed aggregate statistics. Named staff draft, a different named approver approves or publishes, an approver can retract with a reason, and read-only audit accounts can read the audit trail and verify its chain. The public projection excludes internal notes and training staff identifiers. No CJI, police records, CAD/RMS, dispatch, case management, Maps or live AI is included.
+- Add Safety to the host role policy (`city-staff`, `local-admin`, `police-records-clerk`, `read-only-auditor`; `clerk` is refused), the department store switch (PostgreSQL with a one-time copy from `safety.sqlite3`; self-approval is always prohibited), the stopped-database message and System Health.
 - Add the Request pile tab to Townlight Records on Windows. It is not in Windows 1.13.0.2.
 - Add requests from email files, lists, and a mailbox that Townlight reads only.
 - Count due dates under the Colorado and Massachusetts records laws, with closed days and after-hours settings.

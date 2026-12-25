@@ -1,10 +1,11 @@
-"""Choose the PostgreSQL stores for Utilities, Library, and Elections at runtime.
+"""Choose the PostgreSQL stores for Utilities, Library, Elections, and Safety at runtime.
 
 When the runtime has a PostgreSQL ``DATABASE_URL`` and the module's
-PostgreSQL backend is installed, the Utilities, Library, and Elections
+PostgreSQL backend is installed, the Utilities, Library, Elections, and Safety
 workpaper stores run on Core's shared PostgreSQL tables instead of their
 SQLite files.  The first time a store is opened this way, an existing
-``utilities.sqlite3``, ``library.sqlite3``, or ``elections.sqlite3`` is copied
+``utilities.sqlite3``, ``library.sqlite3``, ``elections.sqlite3``, or
+``safety.sqlite3`` is copied
 into PostgreSQL once and a marker file is written next to the SQLite file
 (``<name>.pg-copy-done.json``).  The SQLite file itself is only ever read: it
 is never deleted or modified.
@@ -54,12 +55,13 @@ class DepartmentStoreUnavailable(spine_status.SpineFallbackError):
 def _self_approval_kwargs() -> dict[str, str]:
     """Return the city's self-approval answer for the PostgreSQL stores.
 
-    ``TOWNLIGHT_SELF_APPROVAL`` is one setting for all three departments.
-    ``allow`` and ``prohibit`` pass through to the store.  An unset or empty
-    value returns no keyword, so each store keeps its own default and older
-    store builds, whose constructors reject the keyword, keep working.  Any
-    other value is a typo or a stray value and fails closed to ``prohibit``
-    with a logged warning.
+    ``TOWNLIGHT_SELF_APPROVAL`` is one setting for Utilities, Library, and
+    Elections.  ``allow`` and ``prohibit`` pass through to the store.  An unset
+    or empty value returns no keyword, so each store keeps its own default and
+    older store builds, whose constructors reject the keyword, keep working.
+    Any other value is a typo or a stray value and fails closed to ``prohibit``
+    with a logged warning.  Safety never uses this setting: self-approval is
+    always prohibited for Safety D20.
     """
     configured = os.environ.get(_SELF_APPROVAL_ENV)
     value = (configured or "").strip().lower()
@@ -220,6 +222,11 @@ def _postgres_imports(scope: str) -> tuple[Any, Any] | None:
             from civiclibrary.publication_pg import LibraryPublicationPgRepository
 
             return LibraryPublicationPgRepository, migrate
+        if scope == "safety":
+            from civicsafety.d20_pg import SafetyD20PgRepository
+            from civicsafety.migrate_sqlite_to_pg import migrate
+
+            return SafetyD20PgRepository, migrate
         from civicelections.migrate_sqlite_to_pg import migrate
         from civicelections.publication_pg import ElectionPublicationPgRepository
 
@@ -406,12 +413,54 @@ def open_elections_store(
     )
 
 
+def open_safety_store(
+    sqlite_path: str | os.PathLike[str],
+    *,
+    engine: Engine | None = None,
+) -> object:
+    """Return the Safety D20 store for this runtime.
+
+    Uses the PostgreSQL store when an engine is available and the packages
+    import; otherwise returns the SQLite store at ``sqlite_path`` unless a
+    PostgreSQL marker shows Safety records are already kept in PostgreSQL,
+    in which case it raises ``DepartmentStoreUnavailable``.  Self-approval is
+    always prohibited for Safety and never follows ``TOWNLIGHT_SELF_APPROVAL``.
+    """
+    path = Path(sqlite_path)
+    selected = engine if engine is not None else runtime_engine()
+    imports = _postgres_imports("safety") if selected is not None else None
+    if selected is not None and imports is not None:
+        repository_type, migrate = imports
+        if _copy_once(path, selected, migrate, "safety") != "failed":
+            repository = repository_type(selected, self_approval_policy="prohibit")
+            _write_authority_marker(path, "safety")
+            spine_status.record_backend(
+                spine_status.department_scope("safety"),
+                "postgres",
+                "PostgreSQL is available and the Safety PostgreSQL store is installed",
+            )
+            return repository
+        missing = "the one-time copy of the Safety SQLite store into PostgreSQL failed"
+    elif selected is None:
+        missing = "DATABASE_URL is not set to a PostgreSQL connection string"
+    else:
+        missing = "the Safety PostgreSQL store package is not installed"
+
+    def _open_sqlite() -> object:
+        from civicsafety.d20 import SafetyD20SqliteRepository
+
+        return SafetyD20SqliteRepository(path)
+
+    return _fallback_or_unavailable(path, "safety", "Safety", missing, _open_sqlite)
+
+
 __all__ = [
     "DepartmentStoreUnavailable",
     "authority_marker_path",
     "marker_path",
     "open_elections_store",
     "open_library_store",
+    "open_safety_store",
     "open_utilities_store",
     "runtime_engine",
 ]

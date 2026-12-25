@@ -25,6 +25,7 @@ const MUNICIPAL_MODULES: &[&str] = &[
     "townlight_utilities",
     "townlight_library",
     "townlight_elections",
+    "townlight_safety",
     "townlight_311",
 ];
 

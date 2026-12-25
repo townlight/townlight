@@ -31,6 +31,7 @@ from townlight_records.auth.desktop_session import (
 from townlight_runtime.native_accounts import ROLES
 from townlight_runtime.shared_operations import ALLOCATION, SharedOperations
 from townlight_runtime.spine_status import DEPARTMENT_STORE_UNAVAILABLE_CODE
+from townlight_runtime.staff_role_policy import safety_role_allows
 from townlight_runtime.staff_session_backend import (
     SessionCapacityError,
     SessionGrant,
@@ -422,8 +423,14 @@ def install_shared_staff(app: FastAPI, domain_app: FastAPI, profile_root: Path):
             raise HTTPException(403, "Townlight Parks is not available.")
         if parks_data and not (principal.allows_module("townlight_parks") and principal.allows_module("townlight_data")):
             raise HTTPException(403, "Townlight Data is not available.")
-        if department is not None and not principal.allows_module(department):
-            raise HTTPException(403, "This department is not available.")
+        if department is not None:
+            allowed = (
+                safety_role_allows(principal.role)
+                if department == "townlight_safety"
+                else principal.allows_module(department)
+            )
+            if not allowed:
+                raise HTTPException(403, "This department is not available.")
         if binary_download:
             return await forward_binary(
                 domain_app, request, path, proof, principal, profile_root, staff.resolve
@@ -504,7 +511,7 @@ def install_shared_staff(app: FastAPI, domain_app: FastAPI, profile_root: Path):
                     if (
                         unavailable.get("code") == DEPARTMENT_STORE_UNAVAILABLE_CODE
                         and isinstance(department, str)
-                        and department in {"utilities", "library", "elections"}
+                        and department in {"utilities", "library", "elections", "safety"}
                     ):
                         failure["code"] = DEPARTMENT_STORE_UNAVAILABLE_CODE
                         failure["department"] = department

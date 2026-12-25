@@ -3,7 +3,7 @@
 
 Every place that can silently fall back records its choice here:
 
-* the department workpaper stores (``library``, ``elections``,
+* the department workpaper stores (``library``, ``elections``, ``safety``,
   ``utilities``) on ``postgres`` or ``sqlite``;
 * the shared-host staff sessions on ``durable`` or ``memory``;
 * the portal publication trust on ``signed`` or ``token-only``;
@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 STRICT_ENV = "TOWNLIGHT_SPINE_STRICT"
 
 # Fixed scopes so /health always has one entry per choice, reported or not.
-DEPARTMENT_SCOPES = ("library", "elections", "utilities")
+DEPARTMENT_SCOPES = ("library", "elections", "safety", "utilities")
 SESSION_SCOPE = "sessions"
 PORTAL_TRUST_SCOPE = "portal_trust"
 PUBLICATION_SIGNING_SCOPE = "publication_signing"

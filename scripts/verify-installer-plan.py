@@ -76,6 +76,7 @@ REQUIRED_MODULES = {
     "townlight_utilities",
     "townlight_library",
     "townlight_elections",
+    "townlight_safety",
     "townlight-station",
 }
 EXTERNAL_NON_SELECTABLE_MODULES = {"townlight-station"}

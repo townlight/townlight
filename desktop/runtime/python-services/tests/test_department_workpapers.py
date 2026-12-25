@@ -11,6 +11,7 @@ from townlight_runtime import (
     department_workpapers,
     elections_staff,
     library_staff,
+    safety_staff,
     spine_status,
     utilities_staff,
 )
@@ -23,6 +24,7 @@ def _assert_repositories(app):
     assert state.desktop_library is not None
     assert state.desktop_elections is not None
     assert state.desktop_elections_officials == frozenset()
+    assert state.desktop_safety is not None
 
 
 def test_missing_311_repository_refuses_and_creates_no_data(tmp_path, monkeypatch):
@@ -74,6 +76,7 @@ def test_custom_absolute_data_dir_persists_policy(tmp_path, monkeypatch):
     assert (custom / "utilities.sqlite3").is_file()
     assert (custom / "library.sqlite3").is_file()
     assert (custom / "elections.sqlite3").is_file()
+    assert (custom / "safety.sqlite3").is_file()
     assert not (profile / "Data").exists()
 
     conn = sqlite3.connect(custom / "utilities.sqlite3")
@@ -116,6 +119,7 @@ def test_one_department_unavailable_keeps_other_departments_running(
     assert state.desktop_utilities is None
     assert state.desktop_library is not None
     assert state.desktop_elections is not None
+    assert state.desktop_safety is not None
     assert list(state.desktop_department_unavailable) == ["utilities"]
     message = state.desktop_department_unavailable["utilities"]
     assert "Utilities records on this computer are kept in PostgreSQL" in message
@@ -123,6 +127,7 @@ def test_one_department_unavailable_keeps_other_departments_running(
     assert not (custom / "utilities.sqlite3").exists()
     assert (custom / "library.sqlite3").is_file()
     assert (custom / "elections.sqlite3").is_file()
+    assert (custom / "safety.sqlite3").is_file()
     spine_status.reset()
 
 
@@ -138,18 +143,23 @@ def test_unavailable_department_staff_helpers_use_message(tmp_path, monkeypatch)
     assert caught.value.detail == app.state.desktop_department_unavailable["utilities"]
     assert library_staff.get_repository(request) is app.state.desktop_library
     assert elections_staff.get_repository(request) is app.state.desktop_elections
+    assert safety_staff.get_repository(request) is app.state.desktop_safety
     spine_status.reset()
 
 
 def test_department_staff_helpers_keep_default_detail_without_message():
     state = SimpleNamespace(
-        desktop_utilities=None, desktop_library=None, desktop_elections=None
+        desktop_utilities=None,
+        desktop_library=None,
+        desktop_elections=None,
+        desktop_safety=None,
     )
     request = SimpleNamespace(app=SimpleNamespace(state=state))
     for helper, detail in (
         (utilities_staff.get_repository, "utilities unavailable"),
         (library_staff.get_repository, "library unavailable"),
         (elections_staff.get_repository, "elections unavailable"),
+        (safety_staff.get_repository, "safety unavailable"),
     ):
         with pytest.raises(HTTPException) as caught:
             helper(request)
@@ -183,6 +193,14 @@ def test_department_staff_helpers_keep_default_detail_without_message():
             "desktop_elections",
             "current_actor",
             "elections unavailable",
+        ),
+        (
+            safety_staff,
+            "safety",
+            "/desktop/v1/safety/items",
+            "desktop_safety",
+            "current_actor",
+            "safety unavailable",
         ),
     ],
 )
@@ -238,6 +256,14 @@ def test_unavailable_department_503_body_carries_code(
             "desktop_elections",
             "current_actor",
             "elections unavailable",
+        ),
+        (
+            safety_staff,
+            "safety",
+            "/desktop/v1/safety/items",
+            "desktop_safety",
+            "current_actor",
+            "safety unavailable",
         ),
     ],
 )

@@ -24,6 +24,7 @@ from .department_pg_switch import (
     DepartmentStoreUnavailable,
     open_elections_store,
     open_library_store,
+    open_safety_store,
     open_utilities_store,
     runtime_engine,
 )
@@ -33,6 +34,7 @@ from .utilities_bridge import UtilitiesRequestBridge
 _UTILITIES_DB = "utilities.sqlite3"
 _LIBRARY_DB = "library.sqlite3"
 _ELECTIONS_DB = "elections.sqlite3"
+_SAFETY_DB = "safety.sqlite3"
 _DATA_ENV = "TOWNLIGHT_DATA_DIR"
 _REQUESTS_STATE = "desktop_service_requests"
 
@@ -159,7 +161,7 @@ def initialize_department_workpapers(
     *,
     data_root: str | os.PathLike[str] | None = None,
 ) -> None:
-    """Initialize Utilities, Library, and Elections workpaper repositories.
+    """Initialize Utilities, Library, Elections, and Safety workpaper repositories.
 
     ``data_root`` is the explicit authoritative server directory.  When it is
     omitted, ``TOWNLIGHT_DATA_DIR`` is honored if set, otherwise
@@ -180,8 +182,8 @@ def initialize_department_workpapers(
     election_settings = _load_election_settings(profile_path)
     official_ids = _designated_official_ids(election_settings)
 
-    # Utilities, Library, and Elections use PostgreSQL when the runtime has its
-    # database and the module's PostgreSQL backend is installed.
+    # Utilities, Library, Elections, and Safety use PostgreSQL when the runtime
+    # has its database and the module's PostgreSQL backend is installed.
     pg_engine = runtime_engine()
     unavailable: dict[str, str] = {}
     utilities_repository = None
@@ -207,10 +209,18 @@ def initialize_department_workpapers(
         )
     except DepartmentStoreUnavailable as exc:
         unavailable["elections"] = str(exc)
+    safety_repository = None
+    try:
+        safety_repository = open_safety_store(
+            data_path / _SAFETY_DB, engine=pg_engine
+        )
+    except DepartmentStoreUnavailable as exc:
+        unavailable["safety"] = str(exc)
 
     state.desktop_utilities = utilities_repository
     state.desktop_library = library_repository
     state.desktop_elections = elections_repository
+    state.desktop_safety = safety_repository
     state.desktop_elections_officials = official_ids
     state.desktop_elections_settings = election_settings
     state.desktop_department_unavailable = unavailable

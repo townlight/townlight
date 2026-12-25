@@ -6,7 +6,7 @@ test fails when a `*.sqlite3` name appears in `townlight_runtime/*.py` but not h
 when this table names a SQLite store the code no longer has.
 
 Decision C: PostgreSQL is the store for all new data. The listed SQLite side stores are
-frozen; Library, Elections and Utilities move to PostgreSQL in Phase 2 (S2).
+frozen; Library, Elections, Utilities and Safety move to PostgreSQL in Phase 2 (S2).
 
 Backup today is a cold copy with a SHA-256 manifest made by `desktop/src-tauri/src/supervisor.rs`
 (`create_backup_with_options`, `verified_backup_manifest`, `restore_action`). It is not
@@ -20,7 +20,8 @@ encrypted and there is no off-host copy.
 | PostgreSQL schema `townlight_meetings` | PostgreSQL schema | townlight_meetings | `schema="townlight_meetings"` (`desktop/runtime/python-services/townlight_runtime/municipal_staff.py:35`) | yes, cold copy (`supervisor.rs:1708-1734`) | no | stays |
 | `utilities.sqlite3` | SQLite file | townlight_runtime (Utilities workpapers) | `<data_root>/utilities.sqlite3`, where `data_root` is `TOWNLIGHT_DATA_DIR` or `<profile_root>/Data` (`desktop/runtime/python-services/townlight_runtime/department_workpapers.py:24`, `:120`) | yes, `Data` is copied (`supervisor.rs:1759-1765`) | no | moves in S2 |
 | `library.sqlite3` | SQLite file | townlight_runtime (Library workpapers) | `<data_root>/library.sqlite3` (`desktop/runtime/python-services/townlight_runtime/department_workpapers.py:25`, `:124`) | yes, `Data` is copied (`supervisor.rs:1759-1765`) | no | moves in S2 |
-| `elections.sqlite3` | SQLite file | townlight_runtime (Elections workpapers) | `<data_root>/elections.sqlite3` (`desktop/runtime/python-services/townlight_runtime/department_workpapers.py:26`, `:125`) | yes, `Data` is copied (`supervisor.rs:1759-1765`) | no | moves in S2 |
+| `elections.sqlite3` | SQLite file | townlight_runtime (Elections workpapers) | `<data_root>/elections.sqlite3` (`desktop/runtime/python-services/townlight_runtime/department_workpapers.py:36`, `:208`) | yes, `Data` is copied (`supervisor.rs:1759-1765`) | no | moves in S2 |
+| `safety.sqlite3` | SQLite file | townlight_runtime (Safety D20 workpapers) | `<data_root>/safety.sqlite3` (`desktop/runtime/python-services/townlight_runtime/department_workpapers.py:37`, `:215`) | yes, `Data` is copied (`supervisor.rs:1759-1765`) | no | moves in S2 |
 | `queue.sqlite3` | SQLite file | townlight_runtime (portal publisher queue) | `<profile_root>/publisher/queue.sqlite3` (`desktop/runtime/python-services/townlight_runtime/publisher_queue.py:28`, `:32`) | yes, under `Data` only if the profile root is the data root; a profile-root publisher folder is outside the copied `Data`/`config` dirs (`supervisor.rs:1759-1773`) | no | frozen |
 | `shared-staff-operations.sqlite3` | SQLite file | townlight_runtime (shared staff operations) | `<profile_root>/config/shared-staff-operations.sqlite3` (`desktop/runtime/python-services/townlight_runtime/shared_operations.py:36`) | yes, `config` is copied (`supervisor.rs:1766-1772`) | no | frozen |
 | Local document storage folder `Data/files` | file folder | townlight_runtime (storage service) | `TOWNLIGHT_FILE_STORAGE_DIR`, else `<data_root>/files` (`desktop/runtime/python-services/townlight_runtime/storage.py:11-18`; created at `supervisor.rs:3046`) | yes, `Data` is copied (`supervisor.rs:1759-1765`) | no | stays |

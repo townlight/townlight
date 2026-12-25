@@ -10,6 +10,8 @@ Townlight for Windows 1.13.0.2 is a repair release. If the PostgreSQL database c
 - **Library** publishes approved program announcements through Communications and links the archived revision in Records.
 - **Elections** publishes approved official checklists and same-URL corrections with retained Records versions.
 
+The `inspections-preview` candidate also wires Townlight Safety 0.1.1 (`civicsafety`) for the D20 slice: approved public information, non-sensitive training records and reviewed aggregate statistics only. It is not in Windows 1.13.0.2, has no standalone release and its installed acceptance is pending. See the [Safety D20 candidate guide](docs/windows-safety.md).
+
 Named staff permissions, a configured HTTPS portal, SMTP, Records, and host services are required. See the [Utilities, Library, and Elections operator guide](docs/windows-utilities-library-elections.md) and the [311, Communications, and Parks operator guide](docs/windows-311-communications-parks.md).
 
 [Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/Townlight-Windows-x64-1.13.0.2.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md)
@@ -86,9 +88,10 @@ Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh
 | Utilities | civicutility | 0.2.0 |
 | Library | civiclibrary | 0.2.0 |
 | Elections | civicelections | 0.2.0 |
+| Safety | civicsafety | 0.1.1 |
 | Local runtime | townlight-runtime | 0.5.0 |
 
-Utilities, Library and Elections keep their original `civic*` distribution names (`civicutility`, `civiclibrary`, `civicelections`); in the Windows suite they are Townlight Utilities, Townlight Library and Townlight Elections.
+Utilities, Library, Elections and Safety keep their original `civic*` distribution names (`civicutility`, `civiclibrary`, `civicelections`, `civicsafety`); in the Windows suite they are Townlight Utilities, Townlight Library, Townlight Elections and Townlight Safety. Townlight Safety 0.1.1 is an unpublished candidate in the `inspections-preview` build, not in Windows 1.13.0.2.
 
 ## First run
 
@@ -100,7 +103,7 @@ Run the signed Windows 1.13.0.2 MSI and use an empty database and a new Townligh
 
 1. Download the signed MSI, corresponding source, and checksums from the [Windows x64 beta 1.13.0.2](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2) release.
 2. Verify the MSI hash and Authenticode publisher before installation. See the [Windows acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md) for the tested setup.
-3. Launch Townlight under the intended Windows account and choose storage folders. In setup, choose the profile labeled **Townlight Inspections candidate** (it installs all 22 modules); see [component versions](#component-versions) for their versions.
+3. Launch Townlight under the intended Windows account and choose storage folders. In setup, choose the profile labeled **Townlight Inspections candidate** (it installs all 23 modules); see [component versions](#component-versions) for their versions.
 4.  Enter the city profile, time zone and contacts. Create the first named local administrator, sign in and choose protected backup storage. **Continue without local AI** is valid for the deterministic workflows.
 5.  Select **Run Health Check**, then choose **Finish setup**; in System Health, if **Prepare Records** appears, choose it and follow its prompts, otherwise skip it.
 6.  Create named staff through Settings. Import authorized sources using each product’s source library. All examples in this package are synthetic; they are not municipal authority.
@@ -147,6 +150,10 @@ Staff save the program title, time, location, public description, and private no
 A clerk drafts the checklist with jurisdiction, election, official source URL, and source version. An administrator designates an eligible official who differs from the author, who approves the exact revision. Separate Communications approval publishes it, and a correction is independently approved, uses the same URL, and retains separate immutable Records archives. Use this workflow for staff-approved checklists and corrections.
 
 Named staff permissions, a configured HTTPS portal, SMTP, Records, and host services are required. Follow the [department workflow guide](docs/windows-utilities-library-elections.md) for approval roles, retried delivery, links, and recovery.
+
+### Safety D20 candidate
+
+Staff save approved public information, non-sensitive training records or reviewed aggregate statistics, with internal notes kept out of the public projection. A named approver who differs from the author approves the exact revision, optionally publishes it, and can retract it with a reason; read-only auditors see the audit trail and can check its chain. Townlight Safety is not a police records system: it excludes CJI, CAD/RMS, dispatch, case management and Maps, and makes no live AI calls. It is an unpublished candidate in the `inspections-preview` build, not in Windows 1.13.0.2, and installed acceptance is pending. Follow the [Safety D20 candidate guide](docs/windows-safety.md) for roles, storage and limits.
 
 
 ### Meeting capture to a Records response
@@ -245,7 +252,7 @@ The separate pinned CivicCast-derived media engine (CivicCast is a separate meet
 
 ### Native deployment configuration
 
-Use Setup, Settings and System Health for supported staff operation. Administrators provision folders, backup storage, named accounts and the city profile. Select the profile labeled **Townlight Inspections candidate** (it installs all 22 modules) for the bounded desktop composition, including Access, Notice, Boards & Commissions, Contracts, and Procurement. Station remains a separate service boundary. Do not use a standalone product’s demo server as a substitute for the installed workspace.
+Use Setup, Settings and System Health for supported staff operation. Administrators provision folders, backup storage, named accounts and the city profile. Select the profile labeled **Townlight Inspections candidate** (it installs all 23 modules) for the bounded desktop composition, including Access, Notice, Boards & Commissions, Contracts, and Procurement. Station remains a separate service boundary. Do not use a standalone product’s demo server as a substitute for the installed workspace.
 
 Technical deployments use `TOWNLIGHT_PRODUCT_PROFILE`, `TOWNLIGHT_PROFILE_ROOT`, `DATABASE_URL`, `TOWNLIGHT_RUNTIME_PORT`, `PORTAL_MODE` and the runtime-managed secret files. Treat database URLs and native session proofs as secrets. The installed native domain runtime explicitly refuses non-loopback binding. `PORTAL_MODE=private` is the accepted posture; changing it does not by itself commission an internet portal, authentication provider or reverse proxy.
 
@@ -304,7 +311,7 @@ This write requires Meetings to be enabled and the signed-in staff role to permi
 
 ### Complete technical contract
 
-The [Suite API catalogue](https://townlight.github.io/api/suite.html) and [Suite API JSON](https://townlight.github.io/api/suite-openapi.json) describe the historical Windows 1.8.2.1 schema. For the current department workflows, use the [Windows 1.13.0.2 operator guide](docs/windows-utilities-library-elections.md), the [shared staff guide](docs/installer/windows-shared-staff.md), and the [reference directory](https://townlight.github.io/reference/index.html). Station has a separate service API documented in its [product manual](https://townlight.github.io/manuals/station.html).
+The [Suite API catalogue](https://townlight.github.io/api/suite.html) and [Suite API JSON](https://townlight.github.io/api/suite-openapi.json) describe the historical Windows 1.8.2.1 schema. For the current department workflows, use the [Windows 1.13.0.2 operator guide](docs/windows-utilities-library-elections.md), the [Safety D20 candidate guide](docs/windows-safety.md), the [shared staff guide](docs/installer/windows-shared-staff.md), and the [reference directory](https://townlight.github.io/reference/index.html). Station has a separate service API documented in its [product manual](https://townlight.github.io/manuals/station.html).
 
 ## MCP and automation boundary
 
@@ -460,7 +467,7 @@ When an organization ends testing, it controls retention/export and removes acce
 |----|----|
 | Approval | An explicit authorized decision on the saved text/artifact. It is separate from saving or attachment. |
 | Canonical record | The owning product’s retained identity and saved version, rather than an editable copied label. |
-| Composition | The selected set of desktop modules; the profile labeled Townlight Inspections candidate (it installs all 22 modules) is the profile Windows 1.13.0.2 installs. |
+| Composition | The selected set of desktop modules; the profile labeled Townlight Inspections candidate (it installs all 23 modules) is the profile Windows 1.13.0.2 installs. |
 | Corresponding source | The source/build material matching the delivered covered program, subject to its license. |
 | Derivative / Records copy | A separately prepared document with its own intended audience and hash. |
 | Hash / SHA256 | A fingerprint of exact bytes. It detects change; it does not establish legal authority. |
@@ -513,7 +520,7 @@ This edition is authored from the immutable corresponding-source companion, the 
 
 ### Clerk and operator
 
-1. Install Townlight and complete normal first-run setup with the profile labeled Townlight Inspections candidate (it installs all 22 modules) or a custom selection that includes Meetings and Records (Station is bundled). Finishing setup provisions the bundled recorder, a private database and Windows sign-in task. No PostgreSQL, Python or media-runtime installation commands are needed. Existing installations use Settings → Modules → Townlight Station → **Set up meeting recording**.
+1. Install Townlight and complete normal first-run setup with the profile labeled Townlight Inspections candidate (it installs all 23 modules) or a custom selection that includes Meetings and Records (Station is bundled). Finishing setup provisions the bundled recorder, a private database and Windows sign-in task. No PostgreSQL, Python or media-runtime installation commands are needed. Existing installations use Settings → Modules → Townlight Station → **Set up meeting recording**.
 2. Keep Windows signed in and the computer awake while recording. The recorder runs in that user's device-access session, independently of the Townlight window. It is not a multi-user server or a full public, educational and government (PEG) access television station. Closing the recorder tab does not stop a recording.
 3. Sign in with an existing authorized staff account. From Meetings choose **Open / reconnect to meeting recorder**. Select a meeting and its agenda items. In input setup, find devices, choose one camera/capture device and one microphone, and save. Record a ten-second input test, then play it to check the picture and sound; the meter responds during playback. This test clip is temporary and is not a canonical meeting record. Windows camera/microphone privacy settings and exclusive device use still apply. Configured UDP MPEG-TS input remains supported.
 4. Start the meeting recording. The default duration limit is eight hours, with a 64 GiB file limit and at least 1 GiB reserved disk space. Admission estimates the configured duration and bitrate. Free space is monitored while recording; low space or a limit requests a graceful stop and displays the reason. These are configured limits. Plan space for the recording, its Records copy and backups. Sleep, sign-out, power failure and unavailable hardware can interrupt capture.
