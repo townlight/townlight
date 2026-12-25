@@ -1,20 +1,10 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ title|default:"Household" }}</title>
-</head>
-<body>
-{% autoescape on %}
-<main>
-  <h1>{{ title|default:"Household" }}</h1>
-
+{% load plain_words %}{% autoescape on %}
   <p>
     Updates on this page are submitted to the host as commands. They take
     effect only after the host confirms them; nothing here is saved
     instantly into the household record.
   </p>
+  <p>Fields marked (required) must be filled in.</p>
 
   <section aria-labelledby="household-contact-heading">
     <h2 id="household-contact-heading">Household contact</h2>
@@ -49,7 +39,7 @@
           <dt>Participant ID</dt>
           <dd>{{ item.record.id|default:"Not provided" }}</dd>
           <dt>Date of birth</dt>
-          <dd>{{ item.record.snapshot.birth_date|default:"Not provided" }}</dd>
+          <dd>{{ item.record.snapshot.birth_date|day|default:"Not provided" }}</dd>
           <dt>Accommodations</dt>
           <dd>{{ item.record.snapshot.accommodations|default:"None provided" }}</dd>
         </dl>
@@ -88,40 +78,25 @@
 
     {% for item in bookings %}
       <article>
-        <h3>Booking {{ item.record.id|default:"not provided" }}</h3>
+        <h3>Booking: {{ item.name|default:"place not listed" }}, {{ item.starts_at|when:item.zone }}</h3>
         <dl>
+          <dt>Booking ID</dt>
+          <dd>{{ item.record.id|default:"Not provided" }}</dd>
           <dt>State</dt>
-          <dd>{{ item.record.state|default:"Not provided" }}</dd>
+          <dd>{{ item.record.state|plain|default:"Not provided" }}</dd>
           <dt>Starts at</dt>
-          <dd>{{ item.record.starts_at|default:"Not provided" }}</dd>
+          <dd>{{ item.starts_at|when:item.zone|default:"Not provided" }}</dd>
           <dt>Ends at</dt>
-          <dd>{{ item.record.ends_at|default:"Not provided" }}</dd>
+          <dd>{{ item.ends_at|when:item.zone|default:"Not provided" }}</dd>
           <dt>Purpose</dt>
           <dd>{{ item.record.purpose|default:"Not provided" }}</dd>
-          <dt>Resource</dt>
-          <dd>
-            {{ item.record.resource_id|default:"Not provided" }}
-            {% for resource_id, resource_name in resource_names.items %}
-              {% if resource_id == item.record.resource_id %}
-                ({{ resource_name }})
-              {% endif %}
-            {% endfor %}
-          </dd>
+          <dt>Place</dt>
+          <dd>{{ item.name|default:"Not listed" }}</dd>
         </dl>
 
         {% if item.record.state == "pending" or item.record.state == "requested" or item.record.state == "confirmed" or item.record.state == "active" or item.record.state == "rescheduled" %}
           <h4>Cancel booking</h4>
-          <p>
-            Cancellation is a host command. It is shown as cancelled only
-            after the host confirms the operation.
-          </p>
-          <form method="post" action="/parks/household/">
-            {% csrf_token %}
-            <input type="hidden" name="context_id" value="{{ context_id|default:'' }}">
-            <input type="hidden" name="booking_id" value="{{ item.record.id|default:'' }}">
-            {{ item.cancel_form.as_p }}
-            <button type="submit" name="action" value="cancel_booking">Cancel booking</button>
-          </form>
+          <p><a href="/parks/household/cancel-booking/{{ context_id }}/{{ item.record.id }}/">Cancel this booking</a>. The next page shows the booking and asks you to confirm.</p>
 
           <h4>Reschedule booking</h4>
           <p>
@@ -149,28 +124,24 @@
 
     {% for item in registrations %}
       <article>
-        <h3>Registration {{ item.record.id|default:"not provided" }}</h3>
+        <h3>Registration: {{ item.name|default:"program not listed" }}{% if item.person %}, {{ item.person }}{% endif %}</h3>
         <dl>
+          <dt>Registration ID</dt>
+          <dd>{{ item.record.id|default:"Not provided" }}</dd>
+          {% if item.starts_at %}
+            <dt>Session starts</dt>
+            <dd>{{ item.starts_at|when:item.zone }}</dd>
+          {% endif %}
           <dt>State</dt>
-          <dd>{{ item.record.state|default:"Not provided" }}</dd>
+          <dd>{{ item.record.state|plain|default:"Not provided" }}</dd>
           <dt>Checked in at</dt>
-          <dd>{{ item.record.checked_in_at|default:"Not checked in" }}</dd>
+          <dd>{{ item.record.checked_in_at|when:item.zone|default:"Not checked in" }}</dd>
         </dl>
 
         {% if item.record.state == "pending" or item.record.state == "registered" or item.record.state == "confirmed" or item.record.state == "active" or item.record.state == "waitlisted" %}
           {% if not item.record.checked_in_at or item.record.state == "waitlisted" %}
             <h4>Cancel registration</h4>
-            <p>
-              Cancellation is a host command. The registration remains
-              listed until the host confirms the cancellation.
-            </p>
-            <form method="post" action="/parks/household/">
-              {% csrf_token %}
-              <input type="hidden" name="context_id" value="{{ context_id|default:'' }}">
-              <input type="hidden" name="registration_id" value="{{ item.record.id|default:'' }}">
-              {{ item.cancel_form.as_p }}
-              <button type="submit" name="action" value="cancel_registration">Cancel registration</button>
-            </form>
+            <p><a href="/parks/household/cancel-registration/{{ context_id }}/{{ item.record.id }}/">Cancel this registration</a>. The next page shows the registration and asks you to confirm.</p>
           {% else %}
             <p>This registration is checked in, so cancellation is not offered.</p>
           {% endif %}
@@ -195,14 +166,14 @@
     {% else %}
       {% for item in registration_forms %}
         <article>
-          <h3>{{ item.program_title|default:"Program" }}</h3>
+          <h3>{{ item.program_title|default:"Program" }}, {{ item.session.starts_at|when:item.zone }}</h3>
           <dl>
             <dt>Session ID</dt>
             <dd>{{ item.session.id|default:"Not provided" }}</dd>
             <dt>Starts at</dt>
-            <dd>{{ item.session.starts_at|default:"Not provided" }}</dd>
+            <dd>{{ item.session.starts_at|when:item.zone|default:"Not provided" }}</dd>
             <dt>Ends at</dt>
-            <dd>{{ item.session.ends_at|default:"Not provided" }}</dd>
+            <dd>{{ item.session.ends_at|when:item.zone|default:"Not provided" }}</dd>
           </dl>
           <p>
             Registration is a host command. The participant is registered
@@ -223,46 +194,43 @@
 
   <section aria-labelledby="obligations-heading">
     <h2 id="obligations-heading">Amounts owed and ledger</h2>
-    <p>
-      Monetary amounts below are shown in integer cents together with their
-      currency code. They are not formatted into decimal currency values on
-      this page.
-    </p>
-
     {% for item in obligations %}
       <article>
-        <h3>Obligation {{ item.record.id|default:"not provided" }}</h3>
+        <h3>Amount for {{ item.owed_for.name|default:"a booking or program" }}{% if item.owed_for.starts_at %}, {{ item.owed_for.starts_at|when:item.owed_for.zone }}{% endif %}</h3>
         <dl>
+          <dt>Reference</dt>
+          <dd>{{ item.record.id|default:"Not provided" }}</dd>
           {% if item.record.amount_cents or item.record.amount_cents == 0 %}
             <dt>Amount</dt>
-            <dd>{{ item.record.amount_cents }} cents {{ item.record.currency|default:"" }}</dd>
+            <dd>{{ item.record.amount_cents|money:item.record.currency }}</dd>
           {% endif %}
           {% if item.record.deposit_cents or item.record.deposit_cents == 0 %}
             <dt>Deposit</dt>
-            <dd>{{ item.record.deposit_cents }} cents {{ item.record.currency|default:"" }}</dd>
+            <dd>{{ item.record.deposit_cents|money:item.record.currency }}</dd>
           {% endif %}
           {% if item.record.financial.paid or item.record.financial.paid == 0 %}
             <dt>Paid</dt>
-            <dd>{{ item.record.financial.paid }} cents {{ item.record.currency|default:"" }}</dd>
+            <dd>{{ item.record.financial.paid|money:item.record.currency }}</dd>
           {% endif %}
           {% if item.record.financial.refunded or item.record.financial.refunded == 0 %}
             <dt>Refunded</dt>
-            <dd>{{ item.record.financial.refunded }} cents {{ item.record.currency|default:"" }}</dd>
+            <dd>{{ item.record.financial.refunded|money:item.record.currency }}</dd>
           {% endif %}
           {% if item.record.financial.net or item.record.financial.net == 0 %}
             <dt>Net</dt>
-            <dd>{{ item.record.financial.net }} cents {{ item.record.currency|default:"" }}</dd>
+            <dd>{{ item.record.financial.net|money:item.record.currency }}</dd>
           {% endif %}
           {% if item.record.financial.balance or item.record.financial.balance == 0 %}
             <dt>Balance</dt>
-            <dd>{{ item.record.financial.balance }} cents {{ item.record.currency|default:"" }}</dd>
+            <dd>{{ item.record.financial.balance|money:item.record.currency }}</dd>
           {% endif %}
         </dl>
 
         {% if item.record.financial.entries %}
           <h4>Payment and refund ledger</h4>
+          <div class="table-scroll" role="region" aria-label="Payments and refunds, {{ item.owed_for.name|default:"amount" }} {{ forloop.counter }}" tabindex="0">
           <table>
-            <caption>Entries from your own obligation</caption>
+            <caption>Payments and refunds for this amount</caption>
             <thead>
               <tr>
                 <th scope="col">Operation</th>
@@ -274,14 +242,15 @@
             <tbody>
               {% for entry in item.record.financial.entries %}
                 <tr>
-                  <td>{{ entry.operation }}</td>
-                  <td>{{ entry.amount_cents }} cents</td>
+                  <td>{{ entry.operation|plain }}</td>
+                  <td>{{ entry.amount_cents|money:item.record.currency }}</td>
                   <td>{{ entry.reference }}</td>
-                  <td>{{ entry.created_at }}</td>
+                  <td>{{ entry.created_at|when:item.owed_for.zone }}</td>
                 </tr>
               {% endfor %}
             </tbody>
           </table>
+          </div>
         {% else %}
           <p>No payment or refund ledger entries are available for this obligation.</p>
         {% endif %}
@@ -316,12 +285,14 @@
 
     {% for item in payment_intents %}
       <article>
-        <h3>Checkout attempt {{ item.record.id|default:"not provided" }}</h3>
+        <h3>Checkout attempt {{ forloop.counter }}, {{ item.record.amount_cents|money:item.record.currency }}</h3>
         <dl>
+          <dt>Reference</dt>
+          <dd>{{ item.record.id|default:"Not provided" }}</dd>
           <dt>State</dt>
-          <dd>{{ item.record.state|default:"Not provided" }}</dd>
+          <dd>{{ item.record.state|plain|default:"Not provided" }}</dd>
           <dt>Amount</dt>
-          <dd>{{ item.record.amount_cents|default:"" }} cents {{ item.record.currency|default:"" }}</dd>
+          <dd>{{ item.record.amount_cents|money:item.record.currency }}</dd>
           {% if item.record.last_error %}
             <dt>Last error</dt>
             <dd>{{ item.record.last_error }}</dd>
@@ -345,7 +316,4 @@
       <p>No checkout attempts are currently listed for your household.</p>
     {% endfor %}
   </section>
-</main>
 {% endautoescape %}
-</body>
-</html>

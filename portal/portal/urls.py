@@ -29,6 +29,8 @@ urlpatterns.insert(0, path("communications/<uuid:article_id>/attachments/<uuid:a
 urlpatterns.insert(0, path("townlight/v1/parks/catalog/", parks_catalog.receive_catalog, name="parks-catalog"))
 urlpatterns.insert(0, path("parks/payments/return/", parks_command_views.payments_return, name="parks-payment-return"))
 urlpatterns.insert(0, path("parks/commands/<uuid:command_id>/", parks_command_views.command, name="parks-command"))
+urlpatterns.insert(0, path("parks/household/cancel-booking/<uuid:command_id>/<uuid:item_id>/", parks_command_views.cancel, {"kind": "booking"}, name="parks-cancel-booking"))
+urlpatterns.insert(0, path("parks/household/cancel-registration/<uuid:command_id>/<uuid:item_id>/", parks_command_views.cancel, {"kind": "registration"}, name="parks-cancel-registration"))
 urlpatterns.insert(0, path("parks/household/", parks_household.household, name="parks-household"))
 urlpatterns.insert(0, path("parks/household/<str:token>/", parks_views.capture, name="parks-capture"))
 urlpatterns.insert(0, path("parks/household/new/", parks_views.create_household, name="parks-create-household"))

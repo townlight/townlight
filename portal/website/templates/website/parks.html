@@ -1,4 +1,4 @@
-<!doctype html>
+{% load plain_words %}<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -13,7 +13,7 @@
     h1, h2, h3 { line-height: 1.2; }
     label { display: block; font-weight: 600; margin-top: .75rem; }
     input[type="text"], input[type="email"], input[type="number"],
-    input[type="datetime-local"], textarea, select {
+    input[type="date"], input[type="datetime-local"], textarea, select {
       width: 100%;
       max-width: 32rem;
       padding: .4rem;
@@ -28,7 +28,13 @@
     [role="status"] { border-left: .25rem solid #555; padding-left: .75rem; }
     dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
     dt { font-weight: 600; }
-    dd { margin: 0; overflow-wrap: anywhere; }
+    dd { margin: 0; }
+    /* A date field has parts, so the ring goes around the whole field. */
+    input[type="date"]:focus-within, input[type="datetime-local"]:focus-within { outline: 3px solid #a86d10; outline-offset: 2px; }
+    .table-scroll { overflow-x: auto; }
+    dd ul { margin: 0; padding-left: 1.2rem; }
+    a, dd, h1, h2, h3, h4, li, p { overflow-wrap: anywhere; }
+    .helptext { display: block; color: #444; }
     article { border: 1px solid #ccc; padding: 1rem; margin: 1rem 0; }
     section { margin-top: 2rem; }
   </style>
@@ -49,11 +55,14 @@
 
     {% if mode == "home" %}
       {% if available %}
-        <p>Cached parks information{% if last_updated %} as of {{ last_updated }}{% elif updated_at %} as of {{ updated_at }}{% endif %}.</p>
+        <p>Parks information from the city{% if updated_at %}, last updated {{ updated_at|when }}{% endif %}.</p>
+      {% elif out_of_date %}
+        <p role="status">The Parks information is not up to date, so this page does not show it. The city last sent it on {{ updated_at|when }}. Please try again later, or contact the city.</p>
       {% else %}
         <p role="status">Parks information is currently unavailable. Please try again.</p>
       {% endif %}
 
+      {% if not out_of_date %}
       <section aria-labelledby="resources-heading">
         <h2 id="resources-heading">Resources</h2>
         {% if resources %}
@@ -92,6 +101,7 @@
           <p>No programs are currently listed.</p>
         {% endif %}
       </section>
+      {% endif %}
 
       <p>
         <a href="{{ household_url|default:'/parks/household/' }}">Open household</a>
@@ -103,9 +113,9 @@
       {% if resource.description %}<p>{{ resource.description }}</p>{% endif %}
 
       <dl>
-        {% if resource.public_amenities %}
-          <dt>Public amenities</dt>
-          <dd>{{ resource.public_amenities }}</dd>
+        {% if resource.amenities %}
+          <dt>Amenities</dt>
+          <dd>{{ resource.amenities|join:", " }}</dd>
         {% endif %}
         {% if resource.address %}
           <dt>Address</dt>
@@ -113,7 +123,7 @@
         {% endif %}
         {% if resource.hours %}
           <dt>Hours</dt>
-          <dd>{{ resource.hours }}</dd>
+          <dd><ul>{% for name, hours in resource.hours|opening_hours %}<li>{{ name }}: {{ hours }}</li>{% endfor %}</ul></dd>
         {% endif %}
         {% if resource.accessibility %}
           <dt>Accessibility</dt>
@@ -122,7 +132,7 @@
         <dt>Fee</dt>
         <dd>
           {% if resource.fee_cents != None and resource.fee_cents != "" %}
-            {{ resource.fee_cents }} cents USD
+            {{ resource.fee_cents|money:resource.currency }}
           {% else %}
             Not listed
           {% endif %}
@@ -130,7 +140,7 @@
         <dt>Deposit</dt>
         <dd>
           {% if resource.deposit_cents != None and resource.deposit_cents != "" %}
-            {{ resource.deposit_cents }} cents USD
+            {{ resource.deposit_cents|money:resource.currency }}
           {% else %}
             Not listed
           {% endif %}
@@ -138,6 +148,8 @@
       </dl>
 
       {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+      <p class="note">Fields marked (required) must be filled in.</p>
 
       <section aria-labelledby="availability-heading">
         <h2 id="availability-heading">Check availability</h2>
@@ -166,7 +178,19 @@
     {% elif mode == "program" %}
       <h2>{{ program.title|default:title|default:"Program" }}</h2>
       {% if program.description %}<p>{{ program.description }}</p>{% endif %}
-      <p class="note">Cached program information. Session times are shown in UTC; each session also lists its published timezone.</p>
+
+      {% if program|ages or program.eligibility_text or program.accessibility %}
+        <dl>
+          {% if program|ages or program.eligibility_text %}
+            <dt>Who may join</dt>
+            <dd>{% if program|ages %}{{ program|ages }}. {% endif %}{{ program.eligibility_text|linebreaksbr }}</dd>
+          {% endif %}
+          {% if program.accessibility %}
+            <dt>Accessibility</dt>
+            <dd>{{ program.accessibility|linebreaksbr }}</dd>
+          {% endif %}
+        </dl>
+      {% endif %}
 
       {% if program.advisory %}
         <p class="note">Program advisory: {{ program.advisory }}</p>
@@ -174,14 +198,12 @@
 
       {% for session in sessions %}
         <article>
-          <h3>Session</h3>
+          <h3>Session on {{ session.starts_at|when:program.timezone }}</h3>
           <dl>
-            <dt>Starts (UTC)</dt>
-            <dd>{{ session.starts_at|default:"Not listed" }}</dd>
-            <dt>Ends (UTC)</dt>
-            <dd>{{ session.ends_at|default:"Not listed" }}</dd>
-            <dt>Timezone</dt>
-            <dd>{{ session.timezone|default:program.timezone|default:"Not listed" }}</dd>
+            <dt>Starts</dt>
+            <dd>{{ session.starts_at|when:program.timezone|default:"Not listed" }}</dd>
+            <dt>Ends</dt>
+            <dd>{{ session.ends_at|when:program.timezone|default:"Not listed" }}</dd>
             <dt>Capacity</dt>
             <dd>
               {% if session.capacity != None and session.capacity != "" %}
@@ -215,6 +237,7 @@
 
     {% elif mode == "form" %}
       {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+      <p class="note">Fields marked (required) must be filled in.</p>
       <form method="post" action="">
         {% csrf_token %}
         {% if action %}<input type="hidden" name="action" value="{{ action }}">{% endif %}
@@ -224,6 +247,45 @@
         {{ form.as_p }}
         <button type="submit">Submit</button>
       </form>
+
+    {% elif mode == "out_of_date" %}
+      <p role="status">The city last sent its Parks information on {{ updated_at|when }}, so this page does not show it. Please try again later, or contact the city.</p>
+      <p><a href="/parks/">Go to Parks and recreation</a></p>
+
+    {% elif mode == "cancel" %}
+      <p>Nothing is cancelled yet. Check that this is the right one.</p>
+      <dl>
+        {% if kind == "booking" %}
+          <dt>Place</dt>
+          <dd>{{ item.name|default:"Not listed" }}</dd>
+          <dt>Purpose</dt>
+          <dd>{{ item.record.purpose|default:"Not provided" }}</dd>
+        {% else %}
+          <dt>Program</dt>
+          <dd>{{ item.name|default:"Not listed" }}</dd>
+          <dt>Person</dt>
+          <dd>{{ item.person|default:"Not listed" }}</dd>
+        {% endif %}
+        <dt>Starts</dt>
+        <dd>{{ item.starts_at|when:item.zone|default:"Not listed" }}</dd>
+        <dt>Ends</dt>
+        <dd>{{ item.ends_at|when:item.zone|default:"Not listed" }}</dd>
+        <dt>{% if kind == "booking" %}Booking ID{% else %}Registration ID{% endif %}</dt>
+        <dd>{{ item.record.id }}</dd>
+      </dl>
+      <p>You cannot undo this on this website.</p>
+      <form method="post" action="/parks/household/">
+        {% csrf_token %}
+        <input type="hidden" name="context_id" value="{{ context_id }}">
+        <input type="hidden" name="{% if kind == "booking" %}booking_id{% else %}registration_id{% endif %}" value="{{ item.record.id }}">
+        {{ form.as_p }}
+        {% if kind == "booking" %}
+          <button type="submit" name="action" value="cancel_booking">Yes, cancel this booking</button>
+        {% else %}
+          <button type="submit" name="action" value="cancel_registration">Yes, cancel this registration</button>
+        {% endif %}
+      </form>
+      <p><a href="{{ household_page }}">No, go back to the household</a></p>
 
     {% elif mode == "pending" %}
       <p role="status">{{ message|default:"Your request is being processed." }}</p>
@@ -244,11 +306,11 @@
       {% if payment %}
         <dl>
           <dt>Payment status</dt>
-          <dd>{{ payment.state|default:"Not listed" }}</dd>
+          <dd>{{ payment.state|plain|default:"Not listed" }}</dd>
           <dt>Amount</dt>
           <dd>
             {% if payment.amount_cents != None and payment.amount_cents != "" %}
-              {{ payment.amount_cents }} cents
+              {{ payment.amount_cents|money:payment.currency }}
             {% else %}
               Not listed
             {% endif %}
@@ -271,35 +333,41 @@
         <dl>
           <dt>Availability</dt>
           <dd>{% if availability.available %}Available{% else %}Unavailable{% endif %}</dd>
-          {% if availability.reason %}
+          {% if availability.reason and not availability.available %}
             <dt>Reason</dt>
-            <dd>{{ availability.reason }}</dd>
+            <dd>{{ availability.reason|reason }}</dd>
           {% endif %}
           {% if availability.starts_at %}
             <dt>Window start</dt>
-            <dd>{{ availability.starts_at }}</dd>
+            <dd>{{ availability.starts_at|when:place.timezone }}</dd>
           {% endif %}
           {% if availability.ends_at %}
             <dt>Window end</dt>
-            <dd>{{ availability.ends_at }}</dd>
+            <dd>{{ availability.ends_at|when:place.timezone }}</dd>
           {% endif %}
           {% if availability.time_window.starts_at %}
             <dt>Window start</dt>
-            <dd>{{ availability.time_window.starts_at }}</dd>
+            <dd>{{ availability.time_window.starts_at|when:place.timezone }}</dd>
           {% endif %}
           {% if availability.time_window.ends_at %}
             <dt>Window end</dt>
-            <dd>{{ availability.time_window.ends_at }}</dd>
+            <dd>{{ availability.time_window.ends_at|when:place.timezone }}</dd>
           {% endif %}
           {% if availability.time_window.start %}
             <dt>Window start</dt>
-            <dd>{{ availability.time_window.start }}</dd>
+            <dd>{{ availability.time_window.start|when:place.timezone }}</dd>
           {% endif %}
           {% if availability.time_window.end %}
             <dt>Window end</dt>
-            <dd>{{ availability.time_window.end }}</dd>
+            <dd>{{ availability.time_window.end|when:place.timezone }}</dd>
           {% endif %}
         </dl>
+        {% if place.id and availability.available and availability.starts_at and availability.ends_at %}
+          <p><a href="/parks/resources/{{ place.id }}/?starts_at={{ availability.starts_at|urlencode }}&amp;ends_at={{ availability.ends_at|urlencode }}#booking-heading">Request a booking for this time</a></p>
+        {% endif %}
+        {% if place.id %}
+          <p><a href="/parks/resources/{{ place.id }}/">Check another time at {{ place.name }}</a></p>
+        {% endif %}
       {% else %}
         <p>No availability result is available.</p>
       {% endif %}

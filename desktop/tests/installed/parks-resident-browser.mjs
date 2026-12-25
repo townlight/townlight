@@ -14,14 +14,15 @@ function canonical(text, label) {
   return must(match, label + ' canonical ID missing')[0].toLowerCase();
 }
 
-function utcSlot(days) {
+// The portal reads these clock times in the time zone of the booked place.
+function localSlot(days) {
   const start = new Date();
   start.setUTCDate(start.getUTCDate() + days);
   start.setUTCHours(10, 0, 0, 0);
   const end = new Date(start);
   end.setUTCHours(11, 0, 0, 0);
-  const iso = (value) => value.toISOString().replace(/\.000Z$/, '+00:00');
-  return { start: iso(start), end: iso(end) };
+  const clock = (value) => value.toISOString().slice(0, 16);
+  return { start: clock(start), end: clock(end) };
 }
 
 async function nativeRead(native, kind, id) {
@@ -131,7 +132,7 @@ export async function installedResidentParks({
         has: page.locator('input[name="action"][value="availability"]'),
       }).first();
       must(await availabilityForm.count(), 'Availability form missing');
-      const slot = utcSlot(days);
+      const slot = localSlot(days);
       await availabilityForm.locator('input[name="starts_at"]').fill(slot.start);
       await availabilityForm.locator('input[name="ends_at"]').fill(slot.end);
       await availabilityForm.locator('button[type="submit"]').click();
@@ -143,7 +144,7 @@ export async function installedResidentParks({
         break;
       }
     }
-    must(chosen, 'No available UTC staff resource slot in future 7 days');
+    must(chosen, 'No available staff resource slot in future 7 days');
 
     await nav(resourcePath);
     const bookingForm = page.locator('form').filter({
@@ -161,7 +162,7 @@ export async function installedResidentParks({
 
     let bookingArticle = page.locator('article').filter({ hasText: purposeText }).first();
     must(await bookingArticle.count(), 'Booking household record missing');
-    const bookingId = canonical(await bookingArticle.locator('h3').first().innerText(), 'booking');
+    const bookingId = canonical(await bookingArticle.locator('dt:has-text("Booking ID") + dd').first().innerText(), 'booking');
     const nativeBooking = await nativeRead(native, 'booking', bookingId);
     must(nativeBooking, 'Native booking read returned no record');
 
@@ -170,7 +171,7 @@ export async function installedResidentParks({
     }).first();
     must(await rescheduleForm.count(), 'Reschedule form missing');
     must(await rescheduleForm.locator('input[name="expected_revision"]').getAttribute('value'), 'Reschedule expected revision missing');
-    const moved = utcSlot(8);
+    const moved = localSlot(8);
     await rescheduleForm.locator('input[name="starts_at"]').fill(moved.start);
     await rescheduleForm.locator('input[name="ends_at"]').fill(moved.end);
     await rescheduleForm.locator('textarea[name="reason"]').fill('Resident browser reschedule verification');
@@ -181,7 +182,10 @@ export async function installedResidentParks({
 
     bookingArticle = page.locator('article').filter({ hasText: purposeText }).first();
     must(await bookingArticle.count(), 'Rescheduled booking record missing');
-    const cancelForm = bookingArticle.locator('form').filter({
+    await bookingArticle.getByRole('link', { name: 'Cancel this booking' }).click();
+    await page.waitForLoadState('domcontentloaded');
+    must((await page.locator('main').innerText()).includes(purposeText), 'Cancellation check page does not show the booking');
+    const cancelForm = page.locator('form').filter({
       has: page.locator('button[name="action"][value="cancel_booking"]'),
     }).first();
     must(await cancelForm.count(), 'Cancel form missing');
@@ -214,7 +218,7 @@ export async function installedResidentParks({
         has: page.locator('h3', { hasText: 'Registration' }),
       }).first();
       must(await registrationArticle.count(), 'Registration household record missing');
-      registrationId = canonical(await registrationArticle.locator('h3').first().innerText(), 'registration');
+      registrationId = canonical(await registrationArticle.locator('dt:has-text("Registration ID") + dd').first().innerText(), 'registration');
       const nativeRegistration = await nativeRead(native, 'registration', registrationId);
       must(nativeRegistration, 'Native registration read returned no record');
 

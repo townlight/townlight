@@ -6,7 +6,7 @@ from django.shortcuts import redirect
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods
 
-from . import parks_session
+from . import parks_household_context, parks_session
 from .parks_forms import (
     CancelForm,
     CheckoutForm,
@@ -129,7 +129,7 @@ def _invalid_form_response(
     }, status=400)
 
 
-def _registration_participants(session, context_id):
+def _own_household(session, context_id):
     row = parks_session.read(session, context_id)
     if not isinstance(row, dict):
         raise parks_session.ParksSessionError
@@ -140,10 +140,36 @@ def _registration_participants(session, context_id):
     result = row.get("result")
     if not isinstance(result, dict):
         raise parks_session.ParksSessionRejected
-    participants = result.get("participants")
+    return result
+
+
+def _refused_cancellation(request, form, kind, item_id, context_id):
+    """Show the check page again, or None when the household cannot be read."""
+    try:
+        page = parks_household_context.cancel_page(
+            _own_household(request.session, context_id), kind, item_id, context_id, form)
+    except parks_session.ParksSessionError:
+        return None
+    return render_page(request, page, status=400) if page else None
+
+
+def _registration_participants(session, context_id):
+    participants = _own_household(session, context_id).get("participants")
     if not isinstance(participants, list):
         raise parks_session.ParksSessionRejected
     return participants
+
+
+def _booking_zone(session, context_id, booking_id):
+    """Find the place's time zone in the resident's own records.
+
+    Without it the form still accepts a time that carries its own offset.
+    """
+    try:
+        result = _own_household(session, context_id)
+    except parks_session.ParksSessionError:
+        return None
+    return parks_household_context.booking_zone(result, booking_id)
 
 
 @csrf_protect
@@ -195,6 +221,9 @@ def household(request):
                 request.session, context_id)
             form = RegistrationForm(
                 request.POST, own_participants=participants)
+        elif action == "reschedule_booking":
+            form = RescheduleForm(request.POST, zone_name=_booking_zone(
+                request.session, context_id, booking_id))
         else:
             form = form_class(request.POST)
     except Exception as error:
@@ -208,6 +237,12 @@ def household(request):
         form.add_error(None, GENERIC)
         form_valid = False
 
+    if not form_valid and action in ("cancel_booking", CANCEL_REGISTRATION):
+        page = _refused_cancellation(
+            request, form, action.removeprefix("cancel_"),
+            booking_id or registration_id, context_id)
+        if page is not None:
+            return page
     if not form_valid:
         return _invalid_form_response(
             request,

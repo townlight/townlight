@@ -1,24 +1,16 @@
-<!doctype html>
-<html lang='en'>
-<head>
-<meta charset='utf-8'>
-<title>Datasets</title>
-</head>
-<body>
-<main>
-<h1>Datasets</h1>
+{% extends 'base.html' %}{% block title %}Open data{% endblock %}{% block description %}Data files that {{ site_brand }} has published for anyone to download.{% endblock %}{% block content %}
+<section class="page-banner"><div class="container"><nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a>{% include 'website/includes/icon.html' with name='chevron' %}<span aria-current="page">Open data</span></nav><h1>Open data</h1><p>Data files that the city has published for anyone to download.</p></div></section>
+<section class="container content-area">
 {% for dataset, expected_names in dataset_items %}
 <section>
 <h2>{{ dataset.title }}</h2>
-<ul>
+<ul class="file-list">
 {% for name in expected_names %}
-<li><a href='{% url 'dataset-download' dataset.id name %}'>{{ name }}</a></li>
+<li><a href='{% url 'dataset-download' dataset.id name %}' aria-label="{{ name }}, {{ dataset.title }}">{{ name }}</a></li>
 {% endfor %}
 </ul>
 </section>
 {% empty %}
 <p>No datasets.</p>
 {% endfor %}
-</main>
-</body>
-</html>
+</section>{% endblock %}

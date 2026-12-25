@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Public parks command-status and payment-return views."""
+"""Public parks command-status, cancellation check and payment-return views."""
 from urllib.parse import urlsplit
 
 from django.views.decorators.http import require_GET
@@ -15,6 +15,14 @@ def _error(request):
         "title": "Request unavailable",
         "message": parks_views.GENERIC,
     }, 503)
+
+
+def _place(result):
+    """Name the checked place and its time zone, when the catalogue has them."""
+    resource_id = result.get("resource_id") if isinstance(result, dict) else None
+    resources = parks_household_context.rows_by_id(
+        parks_household_context.published_catalog(), "resources")
+    return resources.get(str(resource_id), {"id": None, "name": "", "timezone": None})
 
 
 def _checkout_url(value):
@@ -39,7 +47,7 @@ def _checkout_url(value):
 def _payment(result):
     if not isinstance(result, dict):
         return {"checkout_url": None}
-    payment = dict(result)
+    payment = {"currency": "", **result}
     payment["checkout_url"] = _checkout_url(result.get("checkout_url"))
     return payment
 
@@ -88,6 +96,7 @@ def command(request, command_id):
                 "mode": "availability",
                 "title": "Availability",
                 "availability": result,
+                "place": _place(result),
             })
         if operation in ("parks_prepare_checkout", "parks_read_checkout"):
             payment = _payment(result)
@@ -105,6 +114,21 @@ def command(request, command_id):
         })
     except Exception:
         return _error(request)
+
+
+@require_GET
+def cancel(request, command_id, kind, item_id):
+    """Show what will be cancelled. Nothing is sent until the resident confirms."""
+    try:
+        row = parks_session.read(request.session, str(command_id))
+        if (row.get("state") != "completed"
+                or row.get("operation") != "parks_read_household"):
+            return _error(request)
+        page = parks_household_context.cancel_page(
+            row.get("result"), kind, item_id, command_id)
+    except Exception:
+        return _error(request)
+    return parks_views.render_page(request, page) if page else _error(request)
 
 
 @require_GET

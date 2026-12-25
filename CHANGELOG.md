@@ -20,6 +20,18 @@
 - City website: the last step of recovering access to a 311 request shows the tracking number and the new access token. It showed a server error.
 - System Health now names Library, Utilities or Elections when that department is stopped because its database cannot be opened, and gives the next step. Before, it said OK.
 - **Prepare Records** now says that Records is ready only after its services are healthy. If they are not ready in three minutes, it says what is not ready and gives the next step. It starts every service that it stopped, also when the work fails. Loading the Records demonstration does the same.
+- City website: Parks forms use a date and time picker on the local clock of the place, and explain a time that the clocks skip or show twice. Times typed with a UTC offset still work.
+- City website: each Parks field has its own label, required fields say so, and prices, dates and opening hours are in plain words. The pages show amenities, a program's accessibility and who may join.
+- City website: a page shows the booking or registration and asks the resident to confirm before it is cancelled.
+- City website: a refused 311 comment, reopening, file or recovery form comes back with the typed text and the problem next to the field. A typed access token or recovery code is never written back.
+- City website: 311 downloads and access recovery no longer ask residents for an internal ID. Two files on one request can both be downloaded.
+- City website: 311 pages say which fields are required, that a recovery code works for 10 minutes, and show dates in plain words.
+- City website: the email preferences page shows the resident's own saved topics and language before any change, keeps more than one topic, and has one button that stops all emails.
+- City website: public communications declare the language of their title and text for screen readers, and an unavailable publication is a full page with a way back.
+- City website: the footer links to news, email news, Parks and open data when the city has published them. The open data and error pages use the site layout.
+- City website: the phone menu closes when the keyboard focus leaves it, the menu marks the current part, the focus ring shows on dark areas and around the video, and field borders are darker.
+- City website: meeting pages have one order on wide and narrow screens, and long numbers and names wrap at 320 pixels.
+- City website: the operator guide says to publish only recordings with captions in the picture, and the example accessibility page no longer suggests that the website carries captions or transcripts.
 
 ### Security
 

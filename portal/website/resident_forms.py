@@ -5,6 +5,8 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
+from .plain_form import PlainForm
+
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 _TRACKING_RE = re.compile(
     r"(?:TL311-([a-f0-9]{32})|([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-"
@@ -15,6 +17,16 @@ _RESERVED_WINDOWS = re.compile(
     r"^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)", re.IGNORECASE
 )
 _UNSAFE_FILENAME_CHARS = frozenset('<>:"/\\|?*')
+
+
+class SecretInput(forms.TextInput):
+    """Take a private token or code, and never write it back into a page."""
+    def get_context(self, name, value, attrs):
+        return super().get_context(name, None, attrs)
+
+
+def _purpose(value, widget=forms.TextInput):
+    return widget(attrs={"autocomplete": value})
 
 
 def _command_field():
@@ -83,12 +95,15 @@ def _actual_media_type(content):
     return "text/plain"
 
 
-class _TrackingForm(forms.Form):
+class _TrackingForm(PlainForm):
     def clean_tracking(self):
         return _tracking_value(self.cleaned_data["tracking"])
 
 
-class RequestForm(forms.Form):
+_EITHER = _("Give an email address or a phone number. You can give both.")
+
+
+class RequestForm(PlainForm):
     command_id = _command_field()
     category = forms.ChoiceField(label=_("Category"))
     description = forms.CharField(
@@ -98,9 +113,14 @@ class RequestForm(forms.Form):
         help_text=_("Describe the issue and where it is happening."),
     )
     location = forms.CharField(max_length=1000, label=_("Location"))
-    contact_name = forms.CharField(max_length=255, required=False, label=_("Name"))
-    email = forms.EmailField(max_length=320, required=False, label=_("Email"))
-    phone = forms.CharField(max_length=64, required=False, label=_("Phone"))
+    contact_name = forms.CharField(
+        max_length=255, required=False, label=_("Name"), widget=_purpose("name"))
+    email = forms.EmailField(
+        max_length=320, required=False, label=_("Email"),
+        widget=_purpose("email", forms.EmailInput), help_text=_EITHER)
+    phone = forms.CharField(
+        max_length=64, required=False, label=_("Phone"), widget=_purpose("tel"),
+        help_text=_EITHER)
 
     def __init__(self, *args, categories=(), **kwargs):
         super().__init__(*args, **kwargs)
@@ -120,23 +140,25 @@ class LookupForm(_TrackingForm):
         regex=r"^[A-Za-z0-9_-]{32,128}$",
         max_length=128,
         label=_("Access token"),
-        help_text=_("The private token supplied with your request."),
+        widget=SecretInput,
+        help_text=_("The private token supplied with your request. "
+                    "If this page shows an error, enter the token again."),
     )
 
 
-class CommentForm(forms.Form):
+class CommentForm(PlainForm):
     command_id = _command_field()
     expected_revision = _revision_field()
     message = forms.CharField(max_length=10000, label=_("Message"), widget=forms.Textarea)
 
 
-class ReopenForm(forms.Form):
+class ReopenForm(PlainForm):
     command_id = _command_field()
     expected_revision = _revision_field()
     reason = forms.CharField(max_length=10000, label=_("Reason"), widget=forms.Textarea)
 
 
-class AttachmentForm(forms.Form):
+class AttachmentForm(PlainForm):
     command_id = _command_field()
     expected_revision = _revision_field()
     file = forms.FileField(label=_("Attachment"))
@@ -169,23 +191,27 @@ class AttachmentForm(forms.Form):
         return cleaned_data
 
 
-class DownloadForm(forms.Form):
+class DownloadForm(PlainForm):
     command_id = _command_field()
-    attachment_id = forms.UUIDField(label=_("Attachment"))
+    attachment_id = forms.UUIDField(widget=forms.HiddenInput)
 
 
 class RecoveryStartForm(_TrackingForm):
     command_id = _command_field()
     tracking = forms.CharField(max_length=38, label=_("Tracking number"))
-    email = forms.EmailField(max_length=320, label=_("Email"))
+    email = forms.EmailField(
+        max_length=320, label=_("Email"), widget=_purpose("email", forms.EmailInput))
 
 
-class RecoveryCompleteForm(forms.Form):
+class RecoveryCompleteForm(PlainForm):
     command_id = _command_field()
-    challenge_id = forms.UUIDField(label=_("Challenge"))
+    challenge_id = forms.UUIDField(widget=forms.HiddenInput)
     code = forms.RegexField(
         regex=r"^\d{6}$",
         max_length=6,
         min_length=6,
         label=_("Recovery code"),
+        widget=SecretInput(attrs={"autocomplete": "one-time-code", "inputmode": "numeric"}),
+        help_text=_("Six digits, for example 012345."),
+        error_messages={"invalid": _("Enter the six digits of the code, without spaces or letters.")},
     )

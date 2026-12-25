@@ -1,13 +1,13 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load plain_words %}
 {% block title %}{{ article.title }}{% endblock %}
 {% block description %}Public communication published by {{ site_brand }}.{% endblock %}
 {% block content %}
 <article class="container">
   <nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/communications/">Public communications</a></nav>
-  <h1>{{ article.title }}</h1>
+  <h1{% if article.language %} lang="{{ article.language }}"{% endif %}>{{ article.title }}</h1>
   {% if is_corrected %}<p class="corrected-publication">Corrected</p>{% endif %}
-  {% if article.language %}<p class="muted">Language: <span lang="{{ article.language }}">{{ article.language }}</span></p>{% endif %}
-  <div class="article-body">{{ article.body|linebreaks }}</div>
+  {% if article.language %}<p class="muted">Language: {{ article.language|language_name }}</p>{% endif %}
+  <div class="article-body"{% if article.language %} lang="{{ article.language }}"{% endif %}>{{ article.body|linebreaks }}</div>
   {% if sources %}
   <section aria-labelledby="sources-heading">
     <h2 id="sources-heading">Sources</h2>
