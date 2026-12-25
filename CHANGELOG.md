@@ -25,6 +25,9 @@
 - City website: 311 pages say which fields are required, that a recovery code works for 10 minutes, and show dates in plain words.
 - City website: the email preferences page shows the resident's own saved topics and language before any change, keeps more than one topic, and has one button that stops all emails.
 - City website: public communications declare the language of their title and text for screen readers, and an unavailable publication is a full page with a way back.
+- City website: the footer links to news, email news, Parks and open data when the city has published them. The open data and error pages use the site layout.
+- City website: the phone menu closes when the keyboard focus leaves it, the menu marks the current part, the focus ring shows on dark areas and around the video, and field borders are darker.
+- City website: meeting pages have one order on wide and narrow screens, and long numbers and names wrap at 320 pixels.
 
 ## Windows 1.13.0.2 public beta
 

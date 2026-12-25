@@ -15,3 +15,10 @@ document.addEventListener('keydown', event => {
     toggle.focus();
   }
 });
+// On a phone the open menu covers the page. Close it when the focus moves past it.
+document.addEventListener('focusin', event => {
+  if (toggle?.getAttribute('aria-expanded') !== 'true') return;
+  if (toggle.contains(event.target) || navigation.contains(event.target)) return;
+  toggle.setAttribute('aria-expanded', 'false');
+  navigation.classList.remove('open');
+});
