@@ -8,8 +8,8 @@
 - Suggest repeat requests, too-vague requests, and requests for records the town does not keep. A person decides each one.
 - The request pile sends nothing and deletes nothing. It uses no AI unless the town turns it on.
 - Add draft answers to the request pile. A request shows a letter from the town's standard text, filled with facts from the records system. No AI writes it. A person reads and approves each letter, one request at a time, copies it, and sends it. If another person approves a different letter, Townlight asks the clerk to read it before the request can be closed.
-- Add **Mark answered and close**. It exports the response, builds the release package when one is needed, and closes the request. After a failure, press it again: a finished step is not done twice.
-- Add **Received date** to a request with a guessed received date. A person confirms or corrects the date. Before that, no letter with this date can be approved.
+- Add **Mark answered and close**. It exports the response, builds the release package when one is needed, and closes the request. Before the approval, the box lists what is still missing for the close, for example a decision to release or redact. After a failure that a second press can fix, press it again: a finished step is not done twice.
+- Add **Received date** to each request. A person can correct the date while the request is open. A guessed date must be confirmed or corrected before a letter with it can be approved.
 - Change the mark **A person must read this**: it has one button, **I read the file**. Until then "We do not keep this" cannot be used.
 - Ask for a tick before a "We do not keep this" letter is approved: **I read the whole request. It asks for nothing else.** Townlight shows words of the request that may ask for more, but a person decides.
 - Add one text for a pile of the same request, and **Standard answers** in the request pile settings.
