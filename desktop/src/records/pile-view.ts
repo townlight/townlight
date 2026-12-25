@@ -13,6 +13,7 @@ import {
   renderAddSection,
   renderFilters,
   renderList,
+  isOpenRequest,
   isReadingMark,
   renderNotice,
   renderPilePanel,
@@ -41,7 +42,7 @@ type ViewOptions = {
     | void;
 };
 
-type ErrorInfo = { kind: string; message: string };
+type ErrorInfo = { kind: string; message: string; again?: boolean };
 
 type Notice = {
   kind?: string;
@@ -171,6 +172,12 @@ function describeError(error: any): ErrorInfo {
           "You do not have permission to use the request pile. Ask a Townlight administrator for Records staff access.",
       };
     }
+    // The step was done or the file was not written. The words of the app say which one.
+    if (code === "export-incomplete" || code === "not-finished") {
+      return { kind: "error", message: text };
+    }
+    // Only here can the same press work a moment later: no connection, time limit, 5xx.
+    const again = code === "service-unavailable" || code === "not-ready";
     if (code === "conflict" || /\b409\b|changed by someone|conflict/.test(lower)) {
       return { kind: "conflict", message: text };
     }
@@ -190,9 +197,10 @@ function describeError(error: any): ErrorInfo {
       return {
         kind: "unknown",
         message: "Townlight could not confirm the result. Reload before trying again.",
+        again,
       };
     }
-    return { kind: "error", message: text };
+    return { kind: "error", message: text, again };
   }
   const raw = String(error ?? "").trim();
   const text = safeServiceText(raw) || GENERAL_ERROR;
@@ -333,9 +341,13 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     openRequest: (id) => openRequestPanel(id, { type: "request", id }),
     openPile: (id) => openPilePanel(id, { type: "pile", id }),
     requestChanged: (id) => {
-      void rereadDetail(id);
+      void readDetails(id).then((problem) => desk.detailsRead(id, problem));
       pilesChanged();
     },
+    readDetails,
+    wordsHash: (id) =>
+      state.panelMode === "request" && state.detailId === id ? String(state.detail?.words_sha256 || "") : "",
+    isAnswered: (id) => state.panelMode === "request" && state.detailId === id && !isOpenRequest(state.detail),
     listChanged: () => pilesChanged(),
     reloadPile: () => loadPileKeep(state.pileId),
   });
@@ -1097,7 +1109,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     id: string,
     trigger: { type: "request"; id: string } | null,
   ): Promise<void> {
-    const token = begin("detail");
+    begin("detail");
     begin("pile");
     begin("original");
     clearOriginal();
@@ -1120,66 +1132,73 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.bannerNotice = null;
     renderAll();
     renderPanelOnly(true);
-    desk.openLetter(id);
-    try {
-      const response = await client.getRequest(id);
-      if (!alive("detail", token) || state.detailId !== id || state.panelMode !== "request") return;
-      state.detail = response || null;
-      state.detailError = null;
-    } catch (error) {
-      if (!alive("detail", token) || state.detailId !== id || state.panelMode !== "request") return;
-      state.detailError = describeError(error);
-      state.detail = null;
-    } finally {
-      if (alive("detail", token) && state.detailId === id && state.panelMode === "request") {
-        state.detailLoading = false;
-        renderPanelOnly(false);
+    const details = readDetails(id);
+    desk.openLetter(id, details);
+    await details;
+  }
+
+  /** The newest read of the details. An older one waits for it, so nobody goes on with old words. */
+  let detailsRead: Promise<ErrorInfo | null> = Promise.resolve(null);
+
+  /** Reads the details of the open request and shows them. Typing, notices and place stay.
+   *  It gives the problem, or null. The answer box needs the words that are on the screen. */
+  function readDetails(id: string): Promise<ErrorInfo | null> {
+    const isOpen = () => state.panelMode === "request" && state.detailId === id;
+    const read: Promise<ErrorInfo | null> = (async () => {
+      let problem: ErrorInfo | null = null;
+      let shown = false;
+      try {
+        const response = await client.getRequest(id);
+        shown = Boolean(state.detail);
+        if (detailsRead !== read) return isOpen() ? detailsRead : null;
+        if (!isOpen()) return null;
+        if (!response) throw new Error("");
+        state.detail = response;
+        state.detailError = null;
+        updateListWithItem(response);
+        if (!/^[0-9a-f]{64}$/.test(String(response.words_sha256 || ""))) {
+          problem = { kind: "error", message: "The Records service did not say which words these are." };
+        }
+      } catch (error) {
+        if (detailsRead !== read) return isOpen() ? detailsRead : null;
+        if (!isOpen()) return null;
+        problem = describeError(error);
+        shown = Boolean(state.detail);
+        // A request that is on the screen stays there. The answer box says what is wrong.
+        if (!state.detail) state.detailError = problem;
       }
-    }
-  }
-
-  /** Read the open request again in the background. Typing, notices and place stay. */
-  async function rereadDetail(id: string): Promise<void> {
-    if (state.panelMode !== "request" || state.detailId !== id) return;
-    // Another read or save of this panel goes on. It brings the new state itself.
-    if (state.detailLoading || state.dueSaving || state.receivedSaving || state.markBusy) return;
-    const token = begin("detail");
-    try {
-      const response = await client.getRequest(id);
-      if (!alive("detail", token) || state.detailId !== id || !response) return;
-      state.detail = response;
-      updateListWithItem(response);
+      const ui = shown ? captureUi() : null;
+      state.detailLoading = false;
       renderPanelOnly(false);
-    } catch {
-      // The request on the screen stays. Its answer box already shows the new state.
-    }
+      restoreUi(ui);
+      return problem;
+    })();
+    detailsRead = read;
+    return read;
   }
 
+  /** "Reload request": the details and the answer come new, and the typing stays. */
   async function loadDetailKeep(id: string, keepNotice = false): Promise<void> {
-    const token = begin("detail");
-    const keepDraft = state.dueDraft;
+    begin("detail");
     state.detailLoading = true;
     state.detailError = null;
     if (!keepNotice) state.detailNotice = null;
     renderAll();
-    try {
-      const response = await client.getRequest(id);
-      if (!alive("detail", token) || state.detailId !== id || state.panelMode !== "request") return;
-      state.detail = response || null;
-      state.dueDraft = keepDraft;
-      state.detailError = null;
-      if (keepNotice) {
-        state.detailNotice = { kind: "info", message: "Request reloaded. Your typing is kept." };
-      }
-    } catch (error) {
-      if (!alive("detail", token) || state.detailId !== id || state.panelMode !== "request") return;
-      state.detailError = describeError(error);
-    } finally {
-      if (alive("detail", token) && state.detailId === id && state.panelMode === "request") {
-        state.detailLoading = false;
-        renderPanelOnly(false);
-      }
-    }
+    const details = readDetails(id);
+    desk.refresh(id, "", details);
+    const problem = await details;
+    if (state.detailId !== id || state.panelMode !== "request") return;
+    desk.detailsRead(id, problem);
+    if (!keepNotice || !state.detail) return;
+    state.detailNotice = problem
+      ? {
+          kind: "error",
+          message: `The request could not be read again. ${problem.message}`,
+          actionLabel: "Reload request",
+          actionAttr: 'data-pile-action="reload-detail"',
+        }
+      : { kind: "info", message: "Request reloaded. Your typing is kept." };
+    renderPanelOnly(false);
   }
 
   async function openPilePanel(
@@ -1501,6 +1520,8 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
               : "Mark dismissed. It left the list.",
       };
       announce(state.detailNotice.message || "");
+      // The tick was for the marks of before.
+      desk.clearTick();
       await loadRequests({ keep: true });
       if (!alive("detail", token) || state.panelMode !== "request" || state.detailId !== id) return;
       state.markBusy = "";
@@ -2983,9 +3004,5 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     reset,
     /** Asks before a text that nobody saved is lost. */
     canLeave: () => desk.canLeave(),
-    /** The person chose to leave: such a text must not stay in memory. */
-    dropUnsaved: () => {
-      if (desk.hasUnsaved()) reset();
-    },
   };
 }

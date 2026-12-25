@@ -115,6 +115,21 @@ export const beforeClose = (data: any): string[] =>
   (Array.isArray(data?.before_close) ? data.before_close : []).map(String).filter(Boolean);
 export const BEFORE_CLOSE = "Do this before you close the request:";
 
+/** The request or its answer could not be read again. */
+export const problemWords = (problem: any): string =>
+  `The request could not be read again. No letter can be approved before that. ${problem?.message || ""}`.trim();
+
+function problemBox(letter: any): string {
+  if (!letter.problem) return "";
+  return renderNotice({
+    kind: "error",
+    message: problemWords(letter.problem),
+    ...(letter.problem.kind === "permission"
+      ? {}
+      : { actionLabel: "Reload request", actionAttr: 'data-answer-action="reload"' }),
+  });
+}
+
 function beforeList(letter: any): string {
   const items = beforeClose(letter.data);
   if (!items.length) return "";
@@ -132,7 +147,7 @@ function wholeTick(letter: any, working: boolean): string {
     : "";
   return `${warning}<label class="pile-check"><input type="checkbox" id="pile-answer-whole" aria-describedby="${
     words.length ? "pile-answer-more " : ""
-  }pile-answer-whole-help"${letter.whole ? " checked" : ""}${working ? " disabled" : ""} /> I read the whole request. It asks for nothing else.</label>
+  }pile-answer-whole-help"${letter.whole ? " checked" : ""}${working || letter.problem ? " disabled" : ""} /> I read the whole request. It asks for nothing else.</label>
     <p class="pile-help" id="pile-answer-whole-help">${wholeTickHelp(Boolean(letter.whole))}</p>`;
 }
 
@@ -154,6 +169,7 @@ export function renderAnswerBox(letter: any): string {
   }
   const working = Boolean(letter.busy || letter.loading);
   const done = data.next_step === "done";
+  const problem = letter.loading ? "" : problemBox(letter);
   const locked = done || letter.approved || Boolean(letter.sent);
   const kinds = Array.isArray(data.kinds) ? data.kinds : [];
   const message = isMessageKind(data.kind);
@@ -205,7 +221,7 @@ export function renderAnswerBox(letter: any): string {
     letter.id,
   )}">Write my own answer</button>`;
   if (!data.kind && !data.text) {
-    return `${heading}${why}${state}${notice}${choose}
+    return `${heading}${why}${state}${problem}${notice}${choose}
       ${done ? "" : `<p class="pile-help">You can write the answer yourself on the tab “Work on one request”.</p><div class="pile-answer-actions">${own}</div>`}
       ${keptText("pile-answer-kept", letter.kept, working, false)}`;
   }
@@ -256,6 +272,8 @@ export function renderAnswerBox(letter: any): string {
           extra: ` aria-describedby="${whyText ? "pile-answer-why " : ""}${before ? "pile-answer-before " : ""}pile-answer-help"`,
         },
       )}${data.next_step === "close" ? "" : button("change", "Change the letter", { quiet: true, disabled: working })}</div>`;
+  } else if (letter.answered) {
+    actions = `<p class="pile-note">This request is already answered or closed. No letter can be approved.</p>`;
   } else {
     const confirms =
       data.confirms_mark && !message
@@ -270,7 +288,7 @@ export function renderAnswerBox(letter: any): string {
             letter.busy === "save" ? "Saving..." : SAVE_LABEL[data.kind] || "Approve this answer",
             {
               primary: true,
-              disabled: working || !letter.shown || (tick && !letter.whole),
+              disabled: working || !letter.shown || Boolean(letter.problem) || (tick && !letter.whole),
               extra: ` aria-describedby="${describe}" aria-keyshortcuts="Control+Enter"`,
             },
           )
@@ -289,6 +307,7 @@ export function renderAnswerBox(letter: any): string {
       working ? ' readonly aria-busy="true"' : ""
     } spellcheck="true"></textarea>
     ${data.kind === "copies" ? copyList(Array.isArray(data.copies) ? data.copies : []) : ""}
+    ${problem}
     ${notice}
     ${actions}
     ${help ? `<p class="pile-help pile-answer-help" id="pile-answer-help">${help}</p>` : ""}
@@ -474,7 +493,7 @@ export function renderUnsaved(entries: any[], away: any): string {
   const list = entries.length
     ? `<div class="pile-notice is-warn pile-unsaved" role="group" aria-label="Letters that are not saved"><p>Not saved. Townlight keeps ${
         entries.length === 1 ? "this text" : "these texts"
-      } until you leave Staff, sign out, or close the app.</p><ul>${entries
+      } until you go to Resident/Public, sign out, or close the app.</p><ul>${entries
         .map(
           (entry) =>
             `<li><span>${escapeHtml(entry.label)}</span> ${button("unsaved-open", "Open it", {

@@ -34,6 +34,8 @@ export type RequestAnswerInput = {
   pile_id: string | null;
   expected_response_sha256: string;
   basis_sha256: string;
+  /** Hash of the request words that were on the screen. It came with the details, not with the answer. */
+  words_sha256: string;
   /** The clerk read the whole request. The service needs it for "We do not keep this". */
   asks_nothing_else: boolean;
 };

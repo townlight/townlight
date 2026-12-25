@@ -5,6 +5,7 @@ import {
   BEFORE_CLOSE,
   beforeClose,
   needsWholeTick,
+  problemWords,
   renderAnswerBox,
   renderAnswerTexts,
   renderPileAnswerBox,
@@ -13,7 +14,7 @@ import {
   wholeTickHelp,
 } from "./pile-answer-render.ts";
 
-type ErrorInfo = { kind: string; message: string };
+type ErrorInfo = { kind: string; message: string; again?: boolean };
 
 export type AnswerHost = {
   client: any;
@@ -25,6 +26,12 @@ export type AnswerHost = {
   /** The request changed: read its details and the list again. */
   requestChanged: (id: string) => void;
   listChanged: () => void;
+  /** Reads the details of the open request and shows them. Gives the problem, or null. */
+  readDetails: (id: string) => Promise<ErrorInfo | null>;
+  /** The hash of the request words that are on the screen. */
+  wordsHash: (id: string) => string;
+  /** The details on the screen say that the request is answered or closed. */
+  isAnswered: (id: string) => boolean;
   reloadPile: () => Promise<void>;
 };
 
@@ -37,7 +44,7 @@ const WAITING = ["to_approve", "approved"];
 
 /** The states in which an approval counts and the request is not closed yet. */
 const APPROVED_STEPS = ["export", "package", "fulfil", "close"];
-const KEEPS_IT = "Townlight keeps it until you leave Staff, sign out, or close the app.";
+const KEEPS_IT = "Townlight keeps it until you go to Resident/Public, sign out, or close the app.";
 const SENT_ANOTHER = "If you already sent a letter, you sent a different one.";
 
 /** The hash of the service for a text: SHA-256 of the exact text in UTF-8, nothing trimmed or changed
@@ -159,7 +166,7 @@ export function createAnswerDesk(host: AnswerHost) {
     if (runBox) runBox.innerHTML = renderRunBar(run && { ...run, busy: run.busy || letter?.busy });
     const box = q("[data-pile-answer]");
     if (box && letter) {
-      box.innerHTML = renderAnswerBox({ ...letter, approved: approved(), matches: matches(letter), other: otherApproved(), changing: letter.reopened && matches(letter), unread: unread() });
+      box.innerHTML = renderAnswerBox({ ...letter, approved: approved(), answered: host.isAnswered(letter.id), matches: matches(letter), other: otherApproved(), changing: letter.reopened && matches(letter), unread: unread() });
       setValue("#pile-answer-text", letter.text);
       setValue("#pile-answer-kept", letter.kept);
       watchShown(letter);
@@ -197,7 +204,7 @@ export function createAnswerDesk(host: AnswerHost) {
         mine.shown = true;
         if (approved() && !read.has(mine.id)) read.set(mine.id, mine.hash);
         const main = q(MAIN_BUTTON);
-        if (!wholeMissing() && !closeBlocked()) main?.removeAttribute("disabled");
+        if (!wholeMissing() && !closeBlocked() && !saveBlocked()) main?.removeAttribute("disabled");
         // The close button lost the focus while it was busy. Give it back for the second press.
         if (mine.focusMain && document.activeElement?.id === "pile-answer-heading") main?.focus({ preventScroll: true });
         mine.focusMain = false;
@@ -208,6 +215,13 @@ export function createAnswerDesk(host: AnswerHost) {
   /** Does the letter still wait for "I read the whole request"? */
   const wholeMissing = (): boolean =>
     Boolean(needsWholeTick(letter?.data) && !letter.whole && q('[data-answer-action="save"]'));
+
+  /** Without the words and the answer of now nobody can approve. */
+  const saveBlocked = (): boolean =>
+    Boolean(
+      q('[data-answer-action="save"]') &&
+        (letter.problem || !host.wordsHash(letter.id) || host.isAnswered(letter.id)),
+    );
 
   /** Must a person still do something on the other tab before this request can be closed? */
   const closeBlocked = (): boolean =>
@@ -227,7 +241,7 @@ export function createAnswerDesk(host: AnswerHost) {
     box.checked = on;
     const help = q("#pile-answer-whole-help");
     if (help) help.textContent = wholeTickHelp(on);
-    q('[data-answer-action="save"]')?.toggleAttribute("disabled", !on || !letter.shown || Boolean(letter.busy) || letter.loading);
+    q('[data-answer-action="save"]')?.toggleAttribute("disabled", !on || !letter.shown || Boolean(letter.busy) || letter.loading || saveBlocked());
   }
 
   const letterVisible = (): boolean => {
@@ -350,7 +364,7 @@ export function createAnswerDesk(host: AnswerHost) {
   /** Another letter was approved after this person had one on the screen. */
   const unread = (): boolean => approved() && read.has(letter.id) && read.get(letter.id) !== letter.hash;
 
-  function openLetter(id: string): void {
+  function openLetter(id: string, details: Promise<ErrorInfo | null>): void {
     const earlier = unsaved.get(key("request", id));
     letter = {
       id,
@@ -376,14 +390,20 @@ export function createAnswerDesk(host: AnswerHost) {
       kind: earlier?.kind || "",
       /** "I read the whole request. It asks for nothing else." Never ticked in advance. */
       whole: false,
+      /** Why the words of the request or the answer are not the ones of now. */
+      problem: null,
       /** The clerk chose this kind. Otherwise the service chooses, also after a change. */
       picked: false,
     };
-    void readLetter(earlier || null);
+    void readLetter(earlier || null, null, details);
   }
 
   /** Reads the answer. `mine` is a text of the clerk that must not get lost. */
-  async function readLetter(mine: any = null, notice: any = null): Promise<void> {
+  async function readLetter(
+    mine: any = null,
+    notice: any = null,
+    details?: Promise<ErrorInfo | null>,
+  ): Promise<void> {
     const own = letter;
     if (!own) return;
     const load = ++own.load;
@@ -394,8 +414,13 @@ export function createAnswerDesk(host: AnswerHost) {
     own.notice = null;
     draw();
     try {
-      const data = await client.getRequestAnswer(own.id, own.kind || null, own.pileId, own.standard);
+      // Both are read, always. The clerk approves a letter for the words that are on the screen.
+      const [data, problem] = await Promise.all([
+        client.getRequestAnswer(own.id, own.kind || null, own.pileId, own.standard),
+        details || host.readDetails(own.id),
+      ]);
       if (letter !== own || own.load !== load) return;
+      own.problem = problem;
       if (data?.request_id !== own.id) throw new Error("");
       const hash = await textHash(String(data.text ?? ""));
       if (letter !== own || own.load !== load) return;
@@ -405,7 +430,7 @@ export function createAnswerDesk(host: AnswerHost) {
         own.notice = own.notice ? { ...own.notice, message: `${notice.message} ${own.notice.message}` } : notice;
       }
       draw();
-      sayLast([own.notice?.message, run && !before ? runWords(own) : ""].filter(Boolean).join(" "));
+      sayLast([own.problem && problemWords(own.problem), own.notice?.message, run && !before ? runWords(own) : ""].filter(Boolean).join(" "));
       refreshIfStale(own);
     } catch (error) {
       if (letter !== own || own.load !== load) return;
@@ -421,7 +446,7 @@ export function createAnswerDesk(host: AnswerHost) {
       }
       if (before) {
         own.kind = before.kind || "";
-        own.notice = reloadNotice(info);
+        own.problem = info;
       } else {
         own.error = info;
       }
@@ -495,7 +520,7 @@ export function createAnswerDesk(host: AnswerHost) {
     message: info.message,
     ...(info.kind === "permission"
       ? {}
-      : { actionLabel: "Reload the answer", actionAttr: 'data-answer-action="reload"' }),
+      : { actionLabel: "Reload request", actionAttr: 'data-answer-action="reload"' }),
   });
 
   /** The clerk's own text survives a reload when the facts are the same. */
@@ -509,13 +534,24 @@ export function createAnswerDesk(host: AnswerHost) {
         }
       : unsaved.get(key("request", letter?.id)) || null;
 
-  function reloadLetter(): void {
+  function reloadLetter(details?: Promise<ErrorInfo | null>): void {
     if (!letter || letter.busy) return;
-    void readLetter(ownText());
+    void readLetter(ownText(), null, details);
+  }
+
+  /** The details were read without the answer. */
+  function detailsRead(id: string, problem: ErrorInfo | null): void {
+    if (!letter || letter.id !== id || letter.loading) return;
+    // A good read of the details alone does not make an old answer new.
+    if (!problem) return;
+    letter.problem = problem;
+    letter.whole = false;
+    announce(problemWords(problem));
+    draw();
   }
 
   /** Reads the answer again. `said` are the words of a moment ago. They stay in front. */
-  function refresh(id: string, said = ""): void {
+  function refresh(id: string, said = "", details?: Promise<ErrorInfo | null>): void {
     if (!letter || letter.id !== id || letter.busy || letter.sent) return;
     if (letter.loading) {
       // The answer on its way can be older than the change. Read it once more after that.
@@ -524,7 +560,7 @@ export function createAnswerDesk(host: AnswerHost) {
     }
     if (said) carry = [{ message: said, place: "" }];
     if (!letter.picked && !letter.standard && !edited(letter)) letter.kind = "";
-    reloadLetter();
+    reloadLetter(details);
   }
 
   function refreshIfStale(own: any): void {
@@ -554,6 +590,16 @@ export function createAnswerDesk(host: AnswerHost) {
       : "";
   }
 
+  function sayBlocked(): void {
+    announce(
+      host.isAnswered(letter.id)
+        ? "This request is already answered or closed."
+        : letter.problem
+          ? problemWords(letter.problem)
+          : "The words of the request are not here yet.",
+    );
+  }
+
   function askForTick(): void {
     announce("Read the whole request. Then tick: It asks for nothing else.");
     q("#pile-answer-whole")?.focus();
@@ -564,6 +610,10 @@ export function createAnswerDesk(host: AnswerHost) {
     const own = letter;
     if (!own?.data?.kind || own.busy || own.loading || !own.shown || own.sent || approved()) return;
     if (own.data.next_step === "done") return;
+    if (saveBlocked()) {
+      sayBlocked();
+      return;
+    }
     const problem = checkText(own.text);
     if (problem) {
       own.notice = { kind: "error", message: problem };
@@ -588,6 +638,7 @@ export function createAnswerDesk(host: AnswerHost) {
         pile_id: own.pileId,
         expected_response_sha256: own.data.saved_response_sha256,
         basis_sha256: own.data.basis_sha256,
+        words_sha256: host.wordsHash(own.id),
         asks_nothing_else: needsWholeTick(own.data) && own.whole,
       });
       const message = isMessageKind(kind);
@@ -729,14 +780,17 @@ export function createAnswerDesk(host: AnswerHost) {
     const load = ++own.load;
     let data: any = null;
     let hash = "";
+    const details = host.readDetails(own.id);
     try {
       data = await client.getRequestAnswer(own.id, null, own.pileId, false);
       hash = await textHash(String(data?.text ?? ""));
     } catch {
       data = null;
     }
+    const problem = await details;
     if (letter !== own || own.load !== load) return;
     own.loading = false;
+    own.problem = problem;
     if (data?.request_id === own.id) {
       const same = data.approved_response_sha256 === own.hash && hash === own.hash;
       if (data.next_step === "done" && same) {
@@ -751,13 +805,13 @@ export function createAnswerDesk(host: AnswerHost) {
     // With another letter in the box, the notice of adopt says so. Never ask to press again then.
     if (own.notice?.kind !== "conflict") {
       // A second press helps only when the service did not answer. It does not help after a refusal.
-      const again = ["unknown", "error"].includes(info.kind) && !beforeClose(own.data).length;
+      const again = info.again && !beforeClose(own.data).length;
       const press = data && again && approved() ? " The request is not closed yet. Press the button again." : "";
       own.notice = { ...reloadNotice(info), message: `${info.message}${press}` };
     }
     announce(own.notice.message);
     draw();
-    host.requestChanged(own.id);
+    host.listChanged();
   }
 
   async function copy(what: "letter" | "address"): Promise<void> {
@@ -928,13 +982,14 @@ export function createAnswerDesk(host: AnswerHost) {
     void readWording(earlier || null);
   }
 
-  async function readWording(mine: any = null): Promise<void> {
+  /** `said` is what was just saved. It stays in front of what the reading says. */
+  async function readWording(mine: any = null, said: any = null): Promise<void> {
     const own = wording;
     if (!own) return;
     const load = ++own.load;
     own.loading = true;
     own.error = null;
-    own.notice = null;
+    own.notice = said;
     draw();
     try {
       const [data, standard] = await Promise.all([
@@ -980,7 +1035,13 @@ export function createAnswerDesk(host: AnswerHost) {
       if (wording !== own || own.load !== load) return;
       own.loading = false;
       const info = describeError(error);
-      if (own.data) own.notice = { kind: "error", message: info.message };
+      if (own.data) {
+        own.notice = {
+          kind: "error",
+          message: [said?.message, info.message].filter(Boolean).join(" "),
+          ...(said ? { actionLabel: "Reload", actionAttr: 'data-answer-action="wording-reload"' } : {}),
+        };
+      }
       else own.error = info;
       announce(info.message);
       draw();
@@ -1034,9 +1095,10 @@ export function createAnswerDesk(host: AnswerHost) {
       own.savedKind = kind;
       if (own.kept === text) own.kept = "";
       unsaved.delete(key("pile", own.id));
-      own.notice = { kind: "success", message: "The text is saved for this pile. No request is approved." };
-      announce(own.notice.message);
-      draw();
+      const said = { kind: "success", message: "The text is saved for this pile. No request is approved." };
+      announce(said.message);
+      // The requests of the pile can have changed in the meantime.
+      void readWording(null, said);
     } catch (error) {
       if (session !== mine) return;
       own.busy = false;
@@ -1178,8 +1240,7 @@ export function createAnswerDesk(host: AnswerHost) {
         break;
       case "reload":
         reloadLetter();
-        // The marks of the request can have changed too.
-        if (letter) host.requestChanged(letter.id);
+        host.listChanged();
         break;
       case "again":
         if (letter && !letter.busy) void readLetter();
@@ -1383,7 +1444,8 @@ export function createAnswerDesk(host: AnswerHost) {
       );
       return true;
     }
-    if (main.disabled && letter.shown && !letter.busy && !letter.loading && wholeMissing()) askForTick();
+    if (main.disabled && letter.shown && !letter.busy && !letter.loading && saveBlocked()) sayBlocked();
+    else if (main.disabled && letter.shown && !letter.busy && !letter.loading && wholeMissing()) askForTick();
     else if (main.disabled && letter.shown && !letter.busy && !letter.loading && closeBlocked()) sayBefore();
     else if (!main.disabled) main.click();
     return true;
@@ -1437,7 +1499,8 @@ export function createAnswerDesk(host: AnswerHost) {
     /** The facts of the open request changed, or the clerk came back to it. */
     refresh,
     canLeave,
-    hasUnsaved: () => unsavedNames().length > 0,
+    detailsRead,
+    clearTick: () => setWhole(false),
     reset: () => {
       session = {};
       read = new Map();

@@ -5763,10 +5763,8 @@ function bindEvents() {
       if (state.activeArea === 'inspections' && !inspectionsView.canLeave()) return;
   if (state.activeArea === 'planning' && !planningView.canLeave()) return;
       // A records letter that is not saved also waits while another area is open.
-      if (button.dataset.surface !== state.activeSurface) {
-        if (!pileView.canLeave()) return;
-        pileView.dropUnsaved();
-      }
+      // Only the public surface throws it away.
+      if (button.dataset.surface === "Resident/Public" && !pileView.canLeave()) return;
       // Leaving the public surface reads the staff data again, also after an error.
       if (isPublicSurface() && button.dataset.surface !== "Resident/Public") state.domainLoadError = null;
       state.activeSurface = button.dataset.surface;

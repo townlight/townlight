@@ -11,7 +11,8 @@
 - Add **Mark answered and close**. It exports the response, builds the release package when one is needed, and closes the request. Before the approval, the box lists what is still missing for the close, for example a decision to release or redact. After a failure that a second press can fix, press it again: a finished step is not done twice.
 - Add **Received date** to each request. A person can correct the date while the request is open. A guessed date must be confirmed or corrected before a letter with it can be approved.
 - Change the mark **A person must read this**: it has one button, **I read the file**. Until then "We do not keep this" cannot be used.
-- Ask before a letter that is not saved is thrown away: on a switch to Resident/Public or IT/Admin, and on Sign Out. Another page of Staff keeps it.
+- Ask before a letter that is not saved is thrown away: on a switch to Resident/Public and on Sign Out. IT/Admin and another page of Staff keep it.
+- An approval counts only for the words of the request that were on the screen. If they changed in the meantime, nothing is approved.
 - Ask for a tick before a "We do not keep this" letter is approved: **I read the whole request. It asks for nothing else.** Townlight shows words of the request that may ask for more, but a person decides.
 - Add one text for a pile of the same request, and **Standard answers** in the request pile settings.
 - Add **Find repeats with a local AI** to the request pile settings. It is off until a Townlight administrator turns it on. It runs only on the city computer, needs a 7.2 GB download, and only suggests piles. A person decides each pile.
