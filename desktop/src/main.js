@@ -39,9 +39,10 @@ export async function openModuleRecords(id) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error("Invalid records request id.");
   const cityWork = await recordsController.refresh(false, state.app.shared_staff);
   const requests = Array.isArray(cityWork?.records_requests) ? cityWork.records_requests : [];
-  if (!requests.some((request) => String(request?.id ?? "") === id)) throw new Error("Records request is unavailable.");
+  const match = requests.find((request) => String(request?.id ?? "") === id);
+  if (!match) throw new Error("Records request is unavailable.");
   state.app.city_work = cityWork;
-  state.workSelection.recordsRequestId = id;
+  selectRecordsRequest(match);
   state.activeArea = "records";
   state.recordsTab = "work";
   render();
@@ -136,11 +137,7 @@ async function openPileRequestForWork(id) {
     return { ok: false, message: "This request could not be opened. Try again." };
   }
   state.app.city_work = cityWork;
-  state.workSelection.recordsRequestId = match.id;
-  // The screen shows the first document then. So use that one, not the document of the request before.
-  if (!recordById(match.documents || [], state.workDraft.releaseDocumentId)) {
-    state.workDraft.releaseDocumentId = match.documents?.[0]?.id || "";
-  }
+  selectRecordsRequest(match);
   state.recordsTab = "work";
   render();
   document.querySelector("#records-panel-work")?.focus({ preventScroll: true });
@@ -1032,6 +1029,36 @@ const state = {
 
 const initialWorkDraft = structuredClone(state.workDraft);
 const initialWorkSelection = structuredClone(state.workSelection);
+// What a clerk types on "Work on one request" for the request that is open there.
+// "requester" and "recordsSummary" are not here: they belong to the form for a new request.
+const REQUEST_DRAFT_FIELDS = [
+  "deadline", "recordsDeadlineBasis", "deadlineReceivedDate", "deadlineRuleName", "deadlineDayCount", "deadlineDayType",
+  "assignedTo", "clarificationNote", "requestMessageBody",
+  "documentTitle", "documentSourcePath", "documentCitation", "stationRecordingId", "stationRecordingSha256",
+  "sourceNote", "recordsSearchQuery", "searchLocations", "searchResultTitle", "searchResultCitation",
+  "searchResultSummary", "searchResultStatus", "searchReviewer",
+  "exemptionNote", "exemptionSource", "exemptionKind", "exemptionFinding", "exemptionDecision", "exemptionBasis", "exemptionReviewer",
+  "feeEstimate", "feeLineDescription", "feeScheduleBasis", "feeLineAmount", "feeWaiverReason",
+  "responseDraft", "citation", "approvalNote",
+  "releaseDocumentId", "releaseCopyPath", "releaseCopyStatus", "releaseCopyNote", "releaseCopyAddedBy"
+];
+// The fields that one successful attachment has used up.
+const ATTACHED_DRAFT_FIELDS = {
+  "add-records-document": ["documentTitle", "documentSourcePath", "documentCitation"],
+  "attach-station-recording": ["stationRecordingId", "stationRecordingSha256"],
+  "add-records-release-copy": ["releaseCopyPath", "releaseCopyStatus", "releaseCopyNote", "releaseCopyAddedBy"]
+};
+// The only place that changes the request of "Work on one request". Another request starts with
+// empty fields and without an open review, so a file for one request never goes to the next one.
+function selectRecordsRequest(request) {
+  const id = request?.id || "";
+  if (id === state.workSelection.recordsRequestId) return;
+  state.workSelection.recordsRequestId = id;
+  for (const field of REQUEST_DRAFT_FIELDS) state.workDraft[field] = initialWorkDraft[field];
+  state.workDraft.releaseDocumentId = request?.documents?.[0]?.id || "";
+  state.pendingWorkReviewAction = null;
+  state.workActionResult = null;
+}
 let workGeneration = 0;
 function clearAccountWork() {
   workGeneration++;
@@ -2281,7 +2308,9 @@ function currentRecordsRequest(work = cityWork()) {
 
 function currentRecordsDocument(work = cityWork()) {
   const request = currentRecordsRequest(work);
-  return selectedFrom(request?.documents || [], state.workDraft.releaseDocumentId);
+  const documents = request?.documents || [];
+  // Without a choice the form shows the first document. The review and the sending use the same one.
+  return recordById(documents, state.workDraft.releaseDocumentId) || documents[0] || null;
 }
 
 function currentCodeSource(work = cityWork()) {
@@ -2924,7 +2953,7 @@ function guidedReviewForAction(action) {
       title: "Review Before Attaching Release Copy",
       confirmLabel: "Attach Release Copy",
       module: "Townlight Records",
-      subject: recordsDocument ? recordsDocument.title : "Current request document",
+      subject: `${recordsDocument ? recordsDocument.title : "Current request document"}, for request ${request?.public_tracking_number || requestSubject}`,
       status: recordsDocument ? recordsDocument.status : "No request document selected yet.",
       changes: "Preserves release-ready or redacted evidence in the Townlight local profile. Readable files are copied and hashed; unreadable typed references are saved as local marker files with their own SHA-256 hash.",
       visibility: "Staff can see local release evidence. Requester/public status never exposes local workstation paths.",
@@ -5625,6 +5654,10 @@ function render() {
   }
   if (isPublicSurface()) state.app.city_work = publicSurfaceWork(cityWork());
   else if (!state.appLoadError) loadMissingStaffWork();
+  // Without a choice the tab shows the newest request. It stays with that one when a newer one comes.
+  if (!isPublicSurface() && area === "records" && state.recordsTab === "work" && !state.workSelection.recordsRequestId) {
+    state.workSelection.recordsRequestId = currentRecordsRequest()?.id || "";
+  }
   if (state.appLoadError) {
     byId("app").innerHTML = renderStateLoadError(state.appLoadError);
     byId("app").querySelector("[data-action='retry-load-state']")
@@ -5950,7 +5983,8 @@ function bindEvents() {
   document.querySelectorAll("[data-select-work-record]").forEach((button) => {
     button.addEventListener("click", () => {
       const key = `${button.dataset.selectWorkRecord}Id`;
-      state.workSelection[key] = button.dataset.recordId;
+      if (key === "recordsRequestId") selectRecordsRequest(recordById(cityWork().records_requests, button.dataset.recordId));
+      else state.workSelection[key] = button.dataset.recordId;
       if (button.dataset.parentMeetingId) {
         state.workSelection.meetingId = button.dataset.parentMeetingId;
       }
@@ -6423,6 +6457,7 @@ function supervisorActionLabel(action) {
 
 async function handleChooseFilePath(field) {
   const expectedGeneration = workGeneration;
+  const forRequest = REQUEST_DRAFT_FIELDS.includes(field) ? state.workSelection.recordsRequestId : null;
   if (!Object.prototype.hasOwnProperty.call(state.workDraft, field)) {
     return;
   }
@@ -6439,6 +6474,8 @@ async function handleChooseFilePath(field) {
   try {
     const pickedPath = await invoke("choose_file_path");
     if (expectedGeneration !== workGeneration) return;
+    // The file was for the request of before.
+    if (forRequest !== null && forRequest !== state.workSelection.recordsRequestId) return;
     if (pickedPath) {
       state.workDraft[field] = pickedPath;
       state.workActionResult = {
@@ -6915,7 +6952,7 @@ function workPayloadForAction(action) {
     },
     "add-records-release-copy": {
       ...selected,
-      releaseDocumentId: draft.releaseDocumentId,
+      releaseDocumentId: currentRecordsDocument()?.id || "",
       releaseCopyPath: draft.releaseCopyPath,
       releaseCopyStatus: draft.releaseCopyStatus,
       releaseCopyNote: draft.releaseCopyNote,
@@ -7100,7 +7137,7 @@ function reconcileWorkSelection(work) {
   }
   ensureSelectedRecord("meetingId", work.meetings || []);
   ensureSelectedRecord("agendaIntakeId", work.agenda_intakes || []);
-  ensureSelectedRecord("recordsRequestId", requests);
+  if (!recordById(requests, state.workSelection.recordsRequestId)) selectRecordsRequest(newestRecord(requests));
   ensureSelectedRecord("codeSourceId", work.code_sources || []);
   ensureSelectedRecord("codeHandoffId", work.code_handoffs || []);
   ensureSelectedRecord("notificationId", work.notification_events || []);
@@ -7110,7 +7147,8 @@ function reconcileWorkSelection(work) {
   syncMeetingDependentSelections(work);
 }
 
-function syncWorkSelectionAfterAction(action, work, previousWork = {}) {
+/** `sameRequest`: nobody opened another request while this action ran. */
+function syncWorkSelectionAfterAction(action, work, previousWork = {}, sameRequest = true) {
   const latestMeeting = newlyAddedRecord(work.meetings || [], previousWork.meetings || []);
   const latestBody = newlyAddedRecord(work.meeting_bodies || [], previousWork.meeting_bodies || []);
   const latestMember = newlyAddedRecord(work.meeting_members || [], previousWork.meeting_members || []);
@@ -7165,14 +7203,14 @@ function syncWorkSelectionAfterAction(action, work, previousWork = {}) {
     state.workSelection.publicCommentId = latestPublicComment.id;
   }
   if (["create-records-request", "submit-public-records-request"].includes(action) && latestRequest) {
-    state.workSelection.recordsRequestId = latestRequest.id;
+    if (sameRequest) selectRecordsRequest(latestRequest);
     if (latestRequest.public_tracking_number) {
       state.workDraft.publicRequestLookup = latestRequest.public_tracking_number;
       state.workDraft.publicRequestContact =
         latestRequest.requester_contact || state.workDraft.publicRequesterContact || state.workDraft.publicRequestContact;
     }
   }
-  if (action === "add-records-document" && latestDocument) {
+  if (action === "add-records-document" && latestDocument && sameRequest) {
     state.workDraft.releaseDocumentId = latestDocument.id;
   }
   if (action === "import-code-source" && latestSource) {
@@ -7269,6 +7307,7 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
   // A staff read that started before this change would miss it.
   if (["submit-public-records-request", "add-public-records-message"].includes(action)) staffRead = null;
   let sentPayload = null;
+  const forRequest = state.workSelection.recordsRequestId;
   try {
     const previousWork = cityWork();
     const builtPayload = workPayloadForAction(action);
@@ -7278,9 +7317,18 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
       ? await recordsController.action(action, payload, previousWork, state.app.shared_staff)
       : await invoke("city_work_action", { action, payload });
     if (expectedGeneration !== workGeneration) return finishDemo(result);
-    state.workActionResult = result;
     state.app.city_work = result.state;
-    if (!isPublicRecordsAction(action)) syncWorkSelectionAfterAction(action, result.state, previousWork);
+    if (!isPublicRecordsAction(action)) {
+      const sameRequest = forRequest === state.workSelection.recordsRequestId;
+      // The file is attached. What somebody typed after the press stays.
+      if (sameRequest && result.accepted !== false) {
+        for (const field of ATTACHED_DRAFT_FIELDS[action] || []) {
+          if (state.workDraft[field] === payload[field]) state.workDraft[field] = initialWorkDraft[field];
+        }
+      }
+      syncWorkSelectionAfterAction(action, result.state, previousWork, sameRequest);
+    }
+    state.workActionResult = result;
     state.searchResults = result.search_results || [];
     if (action === "submit-public-records-request") {
       const trackingNumber = String(result.message || "").match(/\bREQ-\d+\b/)?.[0] || "";
