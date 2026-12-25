@@ -37,6 +37,7 @@ const WAITING = ["to_approve", "approved"];
 
 /** The states in which an approval counts and the request is not closed yet. */
 const APPROVED_STEPS = ["export", "package", "fulfil", "close"];
+const KEEPS_IT = "Townlight keeps it until you leave Staff, sign out, or close the app.";
 const SENT_ANOTHER = "If you already sent a letter, you sent a different one.";
 
 /** The hash of the service for a text: SHA-256 of the exact text in UTF-8, nothing trimmed or changed
@@ -272,7 +273,7 @@ export function createAnswerDesk(host: AnswerHost) {
           pileId: letter.pileId,
           mark: markOf(letter.data),
         });
-        say(`The letter for ${letter.number} is not saved. Townlight keeps it until you close the app.`, place);
+        say(`The letter for ${letter.number} is not saved. ${KEEPS_IT}`, place);
       } else {
         unsaved.delete(place);
       }
@@ -290,7 +291,7 @@ export function createAnswerDesk(host: AnswerHost) {
           kind: wording.kind,
           mark: wordingMark(wording.data),
         });
-        say(`The text for the pile ${wording.label} is not saved. Townlight keeps it until you close the app.`, place);
+        say(`The text for the pile ${wording.label} is not saved. ${KEEPS_IT}`, place);
       } else {
         unsaved.delete(place);
       }
@@ -299,14 +300,30 @@ export function createAnswerDesk(host: AnswerHost) {
     wording = null;
   }
 
-  function anyUnsaved(): boolean {
+  /** Each text that nobody saved, by name. */
+  function unsavedNames(): string[] {
+    const names = Array.from(unsaved.values())
+      // The box on the screen has taken this text over. It decides below.
+      .filter(
+        (entry) =>
+          !(letter?.data && entry.key === key("request", letter.id)) &&
+          !(wording?.data && entry.key === key("pile", wording.id)),
+      )
+      .map((entry) => entry.label);
+    if (edited(letter) || letter?.kept) names.push(`the letter for ${letter.number}`);
+    if (edited(wording) || wording?.kept) names.push(`the text for the pile ${wording.label}`);
+    if ((texts.items || []).some((item: any) => textOf(item) !== plain(item.body) || texts.kept[item.kind])) {
+      names.push("the standard answers");
+    }
+    return names;
+  }
+
+  /** Asks before a step that throws these texts away. */
+  function canLeave(): boolean {
+    const names = unsavedNames();
     return (
-      unsaved.size > 0 ||
-      edited(letter) ||
-      Boolean(letter?.kept) ||
-      edited(wording) ||
-      Boolean(wording?.kept) ||
-      (texts.items || []).some((item: any) => textOf(item) !== plain(item.body) || texts.kept[item.kind])
+      !names.length ||
+      window.confirm(`Leave text that is not saved? Townlight throws it away: ${names.join(", ")}.`)
     );
   }
 
@@ -1387,7 +1404,7 @@ export function createAnswerDesk(host: AnswerHost) {
   globalThis.window?.addEventListener("blur", () => down.clear());
 
   globalThis.window?.addEventListener("beforeunload", (event) => {
-    if (!anyUnsaved()) return;
+    if (!unsavedNames().length) return;
     event.preventDefault();
     event.returnValue = "";
   });
@@ -1419,6 +1436,8 @@ export function createAnswerDesk(host: AnswerHost) {
     },
     /** The facts of the open request changed, or the clerk came back to it. */
     refresh,
+    canLeave,
+    hasUnsaved: () => unsavedNames().length > 0,
     reset: () => {
       session = {};
       read = new Map();
