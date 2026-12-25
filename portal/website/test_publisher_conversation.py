@@ -252,7 +252,7 @@ class UnsignedConversationTests(Conversation, TestCase):
         from contextlib import closing
 
         text = (HOST.parents[2] / "portal/README.md").read_text(encoding="utf-8")
-        sql = re.search(r"```sql\n(.*?)```", text, re.S)[1]
+        sql = re.search(r"```sql\n(.*?)```", text, re.DOTALL)[1]
         for kind in self.each_kind():
             self.add(kind, "1")
             self.deliver("after")
@@ -264,8 +264,22 @@ class UnsignedConversationTests(Conversation, TestCase):
             self.assertIn("(number 1, file ", self.row(kind)["last_error"])
             with closing(sqlite3.connect(self.queue.root / "queue.sqlite3")) as db, db:
                 db.execute(sql.replace("ITEM-ID", self.meeting).replace("KIND", kind).replace("NUMBER", "1"))
+            self.add(kind, "2")
+            self.assertEqual(self.go(kind), "delivered")
+            self.assertEqual((self.public(kind), self.number(kind)), (True, 2))
             self.add(kind)
             self.assertEqual(self.go(kind), "delivered")
+            self.assertFalse(self.public(kind))
+
+    def test_changed_bytes_are_refused_with_a_plain_message(self):
+        for kind in self.each_kind():
+            self.add(kind, "1")
+            blob = self.queue.root / self.queue.next_job()["blob"]
+            data, content = blob.read_bytes(), item(kind, "1")[0]
+            self.assertIn(content, data)
+            blob.write_bytes(data.replace(content, content[::-1]))
+            self.assertEqual(self.go(kind), "rejected")
+            self.assertIn("The saved copy of this item is damaged", self.row(kind)["last_error"])
             self.assertFalse(self.public(kind))
 
 
