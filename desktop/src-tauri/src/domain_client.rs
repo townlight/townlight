@@ -2984,9 +2984,10 @@ mod tests {
             "The request was changed by someone else. Reload and try again.",
             "Enter the received date as YYYY-MM-DD, or leave it empty to confirm the date.",
             "The received date cannot be in the future.",
+            "This mark was already decided.",
             "The received date is a guess, and nobody has checked it. Confirm or correct the received date first.",
             "The due date was counted from a guessed received date. Check the received date, or set the due date yourself.",
-            "A file of this request has no text that Townlight can read. Open the file and read it. Then decide the mark: A person must read this.",
+            "A file of this request has no text that Townlight can read. Open the file, read it, and press: I read the file.",
         ] {
             let body = serde_json::json!({ "detail": sentence }).to_string();
             assert_eq!(

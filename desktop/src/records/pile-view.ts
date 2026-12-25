@@ -13,6 +13,7 @@ import {
   renderAddSection,
   renderFilters,
   renderList,
+  isReadingMark,
   renderNotice,
   renderPilePanel,
   renderRequestPanel,
@@ -1457,6 +1458,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     try {
       const response = await client.decideMark(markId, decision);
       if (!alive("detail", token) || state.panelMode !== "request" || state.detailId !== id || !state.detail) return;
+      const read = decision === "dismiss" && state.detail.marks?.some((mark: any) => mark?.id === markId && isReadingMark(mark));
       const apply = (marks: any[]) =>
         decision === "dismiss"
           ? marks.filter((mark) => mark?.id !== markId)
@@ -1469,7 +1471,10 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
                   }
                 : mark,
             );
-      state.detail.marks = apply(Array.isArray(state.detail.marks) ? state.detail.marks : []);
+      // A file that was read stays on the open request, so the clerk sees what they decided.
+      state.detail.marks = read
+        ? state.detail.marks.map((mark: any) => (mark?.id === markId ? { ...mark, state: "dismissed" } : mark))
+        : apply(Array.isArray(state.detail.marks) ? state.detail.marks : []);
       if (state.list?.items) {
         state.list.items = state.list.items.map((item: any) =>
           item?.id === id
@@ -1482,7 +1487,9 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         message:
           decision === "confirm"
             ? "Mark confirmed. It stays on this request."
-            : "Mark dismissed. It left the list.",
+            : read
+              ? "You read the file."
+              : "Mark dismissed. It left the list.",
       };
       announce(state.detailNotice.message || "");
       await loadRequests({ keep: true });

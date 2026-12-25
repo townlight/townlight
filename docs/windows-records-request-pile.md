@@ -90,7 +90,7 @@ The help line says "Tick the rows to add. Clear a row to leave it out." Each row
 - **Ready** — the row can be added. The box is ticked.
 - **Problem** — the row cannot be added. The Note column says why, such as "This row has a problem."
 - **Already here** — the row cannot be added. The Note column says "Already in the pile."
-- **Needs reading** — the row can be added. The Note column says "A person must read this." The request then has the mark **A person must read this**.
+- **Needs reading** — the row can be added. The Note column says "A person must read this." The request then has the mark **A person must read this**. Read the file, then choose **I read the file** on that request.
 
 A row with attachments lists them under the request text.
 
@@ -276,12 +276,13 @@ Townlight can put three marks on a request:
 
 - **Too vague** — the request names no record, thing, or period that a clerk can search.
 - **We do not keep this** — the ask matches the town's own list of records it does not keep. The town writes that list, with who does keep them.
-- **A person must read this** — a scan, or a file with no readable text.
+- **A person must read this** — a scan, or a file with no readable text. It stays open until a person reads the file.
 
 Open a request to see its marks. Each mark shows "Townlight suggests" or "You confirmed this", a reason, and an **Evidence:** line when there is evidence.
 
 - Choose **Yes** to confirm a mark. The message says "Mark confirmed. It stays on this request."
 - Choose **No, it is fine** to dismiss a mark. The message says "Mark dismissed. It left the list."
+- **A person must read this** has one button only. Open the file, read it, and choose **I read the file**. The mark then says "You read the file." If someone chose **Yes** on this mark in an older version, the button is still there. Until a person chooses it, the answer "We do not keep this" cannot be used.
 
 Dismissed marks leave the lists. They stay in the audit log.
 
@@ -311,7 +312,7 @@ If Townlight guessed the received date, the panel shows the box **Received date*
 
 Townlight counts the due date again after this check. If a person set or checked the due date before, it stays, and the screen says so: "A person set or checked the due date, so it did not change. Check that it still fits the received date."
 
-If an original file is saved, the panel says "The original file is saved with this request. A person must read it." Choose **Open the original**.
+If an original file is saved, the panel says "The original file is saved with this request. A person must read it." Choose **Open the original**. After you read it, choose **I read the file** on the mark.
 
 - A picture is shown as a picture. The caption says "<name> — shown as a picture. Nothing in the file can run."
 - Other files are not shown. The panel says the file "is not a picture. Save it and open it in a safe viewer." and "Nothing in the file runs in Townlight."
@@ -339,7 +340,7 @@ There are four kinds of answer:
 The box says why Townlight offers this letter. It also says why another kind cannot be used now. For example:
 
 - Only a part of the request is about records you do not keep. Answer the other part too.
-- A file of the request has no text that Townlight can read. Read the file and decide the mark "A person must read this".
+- A file of the request has no text that Townlight can read. Open the file, read it, and choose **I read the file**.
 - The received date is a guess. Check it first in the box **Received date**. A letter with a guessed date cannot be approved.
 - A document has no release copy yet.
 
@@ -469,4 +470,4 @@ The screen can show a short sentence from the Townlight Records service. Read it
 | "The request is not closed yet. Press the button again." | Choose **Mark answered and close** again. |
 | "The copies changed after the letter was approved. Read and approve the letter again." | Read the letter, then choose **Approve this answer**. |
 | "Townlight could not copy the letter. It is marked now. Press Ctrl+C." | Press Ctrl+C. |
-| "A person must read this." | Open the request and read the original file. |
+| "A person must read this." | Open the request and read the original file. Then choose **I read the file**. |
