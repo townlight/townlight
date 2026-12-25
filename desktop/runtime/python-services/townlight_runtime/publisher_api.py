@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Staff authorization and exact release checks before handing off to the queue."""
+import base64
+import binascii
 import hashlib
 import os
 import sqlite3
+import tempfile
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
@@ -19,6 +22,7 @@ from townlight_records.database import get_async_session
 from townlight_runtime.meetings_bridge import legal_record, operate
 from townlight_runtime.portal_publication import Selection, build_manifest
 from townlight_runtime.publisher_queue import PublisherQueue
+from townlight_runtime.webvtt import CaptionsError, read_captions
 
 router = APIRouter(prefix="/desktop/v1/portal/publications", tags=["portal-publisher"])
 
@@ -28,6 +32,14 @@ class PacketApproval(BaseModel):
     packet_id: UUID
     approval_id: UUID
     expected_manifest_sha256: str = Field(pattern="^[0-9a-f]{64}$")
+
+
+class CaptionsApproval(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    selection: Selection
+    captions_checked: StrictBool
+    sha256: str
+    content_base64: str
 
 
 class Withdrawal(BaseModel):
@@ -119,12 +131,64 @@ async def publish_recording(data: Selection, request: Request,
         raise HTTPException(503, "The publication queue is unavailable") from None
 
 
+def checked_captions(data):
+    """Return the exact file that the clerk checked, or say in plain words what is wrong."""
+    try:
+        contents = base64.b64decode(data.content_base64, validate=True)
+    except (binascii.Error, ValueError):
+        contents = None
+    if contents is None or hashlib.sha256(contents).hexdigest() != data.sha256:
+        raise CaptionsError("The captions file changed on the way. Choose the file again.")
+    read_captions(contents)
+    return contents
+
+
+def queue_captions(publications, manifest, actor_id, contents):
+    with tempfile.TemporaryDirectory(prefix="townlight-captions-") as directory:
+        path = Path(directory, "captions.vtt")
+        path.write_bytes(contents)
+        return publications.enqueue(manifest, actor_id, manifest["release_sha256"], path)
+
+
+@router.post("/captions", status_code=202)
+async def publish_captions(data: CaptionsApproval, request: Request,
+                           proof: str | None = Header(default=None, alias="X-Townlight-Session"),
+                           session: AsyncSession = Depends(get_async_session)):
+    actor = await mapped_native_actor(request, session, proof, "townlight_meetings")
+    await mapped_native_actor(request, session, proof, "townlight_records")
+    require_configured()
+    selection = data.selection
+    if selection.action != "publish" or not selection.approve_publication:
+        raise HTTPException(422, "Explicit public recording approval is required")
+    if not data.captions_checked:
+        raise HTTPException(422, "Check the captions against the recording first")
+    try:
+        contents = await run_in_threadpool(checked_captions, data)
+        # The website refuses captions for a recording that it does not show, and that answer is final.
+        recording = await run_in_threadpool(queue(request).latest, selection.meeting_id, "recording")
+        if not recording or (recording["action"], recording["state"]) != ("publish", "delivered"):
+            raise HTTPException(409, "Send this recording to the website first. When the status says that the "
+                                     "website confirmed it, send the captions.")
+        release = (await build_manifest(selection, request, session, proof))[0]["release"]
+        if release["media_type"] != "video/mp4":
+            raise HTTPException(409, "The website plays only MP4 video, so it cannot show captions for this file")
+        manifest = dict(envelope(selection.meeting_id, "captions", "publish"), release_sha256=release["sha256"],
+                        artifact_sha256=data.sha256, artifact_size=len(contents))
+        return await run_in_threadpool(queue_captions, queue(request), manifest, str(actor.id), contents)
+    except CaptionsError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except (ValueError, KeyError, TypeError, httpx.HTTPError):
+        raise HTTPException(409, "The exact approved public recording is unavailable or changed") from None
+    except (sqlite3.Error, OSError):
+        raise HTTPException(503, "The publication queue is unavailable") from None
+
+
 @router.post("/{meeting_id}/{kind}/withdraw", status_code=202)
-async def withdraw(meeting_id: UUID, kind: Literal["packet", "recording"], data: Withdrawal, request: Request,
+async def withdraw(meeting_id: UUID, kind: Literal["packet", "recording", "captions"], data: Withdrawal, request: Request,
                    proof: str | None = Header(default=None, alias="X-Townlight-Session"),
                    session: AsyncSession = Depends(get_async_session)):
     actor = await mapped_native_actor(request, session, proof, "townlight_meetings")
-    if kind == "recording":
+    if kind in ("recording", "captions"):
         await mapped_native_actor(request, session, proof, "townlight_records")
     require_configured()
     if data.confirm is not True:

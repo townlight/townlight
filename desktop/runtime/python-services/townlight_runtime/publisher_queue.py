@@ -23,6 +23,7 @@ from townlight_runtime import publication_signing, publisher_handoff, spine_stat
 LOG = logging.getLogger(__name__)
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43,128}")
 CHUNK = 1024**2
+BUNDLE_FILES = {"packet": "packet.pdf", "captions": "captions.vtt"}
 
 
 class PublisherQueue:
@@ -49,6 +50,29 @@ class PublisherQueue:
         return db
 
     def enqueue(self, manifest, actor, approval=None, artifact=None):
+        result = self.add_job(manifest, actor, approval, artifact)
+        if manifest["kind"] == "recording":
+            self.withdraw_old_captions(manifest, actor)
+        return result
+
+    def withdraw_old_captions(self, recording, actor):
+        """Captions belong to one exact recording, so they go when it is replaced or withdrawn.
+
+        The website hides them by itself.  This keeps the queue in step, so that
+        a person can send the same captions again if that recording comes back.
+        A captions job keeps the SHA-256 of its recording in ``approval``.
+        """
+        captions = self.latest(recording["meeting_id"], "captions")
+        if (captions and captions["action"] == "publish" and captions["state"] != "rejected"
+                and captions["approval"] != recording.get("artifact_sha256")):
+            self.add_job({**recording_identity(recording), "kind": "captions", "action": "withdraw"}, actor)
+
+    def latest(self, meeting_id, kind):
+        with closing(self.connect()) as db:
+            return db.execute("""SELECT * FROM jobs WHERE meeting_id=? AND kind=?
+                ORDER BY sequence DESC LIMIT 1""", (str(meeting_id), kind)).fetchone()
+
+    def add_job(self, manifest, actor, approval=None, artifact=None):
         meeting_id, kind = manifest["meeting_id"], manifest["kind"]
         self.root.mkdir(parents=True, exist_ok=True)
         name = f"{uuid4().hex}.zip"
@@ -97,7 +121,7 @@ class PublisherQueue:
     @staticmethod
     def write_bundle(file, data, artifact):
         # Set fixed ZipInfo metadata so an identical approval has an identical digest.
-        name = "packet.pdf" if data["kind"] == "packet" else "release.bin"
+        name = BUNDLE_FILES.get(data["kind"], "release.bin")
         with zipfile.ZipFile(file, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as bundle:
             bundle.writestr(zipfile.ZipInfo("manifest.json"), json.dumps(data, sort_keys=True, ensure_ascii=False))
             if artifact is None:
@@ -248,7 +272,7 @@ class PublisherQueue:
             self.finish(job, "delivered")
             return
         if response.status_code in (400, 409, 413):
-            message = f"Portal rejected the publication (HTTP {response.status_code})"
+            message = refusal(job["kind"], response)
             self.handoff_failed(job, message)
             self.finish(job, "rejected", message)
         else:
@@ -281,6 +305,30 @@ class PublisherQueue:
             except (OSError, sqlite3.Error):
                 LOG.warning("Townlight publication queue is unavailable; will retry")
             stop.wait(2)
+
+
+def recording_identity(manifest):
+    return {"version": manifest["version"], "meeting_id": manifest["meeting_id"]}
+
+
+def refusal(kind, response):
+    """Say in our own words why the website refused; its text is never repeated."""
+    detail = None
+    if kind == "captions":
+        try:
+            detail = response.json().get("detail")
+        except (AttributeError, ValueError):
+            detail = None
+    if response.status_code == 400 and detail == "Invalid publication identity":
+        # A website from before captions answers any kind that it does not know this way.
+        return ("This city website cannot show captions yet. Ask city IT to update the website. "
+                "Then send the captions again.")
+    if response.status_code == 400 and str(detail).startswith("Captions refused."):
+        return "The city website did not accept this captions file. Make the file again, then send it again."
+    if response.status_code == 409 and str(detail).startswith("These captions do not belong"):
+        return ("The city website shows a different recording, or none. Send the recording for these captions "
+                "first. Then send the captions again.")
+    return f"Portal rejected the publication (HTTP {response.status_code})"
 
 
 def job_status(row):

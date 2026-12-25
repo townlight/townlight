@@ -225,6 +225,9 @@ pub enum MeetingsRequest {
     PublisherRecording {
         payload: Value,
     },
+    PublisherCaptions {
+        payload: Value,
+    },
     PublisherWithdrawal {
         id: Uuid,
         kind: PublicationKind,
@@ -321,6 +324,7 @@ pub enum MeetingsRequest {
 pub enum PublicationKind {
     Packet,
     Recording,
+    Captions,
 }
 
 impl PublicationKind {
@@ -328,6 +332,7 @@ impl PublicationKind {
         match self {
             Self::Packet => "packet",
             Self::Recording => "recording",
+            Self::Captions => "captions",
         }
     }
 }
@@ -665,6 +670,11 @@ pub async fn execute_meetings(
         MeetingsRequest::PublisherRecording { payload } => (
             Method::POST,
             "/desktop/v1/portal/publications/recording".to_string(),
+            Some(payload),
+        ),
+        MeetingsRequest::PublisherCaptions { payload } => (
+            Method::POST,
+            "/desktop/v1/portal/publications/captions".to_string(),
             Some(payload),
         ),
         MeetingsRequest::PublisherWithdrawal { id, kind } => (
@@ -2019,9 +2029,12 @@ pub async fn download_records_attachment(
 /// A pile import can add thousands of rows, and a mailbox read can take
 /// several minutes, so those two get longer limits.
 fn request_timeout_for(path: &str) -> u64 {
-    if path == "/desktop/v1/portal/publications/recording" {
+    if path == "/desktop/v1/portal/publications/recording"
+        || path == "/desktop/v1/portal/publications/captions"
+    {
         // The host verifies and seals the already-approved managed recording
-        // before acknowledging that it is safe to retry after a restart.
+        // before acknowledging that it is safe to retry after a restart. For
+        // captions it verifies the same recording again.
         300
     } else if path.starts_with("/desktop/v1/request-pile/imports/mailbox") {
         900
@@ -2605,6 +2618,22 @@ mod tests {
         assert!(
             request_timeout_for("/desktop/v1/request-pile/imports/mailbox")
                 > request_timeout_for("/desktop/v1/request-pile/imports")
+        );
+    }
+
+    #[test]
+    fn captions_have_their_own_operation_address_and_recording_timeout() {
+        let id = "11111111-1111-4111-8111-111111111111";
+        for request in [
+            serde_json::json!({"operation": "publisher-captions", "payload": {}}),
+            serde_json::json!({"operation": "publisher-withdrawal", "id": id, "kind": "captions"}),
+        ] {
+            assert!(serde_json::from_value::<MeetingsRequest>(request).is_ok());
+        }
+        assert_eq!(PublicationKind::Captions.path(), "captions");
+        assert_eq!(
+            request_timeout_for("/desktop/v1/portal/publications/captions"),
+            request_timeout_for("/desktop/v1/portal/publications/recording")
         );
     }
 }
