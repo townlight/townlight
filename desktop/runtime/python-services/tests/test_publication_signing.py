@@ -445,11 +445,17 @@ def test_an_older_website_gives_a_clear_message_and_the_file_can_be_sent_again(t
 
 
 @pytest.mark.parametrize(("reply", "part"), [
-    (Reply(409, {"detail": "These captions do not belong to the recording that is on the website"}),
-     "a different recording"),
+    (Reply(409, {"status": "recording_mismatch", "detail": "<b>"}), "a different recording"),
+    (Reply(409, {"status": "nothing_to_withdraw"}), "nothing to withdraw"),
+    (Reply(409, {"status": "sequence_gap", "current_sequence": 4, "current_digest": "a" * 64}), "do not agree"),
+    (Reply(409, {"detail": "publication sequence conflicts with the accepted revision"}), "too old to say"),
+    (Reply(409, {"status": "conflict", "current_sequence": 4, "current_digest": "a" * 64}),
+     "number 4, file aaaaaaaaaaaa)"),
+    (Reply(409, {"status": "conflict", "current_sequence": "4", "current_digest": "<b>"}), "too old to say"),
+    (Reply(409, {"status": "other"}), "HTTP 409"),
     (Reply(400, {"detail": "Captions refused. <b>Line 3</b>"}), "did not accept this captions file"),
     (Reply(400, ["odd"]), "HTTP 400"),
-    (Reply(409, {"status": "conflict"}), "HTTP 409"),
+    (Reply(409, {"status": "conflict"}), "too old to say"),
 ])
 def test_a_refusal_is_in_our_own_words_and_never_the_website_text(tmp_path, website, reply, part):
     queue = confirmed_recording(tmp_path)
@@ -519,7 +525,7 @@ def strict_website(monkeypatch, website, portal):
 
     from website.publisher_receiver import revision_state
 
-    state = SimpleNamespace(cursors={}, taken=[], lose=[], signed=False, codes=[])
+    state = SimpleNamespace(cursors={}, taken=[], lose=[], signed=False, old=False, codes=[])
 
     def post(self, endpoint, content, headers):
         _, _, _, _, meeting, kind, number, _ = endpoint.split("/")
@@ -530,10 +536,13 @@ def strict_website(monkeypatch, website, portal):
         cursor = state.cursors.get((meeting, kind))
         known = revision_state(cursor, number, digest)
         if known is None and state.signed and number != (cursor.sequence if cursor else 0) + 1:
-            reply = Reply(409, {"detail": "publication manifest sequence is not the expected one"})
+            reply = Reply(409, {"status": "sequence_gap", "current_sequence": cursor.sequence if cursor else 0})
         elif known == "conflict":
-            reply = Reply(409, {"detail": "publication sequence conflicts with the accepted revision"}
-                          if state.signed else {"status": "conflict"})
+            reply = Reply(409, {"status": "conflict", "current_sequence": cursor.sequence,
+                                "current_digest": cursor.digest})
+            if state.old:
+                reply = Reply(409, {"detail": "publication sequence conflicts with the accepted revision"}
+                              if state.signed else {"status": "conflict"})
         else:
             if known is None:
                 state.cursors[(meeting, kind)] = SimpleNamespace(sequence=number, digest=digest)
@@ -617,7 +626,7 @@ def test_two_lost_replies_in_a_row(tmp_path, strict_website):
 
 
 def test_a_host_with_an_old_queue_still_cannot_climb_over_the_website(tmp_path, strict_website):
-    """A refusal counts as our own lost item only if this queue sent one with that number."""
+    """A refusal counts as our own lost item only if the website names an item that this queue sent."""
     from types import SimpleNamespace
 
     strict_website.cursors[(MEETING, "packet")] = SimpleNamespace(sequence=7, digest="f" * 64)
@@ -625,7 +634,8 @@ def test_a_host_with_an_old_queue_still_cannot_climb_over_the_website(tmp_path, 
     for part in (b"", b"two"):
         queue_kind(queue, tmp_path, "packet", part)
         send_all(queue)
-        assert states(queue)["packet"][1:] == ("rejected", "Portal rejected the publication (HTTP 409)")
+        assert states(queue)["packet"][1] == "rejected"
+        assert "which this queue did not send (number 7, file ffffffffffff)" in states(queue)["packet"][2]
     assert strict_website.taken == []
     assert len(strict_website.codes) == 2
 
@@ -652,23 +662,88 @@ def test_a_crash_after_the_receipt_keeps_the_numbers_right(tmp_path, strict_webs
     assert queue.delivery_sequence(MEETING, "packet") == 2
 
 
-def test_captions_with_a_lost_reply_are_not_called_delivered_after_a_new_recording(tmp_path, strict_website):
-    queue = confirmed_recording(tmp_path)
-    queue_captions(queue, tmp_path)
+@pytest.mark.parametrize("signed", [False, True])
+@pytest.mark.parametrize("kind", ["packet", "recording"])
+def test_an_older_website_still_refuses_and_the_counter_stays(tmp_path, strict_website, kind, signed):
+    strict_website.old, strict_website.signed = True, signed
+    queue = publisher_queue.PublisherQueue(tmp_path)
+    queue_kind(queue, tmp_path, kind, b"")
     strict_website.lose = ["after"]
     deliver_next(queue)
-    queue_recording(queue, tmp_path, VIDEO + b"2")
-    waiting = queue.next_job()
-    assert waiting["kind"] == "recording"
-    queue.deliver(waiting)
-    assert states(queue)["captions"][1] == "stale"
+    withdraw_kind(queue, kind)
+    send_all(queue)
+    assert states(queue)[kind][:2] == ("withdraw", "rejected")
+    assert "Ask city IT to update the website, then send the item again." in states(queue)[kind][2]
+    assert len(strict_website.codes) == 2
+    assert queue.delivery_sequence(MEETING, kind) == 1
+    # After the website update the same withdrawal goes through.
+    strict_website.old = False
+    withdraw_kind(queue, kind)
+    send_all(queue)
+    assert states(queue)[kind][:2] == ("withdraw", "delivered")
+
+
+@pytest.mark.parametrize("damage", ["not a zip", "no manifest", "changed bytes"])
+@pytest.mark.parametrize("signed", [False, True])
+def test_a_damaged_bundle_stops_only_itself(tmp_path, website, monkeypatch, request, damage, signed):
+    import threading
+
+    if signed:
+        request.getfixturevalue("signing_key")
+    queue = publisher_queue.PublisherQueue(tmp_path)
+    queue_kind(queue, tmp_path, "packet", b"")
+    blob = queue.root / queue.next_job()["blob"]
+    if damage == "no manifest":
+        with zipfile.ZipFile(blob, "w") as archive:
+            archive.writestr("packet.pdf", ARTIFACT)
+    else:
+        blob.write_bytes(b"broken" if damage == "not a zip" else blob.read_bytes().replace(ARTIFACT, ARTIFACT[::-1]))
+        if damage == "changed bytes" and not signed:
+            # The website compares the bytes, so it refuses this one.
+            website.replies = [Reply(400, {"detail": "Invalid publication bundle"})]
     queue_recording(queue, tmp_path)
+    stop = threading.Event()
+    worker = threading.Thread(target=queue.run, args=(stop,))
+    worker.start()
+    try:
+        for _ in range(100):
+            if states(queue)["recording"][1] == "delivered":
+                break
+            stop.wait(0.05)
+        assert worker.is_alive()
+    finally:
+        stop.set()
+        worker.join(10)
+    assert states(queue)["recording"][1] == "delivered"
+    assert states(queue)["packet"][1] == "rejected"
+    if signed or damage != "changed bytes":
+        assert states(queue)["packet"][2] == publisher_queue.DAMAGED_BUNDLE
+    # A new copy of the same item can go out.
+    queue_kind(queue, tmp_path, "packet", b"")
     send_all(queue)
-    # The same bytes again: the website must take them as a new item, not as a repeat.
-    queue_captions(queue, tmp_path)
-    send_all(queue)
-    assert states(queue)["captions"][1] == "delivered"
-    assert [number for kind, number, _ in strict_website.taken if kind == "captions"] == [1, 2]
+    assert states(queue)["packet"][1] == "delivered"
+
+
+def test_an_unknown_fault_in_one_item_does_not_stop_the_thread(tmp_path, website, monkeypatch):
+    import threading
+
+    queue = publisher_queue.PublisherQueue(tmp_path)
+    queue_kind(queue, tmp_path, "packet", b"")
+    queue_recording(queue, tmp_path)
+    real = queue.send
+    monkeypatch.setattr(queue, "send", lambda job, *rest, **options: 1 / 0 if job["kind"] == "packet"
+                        else real(job, *rest, **options))
+    stop = threading.Event()
+    worker = threading.Thread(target=queue.run, args=(stop,))
+    worker.start()
+    for _ in range(100):
+        if states(queue)["recording"][1] == "delivered":
+            break
+        stop.wait(0.05)
+    stop.set()
+    worker.join(10)
+    assert states(queue)["recording"][1] == "delivered"
+    assert states(queue)["packet"][1] == "retrying"
 
 
 def test_captions_belong_to_the_confirmed_recording_after_a_lost_one(tmp_path, strict_website):

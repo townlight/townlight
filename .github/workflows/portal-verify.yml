@@ -2,9 +2,9 @@ name: Portal verification
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['portal/**', '!portal/**.md', 'desktop/runtime/python-services/townlight_runtime/webvtt.py', 'desktop/runtime/python-services/townlight_runtime/portal_publication.py', 'desktop/runtime/python-services/townlight_runtime/services.py', 'scripts/portal-e2e*', '.github/workflows/portal-verify.yml']
+    paths: ['portal/**', 'desktop/runtime/python-services/townlight_runtime/webvtt.py', 'desktop/runtime/python-services/townlight_runtime/publisher_queue.py', 'desktop/runtime/python-services/townlight_runtime/portal_publication.py', 'desktop/runtime/python-services/townlight_runtime/services.py', 'scripts/portal-e2e*', '.github/workflows/portal-verify.yml']
   push:
-    paths: ['portal/**', '!portal/**.md', 'desktop/runtime/python-services/townlight_runtime/webvtt.py', 'desktop/runtime/python-services/townlight_runtime/portal_publication.py', 'desktop/runtime/python-services/townlight_runtime/services.py', 'scripts/portal-e2e*', '.github/workflows/portal-verify.yml']
+    paths: ['portal/**', 'desktop/runtime/python-services/townlight_runtime/webvtt.py', 'desktop/runtime/python-services/townlight_runtime/publisher_queue.py', 'desktop/runtime/python-services/townlight_runtime/portal_publication.py', 'desktop/runtime/python-services/townlight_runtime/services.py', 'scripts/portal-e2e*', '.github/workflows/portal-verify.yml']
 permissions:
   contents: read
 jobs:
