@@ -5,64 +5,164 @@ from datetime import date, datetime, timedelta, timezone as dt_timezone
 
 from django import forms
 from django.core.validators import RegexValidator
+from django.utils.dateformat import format as date_format
+
+from . import local_time
+from .plain_form import PlainForm
 
 BCP47 = RegexValidator(
     r"^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})?$",
-    "Enter a valid BCP 47 language tag.",
+    "Enter a short language code, for example en or es.",
 )
-DT_FORMAT = "%Y-%m-%dT%H:%M:%S%z"
+LOCAL_FORMAT = "%Y-%m-%dT%H:%M"
+NO_DATE = "Enter a date and a time, for example 2027-07-04T14:00."
+NO_OFFSET = (
+    "Enter the date, the time and the difference from UTC, "
+    "for example 2027-07-04T14:00-06:00."
+)
 
 
-class AwareDateTimeField(forms.DateTimeField):
-    """Require an ISO datetime carrying an explicit UTC offset."""
+def _parse(raw):
+    """Return the datetime in ``raw``, or None. A date without a time is not enough."""
+    if isinstance(raw, str):
+        raw = raw.strip()
+        if len(raw) <= len("2027-07-04T"):
+            return None
+        try:
+            raw = datetime.fromisoformat(raw)
+        except ValueError:
+            return None
+    if not isinstance(raw, datetime) or not 2000 <= raw.year <= 2100:
+        return None
+    return raw
+
+
+class LocalDateTimeInput(forms.DateTimeInput):
+    """A date and time picker on the clock of the place that is booked."""
+    input_type = "datetime-local"
+    zone = None
+
+    def format_value(self, value):
+        moment = _parse(value)
+        if moment is None or self.zone is None:
+            return super().format_value(value)
+        if moment.utcoffset() is not None:
+            moment = moment.astimezone(self.zone)
+        return moment.strftime(LOCAL_FORMAT)
+
+    def get_context(self, name, value, attrs):
+        context = super().get_context(name, value, attrs)
+        # A picker drops text that it cannot read. Show it in a plain text box,
+        # so the resident can correct what they typed.
+        if self.zone is None or (value and _parse(value) is None):
+            context["widget"]["type"] = "text"
+        return context
+
+
+class PlaceDateTimeField(forms.DateTimeField):
+    """Read a clock time in the place's time zone, or an ISO time with an offset."""
+    widget = LocalDateTimeInput
+    zone = None
 
     def to_python(self, value):
-        if isinstance(value, datetime):
-            dt = value
-        else:
-            raw = (value or "").strip()
-            if not raw:
-                return None
-            if raw.endswith(("Z", "z")):
-                raw = raw[:-1] + "+00:00"
-            try:
-                dt = datetime.fromisoformat(raw)
-            except ValueError:
-                raise forms.ValidationError(
-                    "Enter an ISO date and time with a timezone offset."
-                )
-        if dt.utcoffset() is None:
+        if value in self.empty_values:
+            return None
+        moment = _parse(value)
+        if moment is None:
+            raise forms.ValidationError(NO_DATE if self.zone else NO_OFFSET)
+        if moment.utcoffset() is not None:
+            return moment
+        if self.zone is None:
+            raise forms.ValidationError(NO_OFFSET)
+        found = local_time.readings(moment, self.zone)
+        if not found:
+            later = local_time.after_gap(moment, self.zone)
             raise forms.ValidationError(
-                "Include a timezone offset; local times are not assumed."
-            )
-        return dt
+                "The clocks go forward on that day, so %s does not exist. "
+                "Choose %s or later." % (
+                    date_format(moment, "P"), date_format(later, "P")))
+        return found[0]
+
+
+class PlaceTimesForm(PlainForm):
+    """Start and end times read on the clock of one place."""
+    def __init__(self, *args, zone_name=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.zone = local_time.zone(zone_name)
+        self._twice = {}
+        if self.zone:
+            help_text = "Use the local time at this place: %s." % local_time.zone_words(zone_name)
+        else:
+            help_text = "Include the difference from UTC, for example 2027-07-04T14:00-06:00."
+        for name in ("starts_at", "ends_at"):
+            field = self.fields[name]
+            field.zone = field.widget.zone = self.zone
+            field.help_text = help_text
+            if self.is_bound and self.zone:
+                self._ask_which(name)
+
+    def _ask_which(self, name):
+        """When the clocks go back an hour happens twice, so ask which one is meant."""
+        moment = _parse(self.data.get(self.add_prefix(name)))
+        if moment is None or moment.utcoffset() is not None:
+            return
+        found = local_time.readings(moment, self.zone)
+        if len(found) != 2:
+            return
+        self._twice[name] = found
+        clock = date_format(moment, "P")
+        self.fields[name + "_clock"] = forms.ChoiceField(
+            label="Which %s for %s (required)" % (
+                clock, "the start" if name == "starts_at" else "the end"),
+            choices=(
+                ("", "Choose one"),
+                ("first", "The first %s (%s), before the clocks go back" % (clock, found[0].tzname())),
+                ("second", "The second %s (%s), after the clocks go back" % (clock, found[1].tzname())),
+            ),
+            error_messages={"required": (
+                "The clocks go back on that day, so %s happens twice. "
+                "Choose which one you mean." % clock)},
+        )
+        order = list(self.fields)
+        order.remove(name + "_clock")
+        order.insert(order.index(name) + 1, name + "_clock")
+        self.order_fields(order)
+
+    def clean(self):
+        cleaned = super().clean()
+        for name, found in self._twice.items():
+            choice = cleaned.get(name + "_clock")
+            if choice and cleaned.get(name):
+                cleaned[name] = found[choice == "second"]
+        starts, ends = cleaned.get("starts_at"), cleaned.get("ends_at")
+        # Compare real moments: on one clock, 1:15 can come after 1:30.
+        if starts and ends and not self.has_error("starts_at_clock") and not self.has_error(
+                "ends_at_clock") and _utc(ends) <= _utc(starts):
+            self.add_error("ends_at", "The end must be after the start.")
+        return cleaned
+
+
+def _utc(value):
+    return value.astimezone(dt_timezone.utc)
 
 
 def _iso_utc(value):
-    return value.astimezone(dt_timezone.utc).isoformat()
+    return _utc(value).isoformat()
 
 
-def _validate_window(form, cleaned):
-    starts = cleaned.get("starts_at")
-    ends = cleaned.get("ends_at")
-    if starts and ends and ends <= starts:
-        form.add_error("ends_at", "End must be after start.")
-    return cleaned
-
-
-def _datetime_input():
-    return forms.DateTimeInput(
-        format=DT_FORMAT,
-        attrs={"placeholder": "2025-01-31T14:30:00+00:00"},
-    )
-
-
-class HouseholdForm(forms.Form):
-    contact_name = forms.CharField(max_length=200)
-    email = forms.EmailField(max_length=254)
-    phone = forms.CharField(max_length=50, required=False)
-    address = forms.CharField(max_length=1000, required=False, widget=forms.Textarea)
-    language = forms.CharField(max_length=16, initial="en", validators=[BCP47])
+class HouseholdForm(PlainForm):
+    contact_name = forms.CharField(
+        max_length=200, widget=forms.TextInput(attrs={"autocomplete": "name"}))
+    email = forms.EmailField(
+        max_length=254, widget=forms.EmailInput(attrs={"autocomplete": "email"}))
+    phone = forms.CharField(
+        max_length=50, required=False, widget=forms.TextInput(attrs={"autocomplete": "tel"}))
+    address = forms.CharField(
+        max_length=1000, required=False,
+        widget=forms.Textarea(attrs={"autocomplete": "street-address"}))
+    language = forms.CharField(
+        max_length=16, initial="en", validators=[BCP47],
+        help_text="The short code of your language, for example en for English or es for Spanish.")
 
     def payload(self):
         data = self.cleaned_data
@@ -77,7 +177,7 @@ class HouseholdForm(forms.Form):
         }
 
 
-class ParticipantForm(forms.Form):
+class ParticipantForm(PlainForm):
     name = forms.CharField(max_length=200)
     birth_date = forms.DateField(
         widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
@@ -103,29 +203,44 @@ class ParticipantForm(forms.Form):
         }
 
 
-class BookingForm(forms.Form):
+class BookingForm(PlaceTimesForm):
     resource_id = forms.UUIDField(widget=forms.HiddenInput)
     expected_resource_revision = forms.IntegerField(
         min_value=1, widget=forms.HiddenInput
     )
-    starts_at = AwareDateTimeField(widget=_datetime_input())
-    ends_at = AwareDateTimeField(widget=_datetime_input())
+    starts_at = PlaceDateTimeField()
+    ends_at = PlaceDateTimeField()
     purpose = forms.CharField(max_length=2000, widget=forms.Textarea)
     repeat_weeks = forms.IntegerField(
-        min_value=1, max_value=52, initial=1,
+        min_value=1, max_value=52, initial=1, label="Number of weeks",
+        help_text=(
+            "Enter 1 for one booking. Enter 2 to 52 to book the same day of the "
+            "week and the same local time for that many weeks in a row."),
         widget=forms.NumberInput(attrs={"min": 1, "max": 52}),
     )
 
     def clean(self):
-        cleaned = _validate_window(self, super().clean())
+        cleaned = super().clean()
         starts = cleaned.get("starts_at")
         ends = cleaned.get("ends_at")
         weeks = cleaned.get("repeat_weeks")
         if starts and ends and weeks:
+            for index in range(1, weeks):
+                for moment in (starts, ends):
+                    later = moment + timedelta(weeks=index)
+                    if later.tzinfo is self.zone and self.zone and len(
+                            local_time.readings(later.replace(tzinfo=None), self.zone)) != 1:
+                        self.add_error("repeat_weeks", (
+                            "The clocks change on %s, so that time is missing or "
+                            "happens twice. Book fewer weeks, and book that day "
+                            "on its own." % date_format(later, "F j, Y")))
+                        return cleaned
+            # The first week keeps the exact moment, which can be the second of
+            # two equal clock times; adding a timedelta would forget that.
             cleaned["occurrences"] = [
                 {
-                    "starts_at": _iso_utc(starts + timedelta(weeks=index)),
-                    "ends_at": _iso_utc(ends + timedelta(weeks=index)),
+                    "starts_at": _iso_utc(starts + timedelta(weeks=index) if index else starts),
+                    "ends_at": _iso_utc(ends + timedelta(weeks=index) if index else ends),
                 }
                 for index in range(weeks)
             ]
@@ -141,13 +256,10 @@ class BookingForm(forms.Form):
         }
 
 
-class AvailabilityForm(forms.Form):
+class AvailabilityForm(PlaceTimesForm):
     resource_id = forms.UUIDField(widget=forms.HiddenInput)
-    starts_at = AwareDateTimeField(widget=_datetime_input())
-    ends_at = AwareDateTimeField(widget=_datetime_input())
-
-    def clean(self):
-        return _validate_window(self, super().clean())
+    starts_at = PlaceDateTimeField()
+    ends_at = PlaceDateTimeField()
 
     def payload(self):
         data = self.cleaned_data
@@ -158,7 +270,7 @@ class AvailabilityForm(forms.Form):
         }
 
 
-class CancelForm(forms.Form):
+class CancelForm(PlainForm):
     expected_revision = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
     reason = forms.CharField(max_length=2000, widget=forms.Textarea)
 
@@ -170,12 +282,9 @@ class CancelForm(forms.Form):
         }
 
 
-class RescheduleForm(CancelForm):
-    starts_at = AwareDateTimeField(widget=_datetime_input())
-    ends_at = AwareDateTimeField(widget=_datetime_input())
-
-    def clean(self):
-        return _validate_window(self, super().clean())
+class RescheduleForm(PlaceTimesForm, CancelForm):
+    starts_at = PlaceDateTimeField()
+    ends_at = PlaceDateTimeField()
 
     def payload(self):
         data = self.cleaned_data
@@ -193,12 +302,12 @@ def _participant_choice(item):
     return str(participant_id), str(snapshot.get("name", ""))
 
 
-class RegistrationForm(forms.Form):
+class RegistrationForm(PlainForm):
     session_id = forms.UUIDField(widget=forms.HiddenInput)
     expected_session_revision = forms.IntegerField(
         min_value=1, widget=forms.HiddenInput
     )
-    participant_id = forms.ChoiceField(choices=())
+    participant_id = forms.ChoiceField(choices=(), label="Who to register")
 
     def __init__(self, *args, own_participants=None, **kwargs):
         super().__init__(*args, **kwargs)

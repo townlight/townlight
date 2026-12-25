@@ -6,7 +6,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_GET, require_http_methods
 
-from . import parks_session
+from . import local_time, parks_session
 from .parks_catalog import read_catalog
 from .parks_forms import AvailabilityForm, BookingForm, HouseholdForm
 from .parks_session import TOKEN_RE
@@ -34,7 +34,7 @@ def render_page(request, context, status=200):
     response = secured(render(request, TEMPLATE, context, status=status))
     # Origin (scheme/host/port only) keeps Edge same-origin form POSTs working;
     # paths and queries are omitted, and non-form modes remain no-referrer.
-    if context.get("mode") in {"form", "resource", "household"}:
+    if context.get("mode") in {"form", "resource", "household", "cancel"}:
         response["Referrer-Policy"] = "origin"
     return response
 
@@ -81,7 +81,19 @@ def _catalog(data):
     return value if isinstance(value, dict) else {}
 
 
-def _resource_page(resource, booking_form=None, availability_form=None, error=None):
+def _form_options(resource, action):
+    """Each form on the page needs its own field ids and the place's time zone."""
+    return {"auto_id": action + "-%s", "zone_name": resource.get("timezone")}
+
+
+def _checked_times(request):
+    """Return the times that the resident has just checked, if the link has them."""
+    times = {name: request.GET.get(name, "") for name in ("starts_at", "ends_at")}
+    return times if all(local_time.parse(value) for value in times.values()) else {}
+
+
+def _resource_page(resource, booking_form=None, availability_form=None, error=None,
+                   times=None):
     context = {
         "mode": "resource",
         "title": resource.get("name", "Resource"),
@@ -89,14 +101,11 @@ def _resource_page(resource, booking_form=None, availability_form=None, error=No
         "booking_form": booking_form or BookingForm(initial={
             "resource_id": resource.get("id"),
             "expected_resource_revision": resource.get("revision"),
-        }),
+            **(times or {}),
+        }, **_form_options(resource, "booking")),
         "availability_form": availability_form or AvailabilityForm(initial={
             "resource_id": resource.get("id"),
-        }),
-        "timezone_help": (
-            "Enter times with an explicit UTC offset; this resource uses %s."
-            % resource.get("timezone", "its published timezone")
-        ),
+        }, **_form_options(resource, "availability")),
     }
     if error:
         context["error"] = error
@@ -136,14 +145,14 @@ def resource(request, resource_id):
     if not data.get("available"):
         return _message(request, "Parks unavailable", UNAVAILABLE, 503)
     if request.method == "GET":
-        return render_page(request, _resource_page(item))
+        return render_page(request, _resource_page(item, times=_checked_times(request)))
     action = request.POST.get("action", "")
     selected = ACTIONS.get(action)
     if selected is None:
         return render_page(request, _resource_page(
             item, error="Choose availability or booking."), 400)
     operation, form_class = selected
-    form = form_class(request.POST)
+    form = form_class(request.POST, **_form_options(item, action))
     if not form.is_valid():
         kwargs = ({action == "booking" and "booking_form" or "availability_form":
                    form})
