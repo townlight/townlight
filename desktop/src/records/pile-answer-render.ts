@@ -145,7 +145,12 @@ export function renderAnswerBox(letter: any): string {
   const kinds = Array.isArray(data.kinds) ? data.kinds : [];
   const message = isMessageKind(data.kind);
   const whyNot = kinds.filter((item: any) => item?.can_use === false && item.why_not);
-  const why = data.why ? `<p class="pile-answer-why"><strong>Why:</strong> ${escapeHtml(data.why)}</p>` : "";
+  const whyText = data.why
+    ? `<p class="pile-answer-why" id="pile-answer-why"><strong>Why:</strong> ${escapeHtml(data.why)}</p>`
+    : "";
+  // `why` can say what a person must read before the close. So it stands right above that button.
+  const closing = letter.approved && !letter.unread && !done && !letter.sent;
+  const why = closing ? "" : whyText;
 
   let state = "";
   if (done) {
@@ -226,10 +231,11 @@ export function renderAnswerBox(letter: any): string {
     })}</div>`;
   } else if (letter.approved) {
     actions = `<div class="pile-answer-actions">${copying}</div>
+      ${whyText}
       <div class="pile-answer-actions">${button(
         "finish",
         letter.busy === "finish" ? "Closing..." : "Mark answered and close",
-        { primary: true, disabled: working || !letter.shown, extra: ' aria-describedby="pile-answer-help"' },
+        { primary: true, disabled: working || !letter.shown, extra: ` aria-describedby="${whyText ? "pile-answer-why " : ""}pile-answer-help"` },
       )}${data.next_step === "close" ? "" : button("change", "Change the letter", { quiet: true, disabled: working })}</div>`;
   } else {
     const confirms =
