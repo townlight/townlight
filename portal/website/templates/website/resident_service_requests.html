@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load plain_words %}
 {% comment %}SPDX-License-Identifier: Apache-2.0{% endcomment %}
 {% block title %}{{ title }}{% endblock %}
 {% block description %}Submit, track, and manage a public city service request.{% endblock %}
@@ -9,6 +9,7 @@
 {% if mode == "home" %}
   <p>Use this form to report a non-emergency city issue. For emergencies, contact emergency services.</p>
   {% if catalog_available %}
+    <p>Fields marked (required) must be filled in.</p>
     <form method="post" action="{% url 'resident-311' %}">
       {% csrf_token %}
       {{ form.as_p }}
@@ -25,6 +26,7 @@
 
 {% elif mode == "lookup" %}
   <p>Enter the tracking number and private access token supplied with your request.</p>
+  <p>Fields marked (required) must be filled in.</p>
   <form method="post" action="{% url 'resident-311-lookup' %}">
     {% csrf_token %}
     {{ form.as_p }}
@@ -65,17 +67,19 @@
 
 {% elif mode == "recovery" %}
   <p>Start recovery with your tracking number and the email address used for the request.</p>
+  <p>Fields marked (required) must be filled in.</p>
   <form method="post" action="{% url 'resident-311-recover' %}">
     {% csrf_token %}
     {{ form.as_p }}
     <input type="hidden" name="action" value="start">
     <button class="button" type="submit">Start recovery</button>
   </form>
-  <p>If the details match, you will be asked for the recovery code sent to that email address.</p>
+  <p>If the details match, you will be asked for the recovery code sent to that email address. The code works for 10 minutes.</p>
   <p><a href="{% url 'resident-311-lookup' %}">Track a request instead</a></p>
 
 {% elif mode == "recovery_complete" %}
   <p>Enter the six-digit recovery code that was sent to the email address on file.</p>
+  <p>The code works for 10 minutes and for five tries. If it has run out, <a href="{% url 'resident-311-recover' %}">start again to get a new code</a>.</p>
   <form method="post" action="{% url 'resident-311-recover' %}">
     {% csrf_token %}
     {{ form.as_p }}
@@ -88,13 +92,13 @@
   <article class="card" aria-labelledby="request-heading">
     <h2 id="request-heading">Request {{ request_record.tracking|default:request_id }}</h2>
     <dl>
-      {% if request_record.state %}<dt>Status</dt><dd>{{ request_record.state }}</dd>{% endif %}
+      {% if request_record.state %}<dt>Status</dt><dd>{{ request_record.state|plain }}</dd>{% endif %}
       {% if request_record.category %}<dt>Category</dt><dd>{{ request_record.category }}</dd>{% endif %}
       {% if request_record.location %}<dt>Location</dt><dd>{{ request_record.location }}</dd>{% endif %}
       {% if request_record.description %}<dt>Description</dt><dd>{{ request_record.description|linebreaksbr }}</dd>{% endif %}
       {% if request_record.revision %}<dt>Revision</dt><dd>{{ request_record.revision }}</dd>{% endif %}
-      {% if request_record.created_at %}<dt>Created</dt><dd>{{ request_record.created_at }}</dd>{% endif %}
-      {% if request_record.updated_at %}<dt>Updated</dt><dd>{{ request_record.updated_at }}</dd>{% endif %}
+      {% if request_record.created_at %}<dt>Created</dt><dd>{{ request_record.created_at|when }}</dd>{% endif %}
+      {% if request_record.updated_at %}<dt>Updated</dt><dd>{{ request_record.updated_at|when }}</dd>{% endif %}
     </dl>
     <p><a class="button outline" href="{{ refresh_url }}">Refresh this request</a></p>
   </article>
@@ -106,26 +110,25 @@
         {% for entry in request_record.events %}
           <li>
             <p>{{ entry.message|default:""|linebreaksbr }}</p>
-            {% if entry.created_at %}<p><small>{{ entry.created_at }}</small></p>{% endif %}
+            {% if entry.created_at %}<p><small>{{ entry.created_at|when }}</small></p>{% endif %}
           </li>
         {% endfor %}
       </ol>
     </section>
   {% endif %}
 
-  {% if request_record.attachments %}
+  {% if attachments %}
     <section aria-labelledby="attachments-heading">
       <h2 id="attachments-heading">Attachments</h2>
       <ul>
-        {% for attachment in request_record.attachments %}
+        {% for attachment in attachments %}
           <li>
             {{ attachment.name|default:"Attachment" }}
             <form method="post" action="{% url 'resident-311-detail' request_id %}">
               {% csrf_token %}
-              {{ download_form.as_p }}
-              <input type="hidden" name="attachment_id" value="{{ attachment.id }}">
+              {{ attachment.form.as_p }}
               <input type="hidden" name="action" value="download">
-              <button class="button outline" type="submit">Download attachment</button>
+              <button class="button outline" type="submit">Download attachment<span class="sr-only"> {{ attachment.name|default:"" }}</span></button>
             </form>
           </li>
         {% endfor %}
@@ -133,6 +136,7 @@
     </section>
   {% endif %}
 
+  <p>Fields marked (required) must be filled in.</p>
   <section aria-labelledby="comment-heading">
     <h2 id="comment-heading">Add a comment</h2>
     <form method="post" action="{% url 'resident-311-detail' request_id %}">
@@ -164,6 +168,17 @@
     </form>
   </section>
 
+{% elif mode == "retry" %}
+  <p>Correct the problem below and send it again. Fields marked (required) must be filled in.</p>
+  {% if action == "upload" %}<p>Upload a PNG, JPEG, PDF, or plain-text file no larger than 10 MiB. Choose the file again.</p>{% endif %}
+  <form method="post" action="{% url 'resident-311-detail' request_id %}"{% if action == "upload" %} enctype="multipart/form-data"{% endif %}>
+    {% csrf_token %}
+    {{ form.as_p }}
+    <input type="hidden" name="action" value="{{ action }}">
+    <button class="button" type="submit">{% if action == "comment" %}Send comment{% elif action == "reopen" %}Request reopening{% else %}Upload attachment{% endif %}</button>
+  </form>
+  <p><a href="{{ detail_url }}">Back to your request</a></p>
+
 {% elif mode == "committed" %}
   <div class="notice" role="status">
     <p>{{ message }}</p>
@@ -174,6 +189,7 @@
 {% elif mode == "message" %}
   <div class="notice" role="alert">
     <p>{{ message }}</p>
+    {% if start_again %}<p><a href="{% url 'resident-311-recover' %}">Start again to get a new code</a></p>{% endif %}
   </div>
   <p><a href="{% url 'resident-311' %}">Return to 311 services</a></p>
 {% endif %}

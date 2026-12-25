@@ -31,6 +31,16 @@ from .resident_forms import (
 
 GENERIC = "We could not complete that request. Please try again."
 NOT_FOUND = "That resident request is not available."
+RECOVERY_FAILED = (
+    "We could not restore access. The code may be wrong, or it may have run out. "
+    "Start again to get a new code."
+)
+# What to say when one of the forms on the request page needs a correction.
+RETRY_TITLES = {
+    "comment": "Your comment was not sent",
+    "reopen": "Your request to reopen was not sent",
+    "upload": "Your file was not sent",
+}
 ALLOWED_DOWNLOAD_TYPES = {
     "image/png",
     "image/jpeg",
@@ -53,7 +63,7 @@ def _render(request, context, status=200):
     response = _secured(render(request, "website/resident_service_requests.html", context, status=status))
     # Origin (scheme/host/port only) is needed for Edge native same-origin form POSTs;
     # paths and queries stay hidden, and non-form modes remain no-referrer.
-    if context.get("mode") in {"home", "lookup", "detail", "recovery", "recovery_complete"}:
+    if context.get("mode") in {"home", "lookup", "detail", "retry", "recovery", "recovery_complete"}:
         response["Referrer-Policy"] = "origin"
     return response
 
@@ -68,6 +78,22 @@ def _message(request, title, message, status=200):
 
 def _error(request, message=GENERIC, status=400):
     return _message(request, "Request unavailable", message, status)
+
+
+def _retry(request, action, form, request_id):
+    """Show one refused form again, with what was typed and what to correct.
+
+    The rest of the request page is not shown: its facts come from the city's
+    computer, and a refused form does not ask for them again.
+    """
+    return _render(request, {
+        "mode": "retry",
+        "title": RETRY_TITLES[action],
+        "action": action,
+        "form": form,
+        "request_id": str(request_id),
+        "detail_url": _detail_url(request_id),
+    }, 400)
 
 
 def _command_url(command_id):
@@ -215,16 +241,29 @@ def _render_request(request, row, source):
     if revision < 1:
         return _error(request, GENERIC, 502)
     initial = {"expected_revision": revision}
+
+    def bound_to_page(form_class, name, **values):
+        # One id and one set of field ids for each form on the page.
+        return form_class(
+            initial={"command_id": str(uuid.uuid4()), **values}, auto_id=name + "-%s")
+
+    attachments = record.get("attachments")
     return _render(request, {
         "mode": "detail",
         "title": "Your city service request",
         "request_record": record,
         "request_id": request_id,
         "tracking": record.get("tracking") or _detail_url(request_id),
-        "comment_form": CommentForm(initial=dict(initial, command_id=str(uuid.uuid4()))),
-        "reopen_form": ReopenForm(initial=dict(initial, command_id=str(uuid.uuid4()))),
-        "upload_form": AttachmentForm(initial=dict(initial, command_id=str(uuid.uuid4()))),
-        "download_form": DownloadForm(initial={"command_id": str(uuid.uuid4())}),
+        "comment_form": bound_to_page(CommentForm, "comment", **initial),
+        "reopen_form": bound_to_page(ReopenForm, "reopen", **initial),
+        "upload_form": bound_to_page(AttachmentForm, "upload", **initial),
+        "attachments": [
+            {"name": item.get("name"), "form": bound_to_page(
+                DownloadForm, "download-%d" % number, attachment_id=item.get("id"))}
+            for number, item in enumerate(
+                attachments if isinstance(attachments, list) else [], 1)
+            if isinstance(item, dict)
+        ],
         "detail_url": _detail_url(request_id),
         "refresh_url": _detail_url(request_id),
     })
@@ -244,6 +283,11 @@ def command(request, command_id):
         return _error(request, NOT_FOUND, 404)
     state = row.get("state")
     if state == "failed":
+        if row.get("operation") == "complete_recovery":
+            return _render(request, {
+                "mode": "message", "title": "Request not completed",
+                "message": RECOVERY_FAILED, "start_again": True,
+            }, 502)
         return _message(request, "Request not completed", GENERIC, 502)
     if state != "completed":
         return _pending(request, command_id, "Request in progress")
@@ -330,7 +374,7 @@ def detail(request, request_uuid):
         if action == "comment":
             form = CommentForm(request.POST)
             if not form.is_valid():
-                return _error(request, GENERIC, 400)
+                return _retry(request, action, form, request_uuid)
             data = form.cleaned_data
             payload = {
                 "request_id": str(request_uuid),
@@ -342,7 +386,7 @@ def detail(request, request_uuid):
         elif action == "reopen":
             form = ReopenForm(request.POST)
             if not form.is_valid():
-                return _error(request, GENERIC, 400)
+                return _retry(request, action, form, request_uuid)
             data = form.cleaned_data
             payload = {
                 "request_id": str(request_uuid),
@@ -354,7 +398,7 @@ def detail(request, request_uuid):
         elif action == "upload":
             form = AttachmentForm(request.POST, request.FILES)
             if not form.is_valid():
-                return _error(request, "That attachment could not be accepted.", 400)
+                return _retry(request, action, form, request_uuid)
             data = form.cleaned_data
             payload = {
                 "request_id": str(request_uuid),
@@ -400,7 +444,11 @@ def recover(request):
         if action == "start":
             form = RecoveryStartForm(request.POST)
             if not form.is_valid():
-                return _error(request, GENERIC, 400)
+                return _render(request, {
+                    "mode": "recovery",
+                    "title": "Recover request access",
+                    "form": form,
+                }, 400)
             data = form.cleaned_data
             resident_session.begin_recovery(
                 request.session,
@@ -411,8 +459,14 @@ def recover(request):
             return _pending(request, data["command_id"], "Recovery started")
         if action == "complete":
             form = RecoveryCompleteForm(request.POST)
-            if not form.is_valid():
+            if "challenge_id" in form.errors:
                 return _error(request, GENERIC, 400)
+            if not form.is_valid():
+                return _render(request, {
+                    "mode": "recovery_complete",
+                    "title": "Enter your recovery code",
+                    "form": form,
+                }, 400)
             data = form.cleaned_data
             resident_session.complete_recovery(
                 request.session,

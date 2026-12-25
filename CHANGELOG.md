@@ -20,6 +20,9 @@
 - City website: Parks forms use a date and time picker on the local clock of the place, and explain a time that the clocks skip or show twice. Times typed with a UTC offset still work.
 - City website: each Parks field has its own label, required fields say so, and prices, dates and opening hours are in plain words. The pages show amenities, a program's accessibility and who may join.
 - City website: a page shows the booking or registration and asks the resident to confirm before it is cancelled.
+- City website: a refused 311 comment, reopening, file or recovery form comes back with the typed text and the problem next to the field. A typed access token or recovery code is never written back.
+- City website: 311 downloads and access recovery no longer ask residents for an internal ID. Two files on one request can both be downloaded.
+- City website: 311 pages say which fields are required, that a recovery code works for 10 minutes, and show dates in plain words.
 
 ## Windows 1.13.0.2 public beta
 
