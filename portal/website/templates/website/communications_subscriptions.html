@@ -28,6 +28,13 @@
     <h1>{{ title }}</h1>
     {% if mode == "message" %}
       <p role="status">{{ message }}</p>
+    {% elif mode == "again" %}
+      <p role="status">{{ message }}</p>
+      <form method="post" action="{{ action }}">
+        {% csrf_token %}
+        <input type="hidden" name="again" value="{{ again }}">
+        <button type="submit" name="action" value="read">Show my choices again</button>
+      </form>
     {% elif mode == "pending" %}
       <p role="status">{{ message }}</p>
       <form method="get" action="{{ status_url }}">

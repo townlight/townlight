@@ -105,6 +105,73 @@ class EmailPreferencesTests(TestCase):
         self.assertNotContains(other, TOKEN, status_code=other.status_code)
         self.assertNotIn(TOKEN, str(dict(self.client.session)))
 
+    def status(self, command):
+        return self.client.get("/communications/subscription-command/%s/" % command)
+
+    def seen(self, page):
+        """The hidden value that says which saved choices a page showed."""
+        found = re.search(r'name="seen" value="([^"]+)"', page.content.decode())
+        return found.group(1) if found else ""
+
+    def test_old_choices_are_not_shown_again_after_a_save_or_a_stop(self):
+        for action, data in (("stop", {}), ("save", {
+                "topic": ["notice"], "language": "es", "active": "on"})):
+            with self.subTest(action=action):
+                page = self.show_choices(SAVED)
+                read = self.claimed["id"]
+                self.send(page, PREFERENCES, {
+                    "token": TOKEN, "action": action, "seen": self.seen(page), **data})
+                self.claim()
+                old = self.status(read)
+                self.assertNotContains(old, "These are your saved choices")
+                self.assertEqual([f for f in Fields(old).fields], [])
+                self.assertContains(old, "Your request was completed.")
+                self.assertNotContains(old, TOKEN)
+                # The button reads the choices again without the emailed link.
+                again = re.search(r'name="again" value="([^"]+)"', old.content.decode())
+                self.assertIsNotNone(again)
+                self.assertContains(old, "Show my choices again")
+                self.send(old, PREFERENCES, {"action": "read", "again": again.group(1)})
+                self.assertEqual(self.claim(), {"token": TOKEN})
+
+    def test_a_save_from_an_old_page_changes_nothing_and_says_so(self):
+        first = self.show_choices(SAVED)
+        second = self.show_choices(SAVED)
+        self.send(second, PREFERENCES, {
+            "token": TOKEN, "action": "stop", "seen": self.seen(second)})
+        self.claim()
+        before = ResidentCommand.objects.count()
+        for topics in (["code", "parks"], []):
+            late = self.send(first, PREFERENCES, {
+                "token": TOKEN, "action": "save", "topic": topics, "language": "es",
+                "active": "on", "seen": self.seen(first)})
+            self.assertEqual(late.status_code, 409)
+            self.assertContains(late, "Nothing was saved from this page", status_code=409)
+            self.assertContains(late, "Show my choices again", status_code=409)
+        self.assertEqual(ResidentCommand.objects.count(), before)
+
+    def test_a_save_from_a_page_that_is_no_longer_known_changes_nothing(self):
+        page = self.show_choices(SAVED)
+        for value in ("00000000-0000-4000-8000-000000000000", "other"):
+            late = self.send(page, PREFERENCES, {
+                "token": TOKEN, "action": "save", "topic": ["code"], "language": "es",
+                "active": "on", "seen": value})
+            self.assertEqual(late.status_code, 409)
+        self.assertEqual(ResidentCommand.objects.count(), 1)
+
+    def test_a_change_leaves_the_choices_of_another_link_alone(self):
+        page = self.show_choices(SAVED)
+        read = self.claimed["id"]
+        self.send(page, PREFERENCES, {"token": "Other-up_" * 5, "action": "stop"})
+        self.assertContains(self.status(read), "These are your saved choices")
+
+    def test_a_new_read_after_a_change_shows_the_new_choices(self):
+        page = self.show_choices(SAVED)
+        self.send(page, PREFERENCES, {"token": TOKEN, "action": "stop", "seen": self.seen(page)})
+        self.claim()
+        page = self.show_choices({**SAVED, "active": False})
+        self.assertContains(page, "These are your saved choices")
+
     def test_topics_are_required_with_the_error_on_the_group(self):
         page = self.show_choices(SAVED)
         refused = self.send(page, PREFERENCES, {
