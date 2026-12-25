@@ -421,7 +421,7 @@ After you close a request with released copies, the box **Released copies** asks
 
 If the box says "This request may be about the person who asked.", **Anyone who asks may have this copy** works only after you tick **I checked: this copy is not about the requester or another private person.** Townlight finds this by a few words only. It misses cases. No warning does not mean that a copy has no private facts.
 
-Townlight saves your name and the day. For some copies "Anyone" is off, and the box says why.
+Townlight saves your name and the day. For some copies "Anyone" is off, and the box says why. If a person said no for the same file in another answer, your "Anyone" is saved, but Townlight does not offer the copy until that choice is changed too.
 
 In a pile, Townlight stays on the request when there is such a question. Answer it, or choose **Decide later**. Then choose **Next request**.
 
@@ -431,11 +431,13 @@ Open the new request. If a released copy fits, the box **These copies were relea
 
 1. Choose **Save a copy to look at**, and read the copy. Townlight saves the released copy as a new file and shows where it is. It checks the file, never replaces a file, and never gives you the original.
 2. Ask yourself: is it right for this requester today? The law must still allow it, it must not be about a private person, and no newer version may exist.
-3. Read the line above the button. It shows the exact decision that Townlight saves in your name.
+3. Read the lines above the button. They show the title and the file name that the requester will read, and the exact decision that Townlight saves in your name.
 4. Choose **Attach this copy**. One press attaches one copy. There is no button for all copies.
 5. The **Answer** box now shows the letter for released copies. Read it, approve it, copy it, send it, and close the request, as always.
 
 For a copy with blacked-out parts, **What was decided then** shows the earlier reason. That is history, not the decision for this request. Write your own reason in **Your reason for the blacked-out parts**. The requester can read your reason on the public status page of the request. So write no private facts and no number of another request in it.
+
+The old title can name the first person who asked, or the first request. Then Townlight shows it under **Title then**, and you write a **New title for this request**. The button works after that. If the file name has such a name, Townlight gives the new requester a neutral one, for example released-copy.pdf. Townlight does not see a nickname or a spelling mistake, so read the title yourself. Choose **Use another title** to give any copy a new title.
 
 Townlight does not offer copies for every request. It searches the newest 1,000 answers that have a copy for anyone. When it finds nothing, there is no box. That does not mean that nobody asked before. For a request that may be about the person who asked, that is too vague, or that has a file nobody read, Townlight does not search and says why.
 
@@ -544,6 +546,7 @@ The screen can show a short sentence from the Townlight Records service. Read it
 | "This released file is missing or was changed. Townlight did not attach it." or "... did not save it." | Ask a Townlight administrator to look at the saved file. Use another copy. |
 | "The copy was not saved. ..." with the reason | Correct the reason, for example a full disk. Then save the copy again. |
 | "A copy in this answer is no longer offered to others. Attach another copy or start a new request." | See [Stop a copy](#stop-a-copy). |
+| "This title may also name the earlier request or the person who asked. Write another title." | Write a title without the name, the address, the mail address, or the number. |
 | "Someone else changed this choice. Reload and try again." | Choose **Reload**. Look at the new choice first. |
 | "Townlight could not copy the letter. It is marked now. Press Ctrl+C." | Press Ctrl+C. |
 | "A person must read this." | Open the request and read the original file. Then choose **I read the file**. |
