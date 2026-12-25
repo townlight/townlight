@@ -29,6 +29,9 @@
     dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
     dt { font-weight: 600; }
     dd { margin: 0; }
+    /* A date field has parts, so the ring goes around the whole field. */
+    input[type="date"]:focus-within, input[type="datetime-local"]:focus-within { outline: 3px solid #a86d10; outline-offset: 2px; }
+    .table-scroll { overflow-x: auto; }
     dd ul { margin: 0; padding-left: 1.2rem; }
     a, dd, h1, h2, h3, h4, li, p { overflow-wrap: anywhere; }
     .helptext { display: block; color: #444; }

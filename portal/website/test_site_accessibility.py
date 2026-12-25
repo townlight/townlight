@@ -207,7 +207,7 @@ class SiteBrowserTests(StaticLiveServerTestCase):
         run = subprocess.run(
             ["node", str(Path(__file__).parent / "tests/site-accessibility-browser.mjs")],
             input=json.dumps({"base_url": self.live_server_url, "module": self.playwright_module,
-                              "meeting": meeting, "narrow": narrow,
+                              "meeting": meeting, "parks": "/parks/resources/%s/" % PLACE, "narrow": narrow,
                               "cookie": self.client.session.session_key}),
             text=True, capture_output=True, timeout=120, check=False)
         self.assertEqual(run.returncode, 0, run.stderr[-800:])
@@ -216,6 +216,7 @@ class SiteBrowserTests(StaticLiveServerTestCase):
             ("menuStaysOpenInside", True), ("menuClosesAfterLastLink", True),
             ("menuButtonSaysClosed", True), ("currentPageMark", "4px"),
             ("footerRing", "rgb(215, 170, 87) solid 3px"), ("fieldBorder", "rgb(88, 108, 114)"),
+            ("dateRing", "rgb(168, 109, 16) solid 3px"),
             ("videoRing", "rgb(168, 109, 16) solid 3px"),
         ):
             with self.subTest(check=check):

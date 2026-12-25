@@ -58,6 +58,11 @@ try {
       }));
   }
 
+  const parks = await open(1280, input.parks);
+  await parks.locator('[name=starts_at]').first().focus();
+  await parks.keyboard.press('Tab');
+  result.dateRing = await ring(parks, '[name=starts_at]');
+
   result.overflow = {};
   for (const path of input.narrow) {
     const page = await open(320, path, input.cookie);
