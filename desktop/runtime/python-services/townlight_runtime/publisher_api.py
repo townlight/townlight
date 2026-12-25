@@ -19,9 +19,10 @@ from starlette.concurrency import run_in_threadpool
 from townlight_meetings.packet_assembly import PacketAssemblyRepository
 from townlight_records.auth.native_identity import mapped_native_actor
 from townlight_records.database import get_async_session
+from townlight_runtime import captions_messages
 from townlight_runtime.meetings_bridge import legal_record, operate
 from townlight_runtime.portal_publication import Selection, build_manifest
-from townlight_runtime.publisher_queue import PublisherQueue
+from townlight_runtime.publisher_queue import PublisherQueue, RecordingNotShownError
 from townlight_runtime.webvtt import CaptionsError, read_captions
 
 router = APIRouter(prefix="/desktop/v1/portal/publications", tags=["portal-publisher"])
@@ -138,7 +139,7 @@ def checked_captions(data):
     except (binascii.Error, ValueError):
         contents = None
     if contents is None or hashlib.sha256(contents).hexdigest() != data.sha256:
-        raise CaptionsError("The captions file changed on the way. Choose the file again.")
+        raise HTTPException(422, captions_messages.FILE_CHANGED)
     read_captions(contents)
     return contents
 
@@ -161,24 +162,21 @@ async def publish_captions(data: CaptionsApproval, request: Request,
     if selection.action != "publish" or not selection.approve_publication:
         raise HTTPException(422, "Explicit public recording approval is required")
     if not data.captions_checked:
-        raise HTTPException(422, "Check the captions against the recording first")
+        raise HTTPException(422, captions_messages.NOT_CHECKED)
     try:
         contents = await run_in_threadpool(checked_captions, data)
-        # The website refuses captions for a recording that it does not show, and that answer is final.
-        recording = await run_in_threadpool(queue(request).latest, selection.meeting_id, "recording")
-        if not recording or (recording["action"], recording["state"]) != ("publish", "delivered"):
-            raise HTTPException(409, "Send this recording to the website first. When the status says that the "
-                                     "website confirmed it, send the captions.")
         release = (await build_manifest(selection, request, session, proof))[0]["release"]
         if release["media_type"] != "video/mp4":
-            raise HTTPException(409, "The website plays only MP4 video, so it cannot show captions for this file")
+            raise HTTPException(409, captions_messages.NOT_A_VIDEO)
         manifest = dict(envelope(selection.meeting_id, "captions", "publish"), release_sha256=release["sha256"],
                         artifact_sha256=data.sha256, artifact_size=len(contents))
         return await run_in_threadpool(queue_captions, queue(request), manifest, str(actor.id), contents)
     except CaptionsError as exc:
         raise HTTPException(422, str(exc)) from None
+    except RecordingNotShownError:
+        raise HTTPException(409, captions_messages.SEND_RECORDING_FIRST) from None
     except (ValueError, KeyError, TypeError, httpx.HTTPError):
-        raise HTTPException(409, "The exact approved public recording is unavailable or changed") from None
+        raise HTTPException(409, captions_messages.RECORDING_CHANGED) from None
     except (sqlite3.Error, OSError):
         raise HTTPException(503, "The publication queue is unavailable") from None
 
@@ -196,7 +194,8 @@ async def withdraw(meeting_id: UUID, kind: Literal["packet", "recording", "capti
     try:
         return await run_in_threadpool(queue(request).enqueue, envelope(meeting_id, kind, "withdraw"), str(actor.id))
     except ValueError:
-        raise HTTPException(409, "There is no managed publication for this meeting") from None
+        raise HTTPException(409, captions_messages.NONE_TO_WITHDRAW if kind == "captions" else
+                            "There is no managed publication for this meeting") from None
     except (sqlite3.Error, OSError):
         raise HTTPException(503, "The publication queue is unavailable") from None
 

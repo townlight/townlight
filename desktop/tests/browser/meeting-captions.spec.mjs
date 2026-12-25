@@ -1,3 +1,4 @@
+import {writeFile} from 'node:fs/promises';
 import {expect, test} from '@playwright/test';
 
 const MEETING = '11111111-1111-4111-8111-111111111111';
@@ -85,6 +86,30 @@ test('nothing goes out before a person has chosen and checked', async ({page}) =
   await page.getByLabel('Eligible recording copy').selectOption('');
   await expect(box(page)).not.toBeChecked();
   expect(await sent(page)).toEqual([]);
+});
+
+test('the same file chosen again after an edit needs a new check', async ({page}, info) => {
+  const path = info.outputPath('council.vtt');
+  await writeFile(path, VTT);
+  await mount(page);
+  await chooseRecording(page);
+  await file(page).setInputFiles(path);
+  await box(page).check();
+  await writeFile(path, VTT.replace('Hello', 'Hello again'));
+  // A browser gives no change event for the same file, so opening the field must already clear the check.
+  const opened = page.waitForEvent('filechooser');
+  await file(page).click();
+  const chooser = await opened;
+  await expect(box(page)).not.toBeChecked();
+  await expect(file(page)).toHaveValue('');
+  await chooser.setFiles(path);
+  await send(page).click();
+  await expect(box(page)).toBeFocused();
+  expect(await sent(page)).toEqual([]);
+  await box(page).check();
+  await send(page).click();
+  await expect.poll(async () => (await sent(page)).length).toBe(1);
+  expect(Buffer.from((await sent(page))[0].payload.content_base64, 'base64').toString()).toContain('Hello again');
 });
 
 test('a refused file says what is wrong next to the field', async ({page}) => {
