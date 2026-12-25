@@ -3081,12 +3081,15 @@ fn service_needs_binary(service: &ServiceDefinition) -> bool {
     service.kind != "file-storage"
 }
 
-fn service_health(service: &ServiceDefinition, state: &RuntimeState) -> RuntimeHealthItem {
+fn service_health(
+    service: &ServiceDefinition,
+    state: &RuntimeState,
+    ok: bool,
+) -> RuntimeHealthItem {
     let state_entry = service_state(state, service);
     let installed = state_entry.map(|entry| entry.installed).unwrap_or(false);
     let binary_path = service_binary_path(service);
     let binary_exists = !service_needs_binary(service) || binary_path.is_file();
-    let ok = probe_service_health(service, state);
     let requirement = if service.required {
         "required"
     } else {
@@ -3279,22 +3282,115 @@ fn task_queue_schema_health_from_response(
     }
 }
 
-fn task_queue_schema_health(manifest: &RuntimeManifest) -> Option<RuntimeHealthItem> {
-    let endpoint = manifest.services.iter().find_map(|service| {
+fn python_services_endpoint(manifest: &RuntimeManifest) -> Option<&str> {
+    manifest.services.iter().find_map(|service| {
         if service.id == "python-services" {
             if let HealthDefinition::Http { endpoint } = &service.health {
                 return Some(endpoint.as_str());
             }
         }
         None
-    })?;
-    Some(
-        http_get_response(endpoint)
-            .map(|(status_code, body)| {
-                task_queue_schema_health_from_response(endpoint, status_code, &body)
+    })
+}
+
+/// How to restart the Python services on the System Health page.
+///
+/// Stop on that card also ends the background work queue, because both run from
+/// the same program file. Start on the queue's card starts everything that the
+/// queue needs first, so this one step leaves all of them running.
+fn python_services_restart_step(manifest: &RuntimeManifest) -> Result<String, String> {
+    Ok(format!(
+        "choose Stop on {}, then choose Start on {}, which starts both",
+        service_by_id(manifest, "python-services")?.label,
+        service_by_id(manifest, "task-queue")?.label
+    ))
+}
+
+/// Departments that run without their own service. The Python services keep
+/// running, and answer their health check, when one of these cannot open its
+/// database, so each one is read from the `spine` part of that answer.
+const DATABASE_DEPARTMENTS: [(&str, &str); 3] = [
+    ("elections", "Elections"),
+    ("library", "Library"),
+    ("utilities", "Utilities"),
+];
+
+struct StoppedDepartment {
+    id: &'static str,
+    label: &'static str,
+    reason: String,
+    restart_step: String,
+}
+
+fn stopped_departments_from_response(restart_step: &str, body: &str) -> Vec<StoppedDepartment> {
+    let Ok(payload) = serde_json::from_str::<serde_json::Value>(body) else {
+        return Vec::new();
+    };
+    DATABASE_DEPARTMENTS
+        .into_iter()
+        .filter_map(|(id, label)| {
+            let entry = &payload["spine"]["departments"][id];
+            (entry["backend"] == "unavailable").then(|| StoppedDepartment {
+                id,
+                label,
+                reason: entry["reason"].as_str().unwrap_or("not reported").into(),
+                restart_step: restart_step.to_string(),
             })
-            .unwrap_or_else(|| task_queue_schema_unreachable_health(endpoint)),
+        })
+        .collect()
+}
+
+/// Message and next step for the stopped departments, in words for city staff.
+fn stopped_departments_text(stopped: &[&StoppedDepartment]) -> (String, String) {
+    let names: Vec<&str> = stopped.iter().map(|department| department.label).collect();
+    let (names, verb, its) = match names.as_slice() {
+        [one] => (one.to_string(), "is", "its"),
+        [first @ .., last] => (format!("{} and {last}", first.join(", ")), "are", "their"),
+        [] => return (String::new(), String::new()),
+    };
+    let restart_step = &stopped[0].restart_step;
+    (
+        format!("{names} {verb} stopped because Townlight cannot open {its} database. Saved records were not changed."),
+        format!("Ask a Townlight admin to {restart_step}. If {names} {verb} still stopped, choose Support Bundle and give the bundle to IT support."),
     )
+}
+
+/// Show each stopped department, and do not call the Python services OK.
+fn add_stopped_departments(health: &mut Vec<RuntimeHealthItem>, stopped: &[StoppedDepartment]) {
+    if stopped.is_empty() {
+        return;
+    }
+    let (message, _) = stopped_departments_text(&stopped.iter().collect::<Vec<_>>());
+    if let Some(services) = health
+        .iter_mut()
+        .find(|item| item.id == "python-services" && item.ok)
+    {
+        services.ok = false;
+        services.status = "Needs attention";
+        services.message = format!("{} is running, but {message}", services.label);
+        services.next_action = "Follow the next step for each stopped department.".to_string();
+    }
+    // Directly after the desktop shell, so a stopped department is easy to see.
+    let position = health.len().min(1);
+    health.splice(
+        position..position,
+        stopped.iter().map(|department| {
+            let (message, next_action) = stopped_departments_text(&[department]);
+            RuntimeHealthItem {
+                id: format!("department-{}", department.id),
+                label: department.label.to_string(),
+                ok: false,
+                status: "Stopped",
+                message,
+                next_action,
+                admin_detail: format!(
+                    "kind department-store; department {}; backend unavailable; reason {}",
+                    department.id, department.reason
+                ),
+                actionable: false,
+            }
+        }),
+    );
 }
 
 fn folder_write_probe(path: &Path) -> Result<(), String> {
@@ -3319,6 +3415,14 @@ fn folder_write_probe(path: &Path) -> Result<(), String> {
 }
 
 pub fn runtime_health() -> Result<Vec<RuntimeHealthItem>, String> {
+    let (mut health, stopped) = service_runtime_health()?;
+    add_stopped_departments(&mut health, &stopped);
+    Ok(health)
+}
+
+/// Health of the desktop, the folders and the services, with the departments
+/// that are stopped inside the running Python services returned beside it.
+fn service_runtime_health() -> Result<(Vec<RuntimeHealthItem>, Vec<StoppedDepartment>), String> {
     let manifest = parse_manifest()?;
     validate_manifest(&manifest)?;
     let state = read_state()?;
@@ -3346,16 +3450,37 @@ pub fn runtime_health() -> Result<Vec<RuntimeHealthItem>, String> {
         "Use First Run or Backup Now to create the backup folder.",
         "Choose another backup folder in Settings or ask IT to grant write access.",
     ));
-    if let Some(queue_health) = task_queue_schema_health(&manifest) {
-        health.push(queue_health);
+    let mut stopped = Vec::new();
+    // Read the runtime once. With a second reading, a service could look OK
+    // while the reading that names its stopped departments had failed.
+    let mut python_services_ok = false;
+    if let Some(endpoint) = python_services_endpoint(&manifest) {
+        health.push(match http_get_response(endpoint) {
+            Some((status_code, body)) => {
+                python_services_ok = (200..300).contains(&status_code);
+                stopped = stopped_departments_from_response(
+                    &python_services_restart_step(&manifest)?,
+                    &body,
+                );
+                task_queue_schema_health_from_response(endpoint, status_code, &body)
+            }
+            None => task_queue_schema_unreachable_health(endpoint),
+        });
     }
     health.extend(
         manifest
             .services
             .iter()
-            .map(|service| service_health(service, &state)),
+            .map(|service| {
+                let ok = if service.id == "python-services" {
+                    python_services_ok
+                } else {
+                    probe_service_health(service, &state)
+                };
+                service_health(service, &state, ok)
+            }),
     );
-    Ok(health)
+    Ok((health, stopped))
 }
 
 fn target_services<'a>(
@@ -3969,31 +4094,54 @@ fn health_action_excluding(
     service_id: Option<&str>,
     excluded: &[&str],
 ) -> Result<SupervisorActionResult, String> {
-    let health = runtime_health()?;
-    let relevant: Vec<&RuntimeHealthItem> = health
+    let (health, stopped) = service_runtime_health()?;
+    Ok(health_action_result(
+        &health, &stopped, service_id, excluded,
+    ))
+}
+
+fn health_action_result(
+    health: &[RuntimeHealthItem],
+    stopped: &[StoppedDepartment],
+    service_id: Option<&str>,
+    excluded: &[&str],
+) -> SupervisorActionResult {
+    let services_ok = health
         .iter()
         .filter(|item| item.id != "desktop-shell")
         .filter(|item| !excluded.contains(&item.id.as_str()))
         .filter(|item| service_id.map(|id| item.id == id).unwrap_or(true))
+        .all(|item| item.ok);
+    // The departments run inside the Python services.
+    let stopped: Vec<&StoppedDepartment> = stopped
+        .iter()
+        .filter(|_| service_id.is_none_or(|id| id == "python-services"))
         .collect();
-    let ok = relevant.iter().all(|item| item.ok);
-    Ok(SupervisorActionResult {
+    let (stopped_message, stopped_next_action) = stopped_departments_text(&stopped);
+    let ok = services_ok && stopped.is_empty();
+    SupervisorActionResult {
         accepted: ok,
         action: "health".to_string(),
         service_id: service_id.map(str::to_string),
         status: if ok { "Ready" } else { "Needs attention" },
         message: if ok {
             "Selected local runtime services passed health checks.".to_string()
+        } else if services_ok {
+            stopped_message
         } else {
-            "One or more selected local runtime services are not healthy yet.".to_string()
+            format!("One or more selected local runtime services are not healthy yet. {stopped_message}")
+                .trim_end()
+                .to_string()
         },
         next_action: if ok {
             "Continue first-run health verification.".to_string()
+        } else if services_ok {
+            stopped_next_action
         } else {
             "Install, start, or repair the local runtime services, then run health again."
                 .to_string()
         },
-    })
+    }
 }
 
 fn wait_for_services_health(services: &[&ServiceDefinition]) -> Result<(), String> {
@@ -4087,14 +4235,20 @@ pub(crate) fn bootstrap_required_runtime(
     }
 
     wait_for_services_health(&services)?;
-    let mut health = health_action_excluding(None, excluded)?;
+    // One stopped department must not lock the whole city out of setup, so it is
+    // named in the result below and in System Health, but does not fail setup.
+    let check = || -> Result<_, String> {
+        let (health, stopped) = service_runtime_health()?;
+        Ok((health_action_result(&health, &[], None, excluded), stopped))
+    };
+    let (mut health, mut stopped) = check()?;
     // The HTTP listener can respond before its database readiness check.
     for _ in 0..30 {
         if health.accepted {
             break;
         }
         thread::sleep(Duration::from_secs(1));
-        health = health_action_excluding(None, excluded)?;
+        (health, stopped) = check()?;
     }
     if !health.accepted {
         return Ok(SupervisorActionResult {
@@ -4110,13 +4264,17 @@ pub(crate) fn bootstrap_required_runtime(
         });
     }
 
+    let (stopped_message, _) = stopped_departments_text(&stopped.iter().collect::<Vec<_>>());
     Ok(SupervisorActionResult {
         accepted: true,
         action: "bootstrap".to_string(),
         service_id: None,
         status: "Ready",
-        message: "Townlight prepared, started, and verified the required local runtime services."
-            .to_string(),
+        message: format!(
+            "Townlight prepared, started, and verified the required local runtime services. {stopped_message}"
+        )
+        .trim_end()
+        .to_string(),
         next_action: "Finish first-run setup and begin local city work.".to_string(),
     })
 }
@@ -5328,6 +5486,183 @@ mod tests {
         assert!(needs_migrations
             .next_action
             .contains("Run Install or Repair"));
+    }
+
+    fn healthy_services() -> Vec<RuntimeHealthItem> {
+        [
+            ("desktop-shell", "Desktop shell"),
+            ("postgres", "Local data store"),
+            ("python-services", "City workflow services"),
+        ]
+        .into_iter()
+        .map(|(id, label)| RuntimeHealthItem {
+            id: id.to_string(),
+            label: label.to_string(),
+            ok: true,
+            status: "OK",
+            message: format!("{label} is ready on this Windows profile."),
+            next_action: "Continue local setup.".to_string(),
+            admin_detail: String::new(),
+            actionable: true,
+        })
+        .collect()
+    }
+
+    // The runtime answers 200 and "ok" while one department is stopped.
+    const STOPPED_LIBRARY: &str = r#"{"status":"ok","database":{"ok":true},"spine":{"strict":false,"departments":{
+        "library":{"backend":"unavailable","reason":"the Library PostgreSQL store package is not installed"},
+        "elections":{"backend":"postgres","reason":"ready"},
+        "utilities":{"backend":"sqlite","reason":"DATABASE_URL is not set"}}}}"#;
+
+    #[test]
+    fn system_health_names_a_stopped_department() {
+        let stopped = stopped_departments_from_response("choose Start on Queue", STOPPED_LIBRARY);
+        let mut health = healthy_services();
+        add_stopped_departments(&mut health, &stopped);
+
+        let departments: Vec<_> = health
+            .iter()
+            .filter(|item| item.id.starts_with("department-"))
+            .collect();
+        assert_eq!(departments.len(), 1, "a SQLite department is not stopped");
+        let library = departments[0];
+        assert_eq!(
+            (library.label.as_str(), library.ok, library.status),
+            ("Library", false, "Stopped")
+        );
+        assert!(library.message.starts_with("Library is stopped because"));
+        assert!(library.next_action.contains("choose Start on Queue."));
+        for text in [&library.message, &library.next_action] {
+            assert!(!text.contains("PostgreSQL") && !text.contains("DATABASE_URL"));
+        }
+        assert!(library.admin_detail.contains("package is not installed"));
+
+        let services = health
+            .iter()
+            .find(|item| item.id == "python-services")
+            .unwrap();
+        assert!(!services.ok);
+        assert!(services.message.contains("Library is stopped"));
+        assert!(health.iter().any(|item| item.id == "postgres" && item.ok));
+    }
+
+    /// Answer the runtime's health address with one fixed body while `work` runs.
+    /// Returns `None` when the address is in use on this computer.
+    fn with_runtime_health<T>(body: &'static str, work: impl FnOnce() -> T) -> Option<T> {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 15480)).ok()?;
+        listener.set_nonblocking(true).unwrap();
+        let done = AtomicBool::new(false);
+        Some(std::thread::scope(|scope| {
+            scope.spawn(|| {
+                while !done.load(Ordering::SeqCst) {
+                    let Ok((mut stream, _)) = listener.accept() else {
+                        thread::sleep(Duration::from_millis(5));
+                        continue;
+                    };
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+                    let _ = stream.read(&mut [0_u8; 1024]);
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                }
+            });
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
+            done.store(true, Ordering::SeqCst);
+            result.unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        }))
+    }
+
+    #[test]
+    fn runtime_health_is_not_all_ok_with_a_stopped_department() {
+        with_temp_state_dir(|_| {
+            let Some(health) = with_runtime_health(STOPPED_LIBRARY, runtime_health) else {
+                eprintln!("port 15480 is in use; skipped");
+                return;
+            };
+            let health = health.expect("health builds");
+            let services = health
+                .iter()
+                .find(|item| item.id == "python-services")
+                .unwrap();
+            assert!(!services.ok, "{}: {}", services.status, services.message);
+            let library = health.iter().find(|item| item.label == "Library").unwrap();
+            assert_eq!(library.status, "Stopped");
+            // The next step names the cards as the page shows them.
+            let queue = health.iter().find(|item| item.id == "task-queue").unwrap();
+            for card in [services, queue] {
+                assert!(card.actionable && library.next_action.contains(&card.label));
+            }
+        });
+    }
+
+    #[test]
+    fn the_restart_step_starts_everything_that_its_stop_ends() {
+        let manifest = parse_manifest().expect("manifest parses");
+        let binary = &service_by_id(&manifest, "python-services").unwrap().binary;
+        let started = target_services_with_start_dependencies(&manifest, Some("task-queue"))
+            .expect("services resolve");
+        let ended: Vec<_> = manifest
+            .services
+            .iter()
+            .filter(|service| service_needs_binary(service) && &service.binary == binary)
+            .collect();
+        assert_eq!(ended.len(), 2, "the Python services and the queue");
+        for service in ended {
+            assert!(started.iter().any(|other| other.id == service.id));
+        }
+    }
+
+    #[test]
+    fn health_check_fails_and_names_the_stopped_departments() {
+        let stopped = stopped_departments_from_response("choose Start on Queue", STOPPED_LIBRARY);
+        for service_id in [None, Some("python-services")] {
+            let result = health_action_result(&healthy_services(), &stopped, service_id, &[]);
+            assert!(!result.accepted);
+            assert_eq!(result.status, "Needs attention");
+            assert!(result.message.starts_with("Library is stopped"));
+            assert!(result.next_action.contains("choose Start on Queue."));
+        }
+        // Another service's own check is not about departments.
+        assert!(
+            health_action_result(&healthy_services(), &stopped, Some("postgres"), &[]).accepted
+        );
+
+        let mut broken = healthy_services();
+        broken[1].ok = false;
+        let result = health_action_result(&broken, &stopped, None, &[]);
+        assert!(result
+            .message
+            .contains("not healthy yet. Library is stopped"));
+        assert!(result.next_action.contains("repair"));
+
+        let both = stopped_departments_from_response(
+            "choose Start on Queue",
+            r#"{"spine":{"departments":{"library":{"backend":"unavailable"},"utilities":{"backend":"unavailable"}}}}"#,
+        );
+        let result = health_action_result(&healthy_services(), &both, None, &[]);
+        assert!(result
+            .message
+            .starts_with("Library and Utilities are stopped"));
+    }
+
+    #[test]
+    fn working_departments_leave_system_health_unchanged() {
+        for body in [
+            "",
+            r#"{"status":"ok"}"#,
+            r#"{"spine":{"departments":{"library":{"backend":"pending","reason":"not selected yet"}}}}"#,
+        ] {
+            let stopped = stopped_departments_from_response("choose Start on Queue", body);
+            assert!(stopped.is_empty());
+            let mut health = healthy_services();
+            add_stopped_departments(&mut health, &stopped);
+            assert!(health.iter().all(|item| item.ok));
+            assert!(health_action_result(&health, &stopped, None, &[]).accepted);
+        }
     }
 
     #[test]
