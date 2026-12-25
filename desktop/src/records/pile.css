@@ -1877,6 +1877,67 @@
   padding-left: 12px;
 }
 
+/* Released copies: the offers on an open request, and the choice on an answered one. */
+.pile-reuse,
+.pile-reuse-item,
+.pile-reuse-choice,
+.pile-reuse-history {
+  display: grid;
+  gap: 8px;
+}
+
+[data-pile-reuse]:empty {
+  display: none;
+}
+
+.pile-reuse > *,
+.pile-reuse-item > *,
+.pile-reuse-choice > *,
+.pile-reuse-history > * {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pile-reuse-item {
+  border: 1px solid var(--pile-rule);
+  border-radius: 10px;
+  font-size: 13px;
+  padding: 12px 14px;
+}
+
+.pile-reuse-item h4 {
+  color: var(--pile-ink);
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.pile-reuse-choice,
+.pile-reuse-history {
+  border-left: 3px solid var(--pile-rule-strong);
+  padding-left: 12px;
+}
+
+.pile-reuse-history h5 {
+  color: var(--pile-ink-2);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pile-reuse-history ul {
+  padding-left: 18px;
+}
+
+.pile-reuse-hash,
+.pile-reuse-hash code {
+  color: var(--pile-ink-3);
+  font-size: 12px;
+}
+
+.pile-reuse-reason {
+  min-height: 4lh;
+}
+
 .pile-answer-copies,
 .pile-answer-fields {
   color: var(--pile-ink-2);
