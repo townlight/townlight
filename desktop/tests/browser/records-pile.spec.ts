@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
 
-const SHOTS = "C:/dev/townlight-build/clerk-pile/shots/w47";
+const SHOTS = process.env.PILE_SHOTS || "C:/dev/townlight-build/clerk-pile/shots/w47";
 const tauriConfig = JSON.parse(
   readFileSync(new URL("../../src-tauri/tauri.conf.json", import.meta.url), "utf8"),
 );
@@ -38,7 +38,12 @@ type BootOptions = {
   settingsOverride?: Record<string, any>;
   localAI?: Record<string, any>;
   failLocalAIOnce?: boolean;
+  /** So many made-up requests in one confirmed pile, each with its own mark. */
+  answerPile?: number;
 };
+
+const PILE = "22222222-2222-4222-8222-222222222203";
+const memberId = (n: number) => `55555555-5555-4555-8555-${String(n).padStart(12, "0")}`;
 
 async function installMock(page: Page, options: BootOptions = {}) {
   await page.route("**/*", async (route) => {
@@ -517,6 +522,192 @@ async function installMock(page: Page, options: BootOptions = {}) {
         models: [],
         ...options.localAI,
       };
+      // ---- answers: the same shape and rules as request_pile/answers.py of the service, in small.
+      const fakeHash = (text: string) => {
+        let value = 7;
+        for (const char of text) value = (value * 31 + char.codePointAt(0)!) % 4294967291;
+        return value.toString(16).padStart(64, "0");
+      };
+      const KINDS = ["copies", "not_kept", "question", "acknowledgement"];
+      const FIELDS = ["name", "number", "received", "due", "records", "keepers", "missing", "copies"];
+      const builtIn: Record<string, string> = {
+        copies: "Dear {name},\nThis is the answer to your records request {number}, received {received}.\nWe release these copies:\n{copies}\nRecords office",
+        not_kept: "Dear {name},\nThis is about your records request {number}, received {received}.\nThe town does not keep {records}.\n{keepers}\nRecords office",
+        question: "Dear {name},\nThis is about your records request {number}, received {received}.\nWe need to know more before we can search. Please tell us {missing}.\nRecords office",
+        acknowledgement: "Dear {name},\nWe received your records request on {received}. Its number is {number}.\nRecords office",
+      };
+      db.answerTexts = KINDS.map((kind) => ({ kind, body: builtIn[kind], built_in: true, version: 0 }));
+      db.answers = {};
+      db.pileAnswers = {};
+      const answerOf = (id: string) =>
+        (db.answers[id] ||= { draft: "", approved: null, edited: false, kind: null, letters: [], done: [], copies: [] });
+      const markOf = (item: any, kind: string) => liveMarks(item).find((mark: any) => mark.kind === kind);
+      const STEPS = ["export", "package", "fulfil", "close"];
+      const nextStep = (item: any) => {
+        const saved = answerOf(item.id);
+        if (item.status === "closed") return "done";
+        if (!saved.approved) return "approve";
+        const steps = STEPS.filter((step) => step !== "package" || saved.kind !== "not_kept");
+        return steps.find((step) => !saved.done.includes(step)) || "done";
+      };
+      const whyNot = (item: any): Record<string, string> => {
+        const saved = answerOf(item.id);
+        const out: Record<string, string> = {};
+        if (!saved.copies.length) out.copies = "No document is attached to this request.";
+        if (!markOf(item, "not_kept")) out.not_kept = "Townlight did not find a record from your list in this request.";
+        if (markOf(item, "too_vague")?.state !== "confirmed") out.question = "Nobody confirmed that this request is too vague.";
+        if (item.status !== "received") out.acknowledgement = "Work on this request already started, so it needs no acknowledgement.";
+        return out;
+      };
+      const readAnswer = (req: any) => {
+        const item = db.items.find((entry: any) => entry.id === req.id);
+        if (!item) throw { code: "not-found", message: "This request was not found." };
+        const saved = answerOf(item.id);
+        const not = whyNot(item);
+        const step = nextStep(item);
+        const done = step === "done";
+        const wording = req.pile_id ? db.pileAnswers[req.pile_id] : null;
+        let kind = req.kind || null;
+        if (done) kind = saved.kind;
+        else if (kind && not[kind]) throw { code: "invalid-input", message: not[kind] };
+        else if (!kind && saved.approved) kind = saved.kind;
+        else if (!kind && saved.draft) kind = ["copies", "not_kept"].find((name) => !not[name]) || null;
+        else if (!kind && wording) kind = not[wording.kind] ? null : wording.kind;
+        else if (!kind) kind = KINDS.find((name) => !not[name]) || null;
+        const own = wording?.kind === kind;
+        const body = own ? wording.body : db.answerTexts.find((entry: any) => entry.kind === kind)?.body || "";
+        const values: Record<string, string> = {
+          name: item.requester,
+          number: item.tracking_number,
+          received: "August 31, 2027",
+          due: String(item.due_on),
+          records: "police body camera video",
+          keepers: "Police Records Unit keeps it.",
+          missing: "which record and which dates",
+          copies: saved.copies.map((copy: any) => `${copy.title}, ${copy.file_name}`).join("\n"),
+        };
+        const letter = body.replace(/\{([a-z]+)\}/g, (_: string, name: string) => values[name]);
+        const showSaved = Boolean(saved.draft) && (!kind || done || (!req.standard && ["copies", "not_kept"].includes(kind)));
+        const mark = markOf(item, "not_kept");
+        const why: Record<string, string> = {
+          copies: `${saved.copies.length} released copies are attached.`,
+          not_kept:
+            mark?.state === "confirmed"
+              ? "Robin Clerk confirmed that the town does not keep police body camera video."
+              : "Your list says that the town does not keep police body camera video. Nobody has confirmed this yet.",
+          question: "Robin Clerk confirmed that this request is too vague.",
+          acknowledgement: "This request is new and has no acknowledgement yet.",
+        };
+        return clone({
+          request_id: item.id,
+          number: item.tracking_number,
+          kind,
+          kinds: KINDS.map((name) => ({ kind: name, can_use: !done && !not[name], why_not: done ? "This request is already answered or closed." : not[name] || null })),
+          why: done ? "This request is already answered or closed." : kind ? why[kind] : "Townlight has no standard answer for this request. Write your own answer.",
+          text: showSaved ? saved.draft : letter,
+          source: showSaved ? "saved" : own ? "pile" : "standard",
+          copies: saved.copies,
+          contact: item.contact,
+          saved_response_sha256: fakeHash(saved.draft),
+          approved_response_sha256: saved.approved,
+          basis_sha256: kind && !done ? fakeHash([kind, body, JSON.stringify(values), saved.letters.length].join("|")) : null,
+          confirms_mark: kind === "not_kept" && !done && mark?.state !== "confirmed",
+          next_step: step,
+          ...(db.answerExtra?.[item.id] || {}),
+        });
+      };
+      const saveAnswer = (req: any) => {
+        const item = db.items.find((entry: any) => entry.id === req.id);
+        const saved = answerOf(item.id);
+        const now = readAnswer({ id: req.id, kind: req.kind, pile_id: req.pile_id });
+        if (now.saved_response_sha256 !== req.expected_response_sha256)
+          throw { code: "conflict", message: "Someone else changed the answer of this request. Reload and read it again." };
+        if (now.basis_sha256 !== req.basis_sha256)
+          throw { code: "conflict", message: "The facts behind this letter changed. Reload and read the letter again." };
+        saved.letters.push({ kind: req.kind, text: req.text });
+        if (["question", "acknowledgement"].includes(req.kind)) {
+          item.status = req.kind === "question" ? "clarification" : "received";
+          return readAnswer({ id: req.id, pile_id: req.pile_id });
+        }
+        saved.draft = req.text;
+        saved.approved = fakeHash(req.text);
+        saved.kind = req.kind;
+        saved.done = [];
+        item.status = "approved";
+        const mark = markOf(item, "not_kept");
+        if (req.kind === "not_kept" && mark) mark.state = "confirmed";
+        return readAnswer({ id: req.id, pile_id: req.pile_id });
+      };
+      /** What the desktop shell does: only the steps that are missing, stop at the first error. */
+      const finishAnswer = (req: any) => {
+        const item = db.items.find((entry: any) => entry.id === req.id);
+        const saved = answerOf(item.id);
+        if (saved.approved !== req.approved_response_sha256)
+          throw { code: "conflict", message: "Someone else changed the answer of this request. Reload and read it again." };
+        for (let step = nextStep(item); step !== "done"; step = nextStep(item)) {
+          if (flags.failStep === step) {
+            flags.failStep = "";
+            throw { code: "invalid-input", message: "Records could not do this step." };
+          }
+          saved.done.push(step);
+          (db.steps ||= []).push(`${item.tracking_number}:${step}`);
+          if (step === "close") item.status = "closed";
+        }
+        return readAnswer({ id: req.id });
+      };
+      const memberState = (item: any, wording: any): [string, string] => {
+        const saved = answerOf(item.id);
+        if (item.status === "closed") return ["answered", ""];
+        if (saved.approved) return ["approved", ""];
+        if (saved.letters.at(-1)?.kind === "question") return ["question_saved", ""];
+        const not = whyNot(item);
+        if (wording ? not[wording.kind] : ["copies", "not_kept", "question"].every((kind) => not[kind]))
+          return ["needs_look", wording ? not[wording.kind] : "Townlight has no standard answer for this request. Write your own answer."];
+        return ["to_approve", ""];
+      };
+      const pileAnswers = (req: any) => {
+        const wording = db.pileAnswers[req.id] || null;
+        const all = db.piles[req.id].members.map((member: any) => {
+          const item = db.items.find((entry: any) => entry.id === member.request.id) || member.request;
+          const [state, why] = member.state === "suggested" ? ["needs_look", "Not confirmed in this pile."] : memberState(item, wording);
+          return { request_id: item.id, number: item.tracking_number, name: item.requester, state, why };
+        });
+        const count = (name: string) => all.filter((member: any) => member.state === name).length;
+        const fresh = db.piles[req.id].members.filter((member: any) => member.state === "suggested").length;
+        return clone({
+          answer: wording,
+          counts: {
+            total: all.length - fresh,
+            new_members: fresh,
+            ...Object.fromEntries(["answered", "approved", "question_saved", "to_approve", "needs_look"].map((name) => [name, count(name)])),
+          },
+          members: all.slice(req.offset, req.offset + req.limit),
+          next_request_id:
+            (all.find((member: any) => member.state === "to_approve") || all.find((member: any) => member.state === "approved"))?.request_id || null,
+        });
+      };
+      if (options.answerPile) {
+        const pileId = "22222222-2222-4222-8222-222222222203";
+        const members = Array.from({ length: options.answerPile }, (_, index) => ({
+          ...clone(item3),
+          id: `55555555-5555-4555-8555-${String(index + 1).padStart(12, "0")}`,
+          tracking_number: `REQ-2027-1${String(index + 1).padStart(3, "0")}`,
+          requester: `Member ${index + 1} Example`,
+          contact: `member${index + 1}@example.invalid`,
+          piles: [{ id: pileId, relation: "same_request", label: "Body camera video", size: options.answerPile, state: "confirmed" }],
+          marks: [{ ...clone(item3.marks[0]), id: `66666666-6666-4666-8666-${String(index + 1).padStart(12, "0")}` }],
+        }));
+        for (const item of members) details[item.id] = clone(details[ids.R3]);
+        db.items.push(...members);
+        piles[pileId] = {
+          id: pileId,
+          relation: "same_request",
+          label: "Body camera video",
+          state: "confirmed",
+          version: 4,
+          members: members.map((item) => ({ request: clone(item), reason: "The same words.", state: "confirmed" })),
+        };
+      }
       const state = { calls: [] as any[], db: db as any, flags };
       w.__pile = state;
 
@@ -834,6 +1025,37 @@ async function installMock(page: Page, options: BootOptions = {}) {
               })),
             });
           }
+          case "get-answer-texts":
+            return clone({ texts: db.answerTexts, fields: FIELDS });
+          case "save-answer-text": {
+            conflict();
+            const text = db.answerTexts.find((entry: any) => entry.kind === req.kind);
+            if (text.version !== req.version)
+              throw { code: "conflict", message: "Someone else changed this text. Reload and try again." };
+            if (/\{(?!(name|number|received|due|records|keepers|missing|copies)\})/.test(req.body || ""))
+              throw { code: "invalid-input", message: "The text has a field that Townlight does not know. Use only the fields in the list." };
+            Object.assign(text, req.body === null
+              ? { body: builtIn[req.kind], built_in: true, version: 0 }
+              : { body: req.body, built_in: false, version: text.version + 1 });
+            return clone({ texts: db.answerTexts, fields: FIELDS });
+          }
+          case "get-request-answer":
+            return readAnswer(req);
+          case "save-request-answer":
+            conflict();
+            return saveAnswer(req);
+          case "finish-records-request":
+            return finishAnswer(req);
+          case "save-pile-answer": {
+            conflict();
+            const old = db.pileAnswers[req.id];
+            if (Number(old?.version || 0) !== req.version)
+              throw { code: "conflict", message: "Someone else changed this text. Reload and try again." };
+            db.pileAnswers[req.id] = { kind: req.kind, body: req.body, version: req.version + 1 };
+            return clone(db.pileAnswers[req.id]);
+          }
+          case "list-pile-answers":
+            return pileAnswers(req);
           default:
             throw new Error(`Unexpected records_domain_request operation ${op}`);
         }
@@ -2532,4 +2754,592 @@ test("a person who is no longer an administrator gets a clear answer", async ({ 
   await page.evaluate(() => { (window as any).__pile.flags.deny["set-pile-local-ai"] = true; });
   await section.getByRole("button", { name: /Turn on/ }).click();
   await expect(section.getByRole("alert")).toContainText("Only a Townlight administrator can turn the local AI on or off.");
+});
+
+// ---- answers ---------------------------------------------------------------
+
+const answerBox = (page: Page) => page.locator("[data-pile-answer]");
+const letterBox = (page: Page) => page.locator("#pile-answer-text");
+const openRequest = (page: Page, id: string) =>
+  page.locator(`[data-pile-open-request="${id}"]`).evaluate((el) => (el as HTMLElement).click());
+const openAnswerPile = (page: Page) =>
+  page.locator(`[data-pile-open-pile="${PILE}"]`).first().evaluate((el) => (el as HTMLElement).click());
+const setPile = (page: Page, change: string) =>
+  page.evaluate((code) => new Function("pile", code)((window as any).__pile), change);
+
+test("one request: read the letter, approve, copy, mark answered and close, in four presses", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await boot(page);
+  await page.getByRole("button", { name: "REQ-2027-0003" }).click();
+  const box = answerBox(page);
+  await expect(letterBox(page)).toHaveValue(/Dear Casey Muster,\n[^]*REQ-2027-0003[^]*does not keep police body camera video\.\nPolice Records Unit keeps it\./);
+  await expect(box).toContainText("Nobody has confirmed this yet.");
+  await expect(box).toContainText("This also confirms the mark: We do not keep this.");
+  await expect(box).toContainText("Townlight sends nothing. Send the letter yourself, then mark the request answered.");
+  await expect(box.getByLabel("Kind of answer")).toHaveValue("not_kept");
+  await expect(box.locator("option", { hasText: "Released copies" })).toBeDisabled();
+  await expect(box).toContainText("Released copies: No document is attached to this request.");
+  await expect(box.getByRole("button", { name: "Copy the letter" })).toHaveCount(0);
+  await expect(box.getByRole("button", { name: "Mark answered and close" })).toHaveCount(0);
+
+  const letter = await letterBox(page).inputValue();
+  await box.getByRole("button", { name: "Approve this answer" }).click();
+  await expect(box).toContainText("Approved. Copy the letter and send it yourself.");
+  await expect(page.locator("[data-pile-live]")).toContainText("Approved. Copy the letter");
+  const [shown] = await pileCalls(page, "get-request-answer");
+  expect(shown).toEqual({ id: IDS.R3, kind: null, pile_id: null, standard: false });
+  const saves = await pileCalls(page, "save-request-answer");
+  expect(saves).toHaveLength(1);
+  expect(Object.keys(saves[0]).sort()).toEqual(["basis_sha256", "expected_response_sha256", "id", "kind", "pile_id", "text"]);
+  expect(saves[0]).toMatchObject({ id: IDS.R3, kind: "not_kept", text: letter, pile_id: null });
+  await expect(box.getByRole("button", { name: "Copy the letter" })).toBeFocused();
+  await expect(page.locator(`[data-pile-mark="${IDS.M3}"]`)).toContainText("You confirmed this");
+
+  await box.getByRole("button", { name: "Copy the letter" }).click();
+  await expect(box).toContainText("The letter is copied.");
+  expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n")).toBe(letter);
+  await box.getByRole("button", { name: "Mark answered and close" }).click();
+  await expect(box).toContainText("This request is answered and closed.");
+  await expect(box.getByRole("button")).toHaveCount(0);
+  await expect(letterBox(page)).toHaveValue(letter);
+  const [finish] = await pileCalls(page, "finish-records-request");
+  expect(finish.id).toBe(IDS.R3);
+  expect(finish.approved_response_sha256).toMatch(/^[0-9a-f]{64}$/);
+  expect(await page.evaluate(() => (window as any).__pile.db.steps)).toEqual([
+    "REQ-2027-0003:export", "REQ-2027-0003:fulfil", "REQ-2027-0003:close",
+  ]);
+});
+
+for (const [name, key] of [["Enter on the button", "Enter"], ["Ctrl+Enter", "Control+Enter"]]) {
+  test(`a held key approves one request and does nothing more: ${name}`, async ({ page }) => {
+    await boot(page, { answerPile: 3 });
+    await openAnswerPile(page);
+    await page.getByRole("button", { name: "Start with the first" }).click();
+    const approve = page.getByRole("button", { name: "Approve this answer" });
+    await expect(approve).toBeEnabled();
+    if (key === "Enter") await approve.focus();
+    else await page.keyboard.down("Control");
+    await page.keyboard.down("Enter");
+    // The key stays down: the browser sends the same press again and again.
+    for (let i = 0; i < 25; i += 1) {
+      await page.waitForTimeout(20);
+      await page.keyboard.down("Enter");
+    }
+    await expect(page.getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+    await page.getByRole("button", { name: "Mark answered and close" }).focus();
+    for (let i = 0; i < 10; i += 1) await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    if (key !== "Enter") await page.keyboard.up("Control");
+    await page.waitForTimeout(200);
+    expect(await pileCalls(page, "save-request-answer")).toHaveLength(1);
+    expect(await pileCalls(page, "finish-records-request")).toHaveLength(0);
+    // A new press of the same key closes this one. Held again, it does not approve the next one.
+    if (key !== "Enter") await page.keyboard.down("Control");
+    for (let i = 0; i < 25; i += 1) {
+      await page.keyboard.down("Enter");
+      await page.waitForTimeout(20);
+    }
+    await expect(page.locator("#pile-panel-title")).toHaveText("REQ-2027-1002");
+    await page.keyboard.up("Enter");
+    if (key !== "Enter") await page.keyboard.up("Control");
+    expect(await pileCalls(page, "finish-records-request")).toHaveLength(1);
+    expect(await pileCalls(page, "save-request-answer")).toHaveLength(1);
+  });
+}
+
+test("a double click approves and does not also close", async ({ page }) => {
+  await boot(page);
+  await page.getByRole("button", { name: "REQ-2027-0003" }).click();
+  const approve = answerBox(page).getByRole("button", { name: "Approve this answer" });
+  await expect(approve).toBeEnabled();
+  await approve.dblclick();
+  await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+  expect(await pileCalls(page, "save-request-answer")).toHaveLength(1);
+  expect(await pileCalls(page, "finish-records-request")).toHaveLength(0);
+});
+
+test("approve works only after the letter is painted, and Ctrl+Enter only when it is in view", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 620 });
+  await boot(page);
+  await page.evaluate(() => {
+    const w = window as any;
+    w.realFrame = w.requestAnimationFrame;
+    w.heldFrames = [];
+    w.requestAnimationFrame = (call: any) => w.heldFrames.push(call);
+  });
+  await page.getByRole("button", { name: "REQ-2027-0003" }).click();
+  await expect(letterBox(page)).toHaveValue(/Casey Muster/);
+  const approve = answerBox(page).getByRole("button", { name: "Approve this answer" });
+  await expect(approve).toBeDisabled();
+  await page.keyboard.press("Control+Enter");
+  expect(await pileCalls(page, "save-request-answer")).toHaveLength(0);
+  await page.evaluate(() => {
+    const w = window as any;
+    w.requestAnimationFrame = w.realFrame;
+    w.heldFrames.forEach((call: any) => w.requestAnimationFrame(call));
+  });
+  await expect(approve).toBeEnabled();
+
+  await page.locator("[data-pile-panel]").evaluate((panel) => {
+    panel.scrollTop = 0;
+    (panel as HTMLElement).focus();
+  });
+  await expect(letterBox(page)).not.toBeInViewport();
+  await page.keyboard.press("Control+Enter");
+  await expect(letterBox(page)).toBeInViewport();
+  await expect(page.locator("[data-pile-live]")).toContainText("Read it, then press Ctrl and Enter again.");
+  expect(await pileCalls(page, "save-request-answer")).toHaveLength(0);
+  await page.keyboard.press("Control+Enter");
+  await expect(answerBox(page)).toContainText("Approved. Copy the letter");
+  expect(await pileCalls(page, "save-request-answer")).toHaveLength(1);
+});
+
+test("a slow answer for one request never shows under another one", async ({ page }) => {
+  await boot(page);
+  await setPile(page, 'pile.flags.delayNext["get-request-answer"] = [500, 0];');
+  await openRequest(page, IDS.R3);
+  await openRequest(page, IDS.R2);
+  await expect(letterBox(page)).toHaveValue(/Blake Sample/);
+  await page.waitForTimeout(700);
+  await expect(letterBox(page)).toHaveValue(/Blake Sample/);
+  await expect(answerBox(page)).not.toContainText("body camera");
+
+  // The same for a slow approval, good and bad. The message names the request.
+  for (const [fail, words] of [[false, "The answer for REQ-2027-0003 is approved."], [true, "The answer for REQ-2027-0001 was not saved."]] as const) {
+    const id = fail ? IDS.R1 : IDS.R3;
+    await openRequest(page, id);
+    const main = answerBox(page).locator('[data-answer-action="save"]');
+    await expect(main).toBeEnabled();
+    await setPile(page, `pile.flags.delayNext["save-request-answer"] = [400]; pile.flags.conflictOnce["save-request-answer"] = ${fail};`);
+    await main.click();
+    await openRequest(page, IDS.R2);
+    await expect(letterBox(page)).toHaveValue(/Blake Sample/);
+    await expect(page.locator("[data-pile-panel]")).toContainText(words);
+    await expect(answerBox(page)).not.toContainText("Approved");
+    await expect(letterBox(page)).toHaveValue(/Blake Sample/);
+  }
+});
+
+test("a letter that nobody saved stays, with a word, on every way out", async ({ page }) => {
+  await boot(page);
+  await openRequest(page, IDS.R3);
+  await expect(letterBox(page)).toHaveValue(/Casey Muster/);
+  await letterBox(page).fill("My own words for Casey.");
+  await openRequest(page, IDS.R2);
+  const panel = page.locator("[data-pile-panel]");
+  await expect(panel.getByRole("group", { name: "Letters that are not saved" })).toContainText("the letter for REQ-2027-0003");
+  await expect(page.locator("[data-pile-live]")).toContainText("The letter for REQ-2027-0003 is not saved.");
+  await panel.getByRole("button", { name: "Open the letter for REQ-2027-0003" }).click();
+  await expect(letterBox(page)).toHaveValue("My own words for Casey.");
+  await expect(answerBox(page)).toContainText("Your text that was not saved is in the box again.");
+
+  // Escape, and the other tab of Records.
+  await letterBox(page).press("Escape");
+  await expect(panel).toHaveCount(0);
+  const list = page.locator('[data-pile-unsaved="list"]');
+  await expect(list).toContainText("the letter for REQ-2027-0003");
+  await list.getByRole("button", { name: "Open the letter for REQ-2027-0003" }).click();
+  await expect(letterBox(page)).toHaveValue("My own words for Casey.");
+  await page.getByRole("tab", { name: "Work on one request" }).evaluate((el) => (el as HTMLElement).click());
+  await expect(page.getByRole("heading", { name: "Request Intake" })).toBeVisible();
+  await page.getByRole("tab", { name: "Request pile" }).click();
+  await expect(letterBox(page)).toHaveValue("My own words for Casey.");
+  // Closing the window asks first.
+  expect(
+    await page.evaluate(() => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    }),
+  ).toBe(true);
+
+  // The facts changed in the meantime: the new letter is in the box, the typed text below it.
+  await openRequest(page, IDS.R2);
+  await setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R3}").requester = "Casey Newname";`);
+  await panel.getByRole("button", { name: "Open the letter for REQ-2027-0003" }).click();
+  await expect(letterBox(page)).toHaveValue(/Casey Newname/);
+  await expect(page.getByLabel("Your earlier text (not saved)")).toHaveValue("My own words for Casey.");
+  await answerBox(page).getByRole("button", { name: "Use my earlier text" }).click();
+  await expect(letterBox(page)).toHaveValue("My own words for Casey.");
+  await answerBox(page).getByLabel("Kind of answer").selectOption("acknowledgement");
+  await expect(letterBox(page)).toHaveValue(/We received your records request/);
+  await expect(page.getByLabel("Your earlier text (not saved)")).toHaveValue("My own words for Casey.");
+  await answerBox(page).getByRole("button", { name: "Remove my earlier text" }).click();
+  await openRequest(page, IDS.R2);
+  await expect(letterBox(page)).toHaveValue(/Blake Sample/);
+  await expect(panel.getByRole("group", { name: "Letters that are not saved" })).toHaveCount(0);
+
+  await letterBox(page).fill("Throw this away.");
+  await panel.getByRole("button", { name: "Close request details" }).click();
+  await list.getByRole("button", { name: "Throw away the letter for REQ-2027-0002" }).click();
+  await expect(list).toBeEmpty();
+});
+
+test("typing in a letter goes on while the list and the request are read again", async ({ page }) => {
+  await page.clock.install();
+  await boot(page, { localAI: { enabled: true, phase: "comparing", total: 5 } });
+  await openRequest(page, IDS.R3);
+  await expect(letterBox(page)).toHaveValue(/Casey Muster/);
+  await letterBox(page).click();
+  await letterBox(page).evaluate((box: HTMLTextAreaElement) => box.setSelectionRange(5, 5));
+  const before = await page.locator("[data-pile-panel]").evaluate((panel) => panel.scrollTop);
+  await setPile(page, 'Object.assign(pile.db.localAI, { phase: "ready", finished_at: "2027-09-01T00:00:00Z" });');
+  const lists = (await pileCalls(page, "list-pile-requests")).length;
+  await page.clock.runFor(61_000);
+  await expect.poll(async () => (await pileCalls(page, "list-pile-requests")).length).toBeGreaterThan(lists);
+  await expect(letterBox(page)).toBeFocused();
+  await page.keyboard.type("est");
+  await expect(letterBox(page)).toHaveValue(/^Dear est ?Casey/);
+  expect(await page.locator("[data-pile-panel]").evaluate((panel) => panel.scrollTop)).toBe(before);
+});
+
+test("a failed close says what is done, and the same button goes on from there", async ({ page }) => {
+  await boot(page);
+  await openRequest(page, IDS.R3);
+  const box = answerBox(page);
+  await box.getByRole("button", { name: "Approve this answer" }).click();
+  await setPile(page, 'pile.flags.failStep = "fulfil";');
+  await box.getByRole("button", { name: "Mark answered and close" }).click();
+  await expect(box).toContainText("The response is exported. The request is not closed yet.");
+  await expect(box.getByRole("alert")).toContainText("Records could not do this step. The request is not closed yet. Press the button again.");
+  await box.getByRole("button", { name: "Mark answered and close" }).click();
+  await expect(box).toContainText("This request is answered and closed.");
+  expect(await page.evaluate(() => (window as any).__pile.db.steps)).toEqual([
+    "REQ-2027-0003:export", "REQ-2027-0003:fulfil", "REQ-2027-0003:close",
+  ]);
+});
+
+test("someone else changed the facts: the approval is refused and nothing typed is lost", async ({ page }) => {
+  await boot(page);
+  await openRequest(page, IDS.R3);
+  await expect(letterBox(page)).toHaveValue(/Casey Muster/);
+  await letterBox(page).fill("Dear Casey, my own words.");
+  await setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R3}").due_on = "2027-09-09";`);
+  const box = answerBox(page);
+  await box.getByRole("button", { name: "Approve this answer" }).click();
+  await expect(box.getByRole("alert")).toContainText("The facts behind this letter changed. Reload and read the letter again.");
+  await expect(letterBox(page)).toHaveValue("Dear Casey, my own words.");
+  await box.getByRole("button", { name: "Reload the answer" }).click();
+  await expect(letterBox(page)).toHaveValue(/Dear Casey Muster/);
+  await expect(page.getByLabel("Your earlier text (not saved)")).toHaveValue("Dear Casey, my own words.");
+  await box.getByRole("button", { name: "Use my earlier text" }).click();
+  await box.getByRole("button", { name: "Approve this answer" }).click();
+  await expect(box).toContainText("Approved. Copy the letter");
+  expect((await pileCalls(page, "save-request-answer")).at(-1)!.text).toBe("Dear Casey, my own words.");
+});
+
+test("a draft that a person wrote is shown, and the standard answer changes only the box", async ({ page }) => {
+  await boot(page);
+  await setPile(page, `pile.db.answers["${IDS.R3}"] = { draft: "A person wrote this.", approved: null, kind: null, letters: [], done: [], copies: [] };`);
+  await openRequest(page, IDS.R3);
+  const box = answerBox(page);
+  await expect(letterBox(page)).toHaveValue("A person wrote this.");
+  await expect(box).toContainText("This request already has a draft.");
+  await box.getByRole("button", { name: "Use the standard answer instead" }).click();
+  await expect(letterBox(page)).toHaveValue(/does not keep police body camera video/);
+  expect(await pileCalls(page, "save-request-answer")).toHaveLength(0);
+  expect((await pileCalls(page, "get-request-answer")).at(-1)).toMatchObject({ standard: true, kind: "not_kept" });
+  await box.getByRole("button", { name: "Show the saved draft again" }).click();
+  await expect(letterBox(page)).toHaveValue("A person wrote this.");
+});
+
+test("an approved letter can change only through a new approval", async ({ page }) => {
+  await boot(page);
+  await openRequest(page, IDS.R3);
+  const box = answerBox(page);
+  await box.getByRole("button", { name: "Approve this answer" }).click();
+  await expect(letterBox(page)).toHaveJSProperty("readOnly", true);
+  const first = await letterBox(page).inputValue();
+  await box.getByRole("button", { name: "Change the letter" }).click();
+  await expect(box.getByRole("button", { name: "Mark answered and close" })).toHaveCount(0);
+  await expect(box).toContainText("The approved letter counts until you approve the new one.");
+  await letterBox(page).fill("A better letter.");
+  await box.getByRole("button", { name: "Keep the approved letter" }).click();
+  await expect(letterBox(page)).toHaveValue(first);
+  await expect(page.getByLabel("Your earlier text (not saved)")).toHaveValue("A better letter.");
+  await box.getByRole("button", { name: "Change the letter" }).click();
+  await box.getByRole("button", { name: "Use my earlier text" }).click();
+  await box.getByRole("button", { name: "Approve this answer" }).click();
+  await expect(box.getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+  const saves = await pileCalls(page, "save-request-answer");
+  expect(saves.map((call: any) => call.text)).toEqual([first, "A better letter."]);
+});
+
+test("a question is saved as a message and never closes the request", async ({ page }) => {
+  await boot(page);
+  await openRequest(page, IDS.R1);
+  const box = answerBox(page);
+  await expect(box.getByRole("button", { name: "Save this acknowledgement" })).toBeEnabled();
+  await page.locator(`[data-pile-mark="${IDS.M1}"]`).getByRole("button", { name: "Yes" }).click();
+  await expect(box.getByRole("button", { name: "Save this question" })).toBeEnabled();
+  await expect(letterBox(page)).toHaveValue(/Please tell us which record and which dates\./);
+  await expect(box).toContainText("It puts this letter in the local list of notices. Send the letter yourself.");
+  await box.getByRole("button", { name: "Save this question" }).click();
+  await expect(box).toContainText("The question is saved in the local list of notices. The request stays open.");
+  await expect(box.getByRole("button", { name: "Copy the letter" })).toBeVisible();
+  await expect(box.getByRole("button", { name: "Copy the address" })).toBeVisible();
+  await expect(box.getByRole("button", { name: "Mark answered and close" })).toHaveCount(0);
+  await expect(letterBox(page)).toHaveValue(/Please tell us/);
+  await page.keyboard.press("Control+Enter");
+  expect(await pileCalls(page, "save-request-answer")).toHaveLength(1);
+});
+
+test("a kind that does not fit any more gives way, with the reason, and typed text stays", async ({ page }) => {
+  await boot(page);
+  await openRequest(page, IDS.R3);
+  await expect(letterBox(page)).toHaveValue(/does not keep police body camera video/);
+  await letterBox(page).fill("My own words.");
+  await setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R3}").marks = [];`);
+  const box = answerBox(page);
+  await box.getByRole("button", { name: "Approve this answer" }).click();
+  await expect(box.getByRole("alert")).toContainText("Townlight did not find a record from your list in this request.");
+  await box.getByRole("button", { name: "Reload the answer" }).click();
+  await expect(box.getByLabel("Kind of answer")).toHaveValue("acknowledgement");
+  await expect(letterBox(page)).toHaveValue(/We received your records request/);
+  await expect(page.getByLabel("Your earlier text (not saved)")).toHaveValue("My own words.");
+});
+
+test("no standard answer fits: the box says why and opens the work tab", async ({ page }) => {
+  await boot(page);
+  await setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R1}").status = "searching";`);
+  await openRequest(page, IDS.R1);
+  const box = answerBox(page);
+  await expect(box).toContainText("Townlight has no standard answer for this request. Write your own answer.");
+  await expect(letterBox(page)).toHaveCount(0);
+  await box.getByRole("button", { name: "Write my own answer" }).click();
+  await expect(page.getByRole("tab", { name: "Work on one request" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("a pile of four: one text, then three presses for each request", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await boot(page, { answerPile: 4 });
+  let presses = 0;
+  const press = async (name: string) => {
+    presses += 1;
+    await page.getByRole("button", { name, exact: true }).click();
+  };
+  presses += 1;
+  await openAnswerPile(page);
+  const box = page.locator("[data-pile-wording]");
+  await expect(box).toContainText("0 of 4 answered.");
+  await expect(box.getByRole("listitem").filter({ hasText: "REQ-2027-1001" })).toContainText("To approve");
+  await expect(box.getByLabel("Kind of answer")).toHaveValue("not_kept");
+  await box.getByLabel("Text with fields").fill("Hello {name}. We do not have {records}. {number}");
+  await press("Use this text for this pile");
+  await expect(box).toContainText("The text is saved for this pile. No request is approved.");
+  expect(await pileCalls(page, "save-pile-answer")).toEqual([
+    { id: PILE, kind: "not_kept", body: "Hello {name}. We do not have {records}. {number}", version: 0, pile_version: 4 },
+  ]);
+  expect(await pileCalls(page, "save-request-answer")).toHaveLength(0);
+  await press("Start with the first");
+  for (let n = 1; n <= 4; n += 1) {
+    await expect(page.locator("#pile-panel-title")).toHaveText(`REQ-2027-100${n}`);
+    await expect(page.locator("#pile-panel-title")).toBeFocused();
+    await expect(page.locator("[data-pile-run]")).toContainText(`${n - 1} of 4 answered.`);
+    await expect(letterBox(page)).toHaveValue(`Hello Member ${n} Example. We do not have police body camera video. REQ-2027-100${n}`);
+    await expect(letterBox(page)).toBeInViewport();
+    await press("Approve this answer");
+    await press("Copy the letter");
+    await press("Mark answered and close");
+  }
+  await expect(box).toContainText("4 of 4 answered.");
+  await expect(box).toContainText("No other request in this pile waits for an approval.");
+  await expect(page.locator("#pile-panel-title")).toBeFocused();
+  expect(presses).toBe(3 + 4 * 3);
+  const saves = await pileCalls(page, "save-request-answer");
+  expect(saves.map((call: any) => call.id)).toEqual([1, 2, 3, 4].map(memberId));
+  expect(saves.every((call: any) => call.pile_id === PILE)).toBe(true);
+});
+
+test("going through a pile: Skip, a request opened alone, Stop, and a failed next", async ({ page }) => {
+  await boot(page, { answerPile: 4 });
+  await setPile(page, `pile.db.items.find((item) => item.id === "${memberId(3)}").marks = [];`);
+  await openAnswerPile(page);
+  const box = page.locator("[data-pile-wording]");
+  await expect(box).toContainText("0 of 4 answered. 1 needs a look.");
+  await expect(box.getByRole("listitem").filter({ hasText: "REQ-2027-1003" })).toContainText("Needs a look");
+  // A text or a kind that is not saved for the pile must not be used by accident.
+  await box.getByLabel("Kind of answer").selectOption("copies");
+  await box.getByRole("button", { name: "Start with the first" }).click();
+  await expect(box.getByRole("alert")).toContainText("The text for this pile is not saved.");
+  await box.getByLabel("Kind of answer").selectOption("not_kept");
+  await box.getByRole("button", { name: "Start with the first" }).click();
+  const title = page.locator("#pile-panel-title");
+  await expect(title).toHaveText("REQ-2027-1001");
+  await letterBox(page).fill("Half a letter.");
+  await page.getByRole("button", { name: "Skip" }).click();
+  await expect(title).toHaveText("REQ-2027-1002");
+  await expect(page.locator("[data-pile-panel]")).toContainText("the letter for REQ-2027-1001");
+  await page.getByRole("button", { name: "Approve this answer" }).click();
+  await setPile(page, 'pile.flags.failOnce["list-pile-answers"] = true;');
+  await page.getByRole("button", { name: "Mark answered and close" }).click();
+  await expect(page.locator("[data-pile-run]").getByRole("alert")).toContainText("The next request could not be opened.");
+  await page.getByRole("button", { name: "Next request" }).click();
+  await expect(title).toHaveText("REQ-2027-1004");
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(title).toHaveText("Body camera video");
+  await expect(box).toContainText("1 of 4 answered. 1 needs a look.");
+  await box.getByRole("button", { name: "REQ-2027-1003" }).click();
+  await expect(title).toHaveText("REQ-2027-1003");
+  await expect(page.locator("[data-pile-run]")).toHaveCount(0);
+  expect(await pileCalls(page, "save-request-answer")).toHaveLength(1);
+});
+
+test("one answer for a pile shows only for a confirmed pile of the same request", async ({ page }) => {
+  await boot(page);
+  for (const id of [IDS.P1, IDS.P2]) {
+    await page.locator(`[data-pile-open-pile="${id}"]`).first().evaluate((el) => (el as HTMLElement).click());
+    await expect(page.locator("#pile-panel-title")).not.toHaveText("Pile");
+    await expect(page.locator("[data-pile-wording]")).toHaveCount(0);
+    await page.getByRole("button", { name: "Yes, keep together" }).click();
+    await expect(page.locator("[data-pile-panel]")).toContainText("Pile kept together.");
+    await expect(page.locator("[data-pile-wording]")).toHaveCount(id === IDS.P1 ? 1 : 0);
+  }
+});
+
+test("a text for a pile that someone else saved first is shown, and yours stays below it", async ({ page }) => {
+  await boot(page, { answerPile: 2 });
+  await openAnswerPile(page);
+  const box = page.locator("[data-pile-wording]");
+  await box.getByLabel("Text with fields").fill("Mine {records}");
+  await setPile(page, `pile.db.pileAnswers["${PILE}"] = { kind: "not_kept", body: "Theirs {records}", version: 1 };`);
+  await box.getByRole("button", { name: "Use this text for this pile" }).click();
+  await expect(box.getByRole("alert")).toContainText("Someone else changed this text. Reload and try again.");
+  await box.getByRole("button", { name: "Reload", exact: true }).click();
+  await expect(box.getByLabel("Text with fields")).toHaveValue("Theirs {records}");
+  await expect(box.getByLabel("Your earlier text (not saved)")).toHaveValue("Mine {records}");
+  await box.getByRole("button", { name: "Use my earlier text" }).click();
+  await openRequest(page, IDS.R2);
+  await expect(page.locator("[data-pile-panel]")).toContainText("the text for the pile Body camera video");
+  await page.getByRole("button", { name: "Open the text for the pile Body camera video" }).click();
+  await expect(box.getByLabel("Text with fields")).toHaveValue("Mine {records}");
+  await box.getByRole("button", { name: "Use this text for this pile" }).click();
+  await expect(box).toContainText("The text is saved for this pile.");
+  expect((await pileCalls(page, "save-pile-answer")).at(-1)).toMatchObject({ body: "Mine {records}", version: 1 });
+});
+
+test("standard answers in Settings: save, unknown field, conflict, built-in text", async ({ page }) => {
+  await boot(page);
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+  const section = page.locator("[data-pile-texts]");
+  await expect(section).toContainText("Ask your town's lawyer which sentences your state needs.");
+  await expect(section.getByRole("textbox")).toHaveCount(4);
+  const text = section.getByLabel("We do not keep this", { exact: true });
+  await text.fill("No {records} here. {fee}");
+  await section.getByRole("button", { name: "Save: We do not keep this" }).click();
+  await expect(section.getByRole("alert")).toContainText("The text has a field that Townlight does not know.");
+  await expect(text).toHaveValue("No {records} here. {fee}");
+  await text.fill("No {records} here.");
+  await section.getByRole("button", { name: "Save: We do not keep this" }).click();
+  await expect(section).toContainText("Saved. New letters use this text.");
+  await expect(section).toContainText("This is the text of your town.");
+  expect((await pileCalls(page, "save-answer-text")).at(-1)).toEqual({ kind: "not_kept", body: "No {records} here.", version: 0 });
+
+  await text.fill("My newer text {records}");
+  await setPile(page, 'Object.assign(pile.db.answerTexts[1], { body: "Their text {records}", version: 2 });');
+  await section.getByRole("button", { name: "Save: We do not keep this" }).click();
+  await section.getByRole("button", { name: "Reload", exact: true }).click();
+  await expect(text).toHaveValue("Their text {records}");
+  await expect(section.getByLabel("Your earlier text (not saved)")).toHaveValue("My newer text {records}");
+  await section.getByRole("button", { name: "Remove my earlier text: We do not keep this" }).click();
+  await section.getByRole("button", { name: "Use the built-in text again: We do not keep this" }).click();
+  await expect(section).toContainText("The built-in text is used again.");
+  await expect(text).toHaveValue(/^Dear \{name\},/);
+  await expect(section.getByLabel("Your earlier text (not saved)")).toHaveValue("Their text {records}");
+  expect((await pileCalls(page, "save-answer-text")).at(-1)).toEqual({ kind: "not_kept", body: null, version: 2 });
+
+  // Text that is not saved is still there after Settings was closed, and says so.
+  const question = section.getByLabel("Question to the requester", { exact: true });
+  await question.fill("Half a question {missing}");
+  await page.locator("#pile-settings").getByRole("button", { name: "Back to the list" }).click();
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(question).toHaveValue("Half a question {missing}");
+  await expect(section).toContainText("You changed it and did not save it yet.");
+});
+
+test("hostile words stay plain text in every answer box", async ({ page }) => {
+  const evil = `</textarea><script>window.__pwned=3</script><img src=x onerror="window.__pwned=4">`;
+  await boot(page, { answerPile: 2 });
+  await page.evaluate(
+    ({ evil, id, member, pileId }) => {
+      const { db } = (window as any).__pile;
+      for (const key of [id, member]) db.items.find((item: any) => item.id === key).requester = evil;
+      const copy = { id: "c1", title: evil, file_name: evil, status: evil, sha256: evil };
+      db.answers[id] = { draft: "", approved: null, kind: null, letters: [], done: [], copies: [copy] };
+      db.answerExtra = { [id]: { why: evil, contact: evil, number: evil } };
+      db.pileAnswers[pileId] = { kind: "not_kept", body: `${evil} {records}`, version: 1 };
+      db.piles[pileId].label = evil;
+      db.answerTexts[0].body = evil;
+    },
+    { evil, id: IDS.R3, member: memberId(1), pileId: PILE },
+  );
+  await openRequest(page, IDS.R3);
+  await expect(letterBox(page)).toHaveValue(evil);
+  await letterBox(page).press("End");
+  await page.keyboard.type("x");
+  await openAnswerPile(page);
+  await expect(page.locator("[data-pile-wording]").getByLabel("Text with fields")).toHaveValue(`${evil} {records}`);
+  await page.getByRole("button", { name: "Start with the first" }).click();
+  await expect(letterBox(page)).toHaveValue(/onerror/);
+  await page.keyboard.press("Escape");
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.locator("[data-pile-texts]").getByLabel("Released copies", { exact: true })).toHaveValue(evil);
+  expect(await page.evaluate(() => (window as any).__pwned)).toBeUndefined();
+  await expect(page.locator("[data-pile-view] script, [data-pile-view] img")).toHaveCount(0);
+});
+
+test("answer screens: names, zoom to 200 percent, no side scroll, and pictures", async ({ browser, baseURL }) => {
+  test.setTimeout(180_000);
+  // 200 percent of a 1400 by 1000 window is a page of 700 by 500.
+  for (const [name, viewport, scale] of [
+    ["100", { width: 1400, height: 1000 }, 1],
+    ["200", { width: 700, height: 500 }, 2],
+  ] as const) {
+    const context = await browser.newContext({ viewport, deviceScaleFactor: scale });
+    const page = await context.newPage();
+    await installMock(page, { answerPile: 3 });
+    await page.goto(baseURL || "http://127.0.0.1:5174");
+    await openRecords(page);
+    const check = async (shot: string, region: string) => {
+      await page.locator(region).evaluate((el) => el.scrollIntoView({ block: "start" }));
+      const wide = await page.evaluate(() =>
+        [document.documentElement, ...document.querySelectorAll("[data-pile-panel], [data-pile-texts]")].filter(
+          (el) => el.scrollWidth > el.clientWidth + 1,
+        ).length,
+      );
+      expect(wide, `${shot} ${name}: something is wider than its place`).toBe(0);
+      const nameless = await page.locator(`${region} :is(button, select, textarea, summary)`).evaluateAll((controls) =>
+        controls.filter((el: any) => !(el.getAttribute("aria-label") || el.labels?.[0]?.textContent || el.textContent).trim()).length,
+      );
+      expect(nameless, `${shot} ${name}: a control has no name`).toBe(0);
+      if (process.env.PILE_SHOTS) {
+        mkdirSync(SHOTS, { recursive: true });
+        await page.screenshot({ path: `${SHOTS}/answer-${shot}-${name}.png` });
+      }
+    };
+    await openRequest(page, IDS.R3);
+    await expect(answerBox(page).getByRole("button", { name: "Approve this answer" })).toBeEnabled();
+    await check("1-letter", "[data-pile-answer]");
+    await letterBox(page).fill("Words that nobody saved yet.");
+    await openAnswerPile(page);
+    await expect(page.getByRole("button", { name: "Start with the first" })).toBeEnabled();
+    await check("2-pile", "[data-pile-wording]");
+    await page.getByRole("button", { name: "Start with the first" }).click();
+    await expect(page.getByRole("button", { name: "Approve this answer" })).toBeEnabled();
+    await check("3-run", "[data-pile-unsaved='panel']");
+    await page.getByRole("button", { name: "Approve this answer" }).click();
+    await expect(page.getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+    await setPile(page, 'pile.flags.failStep = "close";');
+    await page.getByRole("button", { name: "Mark answered and close" }).click();
+    await expect(answerBox(page).getByRole("alert")).toBeVisible();
+    await check("4-not-closed", "[data-pile-answer]");
+    await page.getByRole("button", { name: "Mark answered and close" }).scrollIntoViewIfNeeded();
+    if (process.env.PILE_SHOTS) await page.screenshot({ path: `${SHOTS}/answer-5-buttons-${name}.png` });
+    await page.keyboard.press("Escape");
+    await check("6-not-saved", "[data-pile-unsaved='list']");
+    await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(page.locator("[data-pile-texts]").getByRole("textbox")).toHaveCount(4);
+    await check("7-texts", "[data-pile-texts]");
+    await context.close();
+  }
 });
