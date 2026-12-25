@@ -93,6 +93,9 @@ class Meeting(models.Model):
     release_path = models.CharField(max_length=80, blank=True, editable=False)
     release_media_type = models.CharField(max_length=80, blank=True)
     packet_path = models.CharField(max_length=80, blank=True, editable=False)
+    captions_path = models.CharField(max_length=80, blank=True, default="", editable=False)
+    # The SHA-256 of the one recording that these captions belong to.
+    captions_release_sha256 = models.CharField(max_length=64, blank=True, default="", editable=False)
 
     @property
     def local_start(self):
@@ -101,6 +104,10 @@ class Meeting(models.Model):
     @property
     def has_video(self):
         return not self.cancelled and self.vendor == "townlight" and bool(self.release_path) and self.release_media_type == "video/mp4"
+
+    @property
+    def has_captions(self):
+        return self.has_video and bool(self.captions_path) and self.captions_release_sha256 == self.revision
 
     @property
     def status_label(self):
