@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Facts that only a real browser can show: focus, rings, reflow and Tab order.
-import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 let raw = '';
 for await (const part of process.stdin) raw += part;
 const input = JSON.parse(raw);
-const { chromium } = createRequire(import.meta.url)(input.module);
+// Playwright's index.mjs names its parts; its index.js has them in the default export.
+const playwright = await import(pathToFileURL(input.module).href);
+const { chromium } = playwright.chromium ? playwright : playwright.default;
 const browser = await chromium.launch({
   headless: true,
   ...(process.env.TOWNLIGHT_BROWSER_CHANNEL ? { channel: process.env.TOWNLIGHT_BROWSER_CHANNEL } : {}),

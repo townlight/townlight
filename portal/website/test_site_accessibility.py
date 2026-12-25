@@ -16,14 +16,23 @@ from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.http import HttpResponse
 from django.template.loader import render_to_string
 from django.test import (
-    Client, RequestFactory, SimpleTestCase, TestCase, override_settings,
+    Client,
+    RequestFactory,
+    SimpleTestCase,
+    TestCase,
+    override_settings,
 )
 from django.views.defaults import server_error
 from wagtail.models import Page, Site
 
 from website import resident_session
 from website.models import (
-    ArticlePublication, DatasetPublication, HomePage, Meeting, ParksCatalog, ServicePage,
+    ArticlePublication,
+    DatasetPublication,
+    HomePage,
+    Meeting,
+    ParksCatalog,
+    ServicePage,
 )
 from website.parks_catalog import _canonical
 from website.resident_inbox import acknowledge_command, claim_commands
