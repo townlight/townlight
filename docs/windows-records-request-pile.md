@@ -303,6 +303,7 @@ Choose a row or a request number in the list. The request panel opens. It shows:
 - **Request text**. The help line says "Text from the requester is shown as plain words. Townlight never follows links or runs it."
 - **Due date**, with the law, the count, the explanation, and **Days skipped**
 - **Marks**
+- **Answer**, with a letter that is ready to read. See "Answer a request".
 - **Piles**
 - **Where this came from**, with the source, any attachments, and the original file
 
@@ -318,6 +319,64 @@ Choose **Work on this request** to switch to the **Work on one request** tab in 
 
 Choose **Close**, or press Escape, to close the panel.
 
+## Answer a request
+
+Open a request. The **Answer** box shows a letter. Townlight fills it from the town's standard text and from facts in the records system: the name, the number, the dates, the town's own list, and the released copies. No AI writes this letter. Words from the request never go into it.
+
+**Townlight sends nothing.** You copy each letter and send it yourself, one by one.
+
+There are four kinds of answer:
+
+| Kind | When you can use it |
+|---|---|
+| **Released copies** | Each document on the request has a release copy. |
+| **We do not keep this** | The request matches the town's list, and all of the request is about records the town does not keep. |
+| **Question to the requester** | You confirmed that the request is too vague. |
+| **Acknowledgement** | The request is new and has no acknowledgement yet. |
+
+The box says why Townlight offers this letter. It also says why another kind cannot be used now.
+
+### Approve, send, and close
+
+1. Read the letter. Change it if you need to.
+2. Choose **Approve this answer**, or press Ctrl+Enter. The button works only after the letter is on the screen. One press approves one request. A key that you hold down does nothing more.
+3. Choose **Copy the letter** and **Copy the address**. Paste them into your mail program and send the letter.
+4. Choose **Mark answered and close**. Townlight exports the response, builds the release package when the request needs one, marks the request answered, and closes it.
+
+If nobody confirmed the mark "We do not keep this" yet, the box says "This also confirms the mark: We do not keep this." Your approval then confirms it, for this one request.
+
+If a step of the closing fails, the box says which part is done. Choose **Mark answered and close** again. Townlight goes on from there. It does not do a finished step twice.
+
+To change an approved letter, choose **Change the letter**. The approved letter counts until you approve the new one.
+
+A question or an acknowledgement does not close the request. Choose **Save this question** or **Save this acknowledgement**. Townlight puts the letter in the local list of notices. Send it yourself.
+
+If a person or the local AI already wrote a draft, the box shows that draft. **Use the standard answer instead** changes only the box. Nothing is saved until you approve.
+
+If no standard answer fits, choose **Write my own answer**. It opens the request on the **Work on one request** tab.
+
+### Letters that are not saved
+
+If you change a letter and go to another request, Townlight keeps your text and shows "Not saved." with the number of the request. Choose **Open it** to go on, or **Throw it away**. This text is only in the open app. It is gone when you close the app or sign out.
+
+### One text for a pile
+
+A pile that you confirmed as the same request has the box **One answer for this pile**.
+
+1. Write one text and choose **Use this text for this pile**. This approves nothing.
+2. Choose **Start with the first**. Townlight opens one request with its own letter.
+3. Approve, copy, and close it. The next request opens by itself.
+
+Each letter needs its own approval. Nobody can approve a whole pile with one press. Choose **Skip** to leave a request for later, or **Stop** to go back to the pile. A request that has no fitting letter shows **Needs a look**, with the reason. Open it by its number.
+
+### Standard answers
+
+Open **Settings** and find **Standard answers**. There is one text for each kind of answer. A word in braces, such as {name} or {number}, is a field that Townlight fills in. **Fields that Townlight fills in** lists all of them. If a field is empty for a request, Townlight leaves out that line.
+
+Choose **Save** below a text to use it for new letters. Choose **Use the built-in text again** to go back. Approved letters stay as they are.
+
+Ask your town's lawyer which sentences your state needs. The built-in texts name no law and no way to appeal.
+
 ## Two clerks at the same time
 
 Two clerks can use the pile at the same time. If someone else saved a change first, the screen keeps your typing or choices and asks you to reload. It does not overwrite the other person's work.
@@ -329,11 +388,14 @@ Two clerks can use the pile at the same time. If someone else saved a change fir
 - **Mailbox login changed:** "The mailbox login was changed by someone else. Your typing is kept. Check the fields and try again."
 - **Preview changed:** "This import changed by someone else. Reload and try again." or "This import was changed by someone else. Reload the preview and try again." Reload the preview, then try again.
 
+- **Answer changed:** "Someone else changed the answer of this request. Reload and read it again." or "The facts behind this letter changed. Reload and read the letter again." Nothing is approved. Choose **Reload the answer**. The new letter is in the box. If you changed the old one, your text is below it. Choose **Use my earlier text** to use it.
+- **Standard text or pile text changed:** "Someone else changed this text. Reload and try again." Choose **Reload**. Your text is below the new one.
+
 ## What it does not do
 
 - **It sends nothing.** An import creates no message and no notification. The result says "No message was sent."
-- **It answers nothing.** It does not draft a response.
-- **It closes nothing.** The request status never changes by itself.
+- **It answers nothing by itself.** It shows a letter. A person reads, approves, and sends each one.
+- **It closes nothing by itself.** A request closes only when a person chooses **Mark answered and close**.
 - **It deletes nothing.** **Discard preview** drops the preview only.
 - **It does not change the mailbox.** It never moves, marks, answers, or deletes mail.
 - **It uses no AI unless your town turns it on.** With the local AI off, the same requests and the same town records always give the same result. Townlight treats request text as plain words. It never follows links or runs text from a request.
@@ -341,6 +403,7 @@ Two clerks can use the pile at the same time. If someone else saved a change fir
 - **It cannot know that a record does not exist.** Only a search shows that.
 - **The law can change.** The town checks the rule. If the law changes, or your town is in another state, set the dates by hand.
 - **Other states:** set the dates by hand. Choose **My state is not in this list** or **No law — set due dates by hand**.
+- **It does not know your state's rules for a letter.** Check the standard texts with your town's lawyer.
 - It does not approve a group of requests, reuse released records, or publish a public website.
 
 ## If something goes wrong
@@ -389,4 +452,10 @@ The screen can show a short sentence from the Townlight Records service. Read it
 | "The downloaded model is not the version that we tested, so it is not used. The piles you have now stay." | Nothing is broken. Turn the local AI off, or wait for a Townlight update. |
 | "The local AI fails again and again on this computer. It may need more memory. The piles you have now stay. Townlight tries again by itself." | Close other programs, or turn the local AI off. |
 | "Something went wrong in the local AI step. Townlight tries again by itself." | Wait a few minutes. If it stays, ask the administrator. |
+| "Not every document has a release copy yet. Attach the missing copies first." | Choose **Work on this request** and attach the missing copies. |
+| "Only part of this request is about records you do not keep. Answer the other part too." | Choose **Write my own answer** or **Work on this request**. |
+| "The text has a field that Townlight does not know. Use only the fields in the list." | Open **Fields that Townlight fills in** and correct the word in braces. |
+| "The request is not closed yet. Press the button again." | Choose **Mark answered and close** again. |
+| "The copies changed after the letter was approved. Read and approve the letter again." | Read the letter, then choose **Approve this answer**. |
+| "Townlight could not copy the letter. It is marked now. Press Ctrl+C." | Press Ctrl+C. |
 | "A person must read this." | Open the request and read the original file. |

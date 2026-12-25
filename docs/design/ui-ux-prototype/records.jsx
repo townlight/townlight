@@ -157,6 +157,7 @@ function RecordsDetail({ setPage, openAudit }) {
           { id: 'sources',  lbl: 'Sources', count: 4 },
           { id: 'corresp',  lbl: 'Correspondence', count: 6 },
           { id: 'release',  lbl: 'Release package' },
+          { id: 'answer',   lbl: 'Answer' },
         ].map(t => (
           <button key={t.id} onClick={() => setTab(t.id)} className="btn ghost"
                   style={{ borderRadius: 0, borderBottom: tab === t.id ? '2px solid var(--navy)' : '2px solid transparent', color: tab === t.id ? 'var(--navy)' : 'var(--ink-3)', fontWeight: tab === t.id ? 500 : 400, padding: '10px 12px' }}>
@@ -169,6 +170,7 @@ function RecordsDetail({ setPage, openAudit }) {
       {tab === 'sources' && <SourcesView />}
       {tab === 'corresp' && <CorrespondenceView />}
       {tab === 'release' && <ReleasePackageView />}
+      {tab === 'answer' && <AnswerView />}
     </>
   );
 }
@@ -199,7 +201,6 @@ function ReviewWorkspace() {
             <div className="ttl">Flagged segments <small>{flags.length} of {r.flagged} shown · suggested by review service</small></div>
             <div className="right">
               <button className="btn sm ghost"><Icon name="filter" size={12} /></button>
-              <button className="btn sm primary"><Icon name="check" size={12} /> Approve all decisions</button>
             </div>
           </div>
           <div className="card-b flush">
@@ -348,6 +349,56 @@ function ReleasePackageView() {
             <div className="body">Approve all exemption decisions, then build the release package. The package is checksummed and posts to the requestor's portal page.</div>
             <button className="btn primary"><Icon name="pkg" size={13} /> Build release package</button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// One letter for one request. One press approves one request. Nothing is sent.
+function AnswerView() {
+  const r = window.CIVIC.FOCUSED_REQUEST;
+  const [approved, setApproved] = useStateR(false);
+  const [letter, setLetter] = useStateR(
+    `Dear ${r.requestor},\nThis is about your records request ${r.id}, received ${r.received}.\nThe town does not keep police body camera video.\nPolice Records Unit keeps it.\nRecords office`
+  );
+  return (
+    <div className="body">
+      <div className="card" style={{ maxWidth: 560 }}>
+        <div className="card-h"><div className="ttl">Answer</div></div>
+        <div className="card-b" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ fontSize: 13, color: 'var(--ink-2)' }}><b>Why:</b> Your list says that the town does not keep police body camera video. Nobody has confirmed this yet.</div>
+          {!approved && (
+            <label style={{ fontSize: 12, fontWeight: 600 }}>Kind of answer
+              <select defaultValue="not_kept" style={{ display: 'block', width: '100%', font: 'inherit', padding: 8, marginTop: 4 }}>
+                <option value="copies" disabled>Released copies</option>
+                <option value="not_kept">We do not keep this</option>
+                <option value="question" disabled>Question to the requester</option>
+                <option value="acknowledgement">Acknowledgement</option>
+              </select>
+            </label>
+          )}
+          <label style={{ fontSize: 12, fontWeight: 600 }}>{approved ? 'Approved letter' : 'Letter'}
+            <textarea rows={9} readOnly={approved} value={letter} onChange={e => setLetter(e.target.value)}
+                      style={{ display: 'block', width: '100%', font: 'inherit', fontWeight: 400, padding: 10, marginTop: 4 }} />
+          </label>
+          {approved ? (
+            <>
+              <div role="status" style={{ fontSize: 13 }}>Approved. Copy the letter and send it yourself. Then mark the request answered.</div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button className="btn">Copy the letter</button>
+                <button className="btn">Copy the address</button>
+                <button className="btn primary">Mark answered and close</button>
+                <button className="btn ghost" onClick={() => setApproved(false)}>Change the letter</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>This also confirms the mark: We do not keep this.</div>
+              <div><button className="btn primary" onClick={() => setApproved(true)}>Approve this answer</button></div>
+            </>
+          )}
+          <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>Townlight sends nothing. Send the letter yourself, then mark the request answered.</div>
         </div>
       </div>
     </div>
