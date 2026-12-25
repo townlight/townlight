@@ -30,7 +30,8 @@
 - City website: meeting pages have one order on wide and narrow screens, and long numbers and names wrap at 320 pixels.
 - City website: the operator guide says how to get, check and send a captions file for a meeting recording.
 - City website: a meeting recording can have captions and a transcript page, both from one WebVTT file that belongs to that exact recording. A recording without them says so. Run `migrate` for this version.
-- Meetings: a clerk can choose a captions file for an approved recording, confirm that it was checked, and send it to the city website or withdraw it. Replacing or withdrawing a recording also withdraws its captions. Update the city website first; an older one refuses captions, and the screen says so.
+- Meetings: a clerk can choose a captions file for an approved recording, confirm that it was checked, and send it to the city website or withdraw it. When the website confirms a new or withdrawn recording, its captions are gone too. Update the city website first; an older one refuses captions, and the screen says so.
+- City website publication: when the reply of the website is lost, the next correction or withdrawal of that packet, recording or other item goes through. It was refused, and the old item stayed public.
 
 ## Windows 1.13.0.2 public beta
 
