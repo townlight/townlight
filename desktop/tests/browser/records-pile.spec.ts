@@ -189,7 +189,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
         [ids.R3]: {
           full_text: "Please send all police body camera video from 2025.",
           skipped_days: [],
-          due_explanation: "Received Monday 31 August 2027. Day 1 is Tuesday 1 September 2027.",
+          due_explanation: "Received Tuesday 31 August 2027. Day 1 is Wednesday 1 September 2027.",
           outside_limit_on: null,
           source: { kind: "email", name: "video-request.eml", message_id: null, attachment_names: [] },
           has_original: false,
@@ -4035,6 +4035,70 @@ test("Ctrl+Enter waits until the end of a letter that is longer than the screen 
   await page.keyboard.press("Control+Enter");
   await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toBeVisible();
   expect(await pileCalls(page, "save-request-answer")).toHaveLength(1);
+});
+
+for (const [what, shape] of [
+  ["a letter of more than 60 lines", { height: 2200, lines: 90, css: "" }],
+  ["a box that the clerk made small", { height: 1000, lines: 20, css: "height: 90px; min-height: 0; field-sizing: fixed" }],
+] as const) {
+  test(`Ctrl+Enter counts only when the text is at its end inside the box: ${what}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: shape.height });
+    await boot(page);
+    await openRequest(page, IDS.R3);
+    await expect(answerBox(page).getByRole("button", { name: "Approve this answer" })).toBeEnabled();
+    await letterBox(page).fill(Array.from({ length: shape.lines }, (_, n) => `Line ${n + 1}.`).join("\n"));
+    // The whole box is in view, but its last lines are not.
+    const showStart = () =>
+      letterBox(page).evaluate((box: HTMLTextAreaElement, css) => {
+        box.style.cssText = css;
+        box.focus({ preventScroll: true });
+        box.setSelectionRange(0, 0);
+        box.scrollIntoView({ block: "end" });
+        box.scrollTop = 0;
+        const rect = box.getBoundingClientRect();
+        return rect.bottom <= innerHeight + 1 && box.scrollHeight > box.clientHeight + 1;
+      }, shape.css);
+    const atEnd = () =>
+      letterBox(page).evaluate((box) => box.scrollTop + box.clientHeight >= box.scrollHeight - 1);
+    for (const [button, operation] of [
+      ["Approve this answer", "save-request-answer"],
+      ["Mark answered and close", "finish-records-request"],
+    ]) {
+      await expect(answerBox(page).getByRole("button", { name: button })).toBeEnabled();
+      expect(await showStart()).toBe(true);
+      await page.keyboard.press("Control+Enter");
+      await page.waitForTimeout(150);
+      expect(await pileCalls(page, operation)).toHaveLength(0);
+      await expect(page.locator("[data-pile-live]")).toContainText("then press Ctrl and Enter again.");
+      expect(await atEnd()).toBe(true);
+      await page.keyboard.press("Control+Enter");
+      await expect.poll(async () => (await pileCalls(page, operation)).length).toBe(1);
+    }
+    await expect(answerBox(page)).toContainText("This request is answered and closed.");
+  });
+}
+
+test("words about a text that is thrown away are not said again", async ({ page }) => {
+  await boot(page, { answerPile: 3 });
+  await openAnswerPile(page);
+  const live = page.locator("[data-pile-live]");
+  await page.getByRole("button", { name: "Start with the first" }).click();
+  await expect(page.getByRole("button", { name: "Approve this answer" })).toBeEnabled();
+  await letterBox(page).fill("Half a letter.");
+  await setPile(page, 'pile.flags.delayNext["get-request-answer"] = [800];');
+  await page.getByRole("button", { name: "Skip" }).click();
+  await expect(live).toContainText("The letter for REQ-2027-1001 is not saved.");
+  await page.locator("[data-pile-panel]").getByRole("button", { name: "Throw away the letter for REQ-2027-1001" }).click();
+  await expect(live).toHaveText("The letter for REQ-2027-1002 is ready. Read it, then approve it.");
+
+  // Words that were said when the panel closed do not come back with the next message.
+  await letterBox(page).fill("Half a letter.");
+  await page.keyboard.press("Escape");
+  await expect(live).toContainText("The letter for REQ-2027-1002 is not saved.");
+  await setPile(page, 'pile.flags.failOnce["get-request-answer"] = true;');
+  await openRequest(page, IDS.R3);
+  await expect(answerBox(page).getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(live).not.toContainText("is not saved");
 });
 
 test("Change the letter stays open while the request is read again", async ({ page }) => {

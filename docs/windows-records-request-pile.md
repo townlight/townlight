@@ -339,7 +339,7 @@ The box says why Townlight offers this letter. It also says why another kind can
 ### Approve, send, and close
 
 1. Read the letter. Change it if you need to.
-2. Choose **Approve this answer**, or press Ctrl+Enter while you are in the Answer box. The button works only after the letter is on the screen. Ctrl+Enter works only when the end of the letter is in view. One press approves one request. A key that you hold down does nothing more. Release it before the next press.
+2. Choose **Approve this answer**, or press Ctrl+Enter while you are in the Answer box. The button works only after the letter is on the screen. Ctrl+Enter works only when the last line of the letter is in view. If it is not, the first press scrolls the letter and approves nothing. The same keys work for **Mark answered and close**, with the same rule. One press approves one request. A key that you hold down does nothing more. Release it before the next press.
 3. Choose **Copy the letter** and **Copy the address**. Paste them into your mail program and send the letter.
 4. Choose **Mark answered and close**. Townlight exports the response, builds the release package when the request needs one, marks the request answered, and closes it.
 
