@@ -18,7 +18,7 @@ from django.test import SimpleTestCase, TestCase
 
 from .models import Meeting, PublicationCursor
 from .test_site_accessibility import HOSTS
-from .webvtt import MAX_BYTES, MAX_CUES, CaptionsError, read_captions, transcript
+from .webvtt import MAX_BYTES, MAX_CUES, CaptionsError, is_captions_message, read_captions, transcript
 
 VIDEO = b"\0\0\0\x18ftypisom" + b"First recording"
 OTHER_VIDEO = b"\0\0\0\x18ftypisom" + b"Second recording"
@@ -79,7 +79,7 @@ class WebVTTTests(SimpleTestCase):
             ("unknown setting", "WEBVTT\n\n00:01.000 --> 00:02.000 onload:x()\nHi", "WebVTT way"),
             ("ends first", "WEBVTT\n\n00:02.000 --> 00:01.000\nHi", "ends before"),
             ("out of order", "WEBVTT\n\n" + at(5) + at(4), "starts before"),
-            ("long line", f"WEBVTT\n\n{good}{'a' * 1001}", "Line 4 is longer"),
+            ("long line", f"WEBVTT\n\n{good}{'a' * 1001}", "Line 4: this line is longer"),
             ("long caption", f"WEBVTT\n\n{good}" + ("a" * 900 + "\n") * 5, "4000 characters"),
             ("too many", "WEBVTT\n\n" + "00:01.000 --> 00:02.000\nHi\n\n" * (MAX_CUES + 1), "20000 captions"),
         ):
@@ -88,6 +88,8 @@ class WebVTTTests(SimpleTestCase):
             message = str(refused.exception)
             self.assertIn(reason, message, name)
             # The staff screen shows only short, plain messages without these characters.
+            self.assertTrue(is_captions_message(message), message)
+            self.assertFalse(is_captions_message(message + " x"))
             self.assertLessEqual(len(message), 300)
             self.assertNotRegex(message, r"[<>{}`\\]|alert|https?://")
 
