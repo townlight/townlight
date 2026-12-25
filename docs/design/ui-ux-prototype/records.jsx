@@ -359,6 +359,7 @@ function ReleasePackageView() {
 function AnswerView() {
   const r = window.CIVIC.FOCUSED_REQUEST;
   const [approved, setApproved] = useStateR(false);
+  const [whole, setWhole] = useStateR(false); // Never ticked in advance.
   const [letter, setLetter] = useStateR(
     `Dear ${r.requestor},\n\nThis is about your records request ${r.id}, received ${r.received}.\n\nThe town does not keep police body camera video.\n\nPolice Records Unit keeps it.\n\nIf you think this is wrong, or you want other records, please answer this letter.\n\nRecords office`
   );
@@ -403,7 +404,7 @@ function AnswerView() {
               - Another person approved a different letter: badge "New letter", one button "I read the new letter". Copy and close come after it.
               - A long request: the first lines, then the button "Show all of the request". */}
           <label style={{ fontSize: 12, fontWeight: 600 }}>{approved ? 'Approved letter' : 'Letter'}
-            <textarea rows={14} readOnly={approved} value={letter} onChange={e => setLetter(e.target.value)}
+            <textarea rows={14} readOnly={approved} value={letter} onChange={e => { setLetter(e.target.value); setWhole(false); }}
                       style={{ display: 'block', width: '100%', font: 'inherit', fontWeight: 400, padding: 10, marginTop: 4 }} />
           </label>
           {approved ? (
@@ -413,13 +414,20 @@ function AnswerView() {
                 <button className="btn">Copy the letter</button>
                 <button className="btn">Copy the address</button>
                 <button className="btn primary">Mark answered and close</button>
-                <button className="btn ghost" onClick={() => setApproved(false)}>Change the letter</button>
+                <button className="btn ghost" onClick={() => { setApproved(false); setWhole(false); }}>Change the letter</button>
               </div>
             </>
           ) : (
             <>
+              {/* Only for "We do not keep this". The words come from the request. Without such words this line is not there. */}
+              <div style={{ fontSize: 13 }}><b>Check this first.</b> The request also has these words: email, photos.</div>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 600 }}>
+                <input type="checkbox" checked={whole} onChange={e => setWhole(e.target.checked)} aria-describedby="whole-help" />
+                I read the whole request. It asks for nothing else.
+              </label>
+              <div id="whole-help" style={{ fontSize: 12, color: 'var(--ink-3)' }}>{whole ? '' : 'The approve button works after you read the whole request and tick this box.'}</div>
               <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>This also confirms the mark: We do not keep this.</div>
-              <div><button className="btn primary" onClick={() => setApproved(true)}>Approve this answer</button></div>
+              <div><button className="btn primary" disabled={!whole} aria-describedby="whole-help" onClick={() => setApproved(true)}>Approve this answer</button></div>
             </>
           )}
           <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>Townlight sends nothing. Send the letter yourself, then mark the request answered.</div>
