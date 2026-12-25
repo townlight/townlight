@@ -186,7 +186,15 @@ impl NewExport {
     }
 
     /// Gives the whole file its name. If the name is taken, the new file gets a number.
-    pub fn finish(mut self, name: &str) -> Result<std::path::PathBuf, String> {
+    pub fn finish(self, name: &str) -> Result<std::path::PathBuf, String> {
+        self.finish_with(name, |part, target| fs::hard_link(part, target))
+    }
+
+    fn finish_with(
+        mut self,
+        name: &str,
+        link: impl Fn(&Path, &Path) -> std::io::Result<()>,
+    ) -> Result<std::path::PathBuf, String> {
         if let Some(file) = self.file.take() {
             file.sync_all()
                 .map_err(|e| write_failure("Could not finish writing the file.", &e))?;
@@ -200,7 +208,13 @@ impl NewExport {
                 format!("{stem} ({number}){ending}")
             });
             // A hard link fails when the name is taken, also when it was taken a moment ago.
-            match fs::hard_link(&self.part, &target) {
+            // Some disks know no hard links, for example exFAT. There the file is written under
+            // its name, as the other exports are. That also never replaces a file.
+            let placed = link(&self.part, &target).or_else(|e| match e.kind() {
+                std::io::ErrorKind::AlreadyExists => Err(e),
+                _ => copy_to_new(&self.part, &target),
+            });
+            match placed {
                 Ok(()) => return Ok(target),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
                 Err(e) => return Err(write_failure("Could not create a new file.", &e)),
@@ -208,6 +222,21 @@ impl NewExport {
         }
         Err("The folder has too many files with this name.".into())
     }
+}
+
+/// Copies a file to a name that is free. Of a copy that is not whole, nothing stays.
+fn copy_to_new(source: &Path, target: &Path) -> std::io::Result<()> {
+    let mut from = File::open(source)?;
+    let mut to = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(target)?;
+    let copied = std::io::copy(&mut from, &mut to).and_then(|_| to.sync_all());
+    drop(to);
+    if copied.is_err() {
+        let _ = fs::remove_file(target);
+    }
+    copied
 }
 
 impl Drop for NewExport {
@@ -606,6 +635,32 @@ mod tests {
         ] {
             assert!(write_failure("Made up.", &kind.into()).ends_with(words));
         }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_disk_without_hard_links_gets_the_whole_file_and_replaces_nothing() {
+        let root = std::env::temp_dir().join(format!("townlight-no-links-{}", Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("plan.txt"), b"older file").unwrap();
+        let part = root.join(".made-up.part");
+        let mut file = NewExport {
+            root: root.clone(),
+            part: part.clone(),
+            file: Some(File::create(&part).unwrap()),
+            hash: Sha256::new(),
+            size: 0,
+        };
+        file.write(b"made-up words").unwrap();
+        let saved = file
+            .finish_with("plan.txt", |_, _| {
+                Err(std::io::ErrorKind::Unsupported.into())
+            })
+            .unwrap();
+        assert_eq!(saved, root.join("plan (2).txt"));
+        assert_eq!(fs::read(&saved).unwrap(), b"made-up words");
+        assert_eq!(fs::read(root.join("plan.txt")).unwrap(), b"older file");
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
         fs::remove_dir_all(root).unwrap();
     }
 

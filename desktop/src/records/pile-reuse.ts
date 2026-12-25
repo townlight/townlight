@@ -9,6 +9,7 @@ import {
   isRedacted,
   oneLine,
   outgoing,
+  titleOpen,
   QUESTION,
   REASON_LIMIT,
   renderReuse,
@@ -34,8 +35,9 @@ export type ReuseHost = {
   running: () => boolean;
   /** Locks the letter of this request while a copy is attached. False: the letter is busy now. */
   lock: (id: string) => boolean;
-  /** Opens the letter again. With `said` the request has a new copy, and its answer is read again. */
-  unlock: (id: string, said: string) => void;
+  /** Opens the letter again. With `said` the request has a new copy, and its answer is read again.
+   *  `reread`: it can have a new copy, so the answer is read again too. */
+  unlock: (id: string, said: string, reread?: boolean) => void;
   /** Reads the answer of an open request again, and these copies with it. */
   reread: (id: string) => Promise<void>;
   /** An answer came for a request that is not on the screen. */
@@ -93,7 +95,7 @@ export function createReuseDesk(host: ReuseHost) {
       if (answered) return !(entry.what === "stop-reason" && view.forms[entry.copyId] === "stop" && findCopy(entry.copyId));
       const offer = findCopy(entry.copyId);
       if (!offer || offer.attached) return true;
-      return entry.what === "title" ? !(offer.needs_title || view.forms[entry.copyId] === "title") : !(entry.what === "reason" && isRedacted(offer));
+      return entry.what === "title" ? !titleOpen(offer, view.forms, textOf) : !(entry.what === "reason" && isRedacted(offer));
     });
   }
 
@@ -125,14 +127,26 @@ export function createReuseDesk(host: ReuseHost) {
     });
   }
 
-  /** This box stands above the letter. A person who works in the letter must not see it jump. */
+  /** Does the clerk see a button of the letter, and is the pointer not on something above it? */
+  function letterInView(letter: HTMLElement | null, panel: HTMLElement | null): boolean {
+    if (!letter || !panel || (panel.matches(":hover") && !letter.matches(":hover"))) return false;
+    const { top, bottom } = panel.getBoundingClientRect();
+    return Array.from(letter.querySelectorAll("button")).some((one) => {
+      const place = one.getBoundingClientRect();
+      return place.height > 0 && place.bottom > Math.max(top, 0) && place.top < Math.min(bottom, window.innerHeight);
+    });
+  }
+
+  /** This box stands above the letter. The letter must not jump for a person who works in it, and
+   *  no button of it may move under the pointer. */
   function drawAbove(): void {
-    const letter = document.activeElement?.closest?.("[data-pile-answer]");
+    const letter = q("[data-pile-answer]");
+    const panel = q("[data-pile-panel]");
+    const holds = Boolean(letter?.contains(document.activeElement)) || letterInView(letter, panel);
     const before = letter?.getBoundingClientRect().top;
     host.draw();
     const now = q("[data-pile-answer]");
-    const panel = q("[data-pile-panel]");
-    if (before !== undefined && now && panel) panel.scrollTop += now.getBoundingClientRect().top - before;
+    if (holds && before !== undefined && now && panel) panel.scrollTop += now.getBoundingClientRect().top - before;
   }
 
   const inside = (): boolean => {
@@ -222,6 +236,14 @@ export function createReuseDesk(host: ReuseHost) {
 
   // ---- writing ----------------------------------------------------------
 
+  /** For words that come later. The number is read then, because it can load after the press. */
+  const requestOf = (id: string): { id: string; number: string } => ({
+    id,
+    get number() {
+      return host.numberOf(id);
+    },
+  });
+
   /** The version on the screen can be old after an error, so offer to read again. */
   const problem = (info: ErrorInfo, copyId: string): any =>
     copyNotice(
@@ -264,7 +286,7 @@ export function createReuseDesk(host: ReuseHost) {
       return;
     }
     const session = host.session();
-    const request = { id: own.id, number: host.numberOf(own.id) };
+    const request = requestOf(own.id);
     own.busy = `decide:${id}`;
     delete own.notices[id];
     host.draw();
@@ -285,7 +307,8 @@ export function createReuseDesk(host: ReuseHost) {
         void read(own.id);
         return;
       }
-      own.copies = own.copies.map((item: any) => (item.copy_id === id ? saved : item));
+      // The copies can be on their way again, right after the closing.
+      own.copies = own.copies && own.copies.map((item: any) => (item.copy_id === id ? saved : item));
       own.checked.delete(id);
       delete own.forms[id];
       // "Anyone" can be saved while Townlight still does not offer the copy. The service says why.
@@ -336,7 +359,7 @@ export function createReuseDesk(host: ReuseHost) {
       return;
     }
     const session = host.session();
-    const request = { id: own.id, number: host.numberOf(own.id) };
+    const request = requestOf(own.id);
     const title = newTitle || copyTitle(offer);
     attaching.set(own.id, id);
     delete own.notices[id];
@@ -375,7 +398,7 @@ export function createReuseDesk(host: ReuseHost) {
       if (host.session() !== session) return;
       attaching.delete(own.id);
       const info = describeError(error);
-      host.unlock(own.id, "");
+      host.unlock(own.id, "", !["invalid", "permission"].includes(info.kind));
       if (view?.id !== own.id) {
         host.tellAway(request, "error", `Look at ${request.number} again. “${title}” is not confirmed as attached. ${info.message}`);
         return;
@@ -390,7 +413,7 @@ export function createReuseDesk(host: ReuseHost) {
     const id = copy.copy_id;
     if (own.busy) return;
     const session = host.session();
-    const request = { id: own.id, number: host.numberOf(own.id) };
+    const request = requestOf(own.id);
     own.busy = `save:${id}`;
     delete own.notices[id];
     host.draw();
@@ -441,7 +464,7 @@ export function createReuseDesk(host: ReuseHost) {
     // The copy can be attached without a word of the service. So an open request reads its answer too.
     await (host.isAnswered(own.id) ? read(own.id) : host.reread(own.id));
     if (view !== own) return;
-    const failed = host.isAnswered(own.id) ? own.copiesError : own.offersError;
+    const failed = own.offersError || own.copiesError;
     moveOn(failed ? failed.message : "The copies are read again.", "#pile-reuse-heading");
   }
 
@@ -481,7 +504,7 @@ export function createReuseDesk(host: ReuseHost) {
         host.draw();
         break;
       case "title-field": {
-        const opens = view.forms[id] !== "title";
+        const opens = !titleOpen(copy, view.forms, textOf);
         if (opens) view.forms[id] = "title";
         else {
           delete view.forms[id];
@@ -534,6 +557,8 @@ export function createReuseDesk(host: ReuseHost) {
     const copyId = field.dataset.copy || "";
     const key = textKey(what, view.id, copyId);
     const copy = findCopy(copyId);
+    // The field stays open, also while it is empty.
+    if (what === "title") view.forms[copyId] = "title";
     if (field.value.trim()) {
       const title = copyTitle(copy);
       texts.set(key, { key, type: "reuse", id: view.id, copyId, what, title, number: host.numberOf(view.id), text: field.value });

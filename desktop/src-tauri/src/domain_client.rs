@@ -3320,7 +3320,13 @@ mod tests {
             "Townlight finds no valid approval for this answer. Its copies cannot be offered to others.",
             "This copy is not in the release package of this answer. Townlight does not offer it to others.",
             "The source of this document changed or is not public any more. Townlight does not offer it to others.",
-            "For another answer with the same file, a person said that it must not be offered.",
+            "For another answer with the same file, a person said no. This copy is offered only after that choice is changed to anyone too.",
+            "A copy in this answer is the same file as a copy that was withdrawn in another answer. Attach another copy, or change that choice first.",
+            "Townlight cannot tell which decision belongs to this copy. Open the earlier request to read them.",
+            "The title of this copy may name the earlier request or the person who asked. Write a new title for it.",
+            "This title may also name the earlier request or the person who asked. Write another title.",
+            "The title is longer than 300 characters. Make it shorter.",
+            "The title has a character that Townlight cannot save.",
         ] {
             let body = serde_json::json!({ "detail": sentence }).to_string();
             assert_eq!(
