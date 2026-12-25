@@ -95,6 +95,8 @@ function blankState() {
     receivedDraft: "",
     receivedSaving: false,
     markBusy: "",
+    /** Marks that this person decided since the request was opened. */
+    decidedHere: new Set<string>(),
     pileId: "",
     pile: null as any,
     pileLoading: false,
@@ -892,6 +894,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         receivedDraft: state.receivedDraft,
         receivedSaving: state.receivedSaving,
         markBusy: state.markBusy,
+        decidedHere: state.decidedHere,
         inRun: desk.running(),
         textOpen: state.textOpen,
       });
@@ -1108,6 +1111,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.receivedDraft = "";
     state.receivedSaving = false;
     state.markBusy = "";
+    state.decidedHere = new Set<string>();
     state.panelRetry = null;
     state.panelTrigger = trigger;
     state.bannerNotice = null;
@@ -1458,6 +1462,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     try {
       const response = await client.decideMark(markId, decision);
       if (!alive("detail", token) || state.panelMode !== "request" || state.detailId !== id || !state.detail) return;
+      state.decidedHere.add(markId);
       const read = decision === "dismiss" && state.detail.marks?.some((mark: any) => mark?.id === markId && isReadingMark(mark));
       const apply = (marks: any[]) =>
         decision === "dismiss"

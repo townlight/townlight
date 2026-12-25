@@ -1815,6 +1815,13 @@
   font-weight: 700;
 }
 
+.pile-answer-before ul {
+  display: grid;
+  gap: 3px;
+  margin: 6px 0 10px;
+  padding-left: 18px;
+}
+
 .pile-answer-kind,
 .pile-answer-text {
   background: #ffffff;
