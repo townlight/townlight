@@ -3324,9 +3324,10 @@ fn python_services_restart_step(manifest: &RuntimeManifest) -> Result<String, St
 /// Departments that run without their own service. The Python services keep
 /// running, and answer their health check, when one of these cannot open its
 /// database, so each one is read from the `spine` part of that answer.
-const DATABASE_DEPARTMENTS: [(&str, &str); 3] = [
+const DATABASE_DEPARTMENTS: [(&str, &str); 4] = [
     ("elections", "Elections"),
     ("library", "Library"),
+    ("safety", "Safety"),
     ("utilities", "Utilities"),
 ];
 

@@ -133,6 +133,9 @@ pub(crate) fn run_client_cli() -> Option<i32> {
         ElectionsRequest {
             request: crate::department_workpapers_client::PublicationRequest,
         },
+        SafetyRequest {
+            request: crate::department_workpapers_client::SafetyRequest,
+        },
         ParksRequest {
             request: crate::parks_client::ParksRequest,
         },
@@ -207,6 +210,9 @@ pub(crate) fn run_client_cli() -> Option<i32> {
                         .await
                         .map_err(|value| serde_json::json!(value)),
                     Request::ElectionsRequest { request } => crate::elections_request(request)
+                        .await
+                        .map_err(|value| serde_json::json!(value)),
+                    Request::SafetyRequest { request } => crate::safety_request(request)
                         .await
                         .map_err(|value| serde_json::json!(value)),
                     Request::ParksRequest { request } => crate::parks_request(request)

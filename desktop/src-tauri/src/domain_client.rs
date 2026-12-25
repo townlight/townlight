@@ -77,12 +77,18 @@ fn allocation_route(path: &str) -> bool {
                 _,
                 "revisions" | "attachments" | "records"
             ]
-            | ["", "desktop", "v1", "library" | "elections", "items"]
             | [
                 "",
                 "desktop",
                 "v1",
-                "library" | "elections",
+                "library" | "elections" | "safety",
+                "items"
+            ]
+            | [
+                "",
+                "desktop",
+                "v1",
+                "library" | "elections" | "safety",
                 "items",
                 _,
                 "revisions"
@@ -2182,6 +2188,7 @@ fn department_store_error(body: &[u8]) -> Option<DomainError> {
         "utilities" => "Utilities is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to read the City workflow services log on the city computer, fix the problem, and restart the services.",
         "library" => "Library is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to read the City workflow services log on the city computer, fix the problem, and restart the services.",
         "elections" => "Elections is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to read the City workflow services log on the city computer, fix the problem, and restart the services.",
+        "safety" => "Safety is stopped because its database cannot be opened. Your records were not changed. Ask your administrator to read the City workflow services log on the city computer, fix the problem, and restart the services.",
         _ => return None,
     };
     Some(DomainError::new(
@@ -2667,6 +2674,7 @@ mod tests {
             ("utilities", "Utilities"),
             ("library", "Library"),
             ("elections", "Elections"),
+            ("safety", "Safety"),
         ] {
             let error = department_store_error(&department_body(
                 "department-store-unavailable",

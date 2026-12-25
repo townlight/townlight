@@ -220,6 +220,13 @@ jobs:
           ref: 0132311d95b38e0fb89fa38860d9da881956f88a
           path: elections
 
+      - name: Check out Townlight Safety source
+        uses: actions/checkout@v7
+        with:
+          repository: townlight/safety
+          ref: 33699dd111226cea12127f6653a3516312da0e14
+          path: safety
+
       - name: Check out Townlight 311 source
         uses: actions/checkout@v7
         with:
@@ -252,7 +259,7 @@ jobs:
 
       - name: Run the Phase 2 runtime tests
         env:
-          PYTHONPATH: ${{ github.workspace }}/desktop/runtime/python-services:${{ github.workspace }}/portal:${{ github.workspace }}/townlight_records/backend:${{ github.workspace }}/utility:${{ github.workspace }}/library:${{ github.workspace }}/elections:${{ github.workspace }}/311:${{ github.workspace }}/comms
+          PYTHONPATH: ${{ github.workspace }}/desktop/runtime/python-services:${{ github.workspace }}/portal:${{ github.workspace }}/townlight_records/backend:${{ github.workspace }}/utility:${{ github.workspace }}/library:${{ github.workspace }}/elections:${{ github.workspace }}/safety:${{ github.workspace }}/311:${{ github.workspace }}/comms
         run: |
           python -m pytest -q \
             desktop/runtime/python-services/tests/test_staff_roles_registry.py \
@@ -262,6 +269,7 @@ jobs:
             desktop/runtime/python-services/tests/test_utilities_pg_switch.py \
             desktop/runtime/python-services/tests/test_department_workpapers.py \
             desktop/runtime/python-services/tests/test_utilities_staff.py \
+            desktop/runtime/python-services/tests/test_safety_staff.py \
             desktop/runtime/python-services/tests/test_staff_session_backend.py \
             desktop/runtime/python-services/tests/test_department_audit.py \
             desktop/runtime/python-services/tests/test_spine_status.py \

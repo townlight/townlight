@@ -495,7 +495,7 @@ def fake_engine():
 
 
 def _open_all_stores(tmp_path, engine):
-    """Open all three PostgreSQL stores; the SQLite paths never exist."""
+    """Open all four PostgreSQL stores; the SQLite paths never exist."""
     department_pg_switch.open_library_store(tmp_path / "library.sqlite3", engine=engine)
     department_pg_switch.open_utilities_store(
         tmp_path / "utilities.sqlite3", object(), engine=engine
@@ -503,6 +503,7 @@ def _open_all_stores(tmp_path, engine):
     department_pg_switch.open_elections_store(
         tmp_path / "elections.sqlite3", DESIGNATED, engine=engine
     )
+    department_pg_switch.open_safety_store(tmp_path / "safety.sqlite3", engine=engine)
 
 
 def _open_scope(scope, path, engine):
@@ -510,10 +511,12 @@ def _open_scope(scope, path, engine):
         return department_pg_switch.open_library_store(path, engine=engine)
     if scope == "elections":
         return department_pg_switch.open_elections_store(path, DESIGNATED, engine=engine)
+    if scope == "safety":
+        return department_pg_switch.open_safety_store(path, engine=engine)
     return department_pg_switch.open_utilities_store(path, object(), engine=engine)
 
 
-@pytest.mark.parametrize("scope", ["library", "utilities", "elections"])
+@pytest.mark.parametrize("scope", ["library", "utilities", "elections", "safety"])
 def test_postgres_open_writes_authority_marker(
     tmp_path, fake_engine, recorded, scope
 ):
@@ -532,7 +535,7 @@ def test_postgres_open_writes_authority_marker(
     assert not department_pg_switch.marker_path(path).exists()
 
 
-@pytest.mark.parametrize("scope", ["library", "utilities", "elections"])
+@pytest.mark.parametrize("scope", ["library", "utilities", "elections", "safety"])
 def test_authority_marker_not_written_when_repository_build_fails(
     tmp_path, fake_engine, monkeypatch, scope
 ):
@@ -554,7 +557,7 @@ def test_authority_marker_not_written_when_repository_build_fails(
     assert not path.exists()
 
 
-@pytest.mark.parametrize("scope", ["library", "utilities", "elections"])
+@pytest.mark.parametrize("scope", ["library", "utilities", "elections", "safety"])
 def test_authority_marker_write_error_warns_and_returns_postgres(
     tmp_path, fake_engine, recorded, monkeypatch, caplog, scope
 ):
@@ -585,7 +588,13 @@ def test_self_approval_unset_passes_no_keyword(tmp_path, fake_engine, recorded, 
 
     _open_all_stores(tmp_path, fake_engine)
 
-    assert recorded == {"library": {}, "utilities": {}, "elections": {}}
+    # Safety never follows the city setting: self-approval is always prohibited.
+    assert recorded == {
+        "library": {},
+        "utilities": {},
+        "elections": {},
+        "safety": {"self_approval_policy": "prohibit"},
+    }
 
 
 def test_self_approval_allow_passes_through(tmp_path, fake_engine, recorded, monkeypatch):
@@ -598,6 +607,7 @@ def test_self_approval_allow_passes_through(tmp_path, fake_engine, recorded, mon
         "library": expected,
         "utilities": expected,
         "elections": expected,
+        "safety": {"self_approval_policy": "prohibit"},
     }
 
 
@@ -611,6 +621,7 @@ def test_self_approval_prohibit_passes_through(tmp_path, fake_engine, recorded, 
         "library": expected,
         "utilities": expected,
         "elections": expected,
+        "safety": expected,
     }
 
 
@@ -629,8 +640,26 @@ def test_self_approval_bad_value_fails_closed_with_warning(
         "library": expected,
         "utilities": expected,
         "elections": expected,
+        "safety": expected,
     }
     assert any(
         "TOWNLIGHT_SELF_APPROVAL" in record.getMessage()
         for record in caplog.records
     )
+
+
+@pytest.mark.parametrize("setting", [None, "allow", "sometimes"])
+def test_safety_self_approval_is_always_prohibited(
+    tmp_path, fake_engine, recorded, monkeypatch, setting
+):
+    if setting is None:
+        monkeypatch.delenv("TOWNLIGHT_SELF_APPROVAL", raising=False)
+    else:
+        monkeypatch.setenv("TOWNLIGHT_SELF_APPROVAL", setting)
+
+    store = department_pg_switch.open_safety_store(
+        tmp_path / "safety.sqlite3", engine=fake_engine
+    )
+
+    assert isinstance(store, _RecordingRepository)
+    assert recorded == {"safety": {"self_approval_policy": "prohibit"}}

@@ -13,6 +13,7 @@ from townlight_runtime.workstation_routes import (
     LIBRARY,
     PARKS,
     PARKS_DATA,
+    SAFETY,
     UTILITIES,
     WORKSTATION_ROUTES,
     Access,
@@ -56,6 +57,20 @@ ALLOWED = [
     ("POST", f"/desktop/v1/elections/items/{U}/receipts", "", ELECTIONS, Access.WRITE),
     ("GET", "/desktop/v1/elections/settings", "", ELECTIONS, Access.READ),
     ("POST", "/desktop/v1/elections/settings", "", ELECTIONS, Access.WRITE),
+    # Safety
+    ("GET", "/desktop/v1/safety/items", "", SAFETY, Access.READ),
+    ("POST", "/desktop/v1/safety/items", "", SAFETY, Access.WRITE),
+    ("GET", f"/desktop/v1/safety/items/{U}", "", SAFETY, Access.READ),
+    ("GET", f"/desktop/v1/safety/items/{U}", "revision=2", SAFETY, Access.READ),
+    ("GET", f"/desktop/v1/safety/items/{U}/source", "", SAFETY, Access.READ),
+    ("GET", f"/desktop/v1/safety/items/{U}/source", "revision=2147483647",
+     SAFETY, Access.READ),
+    ("GET", f"/desktop/v1/safety/items/{U}/audit", "", SAFETY, Access.READ),
+    ("GET", "/desktop/v1/safety/audit/verify", "", SAFETY, Access.READ),
+    ("POST", f"/desktop/v1/safety/items/{U}/revisions", "", SAFETY, Access.WRITE),
+    ("POST", f"/desktop/v1/safety/items/{U}/approval", "", SAFETY, Access.WRITE),
+    ("POST", f"/desktop/v1/safety/items/{U}/publish", "", SAFETY, Access.WRITE),
+    ("POST", f"/desktop/v1/safety/items/{U}/retraction", "", SAFETY, Access.WRITE),
     # Parks catalog
     ("GET", "/desktop/v1/parks/catalog/resource", "", PARKS, Access.READ),
     ("GET", "/desktop/v1/parks/catalog/program", "public_only=true&limit=10&offset=0",
@@ -147,6 +162,14 @@ DENIED = [
     ("GET", f"/desktop/v1/library/items/{U}/source", "revision=2147483648"),
     ("GET", f"/desktop/v1/library/items/{U}/source", "revision=2&revision=3"),
     ("GET", f"/desktop/v1/elections/items/{U}", "revision=2&extra=1"),
+    ("GET", f"/desktop/v1/safety/items/{U}", "revision=0"),
+    ("GET", f"/desktop/v1/safety/items/{U}", "revision=2147483648"),
+    ("GET", f"/desktop/v1/safety/items/{U}/source", "revision=2&revision=3"),
+    ("GET", f"/desktop/v1/safety/items/{U}/audit", "revision=1"),
+    ("GET", "/desktop/v1/safety/audit/verify", "x=1"),
+    ("POST", f"/desktop/v1/safety/items/{U}/publish", "x=1"),
+    ("DELETE", f"/desktop/v1/safety/items/{U}", ""),
+    ("GET", "/desktop/v1/safety/settings", ""),
     ("POST", "/desktop/v1/parks/catalog/resource", "public_only=true"),
     ("GET", "/desktop/v1/parks/households", ""),
     ("GET", "/desktop/v1/parks/households", "search=x&search=y"),
@@ -194,7 +217,7 @@ def test_denied_lines_stay_denied(method, path, query):
 
 def test_every_proxy_pattern_is_a_full_match_pattern():
     for route in WORKSTATION_ROUTES.routes():
-        if route.module not in {UTILITIES, LIBRARY, ELECTIONS, PARKS, PARKS_DATA}:
+        if route.module not in {UTILITIES, LIBRARY, ELECTIONS, SAFETY, PARKS, PARKS_DATA}:
             continue
         assert route.pattern.startswith("/desktop/v1/")
         assert not route.pattern.endswith("/")

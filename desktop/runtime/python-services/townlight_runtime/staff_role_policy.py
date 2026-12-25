@@ -3,8 +3,11 @@
 Staff roles come only from ``staff_roles.json`` (Core's registry, copied next
 to this file by P2-S1B). A module job role that is not a staff role (for
 example ``utilities-clerk``) is kept here in one place, instead of in each
-department module, so Utilities, Library, Elections, Grants and 311 ask the
-same policy who may act.
+department module, so Utilities, Library, Elections, Grants, 311 and Safety ask
+the same policy who may act.  Core's registry does not grant Safety to
+``police-records-clerk`` or ``read-only-auditor``; the single host-side Safety
+role set lives here so Rust, the shared staff gateway and the Safety router
+agree.
 """
 
 from __future__ import annotations
@@ -25,6 +28,19 @@ _MODULES: Final[frozenset[str]] = frozenset(
         "townlight_elections",
         "townlight_grants",
         "townlight_311",
+        "townlight_safety",
+    }
+)
+
+# Safety D20 roles that the host grants for townlight_safety.  Core's registry
+# leaves police-records-clerk and read-only-auditor without module grants; this
+# set is the one host-side answer, matching auth::role_allows_safety in Rust.
+SAFETY_ROLES: Final[frozenset[str]] = frozenset(
+    {
+        "city-staff",
+        "local-admin",
+        "police-records-clerk",
+        "read-only-auditor",
     }
 )
 
@@ -56,11 +72,18 @@ def _require_module(module_id: str) -> None:
 
 def _registry_roles(module_id: str) -> frozenset[str]:
     """Staff roles the registry grants to module_id ("*" means every module)."""
+    if module_id == "townlight_safety":
+        return SAFETY_ROLES
     return frozenset(
         role_id
         for role_id, entry in _REGISTRY.items()
         if "*" in entry.get("modules", ()) or module_id in entry.get("modules", ())
     )
+
+
+def safety_role_allows(native_role: str | None) -> bool:
+    """Return whether a signed-in native role may use the Safety module."""
+    return isinstance(native_role, str) and native_role in SAFETY_ROLES
 
 
 def allowed_roles(module_id: str, action: str) -> frozenset[str]:

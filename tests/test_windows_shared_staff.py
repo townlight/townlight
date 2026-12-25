@@ -299,7 +299,7 @@ def department_503(client, session, **payload):
 def test_department_503_forwards_only_code_and_department(gateway):
     client, _, _, _, _ = gateway
     admin = login(client, "admin")
-    for department in ("utilities", "library", "elections"):
+    for department in ("utilities", "library", "elections", "safety"):
         response = department_503(client, admin, department=department)
         assert response.status_code == 503
         assert response.json() == {

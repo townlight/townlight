@@ -12,6 +12,7 @@ const UTILITIES_BASE: &str = "/desktop/v1/utilities";
 const LIBRARY_BASE: &str = "/desktop/v1/library";
 const ELECTIONS_BASE: &str = "/desktop/v1/elections";
 const ELECTIONS_SETTINGS: &str = "/desktop/v1/elections/settings";
+const SAFETY_BASE: &str = "/desktop/v1/safety";
 
 #[derive(Deserialize)]
 #[serde(tag = "operation", rename_all = "kebab-case", deny_unknown_fields)]
@@ -59,6 +60,45 @@ pub enum PublicationRequest {
     },
 }
 
+#[derive(Deserialize)]
+#[serde(tag = "operation", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum SafetyRequest {
+    List {},
+    Create {
+        payload: Value,
+    },
+    Get {
+        id: Uuid,
+        #[serde(default)]
+        revision: Option<u32>,
+    },
+    Source {
+        id: Uuid,
+        #[serde(default)]
+        revision: Option<u32>,
+    },
+    Edit {
+        id: Uuid,
+        payload: Value,
+    },
+    Approve {
+        id: Uuid,
+        payload: Value,
+    },
+    Publish {
+        id: Uuid,
+        payload: Value,
+    },
+    Retract {
+        id: Uuid,
+        payload: Value,
+    },
+    Audit {
+        id: Uuid,
+    },
+    Verify {},
+}
+
 #[derive(Copy, Clone)]
 pub enum PublicationModule {
     Library,
@@ -71,6 +111,10 @@ fn invalid_utilities() -> DomainError {
 
 fn invalid_publication() -> DomainError {
     DomainError::new("invalid-publication", "Invalid publication input.", false)
+}
+
+fn invalid_safety() -> DomainError {
+    DomainError::new("invalid-safety", "Invalid safety input.", false)
 }
 
 fn checked_body(body: Option<&Value>) -> Result<(), ()> {
@@ -88,6 +132,14 @@ fn revision_query(revision: Option<u32>) -> Result<String, DomainError> {
     match revision {
         None => Ok(String::new()),
         Some(0) => Err(invalid_publication()),
+        Some(revision) => Ok(format!("?revision={revision}")),
+    }
+}
+
+fn safety_revision_query(revision: Option<u32>) -> Result<String, DomainError> {
+    match revision {
+        None => Ok(String::new()),
+        Some(0) => Err(invalid_safety()),
         Some(revision) => Ok(format!("?revision={revision}")),
     }
 }
@@ -192,12 +244,68 @@ fn plan_publication(
     Ok((method, path, body))
 }
 
+fn plan_safety(request: SafetyRequest) -> Result<(Method, String, Option<Value>), DomainError> {
+    let (method, path, body) = match request {
+        SafetyRequest::List {} => (Method::GET, format!("{SAFETY_BASE}/items"), None),
+        SafetyRequest::Create { payload } => {
+            (Method::POST, format!("{SAFETY_BASE}/items"), Some(payload))
+        }
+        SafetyRequest::Get { id, revision } => {
+            let query = safety_revision_query(revision)?;
+            (
+                Method::GET,
+                format!("{SAFETY_BASE}/items/{id}{query}"),
+                None,
+            )
+        }
+        SafetyRequest::Source { id, revision } => {
+            let query = safety_revision_query(revision)?;
+            (
+                Method::GET,
+                format!("{SAFETY_BASE}/items/{id}/source{query}"),
+                None,
+            )
+        }
+        SafetyRequest::Edit { id, payload } => (
+            Method::POST,
+            format!("{SAFETY_BASE}/items/{id}/revisions"),
+            Some(payload),
+        ),
+        SafetyRequest::Approve { id, payload } => (
+            Method::POST,
+            format!("{SAFETY_BASE}/items/{id}/approval"),
+            Some(payload),
+        ),
+        SafetyRequest::Publish { id, payload } => (
+            Method::POST,
+            format!("{SAFETY_BASE}/items/{id}/publish"),
+            Some(payload),
+        ),
+        SafetyRequest::Retract { id, payload } => (
+            Method::POST,
+            format!("{SAFETY_BASE}/items/{id}/retraction"),
+            Some(payload),
+        ),
+        SafetyRequest::Audit { id } => {
+            (Method::GET, format!("{SAFETY_BASE}/items/{id}/audit"), None)
+        }
+        SafetyRequest::Verify {} => (Method::GET, format!("{SAFETY_BASE}/audit/verify"), None),
+    };
+    Ok((method, path, body))
+}
+
 pub async fn execute_utilities(
     request: UtilitiesRequest,
     proof: String,
 ) -> Result<Value, DomainError> {
     let (method, path, body) = plan_utilities(request)?;
     checked_body(body.as_ref()).map_err(|_| invalid_utilities())?;
+    send(method, path, body, &proof).await
+}
+
+pub async fn execute_safety(request: SafetyRequest, proof: String) -> Result<Value, DomainError> {
+    let (method, path, body) = plan_safety(request)?;
+    checked_body(body.as_ref()).map_err(|_| invalid_safety())?;
     send(method, path, body, &proof).await
 }
 
@@ -231,6 +339,144 @@ mod tests {
             Ok(plan) => plan,
             Err(_) => panic!("expected publication plan"),
         }
+    }
+
+    fn safety_ok(request: SafetyRequest) -> (Method, String, Option<Value>) {
+        match plan_safety(request) {
+            Ok(plan) => plan,
+            Err(_) => panic!("expected safety plan"),
+        }
+    }
+
+    #[test]
+    fn safety_actions_use_only_fixed_paths() {
+        let id = Uuid::parse_str("00112233-4455-6677-8899-aabbccddeeff").unwrap();
+
+        let (method, path, body) = safety_ok(SafetyRequest::List {});
+        assert!(method == Method::GET);
+        assert_eq!(path, "/desktop/v1/safety/items");
+        assert!(body.is_none());
+
+        let (method, path, body) = safety_ok(SafetyRequest::Create {
+            payload: json!({ "kind": "public_information" }),
+        });
+        assert!(method == Method::POST);
+        assert_eq!(path, "/desktop/v1/safety/items");
+        assert!(body.is_some());
+
+        let (method, path, _) = safety_ok(SafetyRequest::Get {
+            id,
+            revision: Some(2),
+        });
+        assert!(method == Method::GET);
+        assert_eq!(
+            path,
+            "/desktop/v1/safety/items/00112233-4455-6677-8899-aabbccddeeff?revision=2"
+        );
+
+        let (method, path, _) = safety_ok(SafetyRequest::Source { id, revision: None });
+        assert!(method == Method::GET);
+        assert_eq!(
+            path,
+            "/desktop/v1/safety/items/00112233-4455-6677-8899-aabbccddeeff/source"
+        );
+
+        for (request, expected) in [
+            (
+                SafetyRequest::Edit {
+                    id,
+                    payload: json!({}),
+                },
+                "/desktop/v1/safety/items/00112233-4455-6677-8899-aabbccddeeff/revisions",
+            ),
+            (
+                SafetyRequest::Approve {
+                    id,
+                    payload: json!({}),
+                },
+                "/desktop/v1/safety/items/00112233-4455-6677-8899-aabbccddeeff/approval",
+            ),
+            (
+                SafetyRequest::Publish {
+                    id,
+                    payload: json!({}),
+                },
+                "/desktop/v1/safety/items/00112233-4455-6677-8899-aabbccddeeff/publish",
+            ),
+            (
+                SafetyRequest::Retract {
+                    id,
+                    payload: json!({}),
+                },
+                "/desktop/v1/safety/items/00112233-4455-6677-8899-aabbccddeeff/retraction",
+            ),
+        ] {
+            let (method, path, body) = safety_ok(request);
+            assert!(method == Method::POST);
+            assert_eq!(path, expected);
+            assert!(body.is_some());
+        }
+
+        let (method, path, body) = safety_ok(SafetyRequest::Audit { id });
+        assert!(method == Method::GET);
+        assert_eq!(
+            path,
+            "/desktop/v1/safety/items/00112233-4455-6677-8899-aabbccddeeff/audit"
+        );
+        assert!(body.is_none());
+
+        let (method, path, body) = safety_ok(SafetyRequest::Verify {});
+        assert!(method == Method::GET);
+        assert_eq!(path, "/desktop/v1/safety/audit/verify");
+        assert!(body.is_none());
+    }
+
+    #[test]
+    fn safety_revision_query_is_canonical_and_rejects_zero() {
+        let id = Uuid::parse_str("00112233-4455-6677-8899-aabbccddeeff").unwrap();
+        assert!(plan_safety(SafetyRequest::Get {
+            id,
+            revision: Some(0)
+        })
+        .is_err());
+        assert!(plan_safety(SafetyRequest::Source {
+            id,
+            revision: Some(0)
+        })
+        .is_err());
+        let (_, path, _) = safety_ok(SafetyRequest::Get {
+            id,
+            revision: Some(2147483647),
+        });
+        assert_eq!(
+            path,
+            "/desktop/v1/safety/items/00112233-4455-6677-8899-aabbccddeeff?revision=2147483647"
+        );
+    }
+
+    #[test]
+    fn safety_requests_deny_unknown_fields_and_invalid_uuids() {
+        assert!(serde_json::from_value::<SafetyRequest>(json!({
+            "operation": "list",
+            "url": "/desktop/v1/other"
+        }))
+        .is_err());
+        assert!(serde_json::from_value::<SafetyRequest>(json!({
+            "operation": "get",
+            "id": "not-a-uuid"
+        }))
+        .is_err());
+        assert!(serde_json::from_value::<SafetyRequest>(json!({
+            "operation": "verify",
+            "extra": true
+        }))
+        .is_err());
+        assert!(matches!(
+            serde_json::from_value::<SafetyRequest>(json!({
+                "operation": "verify"
+            })),
+            Ok(SafetyRequest::Verify {})
+        ));
     }
 
     #[test]

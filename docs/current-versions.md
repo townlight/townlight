@@ -34,3 +34,11 @@ Townlight for Windows 1.13.0.2 is a repair release. If the PostgreSQL database c
 Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1, 1.12.0.1 and 1.13.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.
 
 [Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/Townlight-Windows-x64-1.13.0.2.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md) · [Department workflow guide](windows-utilities-library-elections.md)
+
+## Unpublished candidate
+
+| Product | Distribution | Candidate version |
+|---|---|---|
+| Townlight Safety | civicsafety | 0.1.1 |
+
+Townlight Safety 0.1.1 is on Townlight Core 1.3.0.dev4 in the `inspections-preview` candidate build only. It is not in Windows 1.13.0.2, has no standalone release, and installed acceptance is pending. See the [Safety D20 candidate guide](windows-safety.md).

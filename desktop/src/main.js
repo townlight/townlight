@@ -10,6 +10,7 @@ import { createParksView } from "./parks/view.ts";
 import { createUtilitiesView } from "./utilities/view.ts";
 import { createLibraryView } from "./library/view.ts";
 import { createElectionsView } from "./elections/view.ts";
+import { createSafetyView } from "./safety/view.ts";
 import { createRecordsRenderer } from "./records/view.js";
 import { createRecordsController } from "./records/controller.ts";
 import { isPublicRecordsAction } from "./records/client.ts";
@@ -28,7 +29,7 @@ import { bindMeetingsSources } from "./records/meetings-sources.ts";
 import { bindCodeSources } from "./records/code-sources.ts";
 import { bindZoningSources } from "./records/zoning-sources.ts";
 
-const municipalAreas = ["boards", "contracts", "procurement", "data", "budget", "grants", "service-requests", "communications", "parks", "utilities", "library", "elections"];
+const municipalAreas = ["boards", "contracts", "procurement", "data", "budget", "grants", "service-requests", "communications", "parks", "utilities", "library", "elections", "safety"];
 const openHallIcon = new URL("../src-tauri/icons/icon.ico", import.meta.url).href;
 const municipalView = createMunicipalView(invoke, escapeHtml, openMunicipalLink);
 const dataView = createDataView(invoke, escapeHtml);
@@ -76,6 +77,11 @@ const electionsView = createElectionsView(invoke, {
   get isAdmin() { return accessState().role === "local-admin"; },
   openCommunications: openDepartmentCommunications
 });
+const safetyView = createSafetyView(invoke, {
+  get isAdmin() { return accessState().role === "local-admin"; },
+  get canApprove() { return ["local-admin", "police-records-clerk"].includes(accessState().role); },
+  get canWrite() { return ["local-admin", "city-staff", "police-records-clerk"].includes(accessState().role); }
+});
 async function openDepartmentCommunications(seed) {
   if (!areaIsEnabled("communications") || !municipalAccess("communications")) throw new Error("Communications are unavailable.");
   state.activeArea = "communications";
@@ -87,7 +93,7 @@ let municipalRecord = null;
 function municipalAccess(area) {
   const access = accessState();
   return access.signed_in && !isPublicSurface()
-    && (["local-admin", "city-staff"].includes(access.role) || ((area === "boards" || area === "budget" || area === "service-requests" || area === "communications" || area === "parks" || area === "utilities" || area === "library" || area === "elections") && access.role === "clerk"));
+    && (["local-admin", "city-staff"].includes(access.role) || ((area === "boards" || area === "budget" || area === "service-requests" || area === "communications" || area === "parks" || area === "utilities" || area === "library" || area === "elections") && access.role === "clerk") || (area === "safety" && ["police-records-clerk", "read-only-auditor"].includes(access.role)));
 }
 
 function openMunicipalLink(area, id) {
@@ -187,7 +193,7 @@ const PRODUCT_MODULE_IDS_BY_PROFILE = {
   "city-core": CITY_CORE_PRODUCT_MODULE_IDS,
   "zoning-beta": [...CITY_CORE_PRODUCT_MODULE_IDS, "townlight_zoning"],
   "planning-preview": [...CITY_CORE_PRODUCT_MODULE_IDS, "townlight_zoning", "townlight_planning"],
-  "inspections-preview": [...CITY_CORE_PRODUCT_MODULE_IDS, "townlight_zoning", "townlight_planning", "townlight_permitting", "townlight_inspections", "townlight_boards", "townlight_contracts", "townlight_procurement", "townlight_data", "townlight_budget", "townlight_grants", "townlight_311", "townlight_comms", "townlight_parks", "townlight_utilities", "townlight_library", "townlight_elections"],
+  "inspections-preview": [...CITY_CORE_PRODUCT_MODULE_IDS, "townlight_zoning", "townlight_planning", "townlight_permitting", "townlight_inspections", "townlight_boards", "townlight_contracts", "townlight_procurement", "townlight_data", "townlight_budget", "townlight_grants", "townlight_311", "townlight_comms", "townlight_parks", "townlight_utilities", "townlight_library", "townlight_elections", "townlight_safety"],
   "permitting-preview": [...CITY_CORE_PRODUCT_MODULE_IDS, "townlight_zoning", "townlight_planning", "townlight_permitting"]
 };
 const MODULE_AREA_BY_ID = {
@@ -210,6 +216,7 @@ const MODULE_AREA_BY_ID = {
   utilities: "townlight_utilities",
   library: "townlight_library",
   elections: "townlight_elections",
+  safety: "townlight_safety",
   notice: "townlight_notice",
   access: "townlight_access"
 };
@@ -5452,6 +5459,9 @@ function renderActiveArea() {
   } else if (state.activeArea === "elections") {
     return municipalAccess("elections") ? electionsView.render()
       : '<section><h2>Staff access required</h2><p>Sign in with an authorized Townlight staff account.</p></section>';
+  } else if (state.activeArea === "safety") {
+    return municipalAccess("safety") ? safetyView.render()
+      : '<section><h2>Staff access required</h2><p>Sign in with an authorized Townlight staff account.</p></section>';
   }
   if (municipalAreas.includes(state.activeArea)) {
     return municipalAccess(state.activeArea) ? municipalView.render(state.activeArea)
@@ -5605,7 +5615,7 @@ function render() {
     restoreStaffResults();
     publicMeetingsView.reset(); publicCodeView.reset();
     noticeView.reset(); planningView.reset(); publicPlanningView.reset(); permittingView.reset(); inspectionsView.reset();
-    utilitiesView.reset(); libraryView.reset(); electionsView.reset(); communicationsView.reset();
+    utilitiesView.reset(); libraryView.reset(); electionsView.reset(); safetyView.reset(); communicationsView.reset();
     pileView.reset();
     planningAccount = account;
   }
@@ -5701,6 +5711,8 @@ function bindEvents() {
     void libraryView.bind(document);
   } else if (state.activeArea === "elections" && municipalAccess("elections")) {
     void electionsView.bind(document);
+  } else if (state.activeArea === "safety" && municipalAccess("safety")) {
+    void safetyView.bind(document);
   } else if (municipalAreas.includes(state.activeArea) && municipalAccess(state.activeArea)) {
     void municipalView.bind(state.activeArea, accessState().role === "local-admin", municipalRecord);
   }

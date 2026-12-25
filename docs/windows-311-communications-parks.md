@@ -424,7 +424,7 @@ Only configuration names documented for the installed software or in the manuals
 
 | Name | Purpose and constraints |
 |---|---|
-| `TOWNLIGHT_PRODUCT_PROFILE` | Selects the product profile. The profile labeled Townlight Inspections candidate (it installs all 22 modules) is the profile Windows 1.13.0.2 installs and enables the 311, Communications, and Parks routes. Other profile values are defined in the product configuration. |
+| `TOWNLIGHT_PRODUCT_PROFILE` | Selects the product profile. The profile labeled Townlight Inspections candidate (it installs all 23 modules in the current candidate; Windows 1.13.0.2 shipped the 22-module profile) is the profile Windows 1.13.0.2 installs and enables the 311, Communications, and Parks routes. Other profile values are defined in the product configuration. |
 | `DATABASE_URL` | Required. The runtime refuses to start without it. Profiles that require PostgreSQL enforce a PostgreSQL URL. |
 | `TOWNLIGHT_PROFILE_ROOT` | Absolute profile root. Used for config, secrets, queues, and related private state. |
 | `TOWNLIGHT_DATA_DIR` | Alternative data directory input from source. The profile root defaults to its parent when used. |

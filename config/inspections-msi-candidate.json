@@ -11,7 +11,7 @@
   "tauri_config": "src-tauri/tauri.inspections-candidate.conf.json",
   "development_only": false,
   "publication_allowed": false,
-  "scope": "Unpublished Utilities policy reply, Library program, and Elections checklist integration; installed acceptance pending.",
+  "scope": "Unpublished Utilities policy reply, Library program, Elections checklist and Safety D20 approved public information integration; installed acceptance pending.",
   "release_tag": null,
   "signing_eligible": true,
   "publication_requires_signed_acceptance": true,
@@ -36,5 +36,6 @@
   "utilities_package_version": "0.2.0",
   "library_package_version": "0.2.0",
   "elections_package_version": "0.2.0",
+  "safety_package_version": "0.1.1",
   "parks_package_version": "0.2.0"
 }

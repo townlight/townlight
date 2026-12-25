@@ -590,6 +590,19 @@ pub fn role_allows_modules(role: &str, module_ids: &[&str], allow_any: bool) -> 
     }
 }
 
+/// Safety D20 roles granted by the Windows host.
+///
+/// Core's role registry leaves ``police-records-clerk`` and
+/// ``read-only-auditor`` without module grants, so the host applies this one
+/// Safety role set in agreement with ``staff_role_policy.SAFETY_ROLES`` and
+/// the shared staff gateway.
+pub fn role_allows_safety(role: &str) -> bool {
+    matches!(
+        role,
+        "city-staff" | "local-admin" | "police-records-clerk" | "read-only-auditor"
+    )
+}
+
 fn create_staff_user(payload: Option<&serde_json::Value>) -> Result<String, String> {
     require_admin_session()?;
     let display_name = payload_string(payload, "userName")?;
@@ -875,6 +888,21 @@ mod tests {
         assert!(role_allows_module("clerk", "townlight_access"));
         assert!(role_allows_module("clerk", "townlight_311"));
         assert!(!role_allows_module("records-staff", "townlight_311"));
+    }
+
+    #[test]
+    fn safety_role_set_matches_the_host_policy() {
+        for role in [
+            "city-staff",
+            "local-admin",
+            "police-records-clerk",
+            "read-only-auditor",
+        ] {
+            assert!(role_allows_safety(role), "{role} should use Safety");
+        }
+        for role in ["clerk", "records-staff", "code-staff", "unknown-role", ""] {
+            assert!(!role_allows_safety(role), "{role} must not use Safety");
+        }
     }
 
     #[test]
