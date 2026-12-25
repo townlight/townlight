@@ -22,6 +22,8 @@ from django.views.decorators.http import require_POST
 from .models import ArticlePublication, DatasetPublication, Meeting, PublicationCursor
 from .publication_trust import (
     MANIFEST_HEADER,
+    SEQUENCE_CONFLICT,
+    PublicationSequenceError,
     PublicationTrustError,
     load_trust_settings,
     parse_manifest,
@@ -30,6 +32,8 @@ from .publication_trust import (
     warn_if_unconfigured,
 )
 from .townlight import max_release, release_root
+from .webvtt import MAX_BYTES as MAX_CAPTIONS
+from .webvtt import CaptionsError, read_captions
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
 CORRELATION_HEADER = "X-Townlight-Correlation-Id"
@@ -39,6 +43,10 @@ MAX_DATASET = 16 * 1024**2
 MAX_ARTICLE = 32 * 1024**2
 MAX_MANIFEST = 1024**2
 CHUNK = 1024**2
+
+
+class CaptionsMismatchError(Exception):
+    """The captions belong to a recording that this website does not show now."""
 
 
 def service_allowed(request):
@@ -61,6 +69,37 @@ def revision_state(cursor, sequence, digest):
     if cursor and sequence <= cursor.sequence:
         return "unchanged" if sequence == cursor.sequence and digest == cursor.digest else "conflict"
     return None
+
+
+def refused_sequence(meeting_id, kind, state="conflict", detail=SEQUENCE_CONFLICT):
+    """Refuse a number, and say which number, item and job this stream has now.
+
+    The host needs this to know if an item with a lost reply arrived.  Two items
+    can have the same bytes, so the host also needs the id of the job that sent
+    it.  Only a caller that passed the credential, and the signature when one is
+    required, gets here.
+    """
+    cursor = publication_cursor(meeting_id, kind)
+    job = PublicationCursor.objects.filter(
+        meeting_id=meeting_id, kind=kind, sequence=cursor.sequence, digest=cursor.digest).first() if cursor else None
+    return JsonResponse({
+        "status": state, "detail": detail,
+        "current_sequence": cursor.sequence if cursor else 0,
+        "current_digest": cursor.digest if cursor else "",
+        "current_correlation_id": job.correlation_id if job else "",
+    }, status=409)
+
+
+def refused_trust(exc, meeting_id, kind):
+    if isinstance(exc, PublicationSequenceError):
+        return refused_sequence(meeting_id, kind, exc.state, str(exc))
+    return JsonResponse({"detail": str(exc)}, status=exc.status)
+
+
+def captions_are_gone(meeting_id):
+    """Say if this meeting shows no captions; they may have gone with their recording."""
+    return not Meeting.objects.filter(
+        vendor="townlight", tenant="publisher", external_id=str(meeting_id)).exclude(captions_path="").exists()
 
 
 def publication_receipt(cursor, correlation_id, state):
@@ -144,6 +183,8 @@ def stage_bundle(bundle_path, directory, meeting_id, kind, *, keep_manifest=Fals
         file_name, size_limit = "release.bin", MAX_DATASET
     elif kind == "article":
         file_name, size_limit = "release.bin", MAX_ARTICLE
+    elif kind == "captions":
+        file_name, size_limit = "captions.vtt", MAX_CAPTIONS
     else:
         file_name, size_limit = "release.bin", max_release()
     with zipfile.ZipFile(bundle_path) as bundle:
@@ -169,15 +210,21 @@ def stage_bundle(bundle_path, directory, meeting_id, kind, *, keep_manifest=Fals
             return data, None
         if kind in ("dataset", "article"):
             fields = {"title", "artifact_sha256", "artifact_size"}
+        elif kind == "captions":
+            fields = {"release_sha256", "artifact_sha256", "artifact_size"}
         else:
             fields = {"title", "scheduled_start", "artifact_sha256", "artifact_size"}
             fields |= {"agenda", "index"} if kind == "packet" else {"media_type"}
         if data.get("action") != "publish" or set(data) != base_keys | fields or names != {"manifest.json", file_name}:
             raise ValueError("Invalid publication fields")
-        title_limit = 512 if kind == "article" else 400
-        if not isinstance(data["title"], str) or not data["title"].strip() or len(data["title"]) > title_limit:
-            raise ValueError("Invalid title")
-        if kind not in ("dataset", "article"):
+        if kind == "captions":
+            if not isinstance(data["release_sha256"], str) or not SHA256.fullmatch(data["release_sha256"]):
+                raise ValueError("Invalid recording identity")
+        else:
+            title_limit = 512 if kind == "article" else 400
+            if not isinstance(data["title"], str) or not data["title"].strip() or len(data["title"]) > title_limit:
+                raise ValueError("Invalid title")
+        if kind in ("packet", "recording"):
             if not isinstance(data["scheduled_start"], str) or len(data["scheduled_start"]) > 50:
                 raise ValueError("Invalid meeting time")
             data["scheduled_start"] = datetime.fromisoformat(data["scheduled_start"])
@@ -219,6 +266,8 @@ def stage_bundle(bundle_path, directory, meeting_id, kind, *, keep_manifest=Fals
             os.fsync(dst.fileno())
         if received != size or digest.hexdigest() != sha:
             raise ValueError("Artifact digest mismatch")
+        if kind == "captions":
+            read_captions(stage_path.read_bytes())
         return data, stage_path
 
 
@@ -243,8 +292,38 @@ def project_revision(meeting_id, kind, sequence, digest, data, staged_artifact):
         meeting_id=meeting_id, kind=kind, defaults={"sequence": 0, "digest": ""},
     )
     known = revision_state(cursor, sequence, digest)
+    if (known == "unchanged" and kind == "captions" and data["action"] == "publish"
+            and item.captions_path != data["artifact_sha256"] + ".vtt"):
+        # These captions went with their recording.  "Unchanged" would say that
+        # residents can see them; they need a new number to come back.
+        return "conflict"
     if known:
         return known
+    if kind == "captions":
+        project_captions(item, data, staged_artifact)
+    else:
+        project_document(item, kind, data, staged_artifact)
+    item.save()
+    cursor.sequence = sequence
+    cursor.digest = digest
+    cursor.save(update_fields=("sequence", "digest"))
+    return "applied"
+
+
+def project_captions(item, data, staged_artifact):
+    """Change only the captions; the recording, packet and title stay as they are."""
+    if data["action"] == "withdraw":
+        item.captions_path = item.captions_release_sha256 = ""
+        return
+    if not item.published or not item.has_video or data["release_sha256"] != item.revision:
+        raise CaptionsMismatchError
+    name = data["artifact_sha256"] + ".vtt"
+    store_artifact(staged_artifact, release_root() / name, data["artifact_sha256"])
+    item.captions_path = name
+    item.captions_release_sha256 = data["release_sha256"]
+
+
+def project_document(item, kind, data, staged_artifact):
     public = json.loads(item.source_body)
     if data["action"] == "publish":
         sha = data["artifact_sha256"]
@@ -273,14 +352,13 @@ def project_revision(meeting_id, kind, sequence, digest, data, staged_artifact):
     else:
         item.release_path = item.release_media_type = item.revision = ""
         public.pop("release", None)
+    if item.captions_release_sha256 != item.revision:
+        # A new or withdrawn recording takes its captions away. They do not come
+        # back with the recording; a person sends them again.
+        item.captions_path = item.captions_release_sha256 = ""
     item.published = bool(item.packet_path or item.release_path)
     item.source_body = json.dumps(public, sort_keys=True, ensure_ascii=False)
     item.source_digest = hashlib.sha256(item.source_body.encode()).hexdigest()
-    item.save()
-    cursor.sequence = sequence
-    cursor.digest = digest
-    cursor.save(update_fields=("sequence", "digest"))
-    return "applied"
 
 
 @csrf_exempt
@@ -297,7 +375,8 @@ def receive(request, meeting_id, kind, sequence):
     if trust is None:
         warn_if_unconfigured()
     digest = request.headers.get("X-Townlight-SHA256", "")
-    if kind not in ("packet", "recording", "dataset", "article") or not 0 < sequence < 2**63 or not SHA256.fullmatch(digest):
+    if (kind not in ("packet", "recording", "captions", "dataset", "article")
+            or not 0 < sequence < 2**63 or not SHA256.fullmatch(digest)):
         return JsonResponse({"detail": "Invalid publication identity"}, status=400)
     correlation_id = request.headers.get(CORRELATION_HEADER, "")[:200]
     signed = None
@@ -309,19 +388,22 @@ def receive(request, meeting_id, kind, sequence):
     if kind not in ("dataset", "article"):
         cursor = PublicationCursor.objects.filter(meeting_id=meeting_id, kind=kind).first()
         known = revision_state(cursor, sequence, digest)
+        if known == "unchanged" and kind == "captions" and captions_are_gone(meeting_id):
+            known = None  # Read the bundle: a repeated withdrawal is fine, a repeated file is not.
         if known:
             if trust is not None:
                 try:
                     verify_repeat_header(signed, trust, meeting_id, kind, cursor, digest)
                 except PublicationTrustError as exc:
-                    return JsonResponse({"detail": str(exc)}, status=exc.status)
+                    return refused_trust(exc, meeting_id, kind)
             if known == "conflict":
-                return JsonResponse({"status": known}, status=409)
+                return refused_sequence(meeting_id, kind)
             return JsonResponse(publication_receipt(cursor, correlation_id, "unchanged"))
     limit = (
         MAX_PACKET if kind == "packet" else
         MAX_DATASET if kind == "dataset" else
         MAX_ARTICLE if kind == "article" else
+        MAX_CAPTIONS if kind == "captions" else
         max_release()
     ) + 2 * MAX_MANIFEST
     length_text = request.headers.get("Content-Length", "")
@@ -356,21 +438,33 @@ def receive(request, meeting_id, kind, sequence):
                         required_paths=required,
                     )
                 except PublicationTrustError as exc:
-                    return JsonResponse({"detail": str(exc)}, status=exc.status)
-            if kind == "dataset":
-                from .datasets import project_dataset
-                status = project_dataset(meeting_id, sequence, digest, data, artifact)
-            elif kind == "article":
-                from .communications_projection import project_article
-                status = project_article(meeting_id, sequence, digest, data, artifact)
-            else:
-                status = project_revision(meeting_id, kind, sequence, digest, data, artifact)
+                    return refused_trust(exc, meeting_id, kind)
+            # The item and the id of its job are stored together or not at all.
+            with transaction.atomic():
+                if kind == "dataset":
+                    from .datasets import project_dataset
+                    status = project_dataset(meeting_id, sequence, digest, data, artifact)
+                elif kind == "article":
+                    from .communications_projection import project_article
+                    status = project_article(meeting_id, sequence, digest, data, artifact)
+                else:
+                    status = project_revision(meeting_id, kind, sequence, digest, data, artifact)
+                if status not in ("conflict", "nothing_to_withdraw"):
+                    receipt = record_receipt(meeting_id, kind, sequence, digest, correlation_id, status)
+    except CaptionsError as exc:
+        return JsonResponse({"detail": f"Captions refused. {exc}"}, status=400)
+    except CaptionsMismatchError:
+        return JsonResponse(
+            {"status": "recording_mismatch",
+             "detail": "These captions do not belong to the recording that is on the website"}, status=409)
     except (ValueError, UnicodeError, zipfile.BadZipFile, RuntimeError):
         return JsonResponse({"detail": "Invalid publication bundle"}, status=400)
     except (OSError, OperationalError):
         return JsonResponse({"detail": "Publication storage unavailable"}, status=503)
     if status == "conflict":
-        return JsonResponse({"status": status}, status=409)
-    return JsonResponse(
-        record_receipt(meeting_id, kind, sequence, digest, correlation_id, status),
-    )
+        return refused_sequence(meeting_id, kind)
+    if status == "nothing_to_withdraw":
+        return JsonResponse(
+            {"status": status, "detail": "This website never had the item, so there is nothing to withdraw"},
+            status=409)
+    return JsonResponse(receipt)

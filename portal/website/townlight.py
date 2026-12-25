@@ -55,6 +55,10 @@ def packet_file(item):
     return stored_public_file(item.packet_path, "pdf")
 
 
+def captions_file(item):
+    return stored_public_file(item.captions_path, "vtt")
+
+
 def native_origin():
     origin = os.environ.get('TOWNLIGHT_NATIVE_ORIGIN', '').rstrip('/')
     url = urlsplit(origin)

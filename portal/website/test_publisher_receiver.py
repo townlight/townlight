@@ -484,3 +484,64 @@ class SignedManifestReceiverTests(TestCase):
             os.environ.pop(KEYS_ENV, None)
             data, _ = self.bundle("packet", self.packet)
             self.assertEqual(self.post(data, "packet", 1).status_code, 200)
+
+    @CORE_ONLY
+    def test_only_a_correctly_signed_host_learns_what_holds_the_number(self):
+        first, files = self.bundle("packet", self.packet)
+        self.assertEqual(
+            self.post(first, "packet", 1, header=self.header(files, "packet", 1)).status_code, 200)
+        other, files = self.bundle("packet", self.packet + b"2")
+        current = {"current_sequence": 1, "current_digest": hashlib.sha256(first).hexdigest(),
+                   "current_correlation_id": ""}
+        taken = self.post(other, "packet", 1, header=self.header(files, "packet", 1))
+        self.assertEqual((taken.status_code, taken.json()), (409, {
+            "status": "conflict", "detail": "publication sequence conflicts with the accepted revision", **current}))
+        gap = self.post(other, "packet", 3, header=self.header(files, "packet", 3))
+        self.assertEqual((gap.status_code, gap.json()["status"]), (409, "sequence_gap"))
+        self.assertEqual({key: gap.json()[key] for key in current}, current)
+        for name, header in (
+            ("unsigned", None),
+            ("another key", self.header(files, "packet", 1, private=Ed25519PrivateKey.generate())),
+            ("another city", self.header(files, "packet", 1, city="elsewhere")),
+            ("another stream", self.header(files, "packet", 1, stream="x:packet")),
+        ):
+            with self.subTest(name):
+                refused = self.post(other, "packet", 1, header=header)
+                self.assertEqual(refused.status_code, 400)
+                self.assertNotIn("current", refused.content.decode())
+
+    @CORE_ONLY
+    def test_captions_need_their_own_signature_and_stream(self):
+        from townlight_core.connectors.signed_manifest import PublicationFile
+
+        recording = hashlib.sha256(self.recording).hexdigest()
+        Meeting.objects.create(
+            vendor="townlight", tenant="publisher", external_id=self.meeting, title="Council",
+            scheduled_start="2025-11-21T12:00:00Z", display_timezone="UTC", source_body="{}",
+            revision=recording, release_path=recording + ".bin", release_media_type="video/mp4")
+        captions = b"WEBVTT\n\n00:01.000 --> 00:02.000\nHello\n"
+        manifest = json.dumps({
+            "version": 2, "action": "publish", "kind": "captions", "meeting_id": self.meeting,
+            "release_sha256": recording, "artifact_sha256": hashlib.sha256(captions).hexdigest(),
+            "artifact_size": len(captions)}).encode()
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("manifest.json", manifest)
+            archive.writestr("captions.vtt", captions)
+        data = buffer.getvalue()
+        files = [PublicationFile(path=name, sha256=hashlib.sha256(content).hexdigest())
+                 for name, content in (("manifest.json", manifest), ("captions.vtt", captions))]
+        for name, header in (
+            ("unsigned", None),
+            ("signed for the recording", self.header(files, "captions", 1, stream=f"{self.meeting}:recording")),
+            ("captions not listed", self.header(files[:1], "captions", 1)),
+            ("not the next number", self.header(files, "captions", 2)),
+        ):
+            with self.subTest(name):
+                self.assertGreaterEqual(self.post(data, "captions", 1, header=header).status_code, 400)
+                self.assertEqual(Meeting.objects.get().captions_path, "")
+        good = self.header(files, "captions", 1)
+        self.assertEqual(self.post(data, "captions", 1, header=good).json()["status"], "applied")
+        self.assertEqual(self.post(data, "captions", 1, header=good).json()["status"], "unchanged")
+        self.assertGreaterEqual(self.post(data, "captions", 1).status_code, 400)
+        self.assertTrue(Meeting.objects.get().has_captions)

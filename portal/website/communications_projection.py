@@ -16,7 +16,7 @@ _MAX_ARTIFACT_SIZE = 32 * 1024 * 1024
 
 
 class _Reject(Exception):
-    """Roll back a placeholder created only to return a conflict."""
+    """Roll back a placeholder created only to return a refusal."""
 
 
 def _sha256(path):
@@ -111,7 +111,7 @@ def project_article(article_id, sequence, digest, data, staged_artifact):
                 sequence == publication.sequence and digest != publication.digest
             ):
                 if created:
-                    raise _Reject
+                    raise _Reject("conflict")
                 return "conflict"
             if sequence == publication.sequence:
                 return "unchanged"
@@ -119,8 +119,8 @@ def project_article(article_id, sequence, digest, data, staged_artifact):
             if action == "withdraw":
                 if publication.sequence == 0:
                     if created:
-                        raise _Reject
-                    return "conflict"
+                        raise _Reject("nothing_to_withdraw")
+                    return "nothing_to_withdraw"
                 revision_artifact_sha256 = publication.artifact_sha256
                 revision_title = publication.title
                 publication.withdrawn = True
@@ -148,5 +148,5 @@ def project_article(article_id, sequence, digest, data, staged_artifact):
                 title=revision_title,
             )
             return "applied"
-    except _Reject:
-        return "conflict"
+    except _Reject as rejected:
+        return str(rejected)

@@ -56,6 +56,9 @@ logger = logging.getLogger(__name__)
 _warned_unconfigured = False
 
 
+SEQUENCE_CONFLICT = "publication sequence conflicts with the accepted revision"
+
+
 class PublicationTrustError(Exception):
     """A publication is refused; ``status`` is the HTTP status to return."""
 
@@ -65,6 +68,16 @@ class PublicationTrustError(Exception):
         super().__init__(message)
         if status is not None:
             self.status = status
+
+
+class PublicationSequenceError(PublicationTrustError):
+    """A correctly signed publication has a number that cannot be next."""
+
+    status = 409
+
+    def __init__(self, message: str, state: str) -> None:
+        super().__init__(message)
+        self.state = state
 
 
 class PublicationTrustConfigurationError(PublicationTrustError):
@@ -309,21 +322,13 @@ def verify_publication(
     publication, or ``None`` for a brand-new stream). ``digest`` is the same
     X-Townlight-SHA256 bundle digest the receiver already tracks, so an exact
     replay is accepted as unchanged and any other same-or-lower sequence is a
-    conflict.
+    conflict. The signature, city and stream are checked before the sequence, so
+    only the city's own host learns which number and item the stream has.
     """
 
     from .publisher_receiver import revision_state
 
     state = revision_state(cursor, manifest.sequence, digest)
-    if state == "conflict":
-        raise PublicationTrustError(
-            "publication sequence conflicts with the accepted revision", 409
-        )
-    if state == "unchanged":
-        last_sequence = manifest.sequence - 1
-    else:
-        last_sequence = cursor.sequence if cursor is not None else 0
-
     manifest_module = _require_signed_manifest()
     try:
         manifest_module.verify_manifest(
@@ -331,16 +336,25 @@ def verify_publication(
             settings.trusted_keys,
             city_id=settings.city_id,
             stream=expected_stream,
-            last_sequence=last_sequence,
+            # The number itself is compared below, once the signature is good.
+            last_sequence=manifest.sequence - 1,
             revoked_key_ids=settings.revoked_key_ids,
             base_path=base_path,
         )
     except manifest_module.PublicationManifestError as exc:
-        status = 409 if "sequence" in str(exc) else 400
-        raise PublicationTrustError(str(exc), status) from exc
+        raise PublicationTrustError(str(exc)) from exc
 
     listed = {entry.path for entry in manifest.files}
     if listed != required_paths:
         raise PublicationTrustError(
             "publication manifest does not list exactly the bundle files"
+        )
+
+    if state == "conflict":
+        raise PublicationSequenceError(SEQUENCE_CONFLICT, "conflict")
+    expected = (cursor.sequence if cursor is not None else 0) + 1
+    if state is None and manifest.sequence != expected:
+        raise PublicationSequenceError(
+            f"publication manifest sequence {manifest.sequence} is not the expected {expected}",
+            "sequence_gap",
         )
