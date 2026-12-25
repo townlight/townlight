@@ -252,7 +252,11 @@ fn plan_safety(request: SafetyRequest) -> Result<(Method, String, Option<Value>)
         }
         SafetyRequest::Get { id, revision } => {
             let query = safety_revision_query(revision)?;
-            (Method::GET, format!("{SAFETY_BASE}/items/{id}{query}"), None)
+            (
+                Method::GET,
+                format!("{SAFETY_BASE}/items/{id}{query}"),
+                None,
+            )
         }
         SafetyRequest::Source { id, revision } => {
             let query = safety_revision_query(revision)?;
@@ -282,11 +286,9 @@ fn plan_safety(request: SafetyRequest) -> Result<(Method, String, Option<Value>)
             format!("{SAFETY_BASE}/items/{id}/retraction"),
             Some(payload),
         ),
-        SafetyRequest::Audit { id } => (
-            Method::GET,
-            format!("{SAFETY_BASE}/items/{id}/audit"),
-            None,
-        ),
+        SafetyRequest::Audit { id } => {
+            (Method::GET, format!("{SAFETY_BASE}/items/{id}/audit"), None)
+        }
         SafetyRequest::Verify {} => (Method::GET, format!("{SAFETY_BASE}/audit/verify"), None),
     };
     Ok((method, path, body))
@@ -372,10 +374,7 @@ mod tests {
             "/desktop/v1/safety/items/00112233-4455-6677-8899-aabbccddeeff?revision=2"
         );
 
-        let (method, path, _) = safety_ok(SafetyRequest::Source {
-            id,
-            revision: None,
-        });
+        let (method, path, _) = safety_ok(SafetyRequest::Source { id, revision: None });
         assert!(method == Method::GET);
         assert_eq!(
             path,

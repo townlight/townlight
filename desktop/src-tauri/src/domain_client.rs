@@ -62,7 +62,13 @@ fn allocation_route(path: &str) -> bool {
                 _,
                 "revisions" | "attachments" | "records"
             ]
-            | ["", "desktop", "v1", "library" | "elections" | "safety", "items"]
+            | [
+                "",
+                "desktop",
+                "v1",
+                "library" | "elections" | "safety",
+                "items"
+            ]
             | [
                 "",
                 "desktop",

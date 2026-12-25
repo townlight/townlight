@@ -1659,10 +1659,7 @@ async fn safety_request(
             .enabled_module_ids
             .iter()
             .any(|id| id == "townlight_safety")
-        || !access
-            .role
-            .as_deref()
-            .is_some_and(auth::role_allows_safety)
+        || !access.role.as_deref().is_some_and(auth::role_allows_safety)
     {
         return Err(DomainError::denied());
     }
