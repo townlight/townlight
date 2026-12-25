@@ -18,8 +18,8 @@ const VISITOR = {
 };
 const NO_MATCH = "No local request matched that request number and submitted contact.";
 
-async function open(page, { signedIn = false, shared = false, staffReads = true } = {}) {
-  await page.addInitScript(({ signedIn, shared, staffReads, others, visitor, noMatch }) => {
+async function open(page, { signedIn = false, shared = false } = {}) {
+  await page.addInitScript(({ signedIn, shared, others, visitor, noMatch }) => {
     const ids = ["townlight_core", "townlight_records", "townlight_notice", "townlight_access"];
     const request = (n, requester, contact, summary, status, number, messages = []) => ({
       id: `records-${n}`, request_id: `00000000-0000-4000-8000-00000000000${n}`, public_tracking_number: number,
@@ -71,7 +71,7 @@ async function open(page, { signedIn = false, shared = false, staffReads = true 
           return { accepted: true, status: "Signed out", message: "Signed out.", next_action: "Sign in." };
         }
         if ((command === "suite_domain_request" || command === "records_domain_request") && operation === "state") {
-          if (!staffReads) throw new Error("Synthetic staff outage");
+          if (window.__staffOutage) throw new Error("Synthetic staff outage");
           return { ...work([...neighbors, own("fulfilled")]), access: { reviews: [{ review_id: "r1", title: "Neighbor review",
             body: "Neighbor words 1", status: "passes", findings: [], language: "en", has_alt_text: true }], audit_events: [] } };
         }
@@ -91,7 +91,7 @@ async function open(page, { signedIn = false, shared = false, staffReads = true 
         throw new Error(`Synthetic mock has no ${command}`);
       }
     };
-  }, { signedIn, shared, staffReads, others: OTHERS, visitor: VISITOR, noMatch: NO_MATCH });
+  }, { signedIn, shared, others: OTHERS, visitor: VISITOR, noMatch: NO_MATCH });
   await page.goto("/");
 }
 
@@ -249,6 +249,17 @@ test("staff data is gone from the public surface and comes back for staff", asyn
   await page.getByRole("tab", { name: "Work on one request" }).click();
   await expect(page.locator("main")).toContainText("Fictional neighbor 1");
   await expect(page.locator("main")).toContainText("Neighbor notice");
+});
+
+test("staff see an error, not an empty list, when their data cannot be read again", async ({ page }) => {
+  await openWalkUp(page, { signedIn: true });
+  await page.evaluate(() => { window.__staffOutage = true; });
+  await surface(page, "Staff");
+  await expect(page.getByRole("heading", { name: "Records service is unavailable" })).toBeVisible();
+  await page.evaluate(() => { window.__staffOutage = false; });
+  await page.getByRole("button", { name: "Retry Records" }).click();
+  await page.getByRole("tab", { name: "Work on one request" }).click();
+  await expect(page.locator("main")).toContainText("Fictional neighbor 1");
 });
 
 test("sign-out on the public surface removes the visit", async ({ page }) => {
