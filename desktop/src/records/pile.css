@@ -890,6 +890,8 @@
   overscroll-behavior: contain;
   position: fixed;
   right: 0;
+  /* The head stays on top. Keep a focused control below it. */
+  scroll-padding-top: 92px;
   top: 76px;
   width: min(480px, 100vw);
   z-index: 40;
@@ -1784,4 +1786,199 @@
   max-width: 28rem;
   height: 0.75rem;
   accent-color: currentColor;
+}
+
+/* Answer boxes: one letter, one text for a pile, the standard texts */
+.pile-answer {
+  display: grid;
+  gap: 8px;
+}
+
+.pile-answer > *,
+.pile-answer-standard > *,
+.pile-answer-kept > * {
+  margin: 0;
+  min-width: 0;
+}
+
+.pile-answer-why,
+.pile-answer-state,
+.pile-answer-count {
+  color: var(--pile-ink-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.pile-answer-label {
+  color: var(--pile-ink-2);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pile-answer-kind,
+.pile-answer-text {
+  background: #ffffff;
+  border: 1px solid #857a5e;
+  border-radius: 8px;
+  color: var(--pile-ink);
+  font: inherit;
+  font-size: 13.5px;
+  max-width: 100%;
+  width: 100%;
+}
+
+.pile-answer-kind {
+  min-height: 38px;
+  padding: 7px 10px;
+}
+
+.pile-answer-text {
+  display: block;
+  line-height: 1.55;
+  padding: 10px 12px;
+  resize: vertical;
+}
+
+.pile-answer-text[readonly] {
+  background: #f3efe5;
+}
+
+.pile-answer-why-not {
+  color: var(--pile-ink-3);
+  display: grid;
+  font-size: 12px;
+  gap: 3px;
+  padding-left: 18px;
+}
+
+.pile-answer-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pile-answer-kept {
+  border-left: 3px solid var(--pile-gold);
+  display: grid;
+  gap: 6px;
+  padding-left: 12px;
+}
+
+.pile-answer-copies,
+.pile-answer-fields {
+  color: var(--pile-ink-2);
+  font-size: 12.5px;
+}
+
+.pile-answer summary,
+.pile-mailbox summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 24px;
+}
+
+.pile-answer-copies ul,
+.pile-answer-fields ul {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+  padding-left: 18px;
+}
+
+.pile-answer-copies code {
+  color: var(--pile-ink-3);
+  display: block;
+  font-size: 11px;
+}
+
+.pile-run {
+  background: var(--pile-navy-soft);
+  border: 1px solid #a9c3d6;
+  border-radius: 10px;
+  display: grid;
+  gap: 8px;
+  padding: 10px 14px;
+}
+
+.pile-run p {
+  font-size: 13px;
+  margin: 0;
+}
+
+.pile-members-heading {
+  color: var(--pile-ink);
+  font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+  font-size: 16.5px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.pile-answer-members {
+  display: grid;
+  gap: 0;
+  list-style: none;
+  padding: 0;
+}
+
+.pile-answer-members li {
+  align-items: center;
+  border-top: 1px solid var(--pile-rule);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 7px 0;
+}
+
+.pile-answer-members .pile-link {
+  min-height: 24px;
+}
+
+.pile-answer-members .pile-sub {
+  flex: 1 1 100%;
+}
+
+.pile-answer-member-name {
+  flex: 1 1 110px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.pile-answer-standard {
+  border-top: 1px solid var(--pile-rule);
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  max-width: 760px;
+  padding-top: 12px;
+}
+
+[data-pile-unsaved]:empty {
+  display: none;
+}
+
+.pile-unsaved ul {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pile-unsaved li > span {
+  display: inline-block;
+}
+
+.pile-unsaved li > span::first-letter {
+  text-transform: uppercase;
+}
+
+.pile-unsaved li {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  overflow-wrap: anywhere;
 }
