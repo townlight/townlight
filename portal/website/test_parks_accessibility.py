@@ -334,6 +334,8 @@ class ParksPagesTests(TestCase):
                       "Amount for Riverside Pavilion", "$20.00", "January 2, 2000"):
             self.assertContains(page, words)
         self.assertNotContains(page, " cents")
+        # The payments table scrolls by itself, and the keyboard can reach it.
+        self.assertContains(page, 'class="table-scroll" role="region" aria-label="Payments and refunds')
         self.assertNotContains(page, "+00:00")
 
     def test_own_records_open_without_a_catalogue(self):

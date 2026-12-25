@@ -228,6 +228,7 @@
 
         {% if item.record.financial.entries %}
           <h4>Payment and refund ledger</h4>
+          <div class="table-scroll" role="region" aria-label="Payments and refunds, {{ item.owed_for.name|default:"amount" }} {{ forloop.counter }}" tabindex="0">
           <table>
             <caption>Payments and refunds for this amount</caption>
             <thead>
@@ -249,6 +250,7 @@
               {% endfor %}
             </tbody>
           </table>
+          </div>
         {% else %}
           <p>No payment or refund ledger entries are available for this obligation.</p>
         {% endif %}
