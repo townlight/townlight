@@ -371,7 +371,7 @@ Each letter needs its own approval. Nobody can approve a whole pile with one pre
 
 ### Standard answers
 
-Open **Settings** and find **Standard answers**. There is one text for each kind of answer. A word in braces, such as {name} or {number}, is a field that Townlight fills in. **Fields that Townlight fills in** lists all of them. If a field is empty for a request, Townlight leaves out that line.
+Open **Settings** and find **Standard answers**. There is one text for each kind of answer. A word in braces, such as {name} or {number}, is a field that Townlight fills in. **Fields that Townlight fills in** lists all of them. If a field is empty for a request, Townlight leaves out that whole line. So put {keepers} on a line of its own.
 
 Choose **Save** below a text to use it for new letters. Choose **Use the built-in text again** to go back. Approved letters stay as they are.
 
