@@ -680,7 +680,8 @@ async function installMock(page: Page, options: BootOptions = {}) {
             timeZone: "UTC", year: "numeric", month: "long", day: "numeric",
           });
         const old = item.received_before && day(item.received_before);
-        if (old && req.text.includes(old) && !req.text.includes(day(item.received_at)))
+        const used = (db.pileAnswers[req.pile_id] || db.answerTexts.find((entry: any) => entry.kind === req.kind)).body;
+        if (old && used.includes("{received}") && req.text.includes(old) && !req.text.includes(day(item.received_at)))
           throw {
             code: "invalid-input",
             message: `The letter still has the old received date, ${old}. The received date is now ${day(item.received_at)}. Correct the letter.`,
@@ -4554,10 +4555,12 @@ test("another received date: the due date of a person stays and the screen says 
   expect(await pileCalls(page, "set-pile-received-date")).toEqual([{ id: IDS.R2, received_on: "2027-08-30", version: 1 }]);
   await expect(panel.locator(".pile-meta")).toContainText("Aug 30, 2027");
   await expect.poll(async () => (await pileCalls(page, "get-request-answer")).length).toBeGreaterThan(1);
-  await expect(letterBox(page)).toHaveValue("My own words.");
+  // The date is a fact behind each letter. So the letter is new, and the text of the clerk stays below it.
+  await expect(page.getByLabel("Your earlier text (not saved)")).toHaveValue("My own words.");
+  await expect(letterBox(page)).toHaveValue(/no date here/);
   // The words about the letter come after the words about the date, and wipe nothing out.
   await expect(page.locator("[data-pile-live]")).toContainText(
-    /so it did not change\..*Your text that was not saved is in the box again\./,
+    /so it did not change\..*Your earlier text is below it\. It is not saved\./,
   );
   // The date can still be corrected, with the new version.
   await received.getByLabel("Another date: received date", { exact: true }).fill("2027-08-29");
@@ -4738,9 +4741,7 @@ test("we do not keep this: approve only after the tick, and each change takes th
 test("a letter that still has the old received date is refused, and the box says it", async ({ page }) => {
   await boot(page);
   await dateChecked(page);
-  await setPile(page, `const item = pile.db.items.find((entry) => entry.id === "${IDS.R3}");
-    Object.assign(item, { received_guessed: true });
-    pile.db.answerTexts[1].body = "Dear {name}, the town does not keep {records}.";`);
+  await setPile(page, `pile.db.items.find((entry) => entry.id === "${IDS.R3}").received_guessed = true;`);
   await openRequest(page, IDS.R3);
   await receivedBox(page).getByLabel("Another date: received date", { exact: true }).fill("2027-08-30");
   await receivedBox(page).getByRole("button", { name: "Use another date" }).click();
