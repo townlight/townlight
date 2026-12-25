@@ -4405,13 +4405,19 @@ fn wait_until_ready(
     mut not_ready: impl FnMut(Duration) -> Result<NotReady, String>,
 ) -> Result<NotReady, String> {
     let started = std::time::Instant::now();
+    let mut time_left = limit;
     loop {
-        let waiting = not_ready(limit.saturating_sub(started.elapsed()))?;
-        // Another try after the pause must still have time left.
+        let waiting = not_ready(time_left)?;
         if waiting.is_empty() || started.elapsed() + delay >= limit {
             return Ok(waiting);
         }
         thread::sleep(delay);
+        // The pause can last longer than asked. A try without time left would call
+        // every service not ready, so the last real answer counts.
+        time_left = limit.saturating_sub(started.elapsed());
+        if time_left.is_zero() {
+            return Ok(waiting);
+        }
     }
 }
 
@@ -6037,10 +6043,10 @@ mod tests {
     fn waiting_for_services_stops_at_the_limit() {
         let mut checks = 0;
         let waiting = wait_until_ready(
-            Duration::from_millis(20),
+            Duration::from_millis(300),
             Duration::from_millis(1),
             |time_left| {
-                assert!(!time_left.is_zero() && time_left <= Duration::from_millis(20));
+                assert!(!time_left.is_zero() && time_left <= Duration::from_millis(300));
                 checks += 1;
                 Ok(NotReady {
                     services: vec!["Local data store".to_string()],
@@ -6051,6 +6057,24 @@ mod tests {
         .unwrap();
         assert!(checks > 1, "it must keep checking until the limit");
         assert_eq!(waiting.services, ["Local data store"]);
+
+        // One check uses up all the time: its answer stands, and no check gets zero time.
+        let mut checks = 0;
+        let waiting = wait_until_ready(
+            Duration::from_millis(40),
+            Duration::from_millis(30),
+            |time_left| {
+                assert!(!time_left.is_zero());
+                checks += 1;
+                thread::sleep(Duration::from_millis(if checks == 1 { 5 } else { 60 }));
+                Ok(NotReady {
+                    services: vec![format!("answer {checks}")],
+                    check: None,
+                })
+            },
+        )
+        .unwrap();
+        assert_eq!(waiting.services, [format!("answer {checks}")]);
     }
 
     #[test]
