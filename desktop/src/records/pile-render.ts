@@ -14,6 +14,7 @@ export const FILTERS = [
   { value: "repeats", label: "Repeats" },
   { value: "too_vague", label: "Too vague" },
   { value: "not_kept", label: "We do not keep this" },
+  { value: "answered", label: "Answered" },
 ];
 
 const VIEW_LABELS: Record<string, string> = {
@@ -24,6 +25,7 @@ const VIEW_LABELS: Record<string, string> = {
   too_vague: "Too vague",
   not_kept: "We do not keep this",
   repeats: "Repeats",
+  answered: "Answered",
 };
 const SERVER_VIEWS = new Set(Object.keys(VIEW_LABELS));
 
@@ -731,7 +733,8 @@ function renderRequestDetailBody(opts: any): string {
       }
     </section>`
       : "";
-  const answerBox = `<section class="pile-section pile-answer" data-pile-answer aria-labelledby="pile-answer-heading"></section>`;
+  const answerBox = `<section class="pile-section pile-reuse" data-pile-reuse aria-labelledby="pile-reuse-heading"></section>
+    <section class="pile-section pile-answer" data-pile-answer aria-labelledby="pile-answer-heading"></section>`;
 
   return `<div data-pile-panel-notice>${renderNotice(notice)}</div>
     ${opts.inRun ? `<div data-pile-run></div>` : ""}

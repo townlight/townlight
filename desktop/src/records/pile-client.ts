@@ -47,6 +47,23 @@ export type PileAnswerInput = {
   pile_version: number;
 };
 
+export type CopyAudienceInput = {
+  copy_id: string;
+  audience: "anyone" | "requester_only" | "withdrawn";
+  reason: string;
+  /** A person ticked that the copy is not about a private person. */
+  checked: boolean;
+  version: number;
+};
+
+export type AttachCopyInput = {
+  copy_id: string;
+  /** Hash and version of the offer that was on the screen. */
+  sha256: string;
+  version: number;
+  reason: string;
+};
+
 export function createPileClient(invoke: PileInvoke) {
   const call = async (operation: string, extra: Record<string, unknown> = {}) => {
     const response = await invoke("records_domain_request", {
@@ -123,5 +140,20 @@ export function createPileClient(invoke: PileInvoke) {
       call("list-pile-answers", { id, offset, limit }),
     finishRequest: (id: string, approvedResponseSha256: string): Promise<any> =>
       call("finish-records-request", { id, approved_response_sha256: approvedResponseSha256 }),
+    getRequestCopies: (id: string): Promise<any> => call("get-request-copies", { id }),
+    saveCopyAudience: (id: string, answer: CopyAudienceInput): Promise<any> =>
+      call("save-copy-audience", { id, ...answer }),
+    getReleasedBefore: (id: string): Promise<any> => call("get-released-before", { id }),
+    attachReleasedCopy: (id: string, copy: AttachCopyInput): Promise<any> =>
+      call("attach-released-copy", { id, ...copy }),
+    /** Always the released copy that is on the screen. The app checks its hash and size. */
+    saveReleaseCopy: (copy: any): Promise<any> =>
+      call("save-release-copy", {
+        copy_id: copy.copy_id,
+        file_name: String(copy.file_name || ""),
+        sha256: copy.sha256,
+        size_bytes: copy.size_bytes,
+      }),
+    openExports: (): Promise<any> => invoke("open_domain_exports", { request: { folder: "records" } }),
   };
 }
