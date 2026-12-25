@@ -43,6 +43,22 @@ Restrict both credential files to their service accounts. Serve `/townlight/v1/p
 
 The approved packet PDF and public agenda are available together on the resident meeting page. A corrected packet or recording replaces its own copy. Withdraw either independently. Captions are a third kind, `captions`: one WebVTT file that carries the SHA-256 of its recording. The website refuses captions for a recording that it does not show. When that recording is replaced or withdrawn, its captions go too, and they do not come back by themselves. Residents get the captions at `/meetings/<pk>/captions.vtt` and the same words at `/meetings/<pk>/transcript/`. Staff choose the file, confirm that they checked it, and send it from the same screen. A website without this version refuses the kind with HTTP 400, and the staff screen says that the website must be updated first. The same request can be retried safely, also when the reply of the website is lost, and older requests cannot overwrite a newer correction or withdrawal. No Windows share, Station service, profile file or staff session proof is exposed publicly. Preserve the host profile's `publisher` directory alongside the city backup, and the website's database and private release directory together. If restoring to an earlier host queue, reconcile its state against the website before sending further revisions.
 
+### An item that is stuck on its number
+
+If the reply of the website is lost, the next correction or withdrawal still goes through, when both the Windows host and the website have this version. The website then names the item that it has, and the host continues only if it sent that item itself.
+
+The staff screen can say that the website "has another version of this item, which this queue did not send (number 3, file 0123456789ab)". This happens after a restore of an older host backup, and for an item that was already stuck before the update. Nothing changes on the website until a person decides:
+
+1. Look at the item on the website. Decide if it must be replaced or withdrawn.
+2. Stop the Windows host services. Copy the `publisher` folder of the host profile to a safe place.
+3. In `publisher/queue.sqlite3`, set the number from the message, with any SQLite tool. `ITEM-ID` is the ID of the meeting, dataset or article. `KIND` is `packet`, `recording`, `captions`, `dataset` or `article`. The `jobs` table in the same file lists both (`meeting_id` and `kind`) for each item with the state `rejected`.
+
+```sql
+INSERT OR REPLACE INTO publication_sequence (meeting_id, kind, sequence) VALUES ('ITEM-ID', 'KIND', NUMBER);
+```
+
+4. Start the services. Staff send the correction or the withdrawal again. It replaces what the website has.
+
 ### Historical manual bridge
 
 The existing Wagtail superuser workflow continues to serve the legacy manual archive. If a meeting was already published through that workflow, withdraw the old projection before switching that meeting to unattended delivery.
