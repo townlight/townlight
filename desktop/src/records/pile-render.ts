@@ -574,7 +574,7 @@ export function firstLines(text: string): string {
   const lines = text.split(/\r\n?|\n/);
   if (lines.length <= 12 && text.length <= 900) return "";
   const cut = Array.from(lines.slice(0, 8).join("\n")).slice(0, 600).join("").trimEnd();
-  return `${cut}…`;
+  return `${cut}\n…`;
 }
 
 function renderRequestDetailBody(opts: any): string {

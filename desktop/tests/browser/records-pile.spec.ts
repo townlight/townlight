@@ -3697,6 +3697,8 @@ test("the real answers of the service show the right letter, states and buttons"
   await openRequest(page, memberId(1));
   await expect(letterBox(page)).toHaveValue(REAL_ANSWERS.letter.text);
   await expect(box).toContainText("This also confirms the mark: We do not keep this.");
+  // The answer of the service approves the text that was sent, so send that text.
+  await letterBox(page).fill(REAL_ANSWERS.approved.text);
   await box.getByRole("button", { name: "Approve this answer" }).click();
   await expect(box.getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
   await expect(letterBox(page)).toHaveValue(REAL_ANSWERS.approved.text);
@@ -3704,6 +3706,7 @@ test("the real answers of the service show the right letter, states and buttons"
   expect(calls.at(-1)).toMatchObject({
     operation: "save-request-answer",
     kind: "not_kept",
+    text: REAL_ANSWERS.approved.text,
     expected_response_sha256: REAL_ANSWERS.letter.saved_response_sha256,
     basis_sha256: REAL_ANSWERS.letter.basis_sha256,
   });
@@ -4144,6 +4147,25 @@ test("answer screens: names, zoom to 200 percent, no side scroll, and pictures",
     await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
     await expect(page.locator("[data-pile-texts]").getByRole("textbox")).toHaveCount(4);
     await check("7-texts", "[data-pile-texts]");
+    await setPile(page, `
+      const find = (id) => pile.db.items.find((item) => item.id === id);
+      find("${memberId(2)}").marks.push({ ...find("${IDS.R1}").marks[0], state: "confirmed" });
+      pile.db.details["${memberId(3)}"].full_text = Array.from({ length: 40 }, (_, n) => "Line " + (n + 1) + " of a long request.").join("\\n");`);
+    await approveOther(page, memberId(2), APPROVED);
+    await openRequest(page, memberId(2));
+    await answerBox(page).getByRole("button", { name: "Change the letter" }).click();
+    await answerBox(page).getByLabel("Kind of answer").selectOption("question");
+    await expect(answerBox(page)).toContainText("This text is not approved.");
+    await expect(answerBox(page).getByRole("button", { name: "Save this question" })).toBeEnabled();
+    await check("10-not-approved", "[data-pile-answer]");
+    await openRequest(page, memberId(3));
+    await answerBox(page).getByRole("button", { name: "Approve this answer" }).click();
+    await approveOther(page, memberId(3), "Letter B of another clerk.");
+    await answerBox(page).getByRole("button", { name: "Mark answered and close" }).click();
+    await expect(answerBox(page).getByRole("button", { name: "I read the new letter" })).toBeEnabled();
+    await check("11-new-letter", "[data-pile-answer]");
+    await expect(page.getByRole("button", { name: "Show all of the request" })).toBeVisible();
+    await check("12-long-request", "section:has(> #pile-text-heading)");
     await context.close();
   }
 });
