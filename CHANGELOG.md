@@ -18,6 +18,10 @@
 - An approval counts only for the words of the request that were on the screen. If they changed in the meantime, nothing is approved.
 - Ask for a tick before a "We do not keep this" letter is approved: **I read the whole request. It asks for nothing else.** Townlight shows words of the request that may ask for more, but a person decides.
 - Add one text for a pile of the same request, and **Standard answers** in the request pile settings.
+- Offer copies that were released before. When a request asks for the same as an answered one, the box **These copies were released before** shows the released copy, and one press attaches one copy. A named person must say first that anyone may have it: after closing, Townlight asks "May other people get this copy too?" and chooses nothing. For a copy with blacked-out parts the clerk writes a new reason. Attaching approves and closes nothing.
+- Stop a released copy at any time with **Do not offer this copy any more**. The new filter **Answered** finds the request. An open request that has the copy cannot be answered with it.
+- Save a released copy to a new file. Townlight checks the file and never replaces one.
+- Fix the tab **Work on one request**: when it is opened from the request pile, a new release copy goes to the document that the screen shows. Before, it could stop with "Refresh Records and select the original document again."
 - Add **Find repeats with a local AI** to the request pile settings. It is off until a Townlight administrator turns it on. It runs only on the city computer, needs a 7.2 GB download, and only suggests piles. A person decides each pile.
 - The local model program now starts with flash attention off for all models. With it on, the model for this job stopped the program on NVIDIA cards.
 - Move the Records source pin to the commit that has the request pile service (1.8.3, no version change).
