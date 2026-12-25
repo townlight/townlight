@@ -6163,6 +6163,19 @@ test("a chosen file or a saved copy that comes late touches no field of the next
   await page.waitForTimeout(800);
   await expect(workField(page, "releaseCopyPath")).toHaveValue("C:\\made-up\\one.pdf");
   await expect(workField(page, "releaseDocumentId")).toHaveValue("doc-2");
+  // The late words name the request that they are about.
+  const said = page.locator("#records-panel-work .action-result");
+  await expect(said).toContainText("REQ-2027-0003: Saved for this test.");
+  // Also an error. Words for the request on the screen have no number in front.
+  await setPile(page, `pile.flags.delayNext["attach-release-copy"] = [600]; pile.flags.failOnce["attach-release-copy"] = true;`);
+  await attachRelease(page);
+  await page.locator('[data-review-confirm="add-records-release-copy"]').click();
+  await openWork(page, IDS.R3);
+  await expect(said).toContainText("REQ-2027-0001: The service is offline for this test.");
+  await workField(page, "documentSourcePath").fill("C:\\made-up\\four.pdf");
+  await page.locator('button[data-work-action="add-records-document"]').click();
+  await expect(said).toContainText("Saved for this test.");
+  await expect(said).not.toContainText("REQ-2027");
 });
 
 test("the form, the review and the sending of a release copy name the same document and request", async ({ page }) => {

@@ -7308,6 +7308,11 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
   if (["submit-public-records-request", "add-public-records-message"].includes(action)) staffRead = null;
   let sentPayload = null;
   const forRequest = state.workSelection.recordsRequestId;
+  // Words that come when another request is open name the request that they are about.
+  const requestName = currentRecordsRequest()?.public_tracking_number || "The request of before";
+  const named = (words) =>
+    forRequest && forRequest !== state.workSelection.recordsRequestId && (action === "attach-station-recording" || /-records-/.test(action))
+      && sentPayload?.recordsRequestId ? `${requestName}: ${words}` : words;
   try {
     const previousWork = cityWork();
     const builtPayload = workPayloadForAction(action);
@@ -7330,7 +7335,7 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
       if (!sameRequest && ["create-records-request", "add-records-document"].includes(action)) reconcileWorkSelection(result.state);
       else syncWorkSelectionAfterAction(action, result.state, previousWork);
     }
-    state.workActionResult = result;
+    state.workActionResult = { ...result, message: named(result.message) };
     state.searchResults = result.search_results || [];
     if (action === "submit-public-records-request") {
       const trackingNumber = String(result.message || "").match(/\bREQ-\d+\b/)?.[0] || "";
@@ -7359,7 +7364,7 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
     } : {
       accepted: false,
       status: "Needs attention",
-      message: error?.message || String(error),
+      message: named(error?.message || String(error)),
       next_action: state.app.domain_authority === "python-records"
         ? "Refresh the saved state before repeating a change; a failed response can have an unknown outcome."
         : "Review the required fields and try again."
