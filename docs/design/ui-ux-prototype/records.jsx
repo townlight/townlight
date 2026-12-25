@@ -364,6 +364,21 @@ function AnswerView() {
   );
   return (
     <div className="body">
+      {/* Only when Townlight guessed the received date. After the check: badge "Checked by <name>", without "The date is right". */}
+      <div className="card" style={{ maxWidth: 560, marginBottom: 16 }}>
+        <div className="card-h"><div className="ttl">Received date</div></div>
+        <div className="card-b" style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
+          <div><b>{r.received}</b> <span className="badge warn">Received date guessed</span></div>
+          <div style={{ color: 'var(--ink-3)' }}>A letter with this date can be approved only after a person checked the date.</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <button className="btn">The date is right</button>
+            <label style={{ fontSize: 12, fontWeight: 600 }}>Another date
+              <input type="date" style={{ display: 'block', font: 'inherit', padding: 6, marginTop: 4 }} />
+            </label>
+            <button className="btn">Use another date</button>
+          </div>
+        </div>
+      </div>
       {/* The words of the requester always stand above the letter. */}
       <div className="card" style={{ maxWidth: 560, marginBottom: 16 }}>
         <div className="card-h"><div className="ttl">Request text</div></div>
