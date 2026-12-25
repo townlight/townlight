@@ -1,3 +1,4 @@
+import { createAnswerDesk } from "./pile-answer.ts";
 import { createPileClient } from "./pile-client.ts";
 import {
   addButtonLabel,
@@ -8,6 +9,7 @@ import {
   escapeHtml,
   firstVisitDone,
   NO_LAW_CHOICE,
+  pileTakesAnswer,
   renderAddSection,
   renderFilters,
   renderList,
@@ -315,6 +317,21 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     }
   }
 
+  const desk = createAnswerDesk({
+    client,
+    q,
+    announce,
+    describeError,
+    openRequest: (id) => openRequestPanel(id, { type: "request", id }),
+    openPile: (id) => openPilePanel(id, { type: "pile", id }),
+    requestChanged: (id) => {
+      void rereadDetail(id);
+      pilesChanged();
+    },
+    listChanged: () => pilesChanged(),
+    reloadPile: () => loadPileKeep(state.pileId),
+  });
+
   type SavedUi = { scrollY: number; panelScroll: number; focusSel: string | null } | null;
 
   function selectorForFocus(active: HTMLElement | null): string | null {
@@ -359,7 +376,8 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   function restoreUi(saved: SavedUi): void {
-    if (!saved || !root) return;
+    // Never pull a person out of a letter to go back to an older place.
+    if (!saved || !root || desk.typing()) return;
     window.scrollTo({ top: saved.scrollY });
     const panel = q("[data-pile-panel]");
     if (panel) panel.scrollTop = saved.panelScroll;
@@ -674,6 +692,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   function renderSettingsRegion(): void {
     const el = q("[data-pile-settings]");
     if (!el) return;
+    const held = desk.hold();
     el.hidden = !state.settingsOpen;
     if (!state.settingsOpen) {
       el.innerHTML = "";
@@ -699,6 +718,8 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       const pass = el.querySelector<HTMLInputElement>('[data-pile-mailbox-form] [name="password"]');
       if (pass) pass.value = state.mailboxPassword;
     }
+    desk.mount();
+    if (held) desk.release(held);
   }
 
   function localAIOptions(): any {
@@ -843,8 +864,12 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     const host = q("[data-pile-panel-host]");
     if (!host) return;
     const hadFocus = panelHadFocus();
+    const onTitle = document.activeElement?.id === "pile-panel-title";
+    const held = focusPanel ? null : desk.hold();
+    const scroll = focusPanel ? 0 : (q("[data-pile-panel]")?.scrollTop ?? 0);
     if (!state.panelMode) {
       host.innerHTML = "";
+      desk.mount();
       return;
     }
     if (state.panelMode === "request") {
@@ -860,6 +885,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         original: state.original,
         dueSaving: state.dueSaving,
         markBusy: state.markBusy,
+        inRun: desk.running(),
       });
     } else {
       host.innerHTML = renderPilePanel({
@@ -873,9 +899,12 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         pileSaving: state.pileSaving,
       });
     }
-    if (focusPanel || hadFocus) {
-      q("[data-pile-panel]")?.focus({ preventScroll: true });
-    }
+    desk.mount();
+    const panel = q("[data-pile-panel]");
+    if (panel && scroll) panel.scrollTop = scroll;
+    if (held) desk.release(held);
+    else if (onTitle && !focusPanel) q("#pile-panel-title")?.focus({ preventScroll: true });
+    else if (focusPanel || hadFocus) panel?.focus({ preventScroll: true });
   }
 
   function renderAll(): void {
@@ -1058,6 +1087,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     begin("pile");
     begin("original");
     clearOriginal();
+    desk.leave();
     state.panelMode = "request";
     state.detailId = id;
     state.detail = null;
@@ -1072,6 +1102,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.bannerNotice = null;
     renderAll();
     renderPanelOnly(true);
+    desk.openLetter(id);
     try {
       const response = await client.getRequest(id);
       if (!alive("detail", token) || state.detailId !== id || state.panelMode !== "request") return;
@@ -1086,6 +1117,23 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.detailLoading = false;
         renderPanelOnly(false);
       }
+    }
+  }
+
+  /** Read the open request again in the background. Typing, notices and place stay. */
+  async function rereadDetail(id: string): Promise<void> {
+    if (state.panelMode !== "request" || state.detailId !== id) return;
+    // Another read or save of this panel goes on. It brings the new state itself.
+    if (state.detailLoading || state.dueSaving || state.markBusy) return;
+    const token = begin("detail");
+    try {
+      const response = await client.getRequest(id);
+      if (!alive("detail", token) || state.detailId !== id || !response) return;
+      state.detail = response;
+      updateListWithItem(response);
+      renderPanelOnly(false);
+    } catch {
+      // The request on the screen stays. Its answer box already shows the new state.
     }
   }
 
@@ -1124,6 +1172,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     begin("detail");
     begin("original");
     clearOriginal();
+    desk.leave();
     state.panelMode = "pile";
     state.pileId = id;
     state.pile = null;
@@ -1150,7 +1199,15 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       if (alive("pile", token) && state.pileId === id && state.panelMode === "pile") {
         state.pileLoading = false;
         renderPanelOnly(false);
+        syncPileAnswer();
       }
+    }
+  }
+
+  /** Shows "One answer for this pile" when a person confirmed the pile as the same request. */
+  function syncPileAnswer(): void {
+    if (state.panelMode === "pile" && !state.pileError && pileTakesAnswer(state.pile)) {
+      desk.showPile(state.pile);
     }
   }
 
@@ -1174,6 +1231,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       if (alive("pile", token) && state.pileId === id && state.panelMode === "pile") {
         state.pileLoading = false;
         renderPanelOnly(false);
+        syncPileAnswer();
       }
     }
   }
@@ -1184,6 +1242,9 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     begin("pile");
     begin("original");
     clearOriginal();
+    desk.stopRun();
+    desk.leave();
+    desk.clearAway();
     state.panelMode = null;
     state.detailId = "";
     state.detail = null;
@@ -1245,6 +1306,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.dueSaving = false;
       renderAll();
       restoreUi(ui);
+      desk.refresh(id);
     } catch (error) {
       if (!alive("detail", token) || state.panelMode !== "request" || state.detailId !== id) return;
       state.dueSaving = false;
@@ -1332,6 +1394,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.markBusy = "";
       renderAll();
       restoreUi(ui);
+      desk.refresh(id);
     } catch (error) {
       if (!alive("detail", token) || state.panelMode !== "request" || state.detailId !== id) return;
       state.markBusy = "";
@@ -1380,6 +1443,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       if (decision === "dismiss" && !decidingNew) {
         begin("detail");
         begin("original");
+        desk.leave();
         state.panelMode = null;
         state.pileId = "";
         state.pile = null;
@@ -1418,6 +1482,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.pileSaving = false;
       renderAll();
       restoreUi(ui);
+      syncPileAnswer();
     } catch (error) {
       if (!alive("pile", token) || state.panelMode !== "pile" || state.pileId !== id) return;
       state.pileSaving = false;
@@ -1505,6 +1570,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.mailboxPassword = "";
       if (!state.localAIBusy) state.localAINotice = null;
       void loadLocalAI();
+      void desk.openTexts();
       if (!state.settings && !state.settingsLoading) {
         void loadSettings().then(() => {
           if (state.settings && !state.settingsDraft) {
@@ -2430,7 +2496,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
 
   function onInput(event: Event): void {
     const target = event.target as HTMLInputElement | null;
-    if (!target) return;
+    if (!target || desk.onInput(event)) return;
     if (target.matches("[data-pile-search]")) {
       const value = target.value;
       if (searchTimer !== null) window.clearTimeout(searchTimer);
@@ -2458,7 +2524,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
 
   function onChange(event: Event): void {
     const target = event.target as HTMLInputElement | HTMLSelectElement | null;
-    if (!target) return;
+    if (!target || desk.onChange(event)) return;
     if (target.matches("[data-pile-files]")) {
       const files = Array.from((target as HTMLInputElement).files || []);
       (target as HTMLInputElement).value = "";
@@ -2537,6 +2603,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   function onKeydown(event: KeyboardEvent): void {
+    if (desk.onKeydown(event)) return;
     if (event.key === "Escape" && state.panelMode) {
       event.preventDefault();
       closePanel();
@@ -2545,7 +2612,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
 
   function onClick(event: MouseEvent): void {
     const target = event.target as HTMLElement | null;
-    if (!target) return;
+    if (!target || desk.onClick(event)) return;
     const actionEl = target.closest<HTMLElement>("[data-pile-action], [data-pile-retry], [data-pile-decision]");
     if (actionEl) {
       const action = actionEl.dataset.pileAction;
@@ -2706,12 +2773,14 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     const openRequest = target.closest<HTMLElement>("[data-pile-open-request]");
     if (openRequest) {
       const id = openRequest.dataset.pileOpenRequest || "";
+      desk.stopRun();
       if (id) void openRequestPanel(id, { type: "request", id });
       return;
     }
     const openPile = target.closest<HTMLElement>("[data-pile-open-pile]");
     if (openPile) {
       const id = openPile.dataset.pileOpenPile || "";
+      desk.stopRun();
       if (id) void openPilePanel(id, { type: "pile", id });
       return;
     }
@@ -2738,6 +2807,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     const row = target.closest<HTMLElement>("tr[data-pile-row]");
     if (row) {
       const id = row.dataset.pileRow || "";
+      desk.stopRun();
       if (id) void openRequestPanel(id, { type: "request", id });
     }
   }
@@ -2761,11 +2831,14 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       void start();
     } else {
       renderAll();
+      // The person can have worked on this request on the other tab.
+      if (state.panelMode === "request") desk.refresh(state.detailId);
     }
   }
 
   function reset(): void {
     clearOriginal();
+    desk.reset();
     if (searchTimer !== null) window.clearTimeout(searchTimer);
     searchTimer = null;
     for (const key of Object.keys(revisions)) revisions[key] += 1;
