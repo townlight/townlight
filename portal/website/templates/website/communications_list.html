@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load plain_words %}
 {% block title %}Public communications{% endblock %}
 {% block description %}Approved public communications published by {{ site_brand }}.{% endblock %}
 {% block content %}
@@ -10,8 +10,8 @@
   <ul class="card-list">
     {% for publication in publications %}
     <li>
-      <a href="/communications/{{ publication.id }}/">{{ publication.title }}</a>
-      {% if publication.language %}<span class="muted" lang="{{ publication.language }}">{{ publication.language }}</span>{% endif %}
+      <a href="/communications/{{ publication.id }}/"{% if publication.language %} lang="{{ publication.language }}"{% endif %}>{{ publication.title }}</a>
+      {% if publication.language %}<span class="muted">{{ publication.language|language_name }}</span>{% endif %}
     </li>
     {% empty %}
     <li>No communications have been published yet.</li>

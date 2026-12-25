@@ -9,8 +9,11 @@
     header, main { max-width: 42rem; margin: 0 auto; padding: 1rem; }
     label { display: block; font-weight: 600; margin-top: .75rem; }
     input[type="email"], select { width: 100%; max-width: 28rem; padding: .4rem; }
-    ul { list-style: none; padding: 0; }
-    li label { display: inline; font-weight: 400; }
+    fieldset { border: 1px solid #767676; margin: .75rem 0 0; padding: .5rem .8rem; max-width: 28rem; }
+    legend { font-weight: 600; }
+    fieldset label { font-weight: 400; margin-top: .25rem; }
+    .helptext { color: #444; }
+    h1, p { overflow-wrap: anywhere; }
     .button { display: inline-block; margin-top: 1rem; padding: .5rem .8rem; }
     .errorlist { color: #8b0000; }
     [role="status"] { border-left: .25rem solid #555; padding-left: .75rem; }
@@ -29,11 +32,34 @@
       <form method="get" action="{{ status_url }}">
         <button type="submit">Refresh status</button>
       </form>
-    {% else %}
+    {% elif mode == "confirm" %}
       <form method="post" action="">
         {% csrf_token %}
-        {{ form.as_p }}
-        <button type="submit">Submit</button>
+        {{ form.as_div }}
+        <button type="submit">Confirm my subscription</button>
+      </form>
+    {% elif mode == "preferences_start" %}
+      <p>See and change your topics and language, or stop the emails.</p>
+      <form method="post" action="{{ action }}">
+        {% csrf_token %}
+        {{ form.as_div }}
+        <p><button type="submit" name="action" value="read">Show my choices</button></p>
+        <p>To unsubscribe from everything now, use this button. You can turn the emails on again from the same link.</p>
+        <p><button type="submit" name="action" value="stop">Stop all emails</button></p>
+      </form>
+    {% elif mode == "preferences" %}
+      <p>These are your saved choices. Nothing changes until you save.</p>
+      <form method="post" action="{{ action }}">
+        {% csrf_token %}
+        {{ form.as_div }}
+        <button type="submit" name="action" value="save">Save my choices</button>
+      </form>
+    {% else %}
+      <p>Fields marked (required) must be filled in.</p>
+      <form method="post" action="">
+        {% csrf_token %}
+        {{ form.as_div }}
+        <button type="submit">Subscribe</button>
       </form>
     {% endif %}
     <p><a href="/communications/subscribe/">Subscription page</a></p>
