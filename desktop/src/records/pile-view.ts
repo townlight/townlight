@@ -97,6 +97,8 @@ function blankState() {
     markBusy: "",
     /** Marks that this person decided since the request was opened. */
     decidedHere: new Set<string>(),
+    /** This person decided the pile on the screen since it was opened. */
+    pileDecidedHere: false,
     pileId: "",
     pile: null as any,
     pileLoading: false,
@@ -908,6 +910,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         takeOut: state.pileTakeOut,
         today: state.list?.today || "",
         pileSaving: state.pileSaving,
+        decidedHere: state.pileDecidedHere,
       });
     }
     desk.mount();
@@ -1195,6 +1198,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.pileNotice = null;
     state.pileLoading = true;
     state.pileSaving = false;
+    state.pileDecidedHere = false;
     state.pileTakeOut = new Set<string>();
     state.panelRetry = null;
     state.panelTrigger = trigger;
@@ -1577,6 +1581,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
               ...(decidingNew ? {} : { state: decision === "confirm" ? "confirmed" : "dismissed" }),
             };
       state.pileTakeOut = new Set();
+      if (!decidingNew) state.pileDecidedHere = true;
       const message = decidingNew
         ? decision === "confirm"
           ? "New requests added to this pile."
@@ -2976,5 +2981,11 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     render: () => renderShell(),
     bind,
     reset,
+    /** Asks before a text that nobody saved is lost. */
+    canLeave: () => desk.canLeave(),
+    /** The person chose to leave: such a text must not stay in memory. */
+    dropUnsaved: () => {
+      if (desk.hasUnsaved()) reset();
+    },
   };
 }

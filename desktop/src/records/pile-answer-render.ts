@@ -474,7 +474,7 @@ export function renderUnsaved(entries: any[], away: any): string {
   const list = entries.length
     ? `<div class="pile-notice is-warn pile-unsaved" role="group" aria-label="Letters that are not saved"><p>Not saved. Townlight keeps ${
         entries.length === 1 ? "this text" : "these texts"
-      } until you close the app.</p><ul>${entries
+      } until you leave Staff, sign out, or close the app.</p><ul>${entries
         .map(
           (entry) =>
             `<li><span>${escapeHtml(entry.label)}</span> ${button("unsaved-open", "Open it", {
