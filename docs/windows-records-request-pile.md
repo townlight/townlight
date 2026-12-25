@@ -321,7 +321,7 @@ Choose **Close**, or press Escape, to close the panel.
 
 ## Answer a request
 
-Open a request. The **Answer** box shows a letter. Townlight fills it from the town's standard text and from facts in the records system: the name, the number, the dates, the town's own list, and the released copies. No AI writes this letter. Words from the request never go into it.
+Open a request. The words of the requester are at the top. If they are long, choose **Show all of the request**. Below them, the **Answer** box shows a letter. Townlight fills it from the town's standard text and from facts in the records system: the name, the number, the dates, the town's own list, and the released copies. No AI writes this letter. Words from the request never go into it.
 
 **Townlight sends nothing.** You copy each letter and send it yourself, one by one.
 
@@ -339,13 +339,17 @@ The box says why Townlight offers this letter. It also says why another kind can
 ### Approve, send, and close
 
 1. Read the letter. Change it if you need to.
-2. Choose **Approve this answer**, or press Ctrl+Enter. The button works only after the letter is on the screen. One press approves one request. A key that you hold down does nothing more.
+2. Choose **Approve this answer**, or press Ctrl+Enter while you are in the Answer box. The button works only after the letter is on the screen. One press approves one request. A key that you hold down does nothing more. Release it before the next press.
 3. Choose **Copy the letter** and **Copy the address**. Paste them into your mail program and send the letter.
 4. Choose **Mark answered and close**. Townlight exports the response, builds the release package when the request needs one, marks the request answered, and closes it.
 
 If nobody confirmed the mark "We do not keep this" yet, the box says "This also confirms the mark: We do not keep this." Your approval then confirms it, for this one request.
 
 If a step of the closing fails, the box says which part is done. Choose **Mark answered and close** again. Townlight goes on from there. It does not do a finished step twice.
+
+"Approved letter" always means the text that you see in the box. Only that text can be copied as approved, and Townlight closes the request only with that text. If you open another kind of letter, it is not approved. **Keep the approved letter** shows the approved one again.
+
+If another person approved a different letter after you read yours, Townlight does not close the request with your press. It shows the new letter and says that it is new. If you already sent a letter, you sent a different one. Read the new letter and choose **I read the new letter**. Only then can you copy it or close the request.
 
 To change an approved letter, choose **Change the letter**. The approved letter counts until you approve the new one.
 
@@ -357,7 +361,7 @@ If no standard answer fits, choose **Write my own answer**. It opens the request
 
 ### Letters that are not saved
 
-If you change a letter and go to another request, Townlight keeps your text and shows "Not saved." with the number of the request. Choose **Open it** to go on, or **Throw it away**. This text is only in the open app. It is gone when you close the app or sign out.
+If you change a letter and go to another request, Townlight keeps your text and shows "Not saved." with the number of the request. Choose **Open it** to go on, or **Throw it away**. If a new letter takes the place of your text, your text stays below it under "Your earlier text (not saved)". This text is only in the open app. It is gone when you close the app or sign out.
 
 ### One text for a pile
 
