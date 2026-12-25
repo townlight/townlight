@@ -17,7 +17,7 @@ from website.test_communications_publication import (
 from website.test_parks_accessibility import Fields
 
 PREFERENCES = "/communications/preferences/"
-TOKEN = "Private-link-token_" * 2
+TOKEN = "Made-up_" * 5
 SAVED = {"topics": ["code", "parks"], "language": "es", "active": True}
 
 

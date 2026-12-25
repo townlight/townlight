@@ -50,7 +50,12 @@ try {
     await meeting.locator('video').focus();
     await meeting.keyboard.press('Shift+Tab');
     await meeting.locator('video').focus();
-    if (width === 1280) result.videoRing = await ring(meeting, '.video-frame');
+    if (width === 1280) {
+      result.videoRing = await ring(meeting, '.video-frame');
+      // The next stop is a control inside the video.
+      await meeting.keyboard.press('Tab');
+      result.videoControlRing = await ring(meeting, '.video-frame');
+    }
     result.tabOrder[width] = await meeting.locator('main').evaluate((main) =>
       [...main.querySelectorAll('.detail-layout :is(video,a,summary)')].map((node) => {
         const box = node.getBoundingClientRect();
