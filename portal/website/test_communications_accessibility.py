@@ -11,7 +11,9 @@ from django.test import Client, TestCase, override_settings
 from website.communications_views import ArtifactError
 from website.models import ResidentCommand
 from website.resident_inbox import acknowledge_command, claim_commands
-from website.test_communications_publication import CommunicationsPublicationTests as Published
+from website.test_communications_publication import (
+    CommunicationsPublicationTests as Published,
+)
 from website.test_parks_accessibility import Fields
 
 PREFERENCES = "/communications/preferences/"
