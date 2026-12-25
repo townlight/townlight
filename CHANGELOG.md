@@ -12,6 +12,7 @@
 - Move the Records source pin to the commit that has the request pile service (1.8.3, no version change).
 - The request pile finds more copies, form letters and small rewordings, and keeps different requests apart. It does not find most repeats that people tell in their own words. The Records source pin moves to that commit (1.8.3, no version change).
 - The Records source pin moves to the commit with the local AI step (1.8.3, no version change).
+- City website: the Parks page opens again when the city has published a program. It showed a server error.
 
 ## Windows 1.13.0.2 public beta
 
