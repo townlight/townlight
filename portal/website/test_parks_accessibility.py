@@ -4,6 +4,7 @@ import hashlib
 import os
 import re
 import tempfile
+from datetime import UTC, datetime, timedelta
 from html.parser import HTMLParser
 from unittest.mock import patch
 
@@ -304,6 +305,43 @@ class ParksPagesTests(TestCase):
             "action": "cancel_booking", "context_id": command, "booking_id": BOOKINGS[1],
             "expected_revision": "3", "reason": "Rain"})
         self.assertEqual(self.payload()["booking_id"], BOOKINGS[1])
+
+    def test_a_refused_cancellation_shows_the_same_check_page(self):
+        command, _ = self.open_household()
+        for kind, item, words in (
+            ("booking", BOOKINGS[1], ("Riverside Pavilion", "Choir")),
+            ("registration", REGISTRATION, ("Beginner swimming", "Sam Example")),
+        ):
+            for reason in ("", "x" * 5000):
+                with self.subTest(kind=kind, length=len(reason)):
+                    page = self.client.post("/parks/household/", {
+                        "action": "cancel_" + kind, "context_id": command, kind + "_id": item,
+                        "expected_revision": "3", "reason": reason})
+                    self.assertEqual(page.status_code, 400)
+                    self.assertContains(page, "Nothing is cancelled yet", status_code=400)
+                    for word in words:
+                        self.assertContains(page, word, status_code=400)
+                    field, = Fields(page).fields
+                    self.assertEqual(field["aria-invalid"], "true")
+                    self.assertIn(field["aria-describedby"].split()[-1], Fields(page).ids)
+                    self.assertContains(
+                        page, 'href="/parks/commands/%s/">No, go back' % command, status_code=400)
+                    self.assertContains(page, 'value="cancel_%s"' % kind, 1, status_code=400)
+        self.assertEqual(ResidentCommand.objects.count(), 1)
+
+    def test_an_old_catalogue_is_called_out_of_date(self):
+        ParksCatalog.objects.update(updated_at=datetime(2030, 1, 5, 17, tzinfo=UTC) - timedelta(days=9999))
+        for path, status in (("/parks/", 200), (RESOURCE_PATH, 503),
+                             ("/parks/programs/%s/" % PROGRAM, 503)):
+            with self.subTest(path=path):
+                page = self.client.get(path)
+                self.assertContains(page, "Parks information is not up to date", status_code=status)
+                self.assertContains(page, "The city last sent ", status_code=status)
+                self.assertNotContains(page, "currently listed", status_code=status)
+
+    def test_a_site_without_a_catalogue_does_not_call_it_old(self):
+        ParksCatalog.objects.all().delete()
+        self.assertNotContains(self.client.get("/parks/"), "not up to date")
 
     def test_the_check_page_is_only_for_the_resident_who_owns_the_booking(self):
         command, _ = self.open_household()

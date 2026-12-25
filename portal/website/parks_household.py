@@ -143,6 +143,16 @@ def _own_household(session, context_id):
     return result
 
 
+def _refused_cancellation(request, form, kind, item_id, context_id):
+    """Show the check page again, or None when the household cannot be read."""
+    try:
+        page = parks_household_context.cancel_page(
+            _own_household(request.session, context_id), kind, item_id, context_id, form)
+    except parks_session.ParksSessionError:
+        return None
+    return render_page(request, page, status=400) if page else None
+
+
 def _registration_participants(session, context_id):
     participants = _own_household(session, context_id).get("participants")
     if not isinstance(participants, list):
@@ -227,6 +237,12 @@ def household(request):
         form.add_error(None, GENERIC)
         form_valid = False
 
+    if not form_valid and action in ("cancel_booking", CANCEL_REGISTRATION):
+        page = _refused_cancellation(
+            request, form, action.removeprefix("cancel_"),
+            booking_id or registration_id, context_id)
+        if page is not None:
+            return page
     if not form_valid:
         return _invalid_form_response(
             request,

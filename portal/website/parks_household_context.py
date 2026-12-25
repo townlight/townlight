@@ -2,6 +2,7 @@
 """Build the resident household context from an own-read result."""
 from .parks_catalog import read_catalog
 from .parks_forms import (
+    CancelForm,
     CheckoutForm,
     CheckoutReadForm,
     ParticipantEditForm,
@@ -53,6 +54,23 @@ def find_item(result, kind, item_id):
         if str(item["record"].get("id")) == str(item_id):
             return item
     return None
+
+
+def cancel_page(result, kind, item_id, command_id, form=None):
+    """Return the page that shows what will be cancelled, or None without the item."""
+    item = find_item(result, kind, item_id)
+    if item is None:
+        return None
+    return {
+        "mode": "cancel",
+        "title": "Check before you cancel",
+        "kind": kind,
+        "item": item,
+        "context_id": str(command_id),
+        "form": form or CancelForm(initial={
+            "expected_revision": item["record"].get("revision")}),
+        "household_page": "/parks/commands/%s/" % command_id,
+    }
 
 
 # A template stops with an error when a filter argument is missing, so every
