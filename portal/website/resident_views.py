@@ -93,7 +93,7 @@ def _request_id_from_tracking(tracking):
 
 
 def _tracking_for(request_id):
-    return "TL311-" + str(uuid.UUID(str(request_id))).hex
+    return "TL311-" + uuid.UUID(str(request_id)).hex
 
 
 def _credential(request, request_id):

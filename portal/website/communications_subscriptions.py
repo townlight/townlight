@@ -69,9 +69,15 @@ def _secured(response):
 
 
 def _render(request, context, status=200):
-    return _secured(render(
+    response = _secured(render(
         request, "website/communications_subscriptions.html", context, status=status
     ))
+    # Browsers send "Origin: null" from a no-referrer page and Django then rejects
+    # the form. "origin" sends scheme/host/port only, never the emailed token in
+    # the confirm/preferences query; non-form modes remain no-referrer.
+    if context.get("mode") in {"subscribe", "confirm", "preferences"}:
+        response["Referrer-Policy"] = "origin"
+    return response
 
 
 def _message(request, title, message, status=200):

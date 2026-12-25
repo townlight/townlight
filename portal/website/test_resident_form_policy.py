@@ -12,7 +12,7 @@ from cryptography.fernet import Fernet
 from django.http import HttpResponse
 from django.test import Client, LiveServerTestCase, RequestFactory, TestCase, override_settings
 
-from website import parks_views, resident_views
+from website import communications_subscriptions, parks_views, resident_views
 from website.models import ResidentCommand
 
 
@@ -45,6 +45,52 @@ class FormPolicyTests(TestCase):
             with patch("website.parks_views.render", return_value=HttpResponse("ok")):
                 response = parks_views.render_page(rf.get("/"), {"mode": mode})
             self.assertEqual(response["Referrer-Policy"], "no-referrer")
+
+    def test_communications_modes(self):
+        rf = RequestFactory()
+        for mode, policy in (("subscribe", "origin"), ("confirm", "origin"),
+                             ("preferences", "origin"), ("pending", "no-referrer"),
+                             ("message", "no-referrer")):
+            with patch("website.communications_subscriptions.render",
+                       return_value=HttpResponse("ok")):
+                response = communications_subscriptions._render(rf.get("/"), {"mode": mode})
+            self.assertEqual(response["Referrer-Policy"], policy, mode)
+
+    def test_communications_forms_pass_csrf_as_a_browser_sends_them(self):
+        token = "A" * 43
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        key = os.path.join(directory.name, "resident.key")
+        with open(key, "wb") as handle:
+            handle.write(Fernet.generate_key())
+        forms = (
+            ("/communications/subscribe/", "",
+             {"email": "resident@example.org", "topics": ["all"], "language": "en"}),
+            ("/communications/confirm/", "?token=" + token, {"token": token}),
+            ("/communications/preferences/", "?token=" + token,
+             {"token": token, "topic": "all", "language": "en"}),
+        )
+        with patch.dict(os.environ, {"TOWNLIGHT_PORTAL_RESIDENT_KEY_FILE": key}):
+            for path, query, data in forms:
+                with self.subTest(path=path):
+                    client = Client(enforce_csrf_checks=True)
+                    page = client.get(path + query)
+                    self.assertEqual(page.status_code, 200)
+                    # A browser sends "Origin: null" from a no-referrer page.
+                    policy = page["Referrer-Policy"]
+                    origin = "null" if policy == "no-referrer" else "http://testserver"
+                    data = {**data, "csrfmiddlewaretoken": _csrf(page.content.decode())}
+                    for wrong in ("null", "https://evil.example"):
+                        self.assertEqual(
+                            client.post(path, data, HTTP_ORIGIN=wrong).status_code, 403)
+                    response = client.post(path, data, HTTP_ORIGIN=origin)
+                    self.assertContains(response, "being processed")
+                    # "origin" sends only scheme and host, never the token query.
+                    self.assertEqual(policy, "origin")
+                    self.assertEqual(response["Referrer-Policy"], "no-referrer")
+        self.assertEqual(
+            sorted(ResidentCommand.objects.values_list("operation", flat=True)),
+            ["comms_confirm", "comms_preferences", "comms_subscribe"])
 
     def test_actual_get_keeps_query_and_origin(self):
         client = Client()

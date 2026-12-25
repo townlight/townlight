@@ -81,9 +81,9 @@
             {% for item in programs %}
               <li>
                 {% if item.id %}
-                  <a href="/parks/programs/{{ item.id }}/">{{ item.title|default:item.name|default:"Program" }}</a>
+                  <a href="/parks/programs/{{ item.id }}/">{{ item.title|default:"Program" }}</a>
                 {% else %}
-                  {{ item.title|default:item.name|default:"Program" }}
+                  {{ item.title|default:"Program" }}
                 {% endif %}
               </li>
             {% endfor %}
