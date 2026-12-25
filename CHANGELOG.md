@@ -23,6 +23,8 @@
 - City website: a refused 311 comment, reopening, file or recovery form comes back with the typed text and the problem next to the field. A typed access token or recovery code is never written back.
 - City website: 311 downloads and access recovery no longer ask residents for an internal ID. Two files on one request can both be downloaded.
 - City website: 311 pages say which fields are required, that a recovery code works for 10 minutes, and show dates in plain words.
+- City website: the email preferences page shows the resident's own saved topics and language before any change, keeps more than one topic, and has one button that stops all emails.
+- City website: public communications declare the language of their title and text for screen readers, and an unavailable publication is a full page with a way back.
 
 ## Windows 1.13.0.2 public beta
 

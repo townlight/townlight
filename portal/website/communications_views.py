@@ -32,12 +32,8 @@ class ArtifactError(Exception):
     """The published artifact is missing, inconsistent or unsafe."""
 
 
-def _unavailable():
-    return HttpResponse(
-        "This publication is temporarily unavailable.",
-        status=503,
-        content_type="text/plain; charset=utf-8",
-    )
+def _unavailable(request):
+    return render(request, "website/communications_unavailable.html", status=503)
 
 
 def _sha256_file(path):
@@ -164,7 +160,7 @@ def communications_detail(request, article_id):
         sources = [_project_source(snapshot, index) for index, snapshot in enumerate(snapshots)]
         attachments = _project_attachments(manifest)
     except ArtifactError:
-        return _unavailable()
+        return _unavailable(request)
     is_corrected = publication.publication_history.filter(action='publish', sequence__lt=publication.sequence).exclude(artifact_sha256='').exclude(artifact_sha256=publication.artifact_sha256).exists()
     return render(request, "website/communications_detail.html", {
         "publication": publication,
@@ -188,7 +184,7 @@ def communications_source(request, article_id, index):
         source = _project_source(snapshots[index], index)
         content = json.dumps(source["content"], indent=2, ensure_ascii=False, sort_keys=True, allow_nan=False)
     except ArtifactError:
-        return _unavailable()
+        return _unavailable(request)
     except (TypeError, ValueError):
         raise Http404
     return render(request, "website/communications_source.html", {
@@ -229,12 +225,12 @@ def communications_attachment(request, article_id, attachment_id):
             with archive.open(info) as member:
                 data = member.read(item["size"] + 1)
     except ArtifactError:
-        return _unavailable()
+        return _unavailable(request)
     except (EOFError, KeyError, NotImplementedError, OSError, RuntimeError,
             ValueError, zipfile.BadZipFile, zipfile.LargeZipFile):
-        return _unavailable()
+        return _unavailable(request)
     if len(data) != item["size"] or hashlib.sha256(data).hexdigest() != item["sha256"]:
-        return _unavailable()
+        return _unavailable(request)
     filename = item["filename"]
     fallback = "".join(
         character if 32 <= ord(character) < 127 and character not in '"\\;' else "_"

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Publication unavailable{% endblock %}
+{% block content %}
+<section class="section"><div class="container narrow">
+  <h1>Publication unavailable</h1>
+  <p>This publication is temporarily unavailable. Try again later.</p>
+  <p><a href="{% url 'communications-list' %}">Go to all public communications</a></p>
+</div></section>
+{% endblock %}

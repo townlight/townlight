@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """CSRF-protected public communications subscription views."""
+import json
 import re
 import uuid
 
@@ -8,10 +9,15 @@ from django.shortcuts import render
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_GET, require_http_methods
 
-from .resident_inbox import enqueue, read_owned
+from .plain_form import PlainForm
+from .resident_inbox import _fernet, enqueue, read_owned
 
 GENERIC = "We could not complete that request. Please try again."
 PENDING = "Your request is being processed. Refresh to check again."
+PREFERENCES_URL = "/communications/preferences/"
+# Encrypted in the session: which link asked to see its choices.
+VAULT_KEY = "communications_preferences_vault"
+VAULT_LIMIT = 5
 TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{32,128}\Z")
 TOPICS = (
     ("all", "All updates"),
@@ -24,8 +30,9 @@ TOPICS = (
 LANGUAGES = (("en", "English"), ("es", "Spanish"))
 
 
-class SubscribeForm(forms.Form):
-    email = forms.EmailField(max_length=320)
+class SubscribeForm(PlainForm):
+    email = forms.EmailField(
+        max_length=320, widget=forms.EmailInput(attrs={"autocomplete": "email"}))
     topics = forms.MultipleChoiceField(
         choices=TOPICS,
         widget=forms.CheckboxSelectMultiple,
@@ -34,7 +41,7 @@ class SubscribeForm(forms.Form):
     language = forms.ChoiceField(choices=LANGUAGES, initial="en")
 
 
-class ConfirmForm(forms.Form):
+class ConfirmForm(PlainForm):
     token = forms.CharField(max_length=128, widget=forms.HiddenInput)
 
     def clean_token(self):
@@ -45,9 +52,29 @@ class ConfirmForm(forms.Form):
 
 
 class PreferencesForm(ConfirmForm):
-    topic = forms.ChoiceField(choices=TOPICS, initial="all")
-    language = forms.ChoiceField(choices=LANGUAGES, initial="en")
-    active = forms.BooleanField(required=False, initial=True)
+    topic = forms.MultipleChoiceField(
+        choices=TOPICS, required=False, label="Topics", widget=forms.CheckboxSelectMultiple)
+    language = forms.ChoiceField(
+        choices=(("", "Keep my current language"), *LANGUAGES), required=False)
+    active = forms.BooleanField(
+        required=False, label="Send me emails",
+        help_text="Clear this box to stop all emails (unsubscribe).")
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("active") and not cleaned.get("topic") and not self.has_error("topic"):
+            self.add_error("topic", "Choose at least one topic.")
+        return cleaned
+
+    def payload(self):
+        """Send only what the resident chose; the city's computer keeps the rest."""
+        data = self.cleaned_data
+        payload = {"token": data["token"], "active": data["active"]}
+        if data["topic"]:
+            payload["topics"] = data["topic"]
+        if data["language"]:
+            payload["language"] = data["language"]
+        return payload
 
 
 def _session_key(request):
@@ -75,7 +102,7 @@ def _render(request, context, status=200):
     # Browsers send "Origin: null" from a no-referrer page and Django then rejects
     # the form. "origin" sends scheme/host/port only, never the emailed token in
     # the confirm/preferences query; non-form modes remain no-referrer.
-    if context.get("mode") in {"subscribe", "confirm", "preferences"}:
+    if context.get("mode") in {"subscribe", "confirm", "preferences_start", "preferences"}:
         response["Referrer-Policy"] = "origin"
     return response
 
@@ -97,6 +124,28 @@ def _submit(request, operation, payload):
     command_id = str(uuid.uuid4())
     enqueue(_session_key(request), operation, payload, command_id)
     return _pending(request, command_id)
+
+
+def _vault(request):
+    raw = request.session.get(VAULT_KEY)
+    return json.loads(_fernet().decrypt(raw.encode("ascii"))) if raw else {}
+
+
+def _read_choices(request, token):
+    """Ask for the saved choices. A command with only the token changes nothing."""
+    command_id = str(uuid.uuid4())
+    vault = [*_vault(request).items(), (command_id, token)][-VAULT_LIMIT:]
+    enqueue(_session_key(request), "comms_preferences", {"token": token}, command_id)
+    request.session[VAULT_KEY] = _fernet().encrypt(
+        json.dumps(dict(vault)).encode("utf-8")).decode("ascii")
+    return _pending(request, command_id)
+
+
+def _choices_page(request, form, status=200):
+    return _render(request, {
+        "mode": "preferences", "title": "Subscription preferences", "form": form,
+        "action": PREFERENCES_URL,
+    }, status)
 
 
 @csrf_protect
@@ -152,23 +201,26 @@ def preferences(request):
         token = request.GET.get("token", "")
         if not TOKEN_RE.fullmatch(token):
             return _message(request, "Request unavailable", GENERIC, 400)
+        # Opening the emailed link must not send anything, because mail programs
+        # open links on their own. So the resident asks for the saved choices.
         return _render(request, {
-            "mode": "preferences", "title": "Subscription preferences",
-            "form": PreferencesForm(initial={
-                "token": token, "topic": "all", "language": "en", "active": True,
-            }),
+            "mode": "preferences_start", "title": "Subscription preferences",
+            "form": ConfirmForm(initial={"token": token}), "action": PREFERENCES_URL,
         })
-    form = PreferencesForm(request.POST)
-    if not form.is_valid():
+    action = request.POST.get("action", "save")
+    form = (PreferencesForm if action == "save" else ConfirmForm)(request.POST)
+    valid = form.is_valid()
+    if "token" in form.errors or action not in {"read", "stop", "save"}:
         return _message(request, "Request unavailable", GENERIC, 400)
-    data = form.cleaned_data
+    if not valid:
+        return _choices_page(request, form, 400)
     try:
-        return _submit(request, "comms_preferences", {
-            "token": data["token"],
-            "topics": [data["topic"]],
-            "language": data["language"],
-            "active": bool(data["active"]),
-        })
+        if action == "read":
+            return _read_choices(request, form.cleaned_data["token"])
+        if action == "stop":
+            return _submit(request, "comms_preferences", {
+                "token": form.cleaned_data["token"], "active": False})
+        return _submit(request, "comms_preferences", form.payload())
     except Exception:
         return _message(request, "Request unavailable", GENERIC, 503)
 
@@ -181,6 +233,19 @@ def command_status(request, command_id):
         return _message(request, "Request unavailable", GENERIC, 404)
     state = row.get("state")
     if state == "completed":
+        try:
+            token = _vault(request).get(str(command_id))
+        except Exception:
+            token = None
+        saved = row.get("result")
+        if token and isinstance(saved, dict):
+            language = saved.get("language")
+            return _choices_page(request, PreferencesForm(initial={
+                "token": token,
+                "topic": saved.get("topics"),
+                "language": language if language in dict(LANGUAGES) else "",
+                "active": saved.get("active") is True,
+            }))
         return _message(request, "Request complete", "Your request was completed.")
     if state == "failed":
         return _message(request, "Request not completed", GENERIC, 502)
