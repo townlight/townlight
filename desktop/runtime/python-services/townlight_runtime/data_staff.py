@@ -268,8 +268,6 @@ async def withdraw_dataset(body: WithdrawRequest, request: Request, session: Db,
         job = await run_in_threadpool(
             queue(request).enqueue, envelope(STREAM, "dataset", "withdraw"), str(actor.id),
         )
-    except ValueError:
-        raise HTTPException(409, "There is no publication to withdraw.") from None
     except (OSError, sqlite3.Error):
         raise HTTPException(503, "The publication queue is unavailable.") from None
     await audit(session, actor, "withdraw-data-publication", "dataset", STREAM)

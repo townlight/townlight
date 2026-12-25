@@ -45,9 +45,11 @@ The approved packet PDF and public agenda are available together on the resident
 
 ### An item that is stuck on its number
 
-If the reply of the website is lost, the next correction or withdrawal still goes through, when both the Windows host and the website have this version. The website then names the item that it has, and the host continues only if it sent that item itself.
+If the reply of the website is lost, the next correction or withdrawal still goes through, when both the Windows host and the website have this version. The website then names the item that it has and the job that sent it. The host continues only if that job is its own.
 
-The staff screen can say that the website "has another version of this item, which this queue did not send (number 3, file 0123456789ab)". This happens after a restore of an older host backup, and for an item that was already stuck before the update. Nothing changes on the website until a person decides:
+The staff screen can say that the website "has a version of this item that this queue does not recognise (number 3, file 0123456789ab)". This happens after a restore of an older host backup, and for an item that was already stuck before the update. Nothing changes on the website until a person decides. After a restore, the screen can also show an old state. Select **Withdraw** or send the item again: the host always asks the website, and the screen shows its answer.
+
+To free the item:
 
 1. Look at the item on the website. Decide if it must be replaced or withdrawn.
 2. Stop the Windows host services. Copy the `publisher` folder of the host profile to a safe place.
