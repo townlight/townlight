@@ -1905,11 +1905,13 @@ fn create_backup(kind: &str) -> Result<PathBuf, String> {
     create_backup_with_options(kind, BackupOptions::default())
 }
 
+const SNAPSHOT_STOPPED_SERVICES: [&str; 3] = ["python-services", "task-queue", "postgres"];
+
 fn stop_data_writers_for_snapshot() -> Result<(), String> {
     let manifest = parse_manifest()?;
     // Do not unload the model. Stop only this install's domain/queue writers,
     // then PostgreSQL. The native profile gate excludes concurrent commands.
-    let services = ["python-services", "task-queue", "postgres"]
+    let services = SNAPSHOT_STOPPED_SERVICES
         .iter()
         .map(|id| service_by_id(&manifest, id))
         .collect::<Result<Vec<_>, _>>()?;
@@ -2931,6 +2933,10 @@ fn http_health_ok(endpoint: &str) -> bool {
 }
 
 fn http_get_response(endpoint: &str) -> Option<(u16, String)> {
+    http_get_response_within(endpoint, Duration::from_millis(500))
+}
+
+fn http_get_response_within(endpoint: &str, read_timeout: Duration) -> Option<(u16, String)> {
     let Some(rest) = endpoint.strip_prefix("http://") else {
         return None;
     };
@@ -2947,7 +2953,7 @@ fn http_get_response(endpoint: &str) -> Option<(u16, String)> {
         Ok(stream) => stream,
         Err(_) => return None,
     };
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+    let _ = stream.set_read_timeout(Some(read_timeout));
     let request = format!("GET {path} HTTP/1.1\r\nHost: {host_port}\r\nConnection: close\r\n\r\n");
     if stream.write_all(request.as_bytes()).is_err() {
         return None;
@@ -3059,9 +3065,18 @@ fn settled_service_pid(binary: &Path, spawned_pid: u32, existing_pids: &[u32]) -
 }
 
 fn probe_service_health(service: &ServiceDefinition, state: &RuntimeState) -> bool {
+    probe_service_health_within(service, state, Duration::from_millis(500))
+}
+
+fn probe_service_health_within(
+    service: &ServiceDefinition,
+    state: &RuntimeState,
+    http_timeout: Duration,
+) -> bool {
     match &service.health {
         HealthDefinition::Tcp { host, port } => tcp_health_ok(host, *port),
-        HealthDefinition::Http { endpoint } => http_health_ok(endpoint),
+        HealthDefinition::Http { endpoint } => http_get_response_within(endpoint, http_timeout)
+            .is_some_and(|(status_code, _)| (200..300).contains(&status_code)),
         HealthDefinition::Filesystem { path } => {
             PathBuf::from(expand_runtime_template(path)).is_dir()
         }
@@ -3467,19 +3482,14 @@ fn service_runtime_health() -> Result<(Vec<RuntimeHealthItem>, Vec<StoppedDepart
             None => task_queue_schema_unreachable_health(endpoint),
         });
     }
-    health.extend(
-        manifest
-            .services
-            .iter()
-            .map(|service| {
-                let ok = if service.id == "python-services" {
-                    python_services_ok
-                } else {
-                    probe_service_health(service, &state)
-                };
-                service_health(service, &state, ok)
-            }),
-    );
+    health.extend(manifest.services.iter().map(|service| {
+        let ok = if service.id == "python-services" {
+            python_services_ok
+        } else {
+            probe_service_health(service, &state)
+        };
+        service_health(service, &state, ok)
+    }));
     Ok((health, stopped))
 }
 
@@ -4300,11 +4310,303 @@ fn backup_action() -> Result<SupervisorActionResult, String> {
     })
 }
 
+/// How long Townlight waits for the services that it stopped for a backup.
+const SERVICES_READY_LIMIT: Duration = Duration::from_secs(180);
+
+/// Every service that `stop_data_writers_for_snapshot` stops, in start order.
+fn snapshot_services(manifest: &RuntimeManifest) -> Result<Vec<&ServiceDefinition>, String> {
+    target_services_with_start_dependencies(manifest, Some("task-queue"))
+}
+
+/// What is not ready yet after a start.
+#[derive(Debug, Default, PartialEq)]
+struct NotReady {
+    /// Labels of the services that do not answer their own health check.
+    services: Vec<String>,
+    /// The runtime's `/ready` check that did not pass. That check stops at the
+    /// first module whose tables it cannot use, so this can be another module
+    /// than Records.
+    check: Option<String>,
+}
+
+impl NotReady {
+    fn is_empty(&self) -> bool {
+        self.services.is_empty() && self.check.is_none()
+    }
+}
+
+/// Name the check that the runtime's `/ready` answer reports as failed.
+fn failed_ready_check(body: &str) -> String {
+    let payload = serde_json::from_str::<serde_json::Value>(body).unwrap_or_default();
+    let reason = payload["reason"].as_str().unwrap_or("no reason given");
+    match reason {
+        "domain-inactive" => "Records is not turned on in the running services",
+        "domain-schema-unavailable" => "the Records database tables",
+        "meetings-schema-unready" => "the Meetings database tables",
+        "code-schema-unavailable" => "the Code database tables",
+        "zoning-schema-unavailable" => "the Zoning database tables",
+        "planning-schema-unavailable" => "the Planning database tables",
+        "planning-providers-unavailable" => "the modules that Planning needs",
+        "permitting-schema-unavailable" => "the Permitting database tables",
+        "inspections-schema-unavailable" => "the Inspections database tables",
+        other => return format!("the readiness check ({other})"),
+    }
+    .to_string()
+}
+
+/// `check_modules` also asks the runtime's `/ready` check. It can pass only
+/// after Records has moved to the database. No answer is awaited longer than
+/// `time_left`. A runtime that has just started can answer slowly, so this check
+/// is more patient than the System Health page.
+fn services_not_ready(
+    services: &[&ServiceDefinition],
+    check_modules: bool,
+    time_left: Duration,
+) -> Result<NotReady, String> {
+    let started = std::time::Instant::now();
+    let state = read_state()?;
+    let mut waiting = NotReady {
+        services: services
+            .iter()
+            .filter(|service| {
+                let patience = time_left.min(Duration::from_secs(5));
+                !probe_service_health_within(service, &state, patience)
+            })
+            .map(|service| service.label.clone())
+            .collect(),
+        check: None,
+    };
+    if !check_modules || !waiting.services.is_empty() {
+        return Ok(waiting);
+    }
+    for service in services {
+        let HealthDefinition::Http { endpoint } = &service.health else {
+            continue;
+        };
+        let ready = endpoint.replace("/health", "/ready");
+        // This check opens the database, so it needs more time than /health.
+        let patience = time_left
+            .saturating_sub(started.elapsed())
+            .clamp(Duration::from_millis(1), Duration::from_secs(10));
+        waiting.check = match http_get_response_within(&ready, patience) {
+            Some((200, _)) => None,
+            Some((_, body)) => Some(failed_ready_check(&body)),
+            None => Some("the readiness check (no answer)".to_string()),
+        };
+    }
+    Ok(waiting)
+}
+
+/// Repeat `not_ready` until it names nothing or the time limit passes, and
+/// return the last answer. `not_ready` gets the time that is left.
+fn wait_until_ready(
+    limit: Duration,
+    delay: Duration,
+    mut not_ready: impl FnMut(Duration) -> Result<NotReady, String>,
+) -> Result<NotReady, String> {
+    let started = std::time::Instant::now();
+    loop {
+        let waiting = not_ready(limit.saturating_sub(started.elapsed()))?;
+        // Another try after the pause must still have time left.
+        if waiting.is_empty() || started.elapsed() + delay >= limit {
+            return Ok(waiting);
+        }
+        thread::sleep(delay);
+    }
+}
+
+/// Run `work` between `stop` and `restart`. `restart` runs on every way out, also
+/// when `stop` fails after it has stopped some of the services.
+fn with_services_stopped<T>(
+    stop: impl FnOnce() -> Result<(), String>,
+    work: impl FnOnce() -> Result<(), String>,
+    restart: impl FnOnce() -> T,
+) -> (Result<(), String>, T) {
+    let outcome = stop().and_then(|()| work());
+    (outcome, restart())
+}
+
+/// Start everything that the snapshot stopped and wait until it is ready.
+fn restart_snapshot_services(manifest: &RuntimeManifest) -> Result<NotReady, String> {
+    let services = snapshot_services(manifest)?;
+    let started = start_services(&services, false)?;
+    if !started.accepted {
+        return Err(started.message);
+    }
+    let records_moved =
+        matches!(crate::records_authority::read(), Ok(Some(journal)) if journal.phase == "active");
+    wait_until_ready(
+        SERVICES_READY_LIMIT,
+        Duration::from_millis(500),
+        |time_left| services_not_ready(&services, records_moved, time_left),
+    )
+}
+
+/// The words for one action that stops the services and starts them again.
+struct StoppedServicesAction {
+    action: &'static str,
+    ready_status: &'static str,
+    ready_message: &'static str,
+    ready_next_action: &'static str,
+    /// What is true when the work is done but the services are not ready.
+    done: &'static str,
+    failed_status: &'static str,
+    /// What is true when the work reported an error.
+    failed: &'static str,
+    /// The next step after an error, when the services run.
+    retry: &'static str,
+}
+
+const PREPARE_RECORDS: StoppedServicesAction = StoppedServicesAction {
+    action: "activate-records",
+    ready_status: "Records is ready",
+    ready_message: "Saved Records work is available for staff. Townlight kept the previous data and verified recovery backup.",
+    ready_next_action: "Open Records to verify your saved work and review files attached from Townlight modules.",
+    done: "Your saved Records work was moved and is safe. You do not need to prepare Records again.",
+    failed_status: "Records was not prepared",
+    failed: "",
+    retry: "Choose Prepare Records again. If it fails again, open System Health,",
+};
+
+/// The move can report an error after it has made the database the home of the
+/// Records work. The Prepare Records button is then gone.
+const RECORDS_MOVED_WITH_ERROR: StoppedServicesAction = StoppedServicesAction {
+    failed_status: "Records was moved, but one step failed",
+    failed: PREPARE_RECORDS.done,
+    retry: "Open Records and check your saved work. Then open System Health,",
+    ..PREPARE_RECORDS
+};
+
+const RECORDS_STATE_UNKNOWN: StoppedServicesAction = StoppedServicesAction {
+    failed_status: "Records needs IT support",
+    failed: "Townlight cannot read whether your saved Records work was moved.",
+    retry: "Do not prepare Records again before IT support has checked it. Open System Health,",
+    ..PREPARE_RECORDS
+};
+
+/// Choose the words for a failed move from the saved state, not from the error.
+fn failed_move_words() -> &'static StoppedServicesAction {
+    match crate::records_authority::read() {
+        Ok(Some(journal)) if journal.phase == "active" => &RECORDS_MOVED_WITH_ERROR,
+        Ok(_) => &PREPARE_RECORDS,
+        Err(_) => &RECORDS_STATE_UNKNOWN,
+    }
+}
+
+const LOAD_RECORDS_DEMO: StoppedServicesAction = StoppedServicesAction {
+    action: "load-records-demo",
+    ready_status: "Demo ready",
+    ready_message: "The canonical synthetic demo is loaded; repeat loading does not duplicate or overwrite work.",
+    ready_next_action: "Review the visibly marked Records demonstration.",
+    done: "The demonstration is loaded.",
+    failed_status: "The demonstration was not loaded",
+    failed: "",
+    retry: "Load the demonstration again. If it fails again, open System Health,",
+};
+
+fn stopped_services_result(
+    words: &StoppedServicesAction,
+    manifest: &RuntimeManifest,
+    outcome: Result<(), String>,
+    restarted: Result<NotReady, String>,
+) -> Result<SupervisorActionResult, String> {
+    const SUPPORT: &str = "choose Support Bundle and give the bundle to IT support.";
+    let all_ready = restarted.as_ref().is_ok_and(NotReady::is_empty);
+    let start_queue = format!(
+        "Open System Health and choose Start on {}. That also starts the services that it needs. If a service still does not start, {SUPPORT}",
+        service_by_id(manifest, "task-queue")?.label
+    );
+    let (services_message, services_next_action) = match restarted {
+        Err(error) => (
+            format!(
+                "Townlight could not start its services again: {}.",
+                error.trim_end_matches('.')
+            ),
+            start_queue,
+        ),
+        Ok(waiting) if !waiting.services.is_empty() => (
+            format!(
+                "After {} minutes these services are not ready: {}.",
+                SERVICES_READY_LIMIT.as_secs() / 60,
+                waiting.services.join(", ")
+            ),
+            start_queue,
+        ),
+        Ok(NotReady {
+            check: Some(check), ..
+        }) => (
+            format!(
+                "The local services are running, but after {} minutes one check still fails: {check}.",
+                SERVICES_READY_LIMIT.as_secs() / 60
+            ),
+            format!(
+                "Open System Health, {}. If Townlight still does not work after that, {SUPPORT}",
+                python_services_restart_step(manifest)?
+            ),
+        ),
+        Ok(_) => (
+            "The local services are running again.".to_string(),
+            String::new(),
+        ),
+    };
+    let (status, message, next_action) = match outcome {
+        Ok(()) if all_ready => (
+            words.ready_status,
+            words.ready_message.to_string(),
+            words.ready_next_action.to_string(),
+        ),
+        Ok(()) => (
+            "Services are not ready yet",
+            format!("{} {services_message}", words.done),
+            services_next_action,
+        ),
+        Err(error) => (
+            words.failed_status,
+            format!(
+                "{} {}. {services_message}",
+                words.failed,
+                error.trim_end_matches('.')
+            )
+            .trim_start()
+            .to_string(),
+            if all_ready {
+                format!("{} {SUPPORT}", words.retry)
+            } else {
+                format!(
+                    "{services_next_action} When the services run: {} {SUPPORT}",
+                    words.retry
+                )
+            },
+        ),
+    };
+    Ok(SupervisorActionResult {
+        accepted: status == words.ready_status,
+        action: words.action.to_string(),
+        service_id: None,
+        status,
+        message,
+        next_action,
+    })
+}
+
 fn activate_records_action() -> Result<SupervisorActionResult, String> {
     crate::auth::require_admin_session()?;
     let _writer = crate::workflows::migration_write_fence()?;
     let manifest = parse_manifest()?;
-    stop_data_writers_for_snapshot()?;
+    let (outcome, restarted) = with_services_stopped(
+        stop_data_writers_for_snapshot,
+        || move_records_to_database(&manifest),
+        || restart_snapshot_services(&manifest),
+    );
+    let words = if outcome.is_err() {
+        failed_move_words()
+    } else {
+        &PREPARE_RECORDS
+    };
+    stopped_services_result(words, &manifest, outcome, restarted)
+}
+
+fn move_records_to_database(manifest: &RuntimeManifest) -> Result<(), String> {
     let mut journal = if let Some(journal) = crate::records_authority::read()? {
         journal
     } else {
@@ -4328,8 +4630,8 @@ fn activate_records_action() -> Result<SupervisorActionResult, String> {
             .to_string();
         crate::records_authority::write(&journal)?;
     }
-    start_postgres_service(service_by_id(&manifest, "postgres")?, false)?;
-    let python = service_by_id(&manifest, "python-services")?;
+    start_postgres_service(service_by_id(manifest, "postgres")?, false)?;
+    let python = service_by_id(manifest, "python-services")?;
     let mut command = Command::new(service_binary_path(python));
     command.args(["-m", "townlight_runtime.records_cutover"]);
     for (name, value) in service_environment(python)? {
@@ -4345,13 +4647,7 @@ fn activate_records_action() -> Result<SupervisorActionResult, String> {
             "Records migration has no active receipt; no legacy fallback is permitted.".to_string(),
         );
     }
-    start_services(
-        &target_services_with_start_dependencies(&manifest, Some("python-services"))?,
-        false,
-    )?;
-    Ok(SupervisorActionResult { accepted:true, action:"activate-records".to_string(), service_id:None,
-        status:"Records is ready", message:"Saved Records work is available for staff. Townlight kept the previous data and verified recovery backup.".to_string(),
-        next_action:"Open Records to verify your saved work and review files attached from Townlight modules.".to_string() })
+    Ok(())
 }
 
 fn load_records_demo_action() -> Result<SupervisorActionResult, String> {
@@ -4359,12 +4655,26 @@ fn load_records_demo_action() -> Result<SupervisorActionResult, String> {
     if crate::records_authority::read()?.is_none_or(|journal| journal.phase != "active") {
         return Err("Finish Records migration before loading its demonstration.".to_string());
     }
-    stop_data_writers_for_snapshot()?;
+    let manifest = parse_manifest()?;
+    let (outcome, restarted) = with_services_stopped(
+        stop_data_writers_for_snapshot,
+        || load_records_demo(&manifest),
+        || restart_snapshot_services(&manifest),
+    );
+    let result = stopped_services_result(&LOAD_RECORDS_DEMO, &manifest, outcome, restarted)?;
+    if !result.accepted {
+        // The Records page shows an error in full. It refreshes Records after any
+        // other answer, which would hide this message while the services are down.
+        return Err(format!("{} {}", result.message, result.next_action));
+    }
+    Ok(result)
+}
+
+fn load_records_demo(manifest: &RuntimeManifest) -> Result<(), String> {
     let backup = create_backup("pre-demo")?;
     verified_backup_manifest(&backup)?;
-    let manifest = parse_manifest()?;
-    start_postgres_service(service_by_id(&manifest, "postgres")?, false)?;
-    let python = service_by_id(&manifest, "python-services")?;
+    start_postgres_service(service_by_id(manifest, "postgres")?, false)?;
+    let python = service_by_id(manifest, "python-services")?;
     let mut command = Command::new(service_binary_path(python));
     command.args(["-m", "townlight_runtime.records_demo"]);
     for (name, value) in service_environment(python)? {
@@ -4374,16 +4684,7 @@ fn load_records_demo_action() -> Result<SupervisorActionResult, String> {
         "TOWNLIGHT_MIGRATION_PROOF",
         crate::auth::domain_session_proof()?,
     );
-    let loaded = command_output(&mut command, "Canonical Records demo");
-    // A rejected load must not strand an otherwise valid profile with no service.
-    start_services(
-        &target_services_with_start_dependencies(&manifest, Some("python-services"))?,
-        false,
-    )?;
-    loaded?;
-    Ok(SupervisorActionResult { accepted:true, action:"load-records-demo".to_string(), service_id:None,
-        status:"Demo ready", message:"The canonical synthetic demo is loaded; repeat loading does not duplicate or overwrite work.".to_string(),
-        next_action:"Review the visibly marked Records demonstration.".to_string() })
+    command_output(&mut command, "Canonical Records demo").map(|_| ())
 }
 
 fn open_backup_folder_action() -> Result<SupervisorActionResult, String> {
@@ -5547,8 +5848,16 @@ mod tests {
     }
 
     /// Answer the runtime's health address with one fixed body while `work` runs.
-    /// Returns `None` when the address is in use on this computer.
     fn with_runtime_health<T>(body: &'static str, work: impl FnOnce() -> T) -> Option<T> {
+        with_runtime(|_| (200, body), work)
+    }
+
+    /// Answer each request path on the runtime's address while `work` runs.
+    /// Returns `None` when the address is in use on this computer.
+    fn with_runtime<T>(
+        answer: impl Fn(&str) -> (u16, &'static str) + Sync,
+        work: impl FnOnce() -> T,
+    ) -> Option<T> {
         use std::sync::atomic::{AtomicBool, Ordering};
         let listener = std::net::TcpListener::bind(("127.0.0.1", 15480)).ok()?;
         listener.set_nonblocking(true).unwrap();
@@ -5562,10 +5871,14 @@ mod tests {
                     };
                     let _ = stream.set_nonblocking(false);
                     let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
-                    let _ = stream.read(&mut [0_u8; 1024]);
+                    let mut request = [0_u8; 1024];
+                    let length = stream.read(&mut request).unwrap_or(0);
+                    let request = String::from_utf8_lossy(&request[..length]).into_owned();
+                    let (status, body) =
+                        answer(request.split_whitespace().nth(1).unwrap_or_default());
                     let _ = write!(
                         stream,
-                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        "HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                         body.len()
                     );
                 }
@@ -5596,6 +5909,261 @@ mod tests {
             for card in [services, queue] {
                 assert!(card.actionable && library.next_action.contains(&card.label));
             }
+        });
+    }
+
+    #[test]
+    fn snapshot_restart_starts_every_service_it_stopped() {
+        let manifest = parse_manifest().expect("manifest parses");
+        let started: Vec<&str> = snapshot_services(&manifest)
+            .expect("services resolve")
+            .iter()
+            .map(|service| service.id.as_str())
+            .collect();
+        assert_eq!(started, ["postgres", "python-services", "task-queue"]);
+        for stopped in SNAPSHOT_STOPPED_SERVICES {
+            assert!(started.contains(&stopped), "{stopped} stays stopped");
+        }
+    }
+
+    #[test]
+    fn the_wait_is_patient_with_a_slow_health_answer() {
+        const LONG: Duration = Duration::from_secs(10);
+        with_temp_state_dir(|_| {
+            let manifest = parse_manifest().expect("manifest parses");
+            let service = service_by_id(&manifest, "python-services").unwrap();
+            let answer = |_: &str| {
+                thread::sleep(Duration::from_millis(900));
+                (200, "{}")
+            };
+            let Some((card, short, long)) = with_runtime(answer, || {
+                (
+                    probe_service_health(service, &read_state().unwrap()),
+                    services_not_ready(&[service], false, Duration::from_millis(100)),
+                    services_not_ready(&[service], false, LONG),
+                )
+            }) else {
+                eprintln!("port 15480 is in use; skipped");
+                return;
+            };
+            assert!(!card, "the page keeps its short limit");
+            assert!(!short.unwrap().is_empty(), "the time left is the limit");
+            assert!(long.unwrap().is_empty());
+        });
+    }
+
+    #[test]
+    fn a_failed_move_is_described_from_the_saved_state() {
+        with_temp_state_dir(|_| {
+            let manifest = parse_manifest().expect("manifest parses");
+            let result = || {
+                stopped_services_result(
+                    failed_move_words(),
+                    &manifest,
+                    Err("Records migration failed.".into()),
+                    Ok(NotReady::default()),
+                )
+                .unwrap()
+            };
+            fs::create_dir_all(config_dir()).unwrap();
+            assert!(result()
+                .next_action
+                .contains("Choose Prepare Records again"));
+            for (phase, moved) in [("importing", false), ("active", true)] {
+                crate::records_authority::write(&crate::records_authority::Journal {
+                    schema_version: 1,
+                    phase: phase.to_string(),
+                    source_sha256: "0".repeat(64),
+                    backup_path: String::new(),
+                })
+                .unwrap();
+                let result = result();
+                assert!(!result.accepted);
+                assert!(result.message.contains("Records migration failed."));
+                assert_eq!(result.message.contains("was moved and is safe"), moved);
+                assert_eq!(result.status == "Records was not prepared", !moved);
+                assert_eq!(
+                    result.next_action.contains("Choose Prepare Records again"),
+                    !moved
+                );
+            }
+            fs::write(crate::records_authority::path(), "not json").unwrap();
+            assert_eq!(result().status, "Records needs IT support");
+        });
+    }
+
+    #[test]
+    fn services_are_ready_only_after_the_module_check_passes() {
+        const LONG: Duration = Duration::from_secs(10);
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        with_temp_state_dir(|_| {
+            let manifest = parse_manifest().expect("manifest parses");
+            let services = [service_by_id(&manifest, "python-services").unwrap()];
+            // The runtime is healthy at once; its modules are ready on the third check.
+            let checks = AtomicUsize::new(0);
+            let answer = |path: &str| match path {
+                "/ready" if checks.fetch_add(1, Ordering::SeqCst) < 2 => (
+                    503,
+                    r#"{"status":"not-ready","reason":"zoning-schema-unavailable"}"#,
+                ),
+                "/ready" | "/health" => (200, "{}"),
+                _ => (404, ""),
+            };
+            let Some((before_move, first, last)) = with_runtime(answer, || {
+                (
+                    services_not_ready(&services, false, LONG),
+                    services_not_ready(&services, true, LONG),
+                    wait_until_ready(
+                        Duration::from_secs(10),
+                        Duration::from_millis(1),
+                        |time_left| services_not_ready(&services, true, time_left),
+                    ),
+                )
+            }) else {
+                eprintln!("port 15480 is in use; skipped");
+                return;
+            };
+            assert!(before_move.unwrap().is_empty());
+            let first = first.unwrap();
+            assert!(first.services.is_empty());
+            // The failed check belongs to Zoning, so it is not called Records.
+            assert_eq!(first.check.unwrap(), "the Zoning database tables");
+            assert!(last.unwrap().is_empty());
+            assert_eq!(checks.load(Ordering::SeqCst), 3);
+        });
+    }
+
+    #[test]
+    fn waiting_for_services_stops_at_the_limit() {
+        let mut checks = 0;
+        let waiting = wait_until_ready(
+            Duration::from_millis(20),
+            Duration::from_millis(1),
+            |time_left| {
+                assert!(!time_left.is_zero() && time_left <= Duration::from_millis(20));
+                checks += 1;
+                Ok(NotReady {
+                    services: vec!["Local data store".to_string()],
+                    check: None,
+                })
+            },
+        )
+        .unwrap();
+        assert!(checks > 1, "it must keep checking until the limit");
+        assert_eq!(waiting.services, ["Local data store"]);
+    }
+
+    #[test]
+    fn services_restart_when_the_stop_or_the_work_fails() {
+        for (stop, work) in [
+            (Ok(()), Ok(())),
+            (Ok(()), Err("backup failed".to_string())),
+            (Err("stop failed".to_string()), Ok(())),
+        ] {
+            let expected = stop.clone().and(work.clone());
+            let stop_failed = stop.is_err();
+            let mut worked = false;
+            let mut restarts = 0;
+            let (outcome, ()) = with_services_stopped(
+                || stop,
+                || {
+                    worked = true;
+                    work
+                },
+                || restarts += 1,
+            );
+            assert_eq!(outcome, expected);
+            assert_eq!(restarts, 1);
+            assert_eq!(worked, !stop_failed);
+        }
+    }
+
+    #[test]
+    fn a_restart_that_cannot_start_is_reported() {
+        with_temp_state_dir(|_| {
+            let manifest = parse_manifest().expect("manifest parses");
+            let error = restart_snapshot_services(&manifest).unwrap_err();
+            assert!(error.contains("cannot start"), "{error}");
+        });
+    }
+
+    #[test]
+    fn stopped_services_actions_say_what_happened_and_what_runs() {
+        let manifest = parse_manifest().expect("manifest parses");
+        let result = |words, outcome, restarted| {
+            stopped_services_result(words, &manifest, outcome, restarted).unwrap()
+        };
+        let check = || NotReady {
+            services: Vec::new(),
+            check: Some("the Zoning database tables".to_string()),
+        };
+        let down = || NotReady {
+            services: vec!["Local data store".to_string()],
+            check: None,
+        };
+        for words in [&PREPARE_RECORDS, &LOAD_RECORDS_DEMO] {
+            let ready = result(words, Ok(()), Ok(NotReady::default()));
+            assert!(ready.accepted);
+            assert_eq!(ready.status, words.ready_status);
+            assert_eq!(ready.action, words.action);
+
+            let slow = result(words, Ok(()), Ok(down()));
+            assert!(!slow.accepted);
+            assert!(slow.message.starts_with(words.done));
+            assert!(slow.message.contains("not ready: Local data store."));
+            assert!(slow
+                .next_action
+                .contains("choose Start on Background work queue."));
+
+            // Start does nothing for a running service, so the step is a restart.
+            let failing = result(words, Ok(()), Ok(check()));
+            assert!(!failing.accepted);
+            assert!(failing
+                .message
+                .contains("are running, but after 3 minutes one check still fails: the Zoning"));
+            assert!(failing.next_action.contains("choose Stop on"));
+
+            let failed = result(
+                words,
+                Err("The disk is full.".into()),
+                Ok(NotReady::default()),
+            );
+            assert!(!failed.accepted);
+            assert_eq!(failed.status, words.failed_status);
+            assert_eq!(
+                failed.message,
+                "The disk is full. The local services are running again."
+            );
+            assert!(failed.next_action.starts_with(words.retry));
+
+            let both = result(
+                words,
+                Err("The disk is full.".into()),
+                Err("No program.".into()),
+            );
+            assert!(both
+                .message
+                .contains("could not start its services again: No program."));
+            assert!(both.next_action.contains(words.retry));
+        }
+    }
+
+    #[test]
+    fn system_health_reads_the_runtime_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        with_temp_state_dir(|_| {
+            // Only the first reading succeeds.
+            let readings = AtomicUsize::new(0);
+            let answer = |_: &str| match readings.fetch_add(1, Ordering::SeqCst) {
+                0 => (200, STOPPED_LIBRARY),
+                _ => (500, ""),
+            };
+            let Some(health) = with_runtime(answer, runtime_health) else {
+                eprintln!("port 15480 is in use; skipped");
+                return;
+            };
+            assert!(health.unwrap().iter().any(|item| item.label == "Library"));
+            assert_eq!(readings.load(Ordering::SeqCst), 1);
         });
     }
 

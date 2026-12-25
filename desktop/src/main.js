@@ -770,6 +770,7 @@ const state = {
   actionResult: null,
   modelActionResult: null,
   supervisorActionResult: null,
+  preparingRecords: false,
   workActionResult: null,
   // GauntletGate round-7 (W-3): upgraded from a single scalar to a Set so N
   // simultaneously in-flight townlight_access actions can each be independently
@@ -1034,6 +1035,42 @@ function clearAccountWork() {
   state.workActionInFlightTags.clear();
   state.publicRecordsLookup = {trackingNumber: '', requesterContact: '', found: false};
   state.auditOpen = false;
+}
+
+// Results of a running supervisor action or demonstration load. The Resident/Public
+// view clears the page state, so they wait here until the same signed-in staff
+// account is back on a staff view. A sign-out or another account drops them.
+let staffResults = {};
+let staffIdentity = null;
+let staffGeneration = 0;
+let demoStartedBy = null;
+function currentStaffGeneration() {
+  const access = accessState();
+  const identity = JSON.stringify([access.signed_in, access.operator_email, access.role]);
+  if (identity !== staffIdentity) {
+    staffIdentity = identity;
+    staffGeneration++;
+    staffResults = {};
+  }
+  return staffGeneration;
+}
+function applyStaffResult(slot, result) {
+  state[slot] = result;
+  if (slot === "workActionResult" && result.state) state.app.city_work = result.state;
+}
+function showStaffResult(slot, startedBy, result) {
+  if (startedBy !== currentStaffGeneration()) return;
+  if (!isPublicSurface()) applyStaffResult(slot, result);
+  if (isPublicSurface() || result.status === "Working") staffResults[slot] = result;
+  else delete staffResults[slot];
+}
+function restoreStaffResults() {
+  if (isPublicSurface()) return;
+  for (const [slot, result] of Object.entries(staffResults)) {
+    applyStaffResult(slot, result);
+    if (result.status !== "Working") delete staffResults[slot];
+  }
+  if (demoStartedBy === staffGeneration) state.workActionInFlightTags.add("load-demo-town");
 }
 
 // First-run wizard focus management.
@@ -1729,6 +1766,10 @@ function renderSupervisorActionResult() {
       ${uninstallFollowUp}
     </div>
   `;
+}
+
+function recordsSetupUnfinished() {
+  return state.supervisorActionResult?.action === "activate-records" && !state.supervisorActionResult.accepted;
 }
 
 function renderFilePathField(label, field, value, placeholder) {
@@ -5230,7 +5271,7 @@ function renderHealth() {
         <button type="button" class="secondary-action" data-supervisor-action="backup" ${adminDisabled}>Backup Now</button>
         <button type="button" class="secondary-action" data-save-recovery-key ${adminDisabled}>Save Recovery Key</button>
         <small>Keep this file somewhere safe, off this PC. Without it, backups cannot be restored on a new PC.</small>
-        ${state.app.domain_authority !== "python-records" ? `<button type="button" class="secondary-action" data-supervisor-action="activate-records" ${adminDisabled}>Prepare Records</button>` : ""}
+        ${state.app.domain_authority !== "python-records" ? `<button type="button" class="secondary-action" data-supervisor-action="activate-records" ${state.preparingRecords ? "disabled" : adminDisabled}>Prepare Records</button>` : ""}
         <button type="button" class="secondary-action" data-supervisor-action="open-backup-folder" ${adminDisabled}>Open Backup Folder</button>
         <button type="button" class="secondary-action" data-supervisor-action="support-bundle" ${adminDisabled}>Create Support Bundle</button>
         <button type="button" class="secondary-action" data-supervisor-action="restore" ${adminDisabled}>Restore Latest Backup</button>
@@ -5275,7 +5316,8 @@ function renderActiveArea() {
     return renderAccessPanel();
   }
   if (state.domainLoadError && ["home", "records", "access", "search"].includes(state.activeArea)) {
-    return `<section class="section-band" role="alert"><h2>Records service is unavailable</h2>
+    const setupResult = state.activeArea === "records" && recordsSetupUnfinished() ? renderSupervisorActionResult() : "";
+    return `${setupResult}<section class="section-band" role="alert"><h2>Records service is unavailable</h2>
       <p>Saved Records could not be refreshed. No legacy copy was loaded. Use System Health to start or repair the local services, then retry.</p>
       <pre>${escapeHtml(state.domainLoadError)}</pre>
       <button type="button" data-action="retry-domain-state">Retry Records</button></section>`;
@@ -5341,7 +5383,7 @@ function renderActiveArea() {
           <h3 id="records-readiness">Prepare Records for linked work</h3>
           <p>Records must be ready before staff can attach a meeting recording or other material from Townlight modules.</p>
           ${access.signed_in && access.role === "local-admin"
-            ? '<button type="button" class="secondary-action" data-supervisor-action="activate-records">Prepare Records</button>'
+            ? `<button type="button" class="secondary-action" data-supervisor-action="activate-records" ${state.preparingRecords ? "disabled" : ""}>Prepare Records</button>`
             : '<p>Ask a Townlight administrator to open Records and complete setup.</p>'}
         </section>
         ${renderGuidedSupervisorReview()}` : ""}
@@ -5353,7 +5395,8 @@ function renderActiveArea() {
         && ["local-admin", "city-staff", "records-staff"].includes(access.role);
       if (!canUsePile) return workMarkup;
       const recordsTab = state.recordsTab === "work" ? "work" : "pile";
-      return `${renderRecordsTabs(recordsTab)}
+      // The request pile hides the setup panel, so show an unfinished setup above it.
+      return `${recordsSetupUnfinished() && recordsTab === "pile" ? renderSupervisorActionResult() : ""}${renderRecordsTabs(recordsTab)}
         <div id="records-panel-pile" role="tabpanel" aria-labelledby="records-tab-pile" tabindex="-1"${recordsTab === "pile" ? "" : " hidden"}>${recordsTab === "pile" ? pileView.render() : ""}</div>
         <div id="records-panel-work" role="tabpanel" aria-labelledby="records-tab-work" tabindex="-1"${recordsTab === "work" ? "" : " hidden"}>${recordsTab === "work" ? workMarkup : ""}</div>`;
     }
@@ -5443,9 +5486,11 @@ function render() {
   // Never retain an in-memory Planning draft across accounts or session loss.
   const access = accessState();
   const account = JSON.stringify([access.signed_in, access.operator_email, access.role, isPublicSurface()]);
+  currentStaffGeneration();
   if (planningAccount !== account) {
     municipalRecord = null;
     clearAccountWork();
+    restoreStaffResults();
     publicMeetingsView.reset(); publicCodeView.reset();
     noticeView.reset(); planningView.reset(); publicPlanningView.reset(); permittingView.reset(); inspectionsView.reset();
     utilitiesView.reset(); libraryView.reset(); electionsView.reset(); communicationsView.reset();
@@ -6062,6 +6107,8 @@ async function handleModelAction(action) {
 }
 
 async function handleSupervisorAction(action, serviceId, { confirmed = false } = {}) {
+  // A second start would replace the message of the one that is running.
+  if (action === "activate-records" && state.preparingRecords) return;
   if (requiresGuidedSupervisorReview(action) && !confirmed) {
     state.pendingSupervisorReviewAction = action;
     state.pendingSupervisorReviewServiceId = serviceId || null;
@@ -6073,53 +6120,62 @@ async function handleSupervisorAction(action, serviceId, { confirmed = false } =
   const normalizedServiceId = serviceId || null;
   state.pendingSupervisorReviewAction = null;
   state.pendingSupervisorReviewServiceId = null;
-  state.supervisorActionResult = {
+  const startedBy = currentStaffGeneration();
+  const show = (result) => showStaffResult("supervisorActionResult", startedBy, result);
+  show({
     accepted: true,
     action,
     status: "Working",
     message: `Running ${supervisorActionLabel(action)} from the desktop app.`,
     next_action: "Keep Townlight open while the local action completes."
-  };
+  });
   render();
   if (!hasTauriBridge()) {
-    state.supervisorActionResult = {
+    show({
       accepted: false,
       action,
       status: "Desktop app required",
       message: "Runtime service changes are saved by the Windows desktop app, not the browser preview.",
       next_action: desktopAppRequiredNextAction("manage local runtime services")
-    };
+    });
     render();
     return;
+  }
+  if (action === "activate-records") {
+    state.preparingRecords = true;
+    render();
   }
   try {
     const result = await invoke("supervisor_action", {
       action,
       serviceId: normalizedServiceId
     });
-    state.supervisorActionResult = result;
     if (
       action === "restore" &&
       result &&
       !result.accepted &&
       /recovery key/i.test(result.message || "")
     ) {
-      state.supervisorActionResult.next_action =
+      result.next_action =
         "Townlight has no backup key on this PC. Choose the backup folder and its recovery key file to finish the restore.";
+      show(result);
       render();
       await handleRestoreWithRecoveryKey();
       return;
     }
+    show(result);
     render();
     await loadAppState();
   } catch (error) {
-    state.supervisorActionResult = {
+    show({
       accepted: false,
       action,
       status: "Needs attention",
       message: String(error),
       next_action: "Review System Health and try the action again."
-    };
+    });
+  } finally {
+    if (action === "activate-records") state.preparingRecords = false;
   }
   render();
 }
@@ -6156,6 +6212,8 @@ async function handleSaveRecoveryKey() {
 }
 
 async function handleRestoreWithRecoveryKey() {
+  const startedBy = currentStaffGeneration();
+  const show = (result) => showStaffResult("supervisorActionResult", startedBy, result);
   try {
     const backupFolder = await invoke("choose_folder_path");
     if (!backupFolder) {
@@ -6177,28 +6235,28 @@ async function handleRestoreWithRecoveryKey() {
       render();
       return;
     }
-    state.supervisorActionResult = {
+    show({
       accepted: true,
       action: "restore",
       status: "Working",
       message: `Restoring ${backupId} with the recovery key file.`,
       next_action: "Keep Townlight open while the restore completes."
-    };
+    });
     render();
-    state.supervisorActionResult = await invoke("restore_backup_with_recovery_key", {
+    show(await invoke("restore_backup_with_recovery_key", {
       backupId,
       recoveryKeyPath
-    });
+    }));
     render();
     await loadAppState();
   } catch (error) {
-    state.supervisorActionResult = {
+    show({
       accepted: false,
       action: "restore",
       status: "Needs attention",
       message: String(error),
       next_action: "Check the backup folder and the recovery key file, then try the restore again."
-    };
+    });
   }
   render();
 }
@@ -7035,6 +7093,17 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
     || (action === "townlight_access-delete-review" ? state.workSelection.accessDeleteReviewId : null);
   const myWorkTag = inFlightReviewId ? `${action}:${inFlightReviewId}` : action;
   state.workActionInFlightTags.add(myWorkTag);
+  const isDemo = action === "load-demo-town";
+  const startedBy = currentStaffGeneration();
+  if (isDemo) demoStartedBy = startedBy;
+  // The view changed while the demonstration loaded: keep its result for this account.
+  const finishDemo = (result) => {
+    if (!isDemo || startedBy !== currentStaffGeneration()) return;
+    demoStartedBy = null;
+    state.workActionInFlightTags.delete(myWorkTag);
+    showStaffResult("workActionResult", startedBy, result);
+    render();
+  };
   render();
   try {
     const previousWork = cityWork();
@@ -7043,7 +7112,7 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
     const result = state.app.domain_authority === "python-records"
       ? await recordsController.action(action, payload, previousWork, state.app.shared_staff)
       : await invoke("city_work_action", { action, payload });
-    if (expectedGeneration !== workGeneration) return;
+    if (expectedGeneration !== workGeneration) return finishDemo(result);
     state.workActionResult = result;
     state.app.city_work = result.state;
     syncWorkSelectionAfterAction(action, result.state, previousWork);
@@ -7068,8 +7137,7 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
       }
     }
   } catch (error) {
-    if (expectedGeneration !== workGeneration) return;
-    state.workActionResult = {
+    const failure = {
       accepted: false,
       status: "Needs attention",
       message: error?.message || String(error),
@@ -7077,7 +7145,10 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
         ? "Refresh the saved state before repeating a change; a failed response can have an unknown outcome."
         : "Review the required fields and try again."
     };
+    if (expectedGeneration !== workGeneration) return finishDemo(failure);
+    state.workActionResult = failure;
   } finally {
+    if (isDemo && demoStartedBy === startedBy) demoStartedBy = null;
     // Set.delete is naturally idempotent and per-tag -- no equality guard
     // needed here, unlike the scalar this replaced. A different row's own tag
     // is a different Set entry, so it's untouched regardless of how many
