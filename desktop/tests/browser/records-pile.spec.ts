@@ -3866,12 +3866,13 @@ test("the real answers of the service show the right letter, states and buttons"
       w.realCalls = [];
       let saved = false;
       let dated = false;
+      w.realMembers = false;
       const short: Record<string, any> = { [ids.R3]: real.part, [ids.M3]: real.unread, [ids.R2]: real.guessed };
       core.invoke = async (command: string, args: any) => {
         const req = args?.request;
         const answers: Record<string, () => any> = {
           "get-answer-texts": () => real.texts,
-          "list-pile-answers": () => real.pile,
+          "list-pile-answers": () => (w.realMembers ? { ...real.pile, members: real.members } : real.pile),
           "get-request-answer": () =>
             short[req.id] && !(req.id === ids.R2 && dated) ? { ...real.letter, ...short[req.id], request_id: req.id }
               : req.id === ids.R1 ? real.none
@@ -3953,6 +3954,12 @@ test("the real answers of the service show the right letter, states and buttons"
     (call: any) => call.operation === "set-pile-received-date",
   );
   expect(asked).toMatchObject([{ received_on: REAL_ANSWERS.receivedAsk.received_on, version: 1 }]);
+
+  // The members of a pile, each with the reason of the service in full.
+  await page.evaluate(() => ((window as any).realMembers = true));
+  await openAnswerPile(page);
+  for (const member of REAL_ANSWERS.members)
+    await expect(pile.getByRole("listitem").filter({ hasText: member.number })).toContainText(member.why);
 
   // After a reset the version is not 0, and the text is still the built-in one.
   await page.keyboard.press("Escape");
@@ -4434,6 +4441,28 @@ test("a guessed received date: each reason in full, then one press confirms it a
   await expect(page.locator("#pile-received-heading")).toBeFocused();
 });
 
+test("a date that is confirmed while the answer still loads: the old reason does not stay", async ({ page }) => {
+  await boot(page);
+  await setPile(page, `
+    const core = window.__TAURI__?.core ?? window.__TAURI_INTERNALS__;
+    const before = core.invoke;
+    let first = true;
+    // The first answer is made before the date is checked, and comes after it.
+    core.invoke = async (command, args) => {
+      const answer = await before(command, args);
+      if (first && args?.request?.operation === "get-request-answer") {
+        first = false;
+        await new Promise((go) => setTimeout(go, 900));
+      }
+      return answer;
+    };`);
+  await openRequest(page, IDS.R2);
+  await receivedBox(page).getByRole("button", { name: "The date is right" }).click();
+  await expect(receivedBox(page)).toContainText("Checked by Dana Lee");
+  await expect(letterBox(page)).toHaveValue(/We received your records request on/);
+  await expect(answerBox(page)).not.toContainText(GUESSED);
+});
+
 test("another received date: the due date of a person stays and the screen says so, typed text stays", async ({ page }) => {
   await boot(page);
   await setPile(page, `pile.db.answerTexts[3].body = "Dear {name}, no date here.";
@@ -4455,6 +4484,10 @@ test("another received date: the due date of a person stays and the screen says 
   await expect(panel.locator(".pile-meta")).toContainText("Aug 30, 2027");
   await expect.poll(async () => (await pileCalls(page, "get-request-answer")).length).toBeGreaterThan(1);
   await expect(letterBox(page)).toHaveValue("My own words.");
+  // The words about the letter come after the words about the date, and wipe nothing out.
+  await expect(page.locator("[data-pile-live]")).toContainText(
+    /so it did not change\..*Your text that was not saved is in the box again\./,
+  );
   // The date can still be corrected, with the new version.
   await received.getByLabel("Another date: received date", { exact: true }).fill("2027-08-29");
   await received.getByRole("button", { name: "Use another date" }).click();
@@ -4597,6 +4630,24 @@ test("answer screens: names, zoom to 200 percent, no side scroll, and pictures",
     await openRequest(page, IDS.R3);
     await expect(answerBox(page).getByRole("button", { name: "Approve this answer" })).toBeEnabled();
     await check("1-letter", "[data-pile-answer]");
+    await setPile(page, `
+      const member = (id) => pile.db.items.find((item) => item.id === id);
+      const blank = { draft: "", approved: null, kind: null, letters: [], done: [], copies: [] };
+      pile.db.answers["${memberId(1)}"] = { ...blank, partOnly: true };
+      pile.db.answers["${memberId(2)}"] = { ...blank, copies: [{ title: "Plan", file_name: "plan.pdf", status: "release copy", sha256: "a" }], noCopy: true };
+      member("${memberId(3)}").marks.push({ ...member("${IDS.R2}").marks[0], id: "77777777-7777-4777-8777-777777777771" });`);
+    for (const [n, shot, words] of [
+      [1, "17-only-part", "Only part of this request"],
+      [3, "18-file-not-read", "has no text that Townlight can read"],
+      [2, "19-no-release-copy", "Not every document has a release copy yet."],
+    ] as const) {
+      await openRequest(page, memberId(n));
+      await expect(answerBox(page).locator(".pile-answer-why-not")).toContainText(words);
+      await check(shot, "[data-pile-answer]");
+    }
+    await setPile(page, `for (const n of [1, 2]) delete pile.db.answers[["${memberId(1)}", "${memberId(2)}"][n - 1]];
+      pile.db.items.find((item) => item.id === "${memberId(3)}").marks.pop();`);
+    await openRequest(page, IDS.R3);
     await letterBox(page).fill("Words that nobody saved yet.");
     await openAnswerPile(page);
     await expect(page.getByRole("button", { name: "Start with the first" })).toBeEnabled();
