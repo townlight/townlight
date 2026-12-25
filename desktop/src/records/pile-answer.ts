@@ -148,7 +148,7 @@ export function createAnswerDesk(host: AnswerHost) {
     if (runBox) runBox.innerHTML = renderRunBar(run && { ...run, busy: run.busy || letter?.busy });
     const box = q("[data-pile-answer]");
     if (box && letter) {
-      box.innerHTML = renderAnswerBox({ ...letter, approved: approved(), matches: matches(letter), other: otherApproved(), unread: unread() });
+      box.innerHTML = renderAnswerBox({ ...letter, approved: approved(), matches: matches(letter), other: otherApproved(), changing: letter.reopened && matches(letter), unread: unread() });
       setValue("#pile-answer-text", letter.text);
       setValue("#pile-answer-kept", letter.kept);
       watchShown(letter);
@@ -199,8 +199,9 @@ export function createAnswerDesk(host: AnswerHost) {
     if (!box) return false;
     const rect = box.getBoundingClientRect();
     const top = q(".pile-panel-head")?.getBoundingClientRect().bottom ?? 0;
-    const seen = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, top);
-    return seen >= Math.min(rect.height, 80);
+    // The end of the letter must be in view, and a good part of it.
+    const seen = rect.bottom - Math.max(rect.top, top);
+    return rect.bottom <= window.innerHeight + 1 && seen >= Math.min(rect.height, 80);
   };
 
   // ---- letters nobody saved ---------------------------------------------
@@ -1261,8 +1262,15 @@ export function createAnswerDesk(host: AnswerHost) {
       return true;
     }
     if (!letterVisible()) {
-      q("#pile-answer-text")?.scrollIntoView({ block: "center" });
-      announce("Here is the letter. Read it, then press Ctrl and Enter again.");
+      const box = q("#pile-answer-text");
+      const head = q(".pile-panel-head")?.getBoundingClientRect().bottom ?? 0;
+      const fits = (box?.offsetHeight ?? 0) <= window.innerHeight - head - 24;
+      box?.scrollIntoView({ block: fits ? "end" : "start" });
+      announce(
+        fits
+          ? "Here is the letter. Read it, then press Ctrl and Enter again."
+          : "This letter is longer than the screen. Read it to the end, then press Ctrl and Enter again.",
+      );
       return true;
     }
     if (!main.disabled) main.click();
