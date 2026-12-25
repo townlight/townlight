@@ -14,6 +14,8 @@ urlpatterns.insert(0, path("find-service/", views.find_service, name="find-servi
 urlpatterns.insert(0, path("townlight/v1/publications/<uuid:meeting_id>/<str:kind>/<int:sequence>/",
                            receive, name="townlight-publisher"))
 urlpatterns.insert(0, path("meetings/<int:pk>/packet.pdf", views.packet_pdf, name="meeting-packet-pdf"))
+urlpatterns.insert(0, path("meetings/<int:pk>/captions.vtt", views.meeting_captions, name="meeting-captions"))
+urlpatterns.insert(0, path("meetings/<int:pk>/transcript/", views.meeting_transcript, name="meeting-transcript"))
 urlpatterns.insert(0, path("service-requests/", resident_views.home, name="resident-311"))
 urlpatterns.insert(0, path("service-requests/track/", resident_views.lookup, name="resident-311-lookup"))
 urlpatterns.insert(0, path("service-requests/commands/<uuid:command_id>/", resident_views.command, name="resident-311-command"))

@@ -4,7 +4,7 @@ from pathlib import Path
 from django.core.management.base import BaseCommand, CommandError
 from wagtail.models import Site
 from website.models import Meeting
-from website.townlight import packet_file, release_file
+from website.townlight import captions_file, packet_file, release_file
 from vendor.civiccore.manifest import ExportManifest, ManifestFile, validate_manifest
 class Command(BaseCommand):
     help = "Export published public pages and meetings into a portable JSON bundle."
@@ -47,6 +47,8 @@ class Command(BaseCommand):
                 files.append(export_artifact(root, release_file, item, 'bin', item.revision, item.release_media_type))
             if item.packet_path:
                 files.append(export_artifact(root, packet_file, item, 'pdf', Path(item.packet_path).stem, 'application/pdf'))
+            if item.has_captions:
+                files.append(export_artifact(root, captions_file, item, 'vtt', Path(item.captions_path).stem, 'text/vtt'))
         content=json.dumps({"pages":pages,"meetings":meetings}, default=str, ensure_ascii=False, indent=2).encode("utf-8")
         (root/"content.json").write_bytes(content)
         manifest=ExportManifest(module_name="townlight-portal", module_version="0.1.0", civiccore_version="vendored", generated_files=[ManifestFile(path="content.json", byte_size=len(content), sha256=hashlib.sha256(content).hexdigest(), media_type="application/json"), *files], limitations=["External links are references only; remote content is not included."])

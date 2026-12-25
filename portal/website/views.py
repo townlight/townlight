@@ -13,7 +13,9 @@ from django.core.paginator import Paginator
 from wagtail.models import Site
 
 from .models import Meeting, ServicePage
-from .townlight import packet_file, release_file
+from .townlight import captions_file, packet_file, release_file
+from .webvtt import CaptionsError, read_captions
+from .webvtt import transcript as transcript_text
 
 
 SOURCE_FILES = (
@@ -106,6 +108,38 @@ def packet_pdf(request, pk):
     stream.seek(0)
     return FileResponse(stream, content_type="application/pdf", as_attachment=True, filename="meeting-packet.pdf",
                         headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
+
+
+def checked_captions(pk):
+    """Return the meeting and the exact captions bytes that were approved for the shown recording."""
+    item = get_object_or_404(Meeting, pk=pk, published=True, vendor="townlight", cancelled=False)
+    try:
+        if not item.has_captions:
+            raise ValueError("No captions for this recording")
+        path = captions_file(item)
+        contents = path.read_bytes()
+    except (OSError, ValueError):
+        raise Http404("Captions unavailable") from None
+    if hashlib.sha256(contents).hexdigest() != path.stem:
+        raise Http404("Captions unavailable")
+    return item, contents
+
+
+def meeting_captions(request, pk):
+    _, contents = checked_captions(pk)
+    return HttpResponse(contents, content_type="text/vtt; charset=utf-8",
+                        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
+
+
+def meeting_transcript(request, pk):
+    item, contents = checked_captions(pk)
+    try:
+        paragraphs = transcript_text(read_captions(contents))
+    except CaptionsError:
+        raise Http404("Captions unavailable") from None
+    response = render(request, "website/meeting_transcript.html", {"meeting": item, "paragraphs": paragraphs})
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 def search(request):
