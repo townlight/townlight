@@ -357,6 +357,7 @@ export function createAnswerDesk(host: AnswerHost) {
       }
       draw();
       sayLast([own.notice?.message, run && !before ? runWords(own) : ""].filter(Boolean).join(" "));
+      refreshIfStale(own);
     } catch (error) {
       if (letter !== own || own.load !== load) return;
       own.loading = false;
@@ -377,6 +378,7 @@ export function createAnswerDesk(host: AnswerHost) {
       }
       sayLast(info.message);
       draw();
+      refreshIfStale(own);
     }
   }
 
@@ -461,6 +463,25 @@ export function createAnswerDesk(host: AnswerHost) {
   function reloadLetter(): void {
     if (!letter || letter.busy) return;
     void readLetter(ownText());
+  }
+
+  /** Reads the answer again. `said` are the words of a moment ago. They stay in front. */
+  function refresh(id: string, said = ""): void {
+    if (!letter || letter.id !== id || letter.busy || letter.sent) return;
+    if (letter.loading) {
+      // The answer on its way can be older than the change. Read it once more after that.
+      letter.stale = { said };
+      return;
+    }
+    if (said) carry = [{ message: said, place: "" }];
+    if (!letter.picked && !letter.standard && !edited(letter)) letter.kind = "";
+    reloadLetter();
+  }
+
+  function refreshIfStale(own: any): void {
+    const stale = own.stale;
+    own.stale = null;
+    if (stale) refresh(own.id, stale.said);
   }
 
   function changeKind(kind: string): void {
@@ -1337,13 +1358,7 @@ export function createAnswerDesk(host: AnswerHost) {
       carry = [];
     },
     /** The facts of the open request changed, or the clerk came back to it. */
-    refresh: (id: string, said = "") => {
-      if (!letter || letter.id !== id || letter.busy || letter.loading || letter.sent) return;
-      // The words of a moment ago stay in front of the words about the letter.
-      if (said) carry = [{ message: said, place: "" }];
-      if (!letter.picked && !letter.standard && !edited(letter)) letter.kind = "";
-      reloadLetter();
-    },
+    refresh,
     reset: () => {
       session = {};
       read = new Map();
