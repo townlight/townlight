@@ -4,6 +4,7 @@ import { escapeHtml, formatDate, renderNotice } from "./pile-render.ts";
 
 export const QUESTION = "May other people get this copy too?";
 export const REASON_LIMIT = 2000;
+export const TITLE_LIMIT = 300;
 
 const REDACTED = "redacted copy";
 const WARN_HELP = "Townlight cannot know who a copy is about. You decide.";
@@ -15,6 +16,20 @@ export const isOpenQuestion = (copy: any): boolean =>
   !copy?.audience && !copy?.reused && copy?.can_offer === true;
 
 export const copyTitle = (copy: any): string => String(copy?.title || copy?.file_name || "Copy");
+
+/** The title as the service saves it: in one line. */
+export const oneLine = (text: string): string => text.trim().split(/\s+/).join(" ");
+
+/** What the requester will read about this copy: the title and the file name that go out. */
+export function outgoing(offer: any, typed: string): string {
+  const title = oneLine(typed) || (offer.needs_title ? "" : String(offer.title || ""));
+  return `The requester will read: ${title ? `“${title}”` : "a new title that you still have to write"}, ${offer.new_file_name ?? offer.file_name}`;
+}
+
+/** Every field that this offer needs has a text. */
+export const canAttach = (offer: any, text: (what: string, id: string) => string): boolean =>
+  (isRedacted(offer) ? Boolean(text("reason", offer.copy_id).trim()) : Boolean(offer.new_basis)) &&
+  (!offer.needs_title || Boolean(text("title", offer.copy_id).trim()));
 
 /** The id of a control or a heading. It keeps the focus in its place when the box is drawn again. */
 export const reuseId = (what: string, copyId: unknown): string => `pile-reuse-${what}-${String(copyId ?? "")}`;
@@ -75,10 +90,10 @@ const itemHead = (copy: any): string =>
   `<h4 id="${escapeHtml(reuseId("copy", copy.copy_id))}" tabindex="-1">${escapeHtml(copyTitle(copy))}</h4>`;
 
 /** A text field comes out empty. The view sets its text as a value, never as HTML. */
-function reasonField(what: string, copy: any, label: string, describe: string, busy: boolean): string {
+function reasonField(what: string, copy: any, label: string, describe: string, busy: boolean, rows = 3, needed = true): string {
   const id = escapeHtml(reuseId(what, copy.copy_id));
   return `<label class="pile-answer-label" for="${id}">${escapeHtml(label)}</label>
-    <textarea id="${id}" class="pile-answer-text pile-reuse-reason" rows="3" required data-reuse-text="${what}" data-copy="${escapeHtml(
+    <textarea id="${id}" class="pile-answer-text pile-reuse-reason" rows="${rows}"${needed ? " required" : ""} data-reuse-text="${what}" data-copy="${escapeHtml(
       copy.copy_id,
     )}" aria-describedby="${escapeHtml(describe)}"${busy ? " readonly" : ""}></textarea>`;
 }
@@ -170,7 +185,9 @@ function renderOffer(offer: any, view: any): string {
   const words = redacted
     ? "Redact, with your own reason from the field above."
     : `Release: “${escapeHtml(offer.new_basis)}”.`;
-  const missing = redacted && !view.text("reason", id).trim();
+  const titled = offer.needs_title || view.forms[id] === "title";
+  const titleHelp = reuseId("title-help", id);
+  const out = reuseId("out", id);
   return `<article class="pile-reuse-item">${head}
     ${actions(save)}
     ${history}
@@ -180,7 +197,22 @@ function renderOffer(offer: any, view: any): string {
           <p class="pile-help" id="${escapeHtml(help)}">Write your own reason. The button works after that. The reason also shows on the public status page of this request, so write no private facts and no number of another request in it.</p>`
         : ""
     }
+    ${
+      offer.needs_title
+        ? `<div class="pile-reuse-history"><p><strong>Title then:</strong> ${escapeHtml(copyTitle(offer))}</p>
+          ${offer.title_note ? `<p class="pile-help">${escapeHtml(offer.title_note)}</p>` : ""}</div>`
+        : actions(
+            button("title-field", offer, titled ? "Keep the title" : "Use another title", { quiet: true, disabled: busy, expanded: titled }),
+          )
+    }
+    ${
+      titled
+        ? `${reasonField("title", offer, "New title for this request", titleHelp, busy, 2, Boolean(offer.needs_title))}
+          <p class="pile-help" id="${escapeHtml(titleHelp)}">The requester can read this title. Do not name another person or another request in it.</p>`
+        : ""
+    }
     <p>Attach it only if it is right for this requester today: the law still allows it, it is not about a private person, and no newer version exists.</p>
+    <p class="pile-note pile-reuse-out" id="${escapeHtml(out)}">${escapeHtml(outgoing(offer, view.text("title", id)))}</p>
     ${
       known
         ? `<p class="pile-note" id="${escapeHtml(record)}">Your press attaches this one copy and saves this decision for this request, in your name: <strong>${words}</strong> It approves nothing and closes nothing.</p>`
@@ -190,8 +222,8 @@ function renderOffer(offer: any, view: any): string {
     ${actions(
       button("attach", offer, view.attaching === id ? "Attaching..." : "Attach this copy", {
         primary: true,
-        disabled: busy || !known || missing,
-        describe: `${record}${redacted ? ` ${help}` : ""}`,
+        disabled: busy || !canAttach(offer, view.text),
+        describe: `${out} ${record}${redacted ? ` ${help}` : ""}${titled ? ` ${titleHelp}` : ""}`,
       }),
     )}
   </article>`;
@@ -199,7 +231,7 @@ function renderOffer(offer: any, view: any): string {
 
 /** A copy that this request holds was withdrawn. The service refuses its answer. */
 function stoppedCopies(copies: any[], requestId: string): string {
-  const stopped = copies.filter((copy) => copy?.reused && copy.stopped);
+  const stopped = copies.filter((copy) => copy?.stopped);
   if (!stopped.length) return "";
   return `<div class="pile-notice is-warn pile-answer-before"><div>
       <p><strong>No longer offered to others:</strong> ${escapeHtml(stopped.map(copyTitle).join(", "))}. This request cannot be answered with ${
@@ -246,6 +278,9 @@ function renderBefore(view: any): string {
 
 // ---- an answered request: who may have its copies -----------------------
 
+/** "Anyone" can be saved while another answer with the same file still says no. */
+export const isOffered = (copy: any): boolean => copy.can_offer === true && !copy.waiting;
+
 const AUDIENCE: Record<string, { badge: string; words: string }> = {
   anyone: { badge: "Anyone", words: "Anyone who asks may have this copy." },
   requester_only: { badge: "Only this requester", words: "Townlight does not offer this copy to others." },
@@ -264,6 +299,7 @@ function chooser(copy: any, view: any, later: boolean): string {
     <p id="${ask}"><strong>${QUESTION}</strong></p>
     <p class="pile-help">${WARN_HELP}${copy.audience ? "" : " Without an answer, Townlight does not offer it."}</p>
     ${copy.warning ? `<div class="pile-notice is-warn"><p id="${warn}">${escapeHtml(copy.warning)}</p></div>` : ""}
+    ${copy.waiting ? `<p class="pile-note">${escapeHtml(copy.waiting)}</p>` : ""}
     ${canAnyone || !copy.why_not ? "" : `<p class="pile-note" id="${why}">${escapeHtml(copy.why_not)}</p>`}
     ${
       tick
@@ -320,7 +356,7 @@ function renderOwnCopy(copy: any, view: any): string {
   const form = view.forms[id];
   const known = AUDIENCE[String(copy.audience)];
   const asks = isOpenQuestion(copy) && !view.later.has(id);
-  const saves = copy.reused ? !copy.stopped : copy.audience === "anyone" && copy.can_offer === true;
+  const saves = copy.reused ? !copy.stopped : copy.audience === "anyone" && isOffered(copy);
   const save = saves ? button("save", copy, view.busy === `save:${id}` ? "Saving..." : "Save a copy", { disabled: busy }) : "";
   const head = `${itemHead(copy)}${facts(copy)}${hashLine(copy)}`;
   const notice = renderNotice(view.notices[id]);
@@ -339,7 +375,7 @@ function renderOwnCopy(copy: any, view: any): string {
   if (known) {
     const who = [copy.decided_by ? ` by ${copy.decided_by}` : "", copy.decided_on ? ` on ${formatDate(copy.decided_on)}` : ""].join("");
     state = `<p class="pile-answer-state"><span class="pile-badge${copy.audience === "anyone" ? "" : " pile-badge-warn"}">${known.badge}</span> ${
-      copy.audience === "anyone" && !copy.can_offer
+      copy.audience === "anyone" && !isOffered(copy)
         ? "A person said that anyone may have this copy, but Townlight does not offer it now."
         : known.words
     }${who ? ` Decided${escapeHtml(who)}.` : ""}</p>
@@ -352,7 +388,12 @@ function renderOwnCopy(copy: any, view: any): string {
   } else if (!asks && !form) {
     state = `<p class="pile-answer-state"><span class="pile-badge">No answer yet</span> Townlight does not offer this copy to others.</p>`;
   }
-  const whyNot = !copy.can_offer && copy.why_not && !asks && !form ? `<p class="pile-note">${escapeHtml(copy.why_not)}</p>` : "";
+  // Right after the saving, the notice has the same sentence.
+  const held = copy.why_not || copy.waiting;
+  const whyNot =
+    held && !asks && !form && !String(view.notices[id]?.message || "").includes(held)
+      ? `<p class="pile-note">${escapeHtml(held)}</p>`
+      : "";
   let body = "";
   if (form === "stop") body = stopForm(copy, view);
   else if (form === "choose" || asks) body = chooser(copy, view, asks && !form);

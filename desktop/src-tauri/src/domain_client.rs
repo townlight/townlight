@@ -1388,6 +1388,8 @@ pub enum RecordsRequest {
         sha256: String,
         version: u64,
         reason: String,
+        /// A new title for this request. Empty: the title of the earlier answer.
+        title: String,
     },
     /// Writes one released copy to a new file on this computer.
     SaveReleaseCopy {
@@ -2014,6 +2016,7 @@ impl RecordsRequest {
                 sha256,
                 version,
                 reason,
+                title,
             } => (
                 Method::POST,
                 format!("/desktop/v1/request-pile/requests/{id}/released-before/{copy_id}"),
@@ -2021,6 +2024,7 @@ impl RecordsRequest {
                     "sha256": sha256,
                     "version": version,
                     "reason": reason,
+                    "title": title,
                 })),
             ),
         })
@@ -3201,10 +3205,10 @@ mod tests {
                 None,
             ),
             (
-                serde_json::json!({"operation": "attach-released-copy", "id": id, "copy_id": row, "sha256": "a".repeat(64), "version": 2, "reason": "My own reason"}),
+                serde_json::json!({"operation": "attach-released-copy", "id": id, "copy_id": row, "sha256": "a".repeat(64), "version": 2, "reason": "My own reason", "title": "Road plan"}),
                 Method::POST,
                 format!("/desktop/v1/request-pile/requests/{id}/released-before/{row}"),
-                Some(serde_json::json!({"sha256": "a".repeat(64), "version": 2, "reason": "My own reason"})),
+                Some(serde_json::json!({"sha256": "a".repeat(64), "version": 2, "reason": "My own reason", "title": "Road plan"})),
             ),
         ];
         for (value, method, path, body) in cases {
@@ -3354,8 +3358,8 @@ mod tests {
             serde_json::json!({"operation": "save-copy-audience", "id": "11111111-1111-4111-8111-111111111111", "copy_id": "22222222-2222-4222-8222-222222222222", "audience": "everyone", "reason": "", "checked": true, "version": 0}),
             serde_json::json!({"operation": "save-copy-audience", "id": "11111111-1111-4111-8111-111111111111", "copy_id": "22222222-2222-4222-8222-222222222222", "audience": "anyone", "reason": "", "version": 0}),
             serde_json::json!({"operation": "save-copy-audience", "id": "11111111-1111-4111-8111-111111111111", "copy_id": ["22222222-2222-4222-8222-222222222222"], "audience": "anyone", "reason": "", "checked": true, "version": 0}),
-            serde_json::json!({"operation": "attach-released-copy", "id": "11111111-1111-4111-8111-111111111111", "copy_id": "../file", "sha256": "a".repeat(64), "version": 1, "reason": ""}),
-            serde_json::json!({"operation": "attach-released-copy", "id": "11111111-1111-4111-8111-111111111111", "copy_id": "22222222-2222-4222-8222-222222222222", "sha256": "", "version": 1, "reason": ""}),
+            serde_json::json!({"operation": "attach-released-copy", "id": "11111111-1111-4111-8111-111111111111", "copy_id": "../file", "sha256": "a".repeat(64), "version": 1, "reason": "", "title": ""}),
+            serde_json::json!({"operation": "attach-released-copy", "id": "11111111-1111-4111-8111-111111111111", "copy_id": "22222222-2222-4222-8222-222222222222", "sha256": "", "version": 1, "reason": "", "title": ""}),
             serde_json::json!({"operation": "save-release-copy", "copy_id": "../original", "file_name": "a.txt", "sha256": "a".repeat(64), "size_bytes": 1}),
             serde_json::json!({"operation": "save-release-copy", "copy_id": "22222222-2222-4222-8222-222222222222", "file_name": "a.txt", "sha256": "A".repeat(64), "size_bytes": 1}),
             serde_json::json!({"operation": "save-release-copy", "copy_id": "22222222-2222-4222-8222-222222222222", "file_name": "a.txt", "sha256": "a".repeat(64), "size_bytes": 1, "target": "C:/x"}),

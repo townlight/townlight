@@ -62,6 +62,8 @@ export type AttachCopyInput = {
   sha256: string;
   version: number;
   reason: string;
+  /** A new title for this request. Empty: the title of the earlier answer. */
+  title: string;
 };
 
 export function createPileClient(invoke: PileInvoke) {
