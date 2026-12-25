@@ -307,7 +307,9 @@ Choose a row or a request number in the list. The request panel opens. It shows:
 - **Piles**
 - **Where this came from**, with the source, any attachments, and the original file
 
-If the received date was guessed, the panel shows **Date guessed**. If the date could not be read, it shows **Received date could not be read**.
+If Townlight guessed the received date, the panel shows the box **Received date** with **Received date guessed**. If the date could not be read, it says **Received date could not be read**. Look at the original request. Then choose **The date is right**, or put in the right date and choose **Use another date**. The box then shows who checked the date. You can correct it again while the request is open.
+
+Townlight counts the due date again after this check. If a person set or checked the due date before, it stays, and the screen says so: "A person set or checked the due date, so it did not change. Check that it still fits the received date."
 
 If an original file is saved, the panel says "The original file is saved with this request. A person must read it." Choose **Open the original**.
 
@@ -334,7 +336,12 @@ There are four kinds of answer:
 | **Question to the requester** | You confirmed that the request is too vague. |
 | **Acknowledgement** | The request is new and has no acknowledgement yet. |
 
-The box says why Townlight offers this letter. It also says why another kind cannot be used now.
+The box says why Townlight offers this letter. It also says why another kind cannot be used now. For example:
+
+- Only a part of the request is about records you do not keep. Answer the other part too.
+- A file of the request has no text that Townlight can read. Read the file and decide the mark "A person must read this".
+- The received date is a guess. Check it first in the box **Received date**. A letter with a guessed date cannot be approved.
+- A document has no release copy yet.
 
 ### Approve, send, and close
 
@@ -345,7 +352,7 @@ The box says why Townlight offers this letter. It also says why another kind can
 
 If nobody confirmed the mark "We do not keep this" yet, the box says "This also confirms the mark: We do not keep this." Your approval then confirms it, for this one request.
 
-If a step of the closing fails, the box says which part is done. Choose **Mark answered and close** again. Townlight goes on from there. It does not do a finished step twice.
+If a step of the closing fails, the box says which part is done. Choose **Mark answered and close** again. Townlight goes on from there. It does not do a finished step twice, except when a copy changed in the meantime. Then the box asks you to read and approve the letter again, and Townlight makes the export and the release package new.
 
 "Approved letter" always means the text that you see in the box. Only that text can be copied as approved, and Townlight closes the request only with that text. If you open another kind of letter, it is not approved. **Keep the approved letter** shows the approved one again.
 
