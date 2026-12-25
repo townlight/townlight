@@ -1,5 +1,6 @@
 name: Portal verification
 on:
+  workflow_dispatch:
   pull_request:
     paths: ['portal/**', 'desktop/runtime/python-services/townlight_runtime/portal_publication.py', 'desktop/runtime/python-services/townlight_runtime/services.py', 'scripts/portal-e2e*', '.github/workflows/portal-verify.yml']
   push:
