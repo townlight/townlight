@@ -1095,37 +1095,6 @@ fn public_meeting_projection(meeting: &Meeting) -> Option<Meeting> {
     Some(public_meeting)
 }
 
-fn public_records_request_projection(request: &RecordsRequest) -> Option<RecordsRequest> {
-    let is_released = request.status == "fulfilled"
-        || request.status == "closed"
-        || request.fulfilled_at_unix_seconds.is_some();
-    if !is_released {
-        return None;
-    }
-    Some(public_records_request_status_projection(request))
-}
-
-fn public_records_request_status_projection(request: &RecordsRequest) -> RecordsRequest {
-    let mut public_request = request.clone();
-    public_request.requester_contact.clear();
-    public_request.assigned_to.clear();
-    public_request.clarification_notes.clear();
-    public_request.search_notes.clear();
-    public_request.search_sessions.clear();
-    public_request.exemption_reviews.clear();
-    public_request.exemption_decisions.clear();
-    public_request.fee_estimate.clear();
-    public_request.fee_line_items.clear();
-    public_request.fee_waiver_reason.clear();
-    public_request.response_draft.clear();
-    public_request.approval_notes.clear();
-    public_request.release_packages.clear();
-    public_request.timeline.clear();
-    public_request.messages.clear();
-    public_request.documents.clear();
-    public_request
-}
-
 fn public_code_source_projection(source: &CodeSource) -> Option<CodeSource> {
     if source.public_status != "published" {
         return None;
@@ -1158,11 +1127,9 @@ pub(crate) fn city_work_public_projection(state: &CityWorkState) -> CityWorkStat
             .iter()
             .filter_map(public_meeting_projection)
             .collect(),
-        records_requests: state
-            .records_requests
-            .iter()
-            .filter_map(public_records_request_projection)
-            .collect(),
+        // A visitor sees one request, only after its number and contact match.
+        // The public state itself never holds a request or its publication.
+        records_requests: Vec::new(),
         code_sources: state
             .code_sources
             .iter()
@@ -1174,7 +1141,10 @@ pub(crate) fn city_work_public_projection(state: &CityWorkState) -> CityWorkStat
         publication_events: state
             .publication_events
             .iter()
-            .filter(|event| event.retracted_at_unix_seconds.is_none())
+            .filter(|event| {
+                event.retracted_at_unix_seconds.is_none()
+                    && event.source_module != "townlight_records"
+            })
             .cloned()
             .collect(),
         notification_events: Vec::new(),
@@ -1209,6 +1179,32 @@ pub fn city_work_action(
 mod tests {
     use super::*;
     use std::env;
+
+    #[test]
+    fn public_projection_never_holds_a_records_request() {
+        let mut raw = serde_json::to_value(CityWorkState::default()).unwrap();
+        raw["records_requests"] = serde_json::json!([
+            {"id":"r1","requester":"Fictional neighbor","summary":"Neighbor words","deadline":"2026-11-01","status":"fulfilled","public_tracking_number":"REQ-0002","created_at_unix_seconds":1,"fulfilled_at_unix_seconds":2},
+            {"id":"r2","requester":"Fictional neighbor","summary":"Neighbor words","deadline":"2026-11-01","status":"closed","public_tracking_number":"REQ-0003","created_at_unix_seconds":1}
+        ]);
+        raw["publication_events"] = serde_json::json!([
+            {"id":"p1","source_module":"townlight_records","source_record_id":"r1","record_type":"records-response","public_payload":"Neighbor words","payload_hash":"aa","published_at_unix_seconds":2},
+            {"id":"p2","source_module":"townlight_meetings","source_record_id":"m1","record_type":"meeting","public_payload":"Agenda","payload_hash":"bb","published_at_unix_seconds":2}
+        ]);
+        let state: CityWorkState = serde_json::from_value(raw).unwrap();
+        let public = city_work_public_projection(&state);
+        assert!(public.records_requests.is_empty());
+        assert_eq!(public.publication_events.len(), 1);
+        let answer = serde_json::to_string(&public).unwrap();
+        for private in [
+            "Fictional neighbor",
+            "Neighbor words",
+            "REQ-000",
+            "records-response",
+        ] {
+            assert!(!answer.contains(private), "{private}");
+        }
+    }
 
     fn with_temp_state_dir<T>(test: impl FnOnce(PathBuf) -> T) -> T {
         let _guard = crate::first_run::test_env_lock()

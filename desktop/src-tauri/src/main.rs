@@ -2774,19 +2774,33 @@ mod tests {
         with_clean_first_run_state(|_| {
             create_first_admin();
             let mut raw = serde_json::to_value(CityWorkState::default()).unwrap();
-            raw["records_requests"] = serde_json::json!([{"id":"old","requester":"Synthetic","summary":"Private","deadline":"2026-11-01","status":"received","requester_contact":"private@example.invalid","created_at_unix_seconds":1}]);
+            raw["records_requests"] = serde_json::json!([{"id":"old","requester":"Synthetic","summary":"Private","deadline":"2026-11-01","status":"received","requester_contact":"private@example.invalid","created_at_unix_seconds":1},
+                {"id":"released","requester":"Fictional neighbor","summary":"Neighbor words","deadline":"2026-11-01","status":"fulfilled","public_tracking_number":"REQ-0002","created_at_unix_seconds":1,"fulfilled_at_unix_seconds":2}]);
+            raw["publication_events"] = serde_json::json!([
+                {"id":"p1","source_module":"townlight_records","source_record_id":"released","record_type":"records-response","public_payload":"Neighbor words","payload_hash":"aa","published_at_unix_seconds":2},
+                {"id":"p2","source_module":"townlight_meetings","source_record_id":"m1","record_type":"meeting","public_payload":"Agenda","payload_hash":"bb","published_at_unix_seconds":2}]);
             let path = local_paths::data_root().join("workflows/city-work.json");
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             let original = serde_json::to_vec(&raw).unwrap();
             std::fs::write(&path, &original).unwrap();
             let public = get_city_work_state().expect("...");
             assert!(public.records_requests.is_empty());
+            assert_eq!(public.publication_events.len(), 1);
+            let answer = serde_json::to_string(&public).unwrap();
+            for private in [
+                "Fictional neighbor",
+                "Neighbor words",
+                "REQ-0002",
+                "released",
+            ] {
+                assert!(!answer.contains(private), "{private}");
+            }
             let state = app_state().expect("...");
             assert!(state.users.is_empty());
             assert!(state.health.iter().all(|item| item.admin_detail.is_empty()));
             sign_in_as_first_admin();
             let admin = get_city_work_state().expect("...");
-            assert_eq!(admin.records_requests.len(), 1);
+            assert_eq!(admin.records_requests.len(), 2);
             assert_eq!(
                 admin.records_requests[0].requester_contact,
                 "private@example.invalid"
