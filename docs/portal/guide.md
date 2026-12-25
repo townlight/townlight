@@ -22,7 +22,38 @@ For city IT, run the existing portal migrations before connecting the Windows ho
 4. A Wagtail superuser opens **Townlight publication** in `/admin/`, enters the request UUID, selects **Find approved releases**, and chooses the intended result. The form fills the archive, meeting, recording, request and release-copy IDs and expected SHA-256; approval remains unchecked. Review the selection and public content, select **Publish or update**, and explicitly approve. Confirm the resulting meeting page and approved file as a resident would. Ordinary Wagtail editors cannot use this publisher.
 5. To remove it from the public archive, use the same selection and hash, choose **Withdraw**, and explicitly approve. Verify that the meeting and file are no longer accessible. Withdrawal hides the projection; retain source records and follow local retention policy.
 
-Publish only recordings with captions in the picture. The website can show a separate captions file and make a text transcript from it, but the staff screen cannot send that file yet. Until then, a resident who cannot hear the recording has no other way to follow it. Ask speakers to say aloud what a slide or map shows, because the website cannot add a spoken description either.
+### Captions and transcript
+
+Send a captions file for each recording, unless the recording has captions in the picture. Without captions, a resident who cannot hear the recording has no way to follow it. The website shows the captions in the player and makes a transcript page from the same words. If there is no captions file, the meeting page says so.
+
+**Get a captions file.** The website takes one kind of file: WebVTT. Its name ends in `.vtt`, it is plain UTF-8 text, and it is at most 2 MB. Townlight does not make this file. Make it from the approved public copy, not from the private original.
+
+- Some video programs make captions from the sound and let you download them. Microsoft's help says that Stream downloads captions as a WebVTT file, from **Video settings**, **Transcript and captions**. YouTube's help says that YouTube Studio downloads them from **Subtitles**, **Edit**, **Options**, **Download subtitles**. We read those help pages on December 25, 2026, and did not try the programs. An `.srt` or `.sbv` file does not work; save it as WebVTT first.
+- A captioning company can make the file. Ask for WebVTT without styles.
+- You can type a short one in a text editor:
+
+```text
+WEBVTT
+
+00:00:01.000 --> 00:00:04.000
+<v Chair>The meeting will come to order.
+
+00:00:04.500 --> 00:00:06.000
+<v Clerk>All members are here.
+```
+
+**Check it.** Play the recording with the captions, in the program that made them or in a player that opens a `.vtt` file. Correct the words, the names and the times. A computer makes mistakes with names and street names. Residents can download the whole file, so remove private notes. The staff screen checks the form of the file, but it cannot tell if the words are right.
+
+**Send it.**
+
+1. In **Meetings**, open the meeting and go to **City website publication**. Send the approved recording first, and select **Refresh website status and approved packets** until the status says that the website confirmed it.
+2. Choose the same request and recording again if the screen no longer shows them.
+3. Choose the captions file, tick the box that says that you checked it, and select **Send captions to website**. If the file has a problem, the screen names the line.
+4. When the status says that the website confirmed the captions, open the meeting page as a resident would. Turn on the captions in the player and open the transcript.
+
+To correct captions, send a new file. To remove them, choose **Captions** under **Withdraw item**. The captions belong to one exact recording. When you replace or withdraw the recording, its captions go too, and you must send captions again for the new one. If the status says that the website cannot show captions yet, city IT must update the website first. The older **Townlight publication** page in `/admin/` cannot send captions.
+
+Ask speakers to say aloud what a slide or map shows, because the website cannot add a spoken description either.
 
 An unsuccessful synchronization leaves the previous publication intact. Repeating a successful publication updates the same archive identity. If source records change, review and explicitly publish again; do not assume a source error withdraws a prior version.
 
