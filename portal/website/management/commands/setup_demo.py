@@ -43,7 +43,7 @@ class Command(BaseCommand):
             dict(kind="privacy", title="Privacy", slug="privacy", summary="About this synthetic demonstration.",
                 body="This fictional demonstration has no analytics or resident submission forms. No live city services are connected. Site search covers public titles only. The adopting city must provide its own privacy notice and approved terms before operating a real site; this example is not that policy."),
             dict(kind="accessibility", title="Accessibility", slug="accessibility", summary="Accessing this public website.",
-                body="The website includes keyboard navigation, visible focus, a skip link, semantic headings and responsive pages. The city supplies an assistance contact and accessible published materials, including captions or transcripts where applicable. This demonstration does not claim accessibility certification.")]
+                body="You can use this website with a keyboard. The pages have headings, a link that skips to the main content, and layouts for small screens. The website cannot add captions or a text transcript to a meeting recording, so a recording has captions only when they are part of the picture. The adopting city must give a contact for help here, and must check its own documents and recordings. This example page is not an accessibility statement for a real city.")]
         for values in samples:
             values.setdefault("contact_details", "100 Civic Square · Juniper Falls\nFictional address and department.\nContact details are supplied by the adopting city." if values.get("department") else "")
             service = ServicePage(**values)
