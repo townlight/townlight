@@ -716,8 +716,7 @@ def test_a_damaged_bundle_stops_only_itself(tmp_path, website, monkeypatch, requ
         worker.join(10)
     assert states(queue)["recording"][1] == "delivered"
     assert states(queue)["packet"][1] == "rejected"
-    if signed or damage != "changed bytes":
-        assert states(queue)["packet"][2] == publisher_queue.DAMAGED_BUNDLE
+    assert "The saved copy of this item is damaged" in states(queue)["packet"][2]
     # A new copy of the same item can go out.
     queue_kind(queue, tmp_path, "packet", b"")
     send_all(queue)

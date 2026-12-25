@@ -342,7 +342,7 @@ class PublisherQueue:
         if response.status_code in (400, 409, 413):
             if first_time:
                 self.forget_sent(job, sequence)
-            message = refusal(job["kind"], response)
+            message = refusal(job["kind"], response) if intact(path, job["digest"]) else DAMAGED_BUNDLE
             self.handoff_failed(job, message)
             self.finish(job, "rejected", message)
         else:
