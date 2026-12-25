@@ -1343,7 +1343,8 @@ pub enum RecordsRequest {
         text: String,
         #[serde(default)]
         pile_id: Option<Uuid>,
-        expected_response_sha256: Option<String>,
+        #[serde(deserialize_with = "sha256_text")]
+        expected_response_sha256: String,
         basis_sha256: String,
         /// The clerk read the whole request. Without it the service refuses a "not kept" letter.
         #[serde(default)]
@@ -1351,7 +1352,7 @@ pub enum RecordsRequest {
     },
     SavePileAnswer {
         id: Uuid,
-        kind: AnswerKind,
+        kind: PileAnswerKind,
         body: String,
         version: u64,
         pile_version: u64,
@@ -1384,6 +1385,25 @@ pub struct PileImportFile {
     file_name: String,
     sha256: String,
     content_base64: String,
+}
+
+/// The service gives a hash for every saved text, also for an empty one. So an empty value is a mistake.
+fn sha256_text<'de, D: serde::Deserializer<'de>>(input: D) -> Result<String, D::Error> {
+    let text = String::deserialize(input)?;
+    if text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        Ok(text)
+    } else {
+        Err(serde::de::Error::custom("a SHA-256 hash is required"))
+    }
+}
+
+/// The kinds that one text for a whole pile can have. An acknowledgement is always for one request.
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PileAnswerKind {
+    Copies,
+    NotKept,
+    Question,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -2924,7 +2944,7 @@ mod tests {
                     "kind": "question",
                     "text": "Please tell us the year.\n",
                     "pile_id": null,
-                    "expected_response_sha256": null,
+                    "expected_response_sha256": "a".repeat(64),
                     "basis_sha256": "b".repeat(64)
                 }),
                 Method::POST,
@@ -2933,7 +2953,7 @@ mod tests {
                     "kind": "question",
                     "text": "Please tell us the year.\n",
                     "pile_id": null,
-                    "expected_response_sha256": null,
+                    "expected_response_sha256": "a".repeat(64),
                     "basis_sha256": "b".repeat(64),
                     "asks_nothing_else": false
                 })),
@@ -2944,7 +2964,7 @@ mod tests {
                     "id": id,
                     "kind": "not_kept",
                     "text": "We do not keep it.",
-                    "expected_response_sha256": null,
+                    "expected_response_sha256": "a".repeat(64),
                     "basis_sha256": "b",
                     "asks_nothing_else": true
                 }),
@@ -2954,7 +2974,7 @@ mod tests {
                     "kind": "not_kept",
                     "text": "We do not keep it.",
                     "pile_id": null,
-                    "expected_response_sha256": null,
+                    "expected_response_sha256": "a".repeat(64),
                     "basis_sha256": "b",
                     "asks_nothing_else": true
                 })),
@@ -3020,6 +3040,7 @@ mod tests {
             "An acknowledgement was saved before.",
             "The copies changed after the letter was approved. Read and approve the letter again.",
             "The copies changed after this file was prepared. Prepare it again.",
+            "The words of the request changed after this file was prepared. Prepare it again.",
             "The received date changed after the letter was approved. Read and approve the letter again.",
             "The request was changed by someone else. Reload and try again.",
             "Enter the received date as YYYY-MM-DD, or leave it empty to confirm the date.",
@@ -3075,9 +3096,13 @@ mod tests {
             serde_json::json!({"operation": "set-pile-received-date", "id": "../settings", "received_on": null, "version": 1}),
             serde_json::json!({"operation": "save-answer-text", "kind": "../settings", "body": "x", "version": 0}),
             serde_json::json!({"operation": "get-request-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "denial"}),
-            serde_json::json!({"operation": "save-request-answer", "id": ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"], "kind": "not_kept", "text": "x", "expected_response_sha256": null, "basis_sha256": "b"}),
-            serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "not_kept", "text": "x", "expected_response_sha256": null, "basis_sha256": "b", "asks_nothing_else": "yes"}),
-            serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "ids": [], "kind": "not_kept", "text": "x", "expected_response_sha256": null, "basis_sha256": "b"}),
+            serde_json::json!({"operation": "save-request-answer", "id": ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"], "kind": "not_kept", "text": "x", "expected_response_sha256": "a".repeat(64), "basis_sha256": "b"}),
+            serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "not_kept", "text": "x", "expected_response_sha256": "a".repeat(64), "basis_sha256": "b", "asks_nothing_else": "yes"}),
+            serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "not_kept", "text": "x", "expected_response_sha256": null, "basis_sha256": "b"}),
+            serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "not_kept", "text": "x", "expected_response_sha256": "", "basis_sha256": "b"}),
+            serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "not_kept", "text": "x", "basis_sha256": "b"}),
+            serde_json::json!({"operation": "save-pile-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "acknowledgement", "body": "x", "version": 0, "pile_version": 1}),
+            serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "ids": [], "kind": "not_kept", "text": "x", "expected_response_sha256": "a".repeat(64), "basis_sha256": "b"}),
             serde_json::json!({"operation": "finish-records-request", "id": "11111111-1111-4111-8111-111111111111"}),
         ] {
             let parsed = serde_json::from_value::<RecordsRequest>(bad.clone());
