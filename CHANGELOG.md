@@ -28,8 +28,9 @@
 - City website: the footer links to news, email news, Parks and open data when the city has published them. The open data and error pages use the site layout.
 - City website: the phone menu closes when the keyboard focus leaves it, the menu marks the current part, the focus ring shows on dark areas and around the video, and field borders are darker.
 - City website: meeting pages have one order on wide and narrow screens, and long numbers and names wrap at 320 pixels.
-- City website: the operator guide says to publish only recordings with captions in the picture.
+- City website: the operator guide says how to get, check and send a captions file for a meeting recording.
 - City website: a meeting recording can have captions and a transcript page, both from one WebVTT file that belongs to that exact recording. A recording without them says so. Run `migrate` for this version.
+- Meetings: a clerk can choose a captions file for an approved recording, confirm that it was checked, and send it to the city website or withdraw it. Replacing or withdrawing a recording also withdraws its captions. Update the city website first; an older one refuses captions, and the screen says so.
 
 ## Windows 1.13.0.2 public beta
 
