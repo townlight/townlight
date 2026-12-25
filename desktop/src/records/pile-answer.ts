@@ -1337,8 +1337,10 @@ export function createAnswerDesk(host: AnswerHost) {
       carry = [];
     },
     /** The facts of the open request changed, or the clerk came back to it. */
-    refresh: (id: string) => {
+    refresh: (id: string, said = "") => {
       if (!letter || letter.id !== id || letter.busy || letter.loading || letter.sent) return;
+      // The words of a moment ago stay in front of the words about the letter.
+      if (said) carry = [{ message: said, place: "" }];
       if (!letter.picked && !letter.standard && !edited(letter)) letter.kind = "";
       reloadLetter();
     },

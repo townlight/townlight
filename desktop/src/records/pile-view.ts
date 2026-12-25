@@ -91,6 +91,8 @@ function blankState() {
     textOpen: false,
     dueDraft: "",
     dueSaving: false,
+    receivedDraft: "",
+    receivedSaving: false,
     markBusy: "",
     pileId: "",
     pile: null as any,
@@ -358,6 +360,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     if (active.dataset.pileStat) return `[data-pile-stat="${attrEscape(active.dataset.pileStat)}"]`;
     if (active.dataset.pileFilter) return `[data-pile-filter="${attrEscape(active.dataset.pileFilter)}"]`;
     if (active.matches("[data-pile-due-input]")) return "[data-pile-due-input]";
+    if (active.matches("[data-pile-received-input]")) return "[data-pile-received-input]";
     if (active.matches("[data-pile-search]")) return "[data-pile-search]";
     if (active.matches("[data-pile-takeout]")) {
       return `[data-pile-takeout][value="${attrEscape((active as HTMLInputElement).value)}"]`;
@@ -885,6 +888,8 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         today: state.list?.today || "",
         original: state.original,
         dueSaving: state.dueSaving,
+        receivedDraft: state.receivedDraft,
+        receivedSaving: state.receivedSaving,
         markBusy: state.markBusy,
         inRun: desk.running(),
         textOpen: state.textOpen,
@@ -1099,6 +1104,8 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.textOpen = false;
     state.dueDraft = "";
     state.dueSaving = false;
+    state.receivedDraft = "";
+    state.receivedSaving = false;
     state.markBusy = "";
     state.panelRetry = null;
     state.panelTrigger = trigger;
@@ -1127,7 +1134,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   async function rereadDetail(id: string): Promise<void> {
     if (state.panelMode !== "request" || state.detailId !== id) return;
     // Another read or save of this panel goes on. It brings the new state itself.
-    if (state.detailLoading || state.dueSaving || state.markBusy) return;
+    if (state.detailLoading || state.dueSaving || state.receivedSaving || state.markBusy) return;
     const token = begin("detail");
     try {
       const response = await client.getRequest(id);
@@ -1282,7 +1289,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   async function sendDueDate(dueOn: string | null): Promise<void> {
-    if (state.dueSaving || state.markBusy) return;
+    if (state.dueSaving || state.receivedSaving || state.markBusy) return;
     const detail = state.detail;
     if (!detail?.id) return;
     const token = begin("detail");
@@ -1339,7 +1346,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   function dueFromInput(): void {
-    if (state.dueSaving || state.markBusy) return;
+    if (state.dueSaving || state.receivedSaving || state.markBusy) return;
     const input = q<HTMLInputElement>("[data-pile-due-input]");
     const value = (input?.value || state.dueDraft || "").trim();
     state.dueDraft = value;
@@ -1352,8 +1359,94 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     void sendDueDate(value);
   }
 
+  /** `null` confirms the date on the screen. */
+  async function sendReceivedDate(receivedOn: string | null): Promise<void> {
+    if (state.dueSaving || state.receivedSaving || state.markBusy) return;
+    const detail = state.detail;
+    if (!detail?.id) return;
+    const token = begin("detail");
+    const id = state.detailId;
+    const here = () => alive("detail", token) && state.panelMode === "request" && state.detailId === id;
+    const ui = captureUi();
+    state.receivedSaving = true;
+    state.panelRetry = null;
+    state.detailNotice = null;
+    renderPanelOnly(false);
+    try {
+      const { notice, ...item } = await client.setReceivedDate(detail.id, receivedOn, Number(detail.version) || 0);
+      if (!here()) return;
+      // The due date can be counted again. Its explanation is only in the full request.
+      const [fresh] = await Promise.all([client.getRequest(id).catch(() => null), loadRequests({ keep: true })]);
+      if (!here()) return;
+      state.detail = fresh || {
+        ...mergeItemIntoDetail(state.detail, item),
+        due_explanation: "",
+        skipped_days: [],
+      };
+      updateListWithItem(item);
+      state.receivedDraft = "";
+      const saved = receivedOn
+        ? "Saved your received date for this request."
+        : "The received date is saved as checked by a person.";
+      const message = [saved, String(notice || "")].filter(Boolean).join(" ");
+      state.detailNotice = { kind: notice ? "warn" : "success", message };
+      state.receivedSaving = false;
+      renderAll();
+      restoreUi(ui);
+      // "The date is right" is gone now. Keep the focus in this place.
+      if (document.activeElement?.matches("[data-pile-panel]")) q("#pile-received-heading")?.focus({ preventScroll: true });
+      announce(message);
+      desk.refresh(id, message);
+    } catch (error) {
+      if (!here()) return;
+      state.receivedSaving = false;
+      const info = describeError(error);
+      state.receivedDraft = receivedOn ?? state.receivedDraft;
+      if (info.kind === "conflict" && !/answered or closed/.test(info.message)) {
+        state.detailNotice = {
+          kind: "conflict",
+          message:
+            "This request was changed by someone else. Your date is kept. Reload the request to see the new version, then try again.",
+          actionLabel: "Reload request",
+          actionAttr: 'data-pile-action="reload-detail"',
+        };
+      } else if (info.kind === "conflict") {
+        state.detailNotice = {
+          kind: "conflict",
+          message: info.message,
+          actionLabel: "Reload request",
+          actionAttr: 'data-pile-action="reload-detail"',
+        };
+      } else {
+        state.detailNotice = {
+          kind: "error",
+          message: info.message,
+          actionLabel: "Try again",
+          actionAttr: 'data-pile-action="retry-panel-action"',
+        };
+        state.panelRetry = () => sendReceivedDate(receivedOn);
+      }
+      renderPanelOnly(false);
+      restoreUi(ui);
+    }
+  }
+
+  function receivedFromInput(): void {
+    if (state.dueSaving || state.receivedSaving || state.markBusy) return;
+    const input = q<HTMLInputElement>("[data-pile-received-input]");
+    const value = (input?.value || "").trim();
+    state.receivedDraft = value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      state.detailNotice = { kind: "error", message: "Choose a date first." };
+      updatePanelNotice(state.detailNotice);
+      input?.focus();
+      return;
+    }
+    void sendReceivedDate(value);
+  }
+
   async function decideMark(markId: string, decision: "confirm" | "dismiss"): Promise<void> {
-    if (state.markBusy || state.dueSaving) return;
+    if (state.markBusy || state.dueSaving || state.receivedSaving) return;
     const id = state.detailId;
     if (state.panelMode !== "request" || !state.detail) return;
     const token = begin("detail");
@@ -2513,6 +2606,10 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.dueDraft = target.value;
       return;
     }
+    if (target.matches("[data-pile-received-input]")) {
+      state.receivedDraft = target.value;
+      return;
+    }
     if (target.closest("[data-pile-settings-form]")) {
       state.settingsDraft = readSettingsDraft();
       return;
@@ -2586,6 +2683,11 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     if (form.matches("[data-pile-law-form]")) {
       event.preventDefault();
       void saveLawFromChoice();
+      return;
+    }
+    if (form.matches("[data-pile-received-form]")) {
+      event.preventDefault();
+      receivedFromInput();
       return;
     }
     if (form.matches("[data-pile-due-form]")) {
@@ -2679,6 +2781,10 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           return;
         case "save-original":
           saveOriginal();
+          return;
+        case "received-right":
+          state.receivedDraft = "";
+          void sendReceivedDate(null);
           return;
         case "due-right":
           state.dueDraft = "";
