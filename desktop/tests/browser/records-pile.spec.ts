@@ -1259,6 +1259,8 @@ async function installMock(page: Page, options: BootOptions = {}) {
           }
           case "attach-release-copy":
             return { action: "add-records-release-copy", message: "Saved for this test.", state: clone(db.work) };
+          case "create":
+            return { accepted: false, message: "Refused for this test.", state: clone(db.work) };
           case "attach-document":
             return { action: "add-records-document", message: "Saved for this test.", state: clone(db.work) };
           case "save-release-copy":
@@ -5793,13 +5795,13 @@ test("a title that names the first requester: it is history, and the clerk write
   await expect(box).toContainText(note);
   await expect(title).toHaveValue("");
   const out = box.locator(".pile-reuse-out");
-  await expect(out).toHaveText("The requester will read: a new title that you still have to write, released-copy.pdf, and the note “Same copy as released before”.");
+  await expect(out).toHaveText("The requester will read: a new title that you still have to write, released-copy.pdf, the note “Same copy as released before”, and your reason.");
   // Both fields are needed. One alone does not turn the button on.
   await reason.fill("Account number.");
   await expect(button).toBeDisabled();
   await title.pressSequentially("Bridge  contract\n2021");
   await expect(title).toBeFocused();
-  await expect(out).toHaveText("The requester will read: “Bridge contract 2021”, released-copy.pdf, and the note “Same copy as released before”.");
+  await expect(out).toHaveText("The requester will read: “Bridge contract 2021”, released-copy.pdf, the note “Same copy as released before”, and your reason.");
   await expect(button).toBeEnabled();
   await reason.fill("");
   await expect(button).toBeDisabled();
@@ -6105,6 +6107,17 @@ test("typing before any request was chosen stays with the request of the screen,
   await page.locator('button[data-work-action="add-records-document"]').click();
   await expect(page.locator(".workflow-record", { hasText: "REQ-2027-0999" })).toHaveCount(1);
   await expect(chosen).toContainText(number);
+  await expect(workField(page, "releaseCopyPath")).toHaveValue("C:\\made-up\\one.pdf");
+});
+
+test("a new request that is refused changes no request and no field", async ({ page }) => {
+  await boot(page);
+  await setWork(page);
+  await openWork(page, IDS.R1);
+  await workField(page, "releaseCopyPath").fill("C:\\made-up\\one.pdf");
+  await page.locator('button[data-work-action="create-records-request"]').click();
+  await expect(page.locator("#records-panel-work")).toContainText("Refused for this test.");
+  await expect(page.locator(".workflow-record", { hasText: "REQ-2027-0001" })).toContainText("Selected for actions");
   await expect(workField(page, "releaseCopyPath")).toHaveValue("C:\\made-up\\one.pdf");
 });
 

@@ -7135,8 +7135,7 @@ function reconcileWorkSelection(work) {
   syncMeetingDependentSelections(work);
 }
 
-/** `sameRequest`: nobody opened another request while this action ran. */
-function syncWorkSelectionAfterAction(action, work, previousWork = {}, sameRequest = true) {
+function syncWorkSelectionAfterAction(action, work, previousWork = {}) {
   const latestMeeting = newlyAddedRecord(work.meetings || [], previousWork.meetings || []);
   const latestBody = newlyAddedRecord(work.meeting_bodies || [], previousWork.meeting_bodies || []);
   const latestMember = newlyAddedRecord(work.meeting_members || [], previousWork.meeting_members || []);
@@ -7191,14 +7190,15 @@ function syncWorkSelectionAfterAction(action, work, previousWork = {}, sameReque
     state.workSelection.publicCommentId = latestPublicComment.id;
   }
   if (["create-records-request", "submit-public-records-request"].includes(action) && latestRequest) {
-    if (sameRequest) selectRecordsRequest(latestRequest);
+    // Without a new request the clerk stays on the one that is open.
+    if (!recordById(previousWork.records_requests, latestRequest.id)) selectRecordsRequest(latestRequest);
     if (latestRequest.public_tracking_number) {
       state.workDraft.publicRequestLookup = latestRequest.public_tracking_number;
       state.workDraft.publicRequestContact =
         latestRequest.requester_contact || state.workDraft.publicRequesterContact || state.workDraft.publicRequestContact;
     }
   }
-  if (action === "add-records-document" && latestDocument && sameRequest) {
+  if (action === "add-records-document" && latestDocument) {
     state.workDraft.releaseDocumentId = latestDocument.id;
   }
   if (action === "import-code-source" && latestSource) {
@@ -7314,7 +7314,9 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
           if (state.workDraft[field] === payload[field]) state.workDraft[field] = initialWorkDraft[field];
         }
       }
-      syncWorkSelectionAfterAction(action, result.state, previousWork, sameRequest);
+      // The clerk is on another request by now. Its document and its typing stay.
+      if (!sameRequest && ["create-records-request", "add-records-document"].includes(action)) reconcileWorkSelection(result.state);
+      else syncWorkSelectionAfterAction(action, result.state, previousWork);
     }
     state.workActionResult = result;
     state.searchResults = result.search_results || [];

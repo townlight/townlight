@@ -541,6 +541,7 @@ The screen can show a short sentence from the Townlight Records service. Read it
 | "Townlight did a step, but the request does not show it. ..." | Choose **Reload request** and look at the request before you go on. |
 | "The request is not closed yet. Press the button again." | Choose **Mark answered and close** again. |
 | "The copies changed after the letter was approved. Read and approve the letter again." | Read the letter, then choose **Approve this answer**. |
+| "Townlight could not read the copies of this request. ..." | Townlight cannot say now if this request has a copy that was stopped. Choose **Try again**. |
 | "Townlight could not look for copies that were released before. ..." | You can answer the request without it. Choose **Try again** to look again. |
 | "This copy is no longer offered to others. Reload the page." | A person stopped the copy or changed the choice. Choose **Reload**. |
 | "This released file is missing or was changed. Townlight did not attach it." or "... did not save it." | Ask a Townlight administrator to look at the saved file. Use another copy. |
