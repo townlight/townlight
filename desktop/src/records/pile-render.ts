@@ -578,6 +578,10 @@ export function firstLines(text: string): string {
 }
 
 /** "Yes" on this mark would only say that the file still must be read. So it has one button. */
+/** Not answered and not closed yet. */
+export const isOpenRequest = (detail: any): boolean =>
+  !["fulfilled", "closed"].includes(String(detail?.status || "").toLowerCase());
+
 export const isReadingMark = (mark: any): boolean => markLabel(mark?.kind) === "A person must read this";
 
 function renderRequestDetailBody(opts: any): string {
@@ -682,7 +686,7 @@ function renderRequestDetailBody(opts: any): string {
 
   const fullText = String(detail.full_text || "No text was found in this request.");
   const receivedOpen = Boolean(detail.received_guessed || detail.received_unreadable);
-  const requestOpen = !["fulfilled", "closed"].includes(String(detail.status || "").toLowerCase());
+  const requestOpen = isOpenRequest(detail);
   const receivedBox =
     requestOpen || receivedOpen || detail.received_checked
       ? `<section class="pile-section" aria-labelledby="pile-received-heading">

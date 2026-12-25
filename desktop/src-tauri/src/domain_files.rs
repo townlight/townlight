@@ -73,7 +73,9 @@ pub struct ArtifactPlan {
 }
 
 pub fn write_export(plan: ArtifactPlan) -> Result<String, String> {
-    let root = std::path::PathBuf::from(local_paths::effective_locations()?.data_root)
+    let locations = local_paths::effective_locations()
+        .map_err(|_| "Townlight does not know the folder for exports.")?;
+    let root = std::path::PathBuf::from(locations.data_root)
         .join("exports")
         .join("records");
     write_export_at(plan, &root)
@@ -233,6 +235,19 @@ pub fn write_service_request_file(
     })
 }
 
+/// The step that failed and why, in words that a clerk can act on. Never a path.
+fn write_failure(step: &str, error: &std::io::Error) -> String {
+    use std::io::ErrorKind;
+    let why = match error.kind() {
+        ErrorKind::PermissionDenied => "The computer does not allow it.",
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => "The disk is full.",
+        ErrorKind::AlreadyExists => "A file with this name is already there.",
+        ErrorKind::ReadOnlyFilesystem => "The disk can only be read.",
+        _ => "The folder or the disk cannot be used.",
+    };
+    format!("{step} {why}")
+}
+
 fn write_export_at(plan: ArtifactPlan, root: &Path) -> Result<String, String> {
     if Path::new(&plan.file_name)
         .file_name()
@@ -244,7 +259,8 @@ fn write_export_at(plan: ArtifactPlan, root: &Path) -> Result<String, String> {
     {
         return Err("Invalid Records export plan.".into());
     }
-    fs::create_dir_all(root).map_err(|_| "Could not create the Records export folder.")?;
+    fs::create_dir_all(root)
+        .map_err(|e| write_failure("Could not create the Records export folder.", &e))?;
     let path = root.join(&plan.file_name);
     // Exclusive creation protects existing artifacts; no overwrite or cleanup
     // of historical output on any failure, including unknown finalization.
@@ -252,11 +268,11 @@ fn write_export_at(plan: ArtifactPlan, root: &Path) -> Result<String, String> {
         .write(true)
         .create_new(true)
         .open(&path)
-        .map_err(|_| "Could not create a new Records export.")?;
+        .map_err(|e| write_failure("Could not create a new Records export.", &e))?;
     output
         .write_all(plan.content.as_bytes())
         .and_then(|_| output.sync_all())
-        .map_err(|_| "Could not finish writing the Records export.")?;
+        .map_err(|e| write_failure("Could not finish writing the Records export.", &e))?;
     let manifest_path = path.with_file_name(format!("{}.manifest.json", plan.file_name));
     let manifest = serde_json::json!({"schema_version":1, "export_file":plan.file_name,
         "export_path":path.to_string_lossy(), "format":"markdown", "size_bytes":plan.content.len(),
@@ -266,7 +282,7 @@ fn write_export_at(plan: ArtifactPlan, root: &Path) -> Result<String, String> {
         .write(true)
         .create_new(true)
         .open(manifest_path)
-        .map_err(|_| "Could not create the Records integrity manifest.")?;
+        .map_err(|e| write_failure("Could not create the Records integrity manifest.", &e))?;
     manifest_file
         .write_all(
             serde_json::to_string_pretty(&manifest)
@@ -274,7 +290,7 @@ fn write_export_at(plan: ArtifactPlan, root: &Path) -> Result<String, String> {
                 .as_bytes(),
         )
         .and_then(|_| manifest_file.sync_all())
-        .map_err(|_| "Could not finish the Records integrity manifest.")?;
+        .map_err(|e| write_failure("Could not finish the Records integrity manifest.", &e))?;
     Ok(path.to_string_lossy().into())
 }
 
@@ -423,6 +439,38 @@ mod tests {
         fs::remove_file(root.join("response.md.manifest.json")).unwrap();
         fs::remove_file(path).unwrap();
         fs::remove_dir(root).unwrap();
+    }
+
+    #[test]
+    fn export_says_why_the_file_cannot_be_written() {
+        let plan = || ArtifactPlan {
+            artifact_id: Uuid::new_v4(),
+            file_name: "response.md".into(),
+            content: "Made up".into(),
+            sha256: format!("{:x}", Sha256::digest(b"Made up")),
+            created_at_unix_seconds: 1000,
+        };
+        let root = std::env::temp_dir().join(format!("townlight-export-why-{}", Uuid::new_v4()));
+        write_export_at(plan(), &root).unwrap();
+        assert_eq!(
+            write_export_at(plan(), &root).unwrap_err(),
+            "Could not create a new Records export. A file with this name is already there."
+        );
+        // A file stands where the folder must be.
+        let blocked = root.join("response.md").join("records");
+        assert!(write_export_at(plan(), &blocked)
+            .unwrap_err()
+            .starts_with("Could not create the Records export folder. "));
+        for (kind, words) in [
+            (
+                std::io::ErrorKind::PermissionDenied,
+                "The computer does not allow it.",
+            ),
+            (std::io::ErrorKind::StorageFull, "The disk is full."),
+        ] {
+            assert!(write_failure("Made up.", &kind.into()).ends_with(words));
+        }
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
