@@ -218,6 +218,7 @@ class SiteBrowserTests(StaticLiveServerTestCase):
             ("footerRing", "rgb(215, 170, 87) solid 3px"), ("fieldBorder", "rgb(88, 108, 114)"),
             ("dateRing", "rgb(168, 109, 16) solid 3px"),
             ("videoRing", "rgb(168, 109, 16) solid 3px"),
+            ("videoControlRing", "rgb(168, 109, 16) solid 3px"),
         ):
             with self.subTest(check=check):
                 self.assertEqual(found[check], wanted)
