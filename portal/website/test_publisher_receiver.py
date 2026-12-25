@@ -491,7 +491,8 @@ class SignedManifestReceiverTests(TestCase):
         self.assertEqual(
             self.post(first, "packet", 1, header=self.header(files, "packet", 1)).status_code, 200)
         other, files = self.bundle("packet", self.packet + b"2")
-        current = {"current_sequence": 1, "current_digest": hashlib.sha256(first).hexdigest()}
+        current = {"current_sequence": 1, "current_digest": hashlib.sha256(first).hexdigest(),
+                   "current_correlation_id": ""}
         taken = self.post(other, "packet", 1, header=self.header(files, "packet", 1))
         self.assertEqual((taken.status_code, taken.json()), (409, {
             "status": "conflict", "detail": "publication sequence conflicts with the accepted revision", **current}))
