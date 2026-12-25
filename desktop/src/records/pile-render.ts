@@ -581,7 +581,8 @@ function renderRequestDetailBody(opts: any): string {
   const { detail, settings, dueDraft, notice, today } = opts;
   const dueSaving = Boolean(opts.dueSaving);
   const markBusy = String(opts.markBusy || "");
-  const anyBusy = dueSaving || Boolean(markBusy);
+  const receivedSaving = Boolean(opts.receivedSaving);
+  const anyBusy = dueSaving || receivedSaving || Boolean(markBusy);
   const marks = (Array.isArray(detail.marks) ? detail.marks : []).filter(
     (mark: any) => mark && mark.state !== "dismissed",
   );
@@ -651,6 +652,45 @@ function renderRequestDetailBody(opts: any): string {
     : `<p class="pile-empty-note">This request is not in a pile.</p>`;
 
   const fullText = String(detail.full_text || "No text was found in this request.");
+  const receivedOpen = Boolean(detail.received_guessed || detail.received_unreadable);
+  const receivedBox =
+    receivedOpen || detail.received_checked
+      ? `<section class="pile-section" aria-labelledby="pile-received-heading">
+      <h3 id="pile-received-heading" tabindex="-1">Received date</h3>
+      <p class="pile-due-summary"><strong>${escapeHtml(formatReceived(detail.received_at))}</strong>${
+        receivedOpen
+          ? `<span class="pile-badge pile-badge-warn">${
+              detail.received_unreadable ? "Received date could not be read" : "Received date guessed"
+            }</span>`
+          : `<span class="pile-badge pile-badge-ok">Checked by ${escapeHtml(
+              detail.received_checked_by || "a person",
+            )}</span>`
+      }</p>
+      ${
+        receivedOpen
+          ? `<p class="pile-explanation">A letter with this date can be approved only after a person checked the date.</p>`
+          : ""
+      }
+      <div class="pile-due-actions">
+        ${
+          receivedOpen
+            ? `<button type="button" class="pile-btn" data-pile-action="received-right" aria-label="The date is right: received date"${
+                anyBusy ? " disabled" : ""
+              }>${receivedSaving ? "Saving..." : "The date is right"}</button>`
+            : ""
+        }
+        <form class="pile-due-form" data-pile-received-form novalidate>
+          <label for="pile-received-date-input">Another date</label>
+          <input id="pile-received-date-input" type="date" data-pile-received-input aria-label="Another date: received date" value="${escapeHtml(
+            opts.receivedDraft || "",
+          )}"${anyBusy ? " disabled" : ""} />
+          <button type="submit" class="pile-btn" aria-label="Use another date: received date"${anyBusy ? " disabled" : ""}>${
+            receivedSaving ? "Saving..." : "Use another date"
+          }</button>
+        </form>
+      </div>
+    </section>`
+      : "";
   const answerBox = `<section class="pile-section pile-answer" data-pile-answer aria-labelledby="pile-answer-heading"></section>`;
 
   return `<div data-pile-panel-notice>${renderNotice(notice)}</div>
@@ -658,12 +698,11 @@ function renderRequestDetailBody(opts: any): string {
     <dl class="pile-meta">
       <div><dt>Number</dt><dd>${escapeHtml(detail.tracking_number || detail.id || "—")}</dd></div>
       <div><dt>Requester</dt><dd>${escapeHtml(detail.requester || "No name")}</dd></div>
-      <div><dt>Received</dt><dd>${escapeHtml(formatReceived(detail.received_at))}${
-        detail.received_guessed ? ` <span class="pile-badge pile-badge-warn">Date guessed</span>` : ""
-      }${detail.received_unreadable ? ` <span class="pile-badge pile-badge-warn">Received date could not be read</span>` : ""}</dd></div>
+      <div><dt>Received</dt><dd>${escapeHtml(formatReceived(detail.received_at))}</dd></div>
       <div><dt>Contact</dt><dd>${escapeHtml(detail.contact || "Not given")}</dd></div>
       <div><dt>Status</dt><dd>${escapeHtml(detail.status || "Open")}</dd></div>
     </dl>
+    ${receivedBox}
     <section class="pile-section" aria-labelledby="pile-text-heading">
       <h3 id="pile-text-heading">Request text</h3>
       <p class="pile-help">Text from the requester is shown as plain words. Townlight never follows links or runs it.</p>
