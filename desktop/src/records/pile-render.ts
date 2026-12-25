@@ -674,7 +674,7 @@ function renderRequestDetailBody(opts: any): string {
             <strong>${escapeHtml(pile.label || relationLabel(pile.relation))}</strong>
             <span>${escapeHtml(relationLabel(pile.relation))} · ${escapeHtml(size)} request${
               size === 1 ? "" : "s"
-            }${pile.state === "confirmed" ? " · you kept these together" : ""}</span>
+            }${pile.state === "confirmed" ? " · kept together" : ""}</span>
           </button>`;
         })
         .join("")
@@ -772,7 +772,7 @@ function renderRequestDetailBody(opts: any): string {
           ? `<p class="pile-explanation">${escapeHtml(detail.due_explanation)}</p>`
           : `<p class="pile-explanation">Townlight counted this date from the received date, the law, and closed days.</p>`
       }
-      ${hasLaw ? "" : `<p class="pile-note">No law is chosen. Set the due date by hand.</p>`}
+      ${hasLaw || !requestOpen ? "" : `<p class="pile-note">No law is chosen. Set the due date by hand.</p>`}
       ${
         skipped.length
           ? `<div class="pile-skipped"><h4>Days skipped</h4><ul>${skipped
@@ -788,7 +788,9 @@ function renderRequestDetailBody(opts: any): string {
           ? `<p class="pile-note">Outside limit on ${escapeHtml(formatDate(detail.outside_limit_on))}.</p>`
           : ""
       }
-      <div class="pile-due-actions">
+      ${
+        requestOpen
+          ? `<div class="pile-due-actions">
         ${
           hasLaw && detail.due_on
             ? `<button type="button" class="pile-btn" data-pile-action="due-right"${
@@ -805,7 +807,9 @@ function renderRequestDetailBody(opts: any): string {
             dueSaving ? "Saving..." : "Use another date"
           }</button>
         </form>
-      </div>
+      </div>`
+          : ""
+      }
     </section>
     <section class="pile-section" aria-labelledby="pile-marks-heading">
       <h3 id="pile-marks-heading">Marks</h3>
@@ -900,8 +904,10 @@ export function renderPilePanel(opts: any): string {
     const stateText = pending
       ? "Townlight suggests these requests belong together. You decide."
       : pileState === "confirmed"
-        ? "You said these requests belong together."
-        : "You said these requests are separate.";
+        ? opts.decidedHere
+          ? "You said these requests belong together."
+          : "These requests belong together. A person decided this."
+        : "These requests are separate. A person decided this.";
     const laterText =
       pending || decidingNew
         ? ""

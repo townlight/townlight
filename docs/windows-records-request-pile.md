@@ -215,8 +215,8 @@ Open a pile by choosing **Pile of N** in the list, or a pile in the request deta
 To decide:
 
 - Tick **Take out** next to a request to leave it out of the pile.
-- Choose **Yes, keep together** to keep the pile. The message says "Pile kept together." The note says "You said these requests belong together."
-- Choose **No, separate** to say the requests are separate. The message says "Pile separated. These requests stay in the list." The note says "You said these requests are separate."
+- Choose **Yes, keep together** to keep the pile. The message says "Pile kept together." The note says "You said these requests belong together." Later, and for another clerk, it says "These requests belong together. A person decided this."
+- Choose **No, separate** to say the requests are separate. The message says "Pile separated. These requests stay in the list." If you open such a pile again, the note says "These requests are separate. A person decided this."
 
 A separate pile leaves the list. The requests stay in the request list.
 
@@ -308,7 +308,7 @@ Choose a row or a request number in the list. The request panel opens. It shows:
 - **Piles**
 - **Where this came from**, with the source, any attachments, and the original file
 
-Every open request shows the box **Received date**. If the date is wrong, put in the right date and choose **Use another date**. The box then shows who checked the date. You can correct it again while the request is open.
+Every open request shows the box **Received date**. If the date is wrong, put in the right date and choose **Use another date**. The box then shows who checked the date. You can correct it again while the request is open. An answered or closed request has no buttons for the received date and the due date.
 
 If Townlight guessed the received date, the box also says **Received date guessed**. If the date could not be read, it says **Received date could not be read**. Look at the original request. Then choose **The date is right**, or put in the right date and choose **Use another date**.
 
@@ -378,7 +378,13 @@ If no standard answer fits, choose **Write my own answer**. It opens the request
 
 ### Letters that are not saved
 
-If you change a letter and go to another request, Townlight keeps your text and shows "Not saved." with the number of the request. Choose **Open it** to go on, or **Throw it away**. If a new letter takes the place of your text, your text stays below it under "Your earlier text (not saved)". This text is only in the open app. It is gone when you close the app or sign out.
+If you change a letter and go to another request, Townlight keeps your text and shows "Not saved." with the number of the request. Choose **Open it** to go on, or **Throw it away**. If a new letter takes the place of your text, your text stays below it under "Your earlier text (not saved)". This text is only in the open app.
+
+- **You go to another request, to the tab Work on one request, or to another page of Staff:** Townlight keeps the text and asks nothing. It is there when you come back.
+- **You switch to Resident/Public or IT/Admin, or you choose Sign Out:** Townlight asks first: "Leave text that is not saved? Townlight throws it away:" with the names of the letters. Choose **Cancel** to stay and keep the text. Choose **OK** to leave. The text is then gone, also from the memory of the app, and you cannot get it back. If the sign-out fails, you stay signed in and the text stays.
+- **You close the app:** the text is gone.
+
+The same is true for a text for a pile and for the standard answers in the settings.
 
 ### One text for a pile
 

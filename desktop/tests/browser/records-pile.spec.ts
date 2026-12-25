@@ -1488,7 +1488,8 @@ test("pile side panel: same request, take out, keep or separate, conflict keeps 
 
   await page.locator(`tr[data-pile-row="${IDS.R1}"] [data-pile-open-pile]`).click();
   await expect(page.locator("[data-pile-panel]")).toContainText("Same request");
-  await expect(page.locator("[data-pile-panel]")).toContainText("You said these requests belong together.");
+  // The pile was opened again: the words do not say who decided it.
+  await expect(page.locator("[data-pile-panel]")).toContainText("These requests belong together. A person decided this.");
   await expect(page.locator("[data-pile-panel]").getByRole("button", { name: "No, separate" })).toHaveCount(0);
 });
 
@@ -4737,6 +4738,127 @@ test("reasons stand in full where the clerk needs them, also in the pile", async
   await box.getByLabel("Kind of answer").selectOption("not_kept");
   await expect(letterBox(page)).toHaveValue(/does not keep police body camera video/);
 });
+
+const surface = (page: Page, name: string) =>
+  page.getByRole("tablist", { name: "Surface" }).getByRole("tab", { name, exact: true });
+/** Is a text anywhere on the screen, also in a box? */
+const onScreen = (page: Page, text: string) =>
+  page.evaluate(
+    (words) =>
+      document.body.innerText.includes(words) ||
+      Array.from(document.querySelectorAll("textarea, input")).some((el) => (el as HTMLInputElement).value.includes(words)),
+    text,
+  );
+
+for (const way of ["Resident/Public", "IT/Admin", "Sign Out"]) {
+  for (const what of ["typed text", "earlier text", "text of another request"]) {
+    test(`${what} that is not saved: ${way} asks first, and after leaving it is gone`, async ({ page }) => {
+      await boot(page);
+      const asked: string[] = [];
+      let answer = false;
+      page.on("dialog", (dialog) => {
+        asked.push(dialog.message());
+        void (answer ? dialog.accept() : dialog.dismiss());
+      });
+      const go = () => (way === "Sign Out" ? page.getByRole("button", { name: way }) : surface(page, way)).evaluate((el) => (el as HTMLElement).click());
+      await openRequest(page, IDS.R3);
+      await expect(letterBox(page)).toHaveValue(/Casey Muster/);
+      await letterBox(page).fill("Secret words.");
+      const earlier = page.getByLabel("Your earlier text (not saved)");
+      if (what === "earlier text") {
+        await setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R3}").due_on = "2027-09-09";`);
+        await setPile(page, `pile.flags.conflictOnce["save-request-answer"] = true;`);
+        await readWhole(page);
+        await answerBox(page).getByRole("button", { name: "Approve this answer" }).click();
+        await answerBox(page).getByRole("button", { name: "Reload the answer" }).click();
+        await expect(earlier).toHaveValue("Secret words.");
+      }
+      if (what === "text of another request") {
+        await openRequest(page, IDS.R2);
+        await expect(page.locator("[data-pile-view]")).toContainText("Not saved.");
+      }
+
+      // "Stay" keeps everything.
+      await go();
+      await expect.poll(() => asked.length).toBe(1);
+      expect(asked[0]).toContain("REQ-2027-0003");
+      await expect(surface(page, "Staff")).toHaveAttribute("aria-selected", "true");
+      if (what === "typed text") await expect(letterBox(page)).toHaveValue("Secret words.");
+      if (what === "earlier text") await expect(earlier).toHaveValue("Secret words.");
+      if (what === "text of another request") await expect(page.locator("[data-pile-view]")).toContainText("Not saved.");
+
+      // "Leave" takes it away for good.
+      answer = true;
+      await go();
+      await expect.poll(() => asked.length).toBe(2);
+      await expect(page.locator("[data-pile-panel]")).toHaveCount(0);
+      expect(await onScreen(page, "Secret words.")).toBe(false);
+      if (way !== "Sign Out") await surface(page, "Staff").click();
+      await openRecords(page);
+      await openRequest(page, IDS.R3);
+      await expect(letterBox(page)).toHaveValue(/Casey Muster/);
+      expect(await onScreen(page, "Secret words.")).toBe(false);
+      await expect(page.locator("[data-pile-view]")).not.toContainText("Not saved.");
+      expect(asked).toHaveLength(2);
+    });
+  }
+}
+
+test("another page of Staff keeps a letter that is not saved, and asks only on the way out", async ({ page }) => {
+  await boot(page);
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.message());
+    void dialog.dismiss();
+  });
+  // Nothing typed: no question.
+  await openRequest(page, IDS.R3);
+  await expect(letterBox(page)).toHaveValue(/Casey Muster/);
+  await surface(page, "IT/Admin").evaluate((el) => (el as HTMLElement).click());
+  await surface(page, "Staff").evaluate((el) => (el as HTMLElement).click());
+  await openRequest(page, IDS.R3);
+  await expect(letterBox(page)).toBeEditable();
+  await letterBox(page).fill("My own words.");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /System Health/ }).evaluate((el) => (el as HTMLElement).click());
+  await expect(page.locator("[data-pile-view]")).toHaveCount(0);
+  expect(asked).toHaveLength(0);
+  // On the other page the text is not on the screen, but it would be lost. So it asks there too.
+  await surface(page, "Resident/Public").click();
+  await expect.poll(() => asked.length).toBe(1);
+  await expect(surface(page, "Staff")).toHaveAttribute("aria-selected", "true");
+  await openRecords(page);
+  await expect(letterBox(page)).toHaveValue("My own words.");
+});
+
+test("a pile that another clerk decided: neutral words", async ({ page }) => {
+  await boot(page);
+  await setPile(page, `pile.db.piles["${IDS.P1}"].state = "confirmed";
+    for (const item of pile.db.items) for (const own of item.piles || []) if (own.id === "${IDS.P1}") own.state = "confirmed";`);
+  await openRequest(page, IDS.R1);
+  const panel = page.locator("[data-pile-panel]");
+  await expect(panel.locator(`[data-pile-open-pile="${IDS.P1}"]`)).toContainText("kept together");
+  await expect(panel.locator(`[data-pile-open-pile="${IDS.P1}"]`)).not.toContainText(/you kept/i);
+  await panel.locator(`[data-pile-open-pile="${IDS.P1}"]`).click();
+  await expect(panel).toContainText("These requests belong together. A person decided this.");
+  await expect(panel).not.toContainText("You said");
+});
+
+for (const status of ["fulfilled", "closed"]) {
+  test(`a request that is ${status} has no buttons for its dates`, async ({ page }) => {
+    await boot(page);
+    await openRequest(page, IDS.R3);
+    const due = page.locator("section[aria-labelledby='pile-due-heading']");
+    await expect(due.getByRole("button")).toHaveCount(2);
+    await setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R3}").status = "${status}";`);
+    await openRequest(page, IDS.R2);
+    await openRequest(page, IDS.R3);
+    await expect(due).toContainText("Due date");
+    for (const box of [due, receivedBox(page)]) {
+      await expect(box.getByRole("button")).toHaveCount(0);
+      await expect(box.locator("input")).toHaveCount(0);
+    }
+  });
+}
 
 const BEFORE: string[] = REAL_ANSWERS.missingCopy.before_close;
 const beforeBox = (page: Page) => answerBox(page).locator(".pile-answer-before");

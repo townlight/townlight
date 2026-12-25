@@ -5762,6 +5762,11 @@ function bindEvents() {
       if (state.activeArea === 'permitting' && !permittingView.canLeave()) return;
       if (state.activeArea === 'inspections' && !inspectionsView.canLeave()) return;
   if (state.activeArea === 'planning' && !planningView.canLeave()) return;
+      // A records letter that is not saved also waits while another area is open.
+      if (button.dataset.surface !== state.activeSurface) {
+        if (!pileView.canLeave()) return;
+        pileView.dropUnsaved();
+      }
       // Leaving the public surface reads the staff data again, also after an error.
       if (isPublicSurface() && button.dataset.surface !== "Resident/Public") state.domainLoadError = null;
       state.activeSurface = button.dataset.surface;
@@ -6538,7 +6543,7 @@ function authPayloadForAction(action, overridePayload = null) {
 }
 
 async function handleAuthAction(action, payloadOverride = null) {
-  if (action === 'sign-out' && (!noticeView.canLeave() || !planningView.canLeave() || !permittingView.canLeave() || !inspectionsView.canLeave())) return;
+  if (action === 'sign-out' && (!noticeView.canLeave() || !planningView.canLeave() || !permittingView.canLeave() || !inspectionsView.canLeave() || !pileView.canLeave())) return;
   if (!hasTauriBridge()) {
     state.authActionResult = {
       accepted: false,
