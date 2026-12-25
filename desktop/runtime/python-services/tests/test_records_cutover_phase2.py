@@ -38,6 +38,14 @@ SOURCE_SHA = hashlib.sha256(SOURCE).hexdigest()
 RELATIVE = "Data/workflows/city-work.json"
 
 
+def test_the_app_shows_the_note_that_the_records_service_writes():
+    """The app holds these words itself, because no offer of a redacted copy has them."""
+    from townlight_records.request_pile.released_before import SAME_COPY
+
+    screen = Path(__file__).parents[3] / "src" / "records" / "pile-reuse-render.ts"
+    assert f'const SAME_COPY = "{SAME_COPY}";' in screen.read_text(encoding="utf-8")
+
+
 class ReachedDatabase(Exception):
     """The import passed its backup gate and tried to open its transaction."""
 
