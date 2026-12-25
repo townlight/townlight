@@ -2,6 +2,8 @@
  *  One press approves one request. Nothing here sends anything. */
 import {
   isMessageKind,
+  BEFORE_CLOSE,
+  beforeClose,
   needsWholeTick,
   renderAnswerBox,
   renderAnswerTexts,
@@ -194,7 +196,7 @@ export function createAnswerDesk(host: AnswerHost) {
         mine.shown = true;
         if (approved() && !read.has(mine.id)) read.set(mine.id, mine.hash);
         const main = q(MAIN_BUTTON);
-        if (!wholeMissing()) main?.removeAttribute("disabled");
+        if (!wholeMissing() && !closeBlocked()) main?.removeAttribute("disabled");
         // The close button lost the focus while it was busy. Give it back for the second press.
         if (mine.focusMain && document.activeElement?.id === "pile-answer-heading") main?.focus({ preventScroll: true });
         mine.focusMain = false;
@@ -205,6 +207,14 @@ export function createAnswerDesk(host: AnswerHost) {
   /** Does the letter still wait for "I read the whole request"? */
   const wholeMissing = (): boolean =>
     Boolean(needsWholeTick(letter?.data) && !letter.whole && q('[data-answer-action="save"]'));
+
+  /** Must a person still do something on the other tab before this request can be closed? */
+  const closeBlocked = (): boolean =>
+    Boolean(beforeClose(letter?.data).length && q('[data-answer-action="finish"]'));
+
+  function sayBefore(): void {
+    announce(`${BEFORE_CLOSE} ${beforeClose(letter?.data).join(" ")}`);
+  }
 
   /** The tick belongs to one request, one kind, one text and the marks of now. */
   function setWhole(on: boolean): void {
@@ -646,6 +656,10 @@ export function createAnswerDesk(host: AnswerHost) {
   async function finishLetter(): Promise<void> {
     const own = letter;
     if (!own || !approved() || unread() || !own.shown || own.busy || own.loading) return;
+    if (closeBlocked()) {
+      sayBefore();
+      return;
+    }
     const mine = session;
     // The hash of the text on the screen, not a hash that came with other text.
     const hash = own.hash;
@@ -719,7 +733,9 @@ export function createAnswerDesk(host: AnswerHost) {
     }
     // With another letter in the box, the notice of adopt says so. Never ask to press again then.
     if (own.notice?.kind !== "conflict") {
-      const press = data && approved() ? " The request is not closed yet. Press the button again." : "";
+      // A second press helps only when the service did not answer. It does not help after a refusal.
+      const again = ["unknown", "error"].includes(info.kind) && !beforeClose(own.data).length;
+      const press = data && again && approved() ? " The request is not closed yet. Press the button again." : "";
       own.notice = { ...reloadNotice(info), message: `${info.message}${press}` };
     }
     announce(own.notice.message);
@@ -1145,6 +1161,8 @@ export function createAnswerDesk(host: AnswerHost) {
         break;
       case "reload":
         reloadLetter();
+        // The marks of the request can have changed too.
+        if (letter) host.requestChanged(letter.id);
         break;
       case "again":
         if (letter && !letter.busy) void readLetter();
@@ -1349,6 +1367,7 @@ export function createAnswerDesk(host: AnswerHost) {
       return true;
     }
     if (main.disabled && letter.shown && !letter.busy && !letter.loading && wholeMissing()) askForTick();
+    else if (main.disabled && letter.shown && !letter.busy && !letter.loading && closeBlocked()) sayBefore();
     else if (!main.disabled) main.click();
     return true;
   }

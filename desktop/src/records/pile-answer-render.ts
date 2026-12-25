@@ -110,6 +110,19 @@ export const needsWholeTick = (data: any): boolean => data?.kind === "not_kept";
 export const wholeTickHelp = (ticked: boolean): string =>
   ticked ? "" : "The approve button works after you read the whole request and tick this box.";
 
+/** What a person must still do on the other tab before this request can be closed. The service counts it. */
+export const beforeClose = (data: any): string[] =>
+  (Array.isArray(data?.before_close) ? data.before_close : []).map(String).filter(Boolean);
+export const BEFORE_CLOSE = "Do this before you close the request:";
+
+function beforeList(letter: any): string {
+  const items = beforeClose(letter.data);
+  if (!items.length) return "";
+  return `<div class="pile-notice is-warn pile-answer-before"><div id="pile-answer-before"><p><strong>${BEFORE_CLOSE}</strong></p>
+      <ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></div>
+      <button type="button" class="pile-btn" data-pile-work-request="${escapeHtml(letter.id)}">Work on one request</button></div>`;
+}
+
 function wholeTick(letter: any, working: boolean): string {
   const words = (Array.isArray(letter.data.more_words) ? letter.data.more_words : []).filter(Boolean);
   const warning = words.length
@@ -230,12 +243,18 @@ export function renderAnswerBox(letter: any): string {
       disabled: working || !letter.shown,
     })}</div>`;
   } else if (letter.approved) {
+    const before = beforeList(letter);
     actions = `<div class="pile-answer-actions">${copying}</div>
       ${whyText}
+      ${before}
       <div class="pile-answer-actions">${button(
         "finish",
         letter.busy === "finish" ? "Closing..." : "Mark answered and close",
-        { primary: true, disabled: working || !letter.shown, extra: ` aria-describedby="${whyText ? "pile-answer-why " : ""}pile-answer-help"` },
+        {
+          primary: true,
+          disabled: working || !letter.shown || Boolean(before),
+          extra: ` aria-describedby="${whyText ? "pile-answer-why " : ""}${before ? "pile-answer-before " : ""}pile-answer-help"`,
+        },
       )}${data.next_step === "close" ? "" : button("change", "Change the letter", { quiet: true, disabled: working })}</div>`;
   } else {
     const confirms =
@@ -244,7 +263,7 @@ export function renderAnswerBox(letter: any): string {
         : "";
     const tick = needsWholeTick(data);
     const describe = `${tick ? "pile-answer-whole-help " : ""}${confirms ? "pile-answer-confirms " : ""}pile-answer-help`;
-    actions = `${tick ? wholeTick(letter, working) : ""}${confirms}<div class="pile-answer-actions">${
+    actions = `${message ? "" : beforeList(letter)}${tick ? wholeTick(letter, working) : ""}${confirms}<div class="pile-answer-actions">${
       data.kind
         ? button(
             "save",
@@ -258,7 +277,9 @@ export function renderAnswerBox(letter: any): string {
         : own
     }${swap}${keepApproved}</div>`;
   }
-  const help = message
+  const help = done
+    ? ""
+    : message
     ? "Townlight sends nothing. It puts this letter in the local list of notices. Send the letter yourself."
     : "Townlight sends nothing. Send the letter yourself, then mark the request answered.";
   return `${heading}${why}${state}${choose}
@@ -270,7 +291,7 @@ export function renderAnswerBox(letter: any): string {
     ${data.kind === "copies" ? copyList(Array.isArray(data.copies) ? data.copies : []) : ""}
     ${notice}
     ${actions}
-    <p class="pile-help pile-answer-help" id="pile-answer-help">${help}</p>
+    ${help ? `<p class="pile-help pile-answer-help" id="pile-answer-help">${help}</p>` : ""}
     ${keptText("pile-answer-kept", letter.kept, working, !locked && Boolean(data.kind))}`;
 }
 

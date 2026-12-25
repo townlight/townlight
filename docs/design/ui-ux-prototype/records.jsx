@@ -365,7 +365,8 @@ function AnswerView() {
   );
   return (
     <div className="body">
-      {/* Only when Townlight guessed the received date. After the check: badge "Checked by <name>", without "The date is right". */}
+      {/* On every open request. The badge, the sentence and "The date is right" only when Townlight guessed the date.
+          After the check: badge "Checked by <name>". A closed request has no control here. */}
       <div className="card" style={{ maxWidth: 560, marginBottom: 16 }}>
         <div className="card-h"><div className="ttl">Received date</div></div>
         <div className="card-b" style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
@@ -402,6 +403,9 @@ function AnswerView() {
           {/* Other states of this box:
               - Another kind of letter while an approved one exists: badge "Not approved", button "Keep the approved letter".
               - Another person approved a different letter: badge "New letter", one button "I read the new letter". Copy and close come after it.
+              - Something is missing for the close: the list "Do this before you close the request:" with the button "Work on one request",
+                above the approve button and above "Mark answered and close". The close button is off until the list is empty.
+              - Closed: no buttons and no "Send the letter yourself".
               - A long request: the first lines, then the button "Show all of the request". */}
           <label style={{ fontSize: 12, fontWeight: 600 }}>{approved ? 'Approved letter' : 'Letter'}
             <textarea rows={14} readOnly={approved} value={letter} onChange={e => { setLetter(e.target.value); setWhole(false); }}

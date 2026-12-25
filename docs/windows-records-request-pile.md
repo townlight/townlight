@@ -278,11 +278,11 @@ Townlight can put three marks on a request:
 - **We do not keep this** — the ask matches the town's own list of records it does not keep. The town writes that list, with who does keep them.
 - **A person must read this** — a scan, or a file with no readable text. It stays open until a person reads the file.
 
-Open a request to see its marks. Each mark shows "Townlight suggests" or "You confirmed this", a reason, and an **Evidence:** line when there is evidence.
+Open a request to see its marks. Each mark shows "Townlight suggests" or "Confirmed", a reason, and an **Evidence:** line when there is evidence.
 
 - Choose **Yes** to confirm a mark. The message says "Mark confirmed. It stays on this request."
 - Choose **No, it is fine** to dismiss a mark. The message says "Mark dismissed. It left the list."
-- **A person must read this** has one button only. Open the file, read it, and choose **I read the file**. The mark then says "You read the file." If someone chose **Yes** on this mark in an older version, the button is still there. Until a person chooses it, the answer "We do not keep this" cannot be used.
+- **A person must read this** has one button only. Open the file, read it, and choose **I read the file**. The mark then says "The file was read". Right after your own press, a mark says "You read the file" or "You confirmed this". If someone chose **Yes** on this mark in an older version, the button is still there. Until a person chooses it, the answer "We do not keep this" cannot be used.
 
 Dismissed marks leave the lists. They stay in the audit log.
 
@@ -308,7 +308,9 @@ Choose a row or a request number in the list. The request panel opens. It shows:
 - **Piles**
 - **Where this came from**, with the source, any attachments, and the original file
 
-If Townlight guessed the received date, the panel shows the box **Received date** with **Received date guessed**. If the date could not be read, it says **Received date could not be read**. Look at the original request. Then choose **The date is right**, or put in the right date and choose **Use another date**. The box then shows who checked the date. You can correct it again while the request is open.
+Every open request shows the box **Received date**. If the date is wrong, put in the right date and choose **Use another date**. The box then shows who checked the date. You can correct it again while the request is open.
+
+If Townlight guessed the received date, the box also says **Received date guessed**. If the date could not be read, it says **Received date could not be read**. Look at the original request. Then choose **The date is right**, or put in the right date and choose **Use another date**.
 
 Townlight counts the due date again after this check. If a person set or checked the due date before, it stays, and the screen says so: "A person set or checked the due date, so it did not change. Check that it still fits the received date."
 
@@ -349,8 +351,9 @@ The box says why Townlight offers this letter. It also says why another kind can
 1. Read the letter. Change it if you need to.
 2. For **We do not keep this**: read the whole request. Then tick **I read the whole request. It asks for nothing else.** The approve button and Ctrl+Enter work only after that. Townlight cannot decide this for you. If the request has words that may ask for more, the box says "Check this first. The request also has these words:" with the words. They are only a hint. The tick goes away when you open another request, or when the kind, the letter, or the marks change. Townlight saves who ticked it and when.
 3. Choose **Approve this answer**, or press Ctrl+Enter while you are in the Answer box. The button works only after the letter is on the screen. Ctrl+Enter works only when the last line of the letter is in view. If it is not, the first press scrolls the letter and approves nothing. The same keys work for **Mark answered and close**, with the same rule. One press approves one request. A key that you hold down does nothing more. Release it before the next press.
-4. Choose **Copy the letter** and **Copy the address**. Paste them into your mail program and send the letter.
-5. Choose **Mark answered and close**. Townlight exports the response, builds the release package when the request needs one, marks the request answered, and closes it.
+4. If the box says "Do this before you close the request:", do each step of the list before you send the letter. For example, save a decision to release or redact. Choose **Work on one request** in the box. It opens this request on that tab. Then come back to the **Request pile** tab. The list does not stop the approval, but **Mark answered and close** is off until the list is gone.
+5. Choose **Copy the letter** and **Copy the address**. Paste them into your mail program and send the letter.
+6. Choose **Mark answered and close**. Townlight exports the response, builds the release package when the request needs one, marks the request answered, and closes it.
 
 If nobody confirmed the mark "We do not keep this" yet, the box says "This also confirms the mark: We do not keep this." Your approval then confirms it, for this one request.
 
@@ -359,7 +362,7 @@ When the letter is approved, **Why** stands right above **Mark answered and clos
 - "The requester sent a message after the letter was approved. Read it before you close the request." You can still close the request.
 - "The words of the request changed after the letter was approved. Read and approve the letter again." You cannot close the request before the new approval. This line stands at the top of the box.
 
-If a step of the closing fails, the box says which part is done. Choose **Mark answered and close** again. Townlight goes on from there. It does not do a finished step twice, except when a copy changed in the meantime. Then the box asks you to read and approve the letter again, and Townlight makes the export and the release package new.
+If a step of the closing fails, the box says which part is done. If the box also says "Press the button again.", choose **Mark answered and close** again. Townlight goes on from there. If it does not say that, a second press does not help: do what the message says first. It does not do a finished step twice, except when a copy changed in the meantime. Then the box asks you to read and approve the letter again, and Townlight makes the export and the release package new.
 
 "Approved letter" always means the text that you see in the box. Only that text can be copied as approved, and Townlight closes the request only with that text. If you open another kind of letter, it is not approved. **Keep the approved letter** shows the approved one again.
 
