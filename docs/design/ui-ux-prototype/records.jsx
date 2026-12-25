@@ -476,7 +476,7 @@ function ReleasedBeforeCard() {
             {/* When the old title names the first requester: "Title then: ..." as history, and an empty field "New title for this request".
                 Else the quiet button "Use another title". The next line follows the typed title. */}
             <div><button className="btn ghost">Use another title</button></div>
-            <div>The requester will read: “Trail contract”, contract.pdf</div>
+            <div>The requester will read: “Trail contract”, contract.pdf, the note “Same copy as released before”, and your reason.</div>
             <div id="reuse-record">Your press attaches this one copy and saves this decision for this request, in your name: <b>Redact, with your own reason from the field above.</b> It approves nothing and closes nothing.</div>
             <div><button className="btn primary" disabled={!reason.trim()} aria-describedby="reuse-record reuse-help" onClick={() => setAttached(true)}>Attach this copy</button></div>
           </>
