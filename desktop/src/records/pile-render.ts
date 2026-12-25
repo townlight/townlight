@@ -569,6 +569,14 @@ export function renderOriginal(original: any): string {
   </div>`;
 }
 
+/** The first lines of a long request text, or "" when the text is short enough to show whole. */
+export function firstLines(text: string): string {
+  const lines = text.split(/\r\n?|\n/);
+  if (lines.length <= 12 && text.length <= 900) return "";
+  const cut = Array.from(lines.slice(0, 8).join("\n")).slice(0, 600).join("").trimEnd();
+  return `${cut}…`;
+}
+
 function renderRequestDetailBody(opts: any): string {
   const { detail, settings, dueDraft, notice, today } = opts;
   const dueSaving = Boolean(opts.dueSaving);
@@ -642,6 +650,7 @@ function renderRequestDetailBody(opts: any): string {
         .join("")
     : `<p class="pile-empty-note">This request is not in a pile.</p>`;
 
+  const fullText = String(detail.full_text || "No text was found in this request.");
   const answerBox = `<section class="pile-section pile-answer" data-pile-answer aria-labelledby="pile-answer-heading"></section>`;
 
   return `<div data-pile-panel-notice>${renderNotice(notice)}</div>
@@ -655,12 +664,22 @@ function renderRequestDetailBody(opts: any): string {
       <div><dt>Contact</dt><dd>${escapeHtml(detail.contact || "Not given")}</dd></div>
       <div><dt>Status</dt><dd>${escapeHtml(detail.status || "Open")}</dd></div>
     </dl>
-    ${opts.inRun ? answerBox : ""}
     <section class="pile-section" aria-labelledby="pile-text-heading">
       <h3 id="pile-text-heading">Request text</h3>
       <p class="pile-help">Text from the requester is shown as plain words. Townlight never follows links or runs it.</p>
-      <div class="pile-fulltext">${escapeHtml(detail.full_text || "No text was found in this request.")}</div>
+      <div class="pile-fulltext" id="pile-fulltext">${escapeHtml(
+        opts.textOpen ? fullText : firstLines(fullText) || fullText,
+      )}</div>
+      ${
+        firstLines(fullText)
+          ? `${opts.textOpen ? "" : `<p class="pile-note">This is only the first part of the request.</p>`}
+      <button type="button" class="pile-btn pile-btn-small" data-pile-action="toggle-text" aria-controls="pile-fulltext" aria-expanded="${Boolean(
+              opts.textOpen,
+            )}">Show ${opts.textOpen ? "less" : "all"} of the request</button>`
+          : ""
+      }
     </section>
+    ${opts.inRun ? answerBox : ""}
     <section class="pile-section" aria-labelledby="pile-due-heading">
       <h3 id="pile-due-heading">Due date</h3>
       <p class="pile-due-summary"><strong>${escapeHtml(dueText)}</strong>${
