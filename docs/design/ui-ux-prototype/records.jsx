@@ -360,10 +360,15 @@ function AnswerView() {
   const r = window.CIVIC.FOCUSED_REQUEST;
   const [approved, setApproved] = useStateR(false);
   const [letter, setLetter] = useStateR(
-    `Dear ${r.requestor},\nThis is about your records request ${r.id}, received ${r.received}.\nThe town does not keep police body camera video.\nPolice Records Unit keeps it.\nRecords office`
+    `Dear ${r.requestor},\n\nThis is about your records request ${r.id}, received ${r.received}.\n\nThe town does not keep police body camera video.\n\nPolice Records Unit keeps it.\n\nIf you think this is wrong, or you want other records, please answer this letter.\n\nRecords office`
   );
   return (
     <div className="body">
+      {/* The words of the requester always stand above the letter. */}
+      <div className="card" style={{ maxWidth: 560, marginBottom: 16 }}>
+        <div className="card-h"><div className="ttl">Request text</div></div>
+        <div className="card-b" style={{ fontSize: 13, whiteSpace: 'pre-wrap' }}>Please send all police body camera video from 2025.</div>
+      </div>
       <div className="card" style={{ maxWidth: 560 }}>
         <div className="card-h"><div className="ttl">Answer</div></div>
         <div className="card-b" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -379,7 +384,7 @@ function AnswerView() {
             </label>
           )}
           <label style={{ fontSize: 12, fontWeight: 600 }}>{approved ? 'Approved letter' : 'Letter'}
-            <textarea rows={9} readOnly={approved} value={letter} onChange={e => setLetter(e.target.value)}
+            <textarea rows={14} readOnly={approved} value={letter} onChange={e => setLetter(e.target.value)}
                       style={{ display: 'block', width: '100%', font: 'inherit', fontWeight: 400, padding: 10, marginTop: 4 }} />
           </label>
           {approved ? (
