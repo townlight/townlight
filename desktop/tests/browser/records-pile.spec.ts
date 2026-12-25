@@ -4915,6 +4915,24 @@ for (const op of ["get-pile-request", "get-request-answer"]) {
   });
 }
 
+test("new words that arrive after the approval take the tick of a changed letter away", async ({ page }) => {
+  await boot(page);
+  await openRequest(page, IDS.R3);
+  await readWhole(page);
+  await setPile(page, 'pile.flags.delayNext["get-pile-request"] = [1500];');
+  await approveButton(page).click();
+  await expect(answerBox(page)).toContainText("Approved. Copy the letter");
+  await setWords(page, NEW_WORDS);
+  // The clerk opens the letter again while the details are still on their way.
+  await answerBox(page).locator('[data-answer-action="change"]').click();
+  await expect(wholeTick(page)).toBeEnabled();
+  await wholeTick(page).check();
+  await expect(page.locator("#pile-fulltext")).not.toContainText("school records");
+  await expect(page.locator("#pile-fulltext")).toContainText("school records");
+  await expect(wholeTick(page)).not.toBeChecked();
+  await expect(answerBox(page).locator('[data-answer-action="save"]')).toBeDisabled();
+});
+
 test("Reload request also reads the answer: a request that is closed now offers no approval", async ({ page }) => {
   await boot(page);
   await openRequest(page, IDS.R3);
