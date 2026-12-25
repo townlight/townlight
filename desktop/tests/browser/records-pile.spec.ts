@@ -4951,6 +4951,34 @@ test("Reload request also reads the answer: a request that is closed now offers 
   await expect(wholeTick(page)).toHaveCount(0);
 });
 
+test("a request that was answered in another place offers no approval", async ({ page }) => {
+  await boot(page);
+  await setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R3}").status = "fulfilled";`);
+  await openRequest(page, IDS.R3);
+  await expect(answerBox(page)).toContainText("This request is already answered or closed. No letter can be approved.");
+  await expect(answerBox(page).locator('[data-answer-action="save"]')).toHaveCount(0);
+  await expect(wholeTick(page)).toHaveCount(0);
+  await expect(answerBox(page)).not.toContainText("then mark the request answered");
+});
+
+test("a letter that was opened again, and the request is answered now: a reload leads back to the closing", async ({ page }) => {
+  await boot(page);
+  await openRequest(page, IDS.R3);
+  await readWhole(page);
+  await approveButton(page).click();
+  await expect(answerBox(page)).toContainText("Approved. Copy the letter");
+  await answerBox(page).locator('[data-answer-action="change"]').click();
+  await letterBox(page).fill("My other words.");
+  await setPile(page, `pile.db.answers["${IDS.R3}"].done = ["export", "package", "fulfil"];
+    pile.db.items.find((item) => item.id === "${IDS.R3}").status = "fulfilled";`);
+  await page.getByRole("tab", { name: "Work on one request" }).evaluate((el) => (el as HTMLElement).click());
+  await page.getByRole("tab", { name: "Request pile" }).evaluate((el) => (el as HTMLElement).click());
+  await expect(answerBox(page).locator('[data-answer-action="save"]')).toHaveCount(0);
+  await expect(page.getByLabel("Your earlier text (not saved)")).toHaveValue("My other words.");
+  await answerBox(page).getByRole("button", { name: "Mark answered and close" }).click();
+  await expect(answerBox(page)).toContainText("This request is answered and closed.");
+});
+
 test("a change of a mark takes the tick away at once", async ({ page }) => {
   await boot(page);
   await setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R3}").marks.push(
@@ -4983,7 +5011,7 @@ test("after the text of a pile is saved, its requests are read again", async ({ 
 
 for (const [code, text] of [
   ["not-finished", "Townlight did a step, but the request does not show it. Reload the request and look at it before you go on."],
-  ["export-incomplete", "Townlight could not write the export file. The disk is full."],
+  ["export-incomplete", "The export file was not written. Could not finish writing the Records export. The disk is full. Correct this, then try again."],
 ]) {
   test(`${code}: the box shows the real reason and does not ask for another press`, async ({ page }) => {
     await boot(page);
