@@ -40,6 +40,19 @@ On a native Townlight meeting, open **Agenda**, **Meeting packet** or **Approved
 
 **Search** matches published service-page titles and published meeting titles only, with at most 50 results of each type. It excludes drafts, restricted city pages, withdrawn meetings and private staff content. It does not search the bodies of documents, external systems or private Records requests. Service buttons name the destination host before taking a resident to the city's configured existing service. Applications, requests and payments stay in that designated system. Navigation, the task finder and filters work without JavaScript; JavaScript enhances the mobile menu.
 
+### Public records requests
+
+*Not in a released version yet. It also needs an update of Townlight on the city's computer that is not released yet.*
+
+A person can ask for public records at `/records-requests/` without an account and without a puzzle. It works without JavaScript, so an AI agent can fill in the form too.
+
+- The person gets a private link at once, also when the city's computer is off. **The website sends no email.** The person must save the link.
+- The page behind the link shows the request number, the status, the date that the town set, the town's questions, and the released files. The person can answer a question there.
+- Anyone with the link can open the request and its files. The town can make a new link, and then the old link stops working.
+- No page lists requests or shows how many there are. The request text, the name and the contact are not shown on the website, also not on the private page.
+- A file is brought from the city's computer when the person asks for it. The person chooses **Get this file**, waits, chooses **Look again**, and then **Save the file**. This works only while the city's computer is on.
+- If the website could not save a request, it says "We did NOT get your request" and the text stays in the box.
+
 ## City editors: branding and service content
 
 1. Open the home page in Wagtail. Set **Brand name**, **Brand prefix**, the optional city **Logo** and **Hero image**, the **Hero title**, introduction, address and hours. Uploaded imagery must be approved for public use. With no uploaded images, the original generic civic emblem and illustrations are used. The page title is the fallback brand name; `TOWNLIGHT_BRAND` remains the administrative site-name/fallback setting. Existing versions stay unchanged and the suite label is **Townlight Beta 1**.
@@ -115,6 +128,107 @@ Keep the release directory outside every public static or media alias. Test the 
 
 `TOWNLIGHT_MEDIA_ROOT` selects Wagtail's uploaded-media storage (default `portal/media`). The image alias above serves generated branding renditions from that root's `images` directory. Set the actual path for the deployment. Do not alias the entire media root: Wagtail document downloads may have their own access restrictions, and private releases must never be placed there. Back up the full media root privately, including originals, with the database.
 
+### Public records requests: what city IT must set
+
+*Not in a released version yet.*
+
+The page shows only after the city's computer has sent its first records state. Before that, there is no link to it and it takes no request. The website stops taking new requests when the town turns them off, or when the city's computer has not been in contact for 14 days. Links that people already have still open.
+
+**1. Set these before you use it.**
+
+| Setting | What it does |
+| --- | --- |
+| `TOWNLIGHT_PORTAL_RESIDENT_KEY_FILE` | The key file that encrypts requests, answers and files on this server. The 311 forms use the same file. |
+| `TOWNLIGHT_PORTAL_PUBLISHER_TOKEN_SHA256_FILE` | The digest of the token of the city's computer, as for the 311 forms. |
+| `TOWNLIGHT_DISPLAY_TIMEZONE` | The town's time zone, for example `America/Denver`. Without it, times show in UTC and say so. |
+| `TOWNLIGHT_BASE_URL`, `TOWNLIGHT_ALLOWED_HOSTS` | The HTTPS address of the site. The private link is made from the host name of the visit. |
+| `TOWNLIGHT_PORTAL_RESIDENT_COMMANDS_PER_HOUR` | How many new requests one browser can send in one hour, the same number as for the 311 forms. |
+
+Run `python manage.py migrate`. This version has migration 0014.
+
+**2. Keep private links out of every log.** The link holds a secret in its address. The website hides it in its own log, but it cannot change the logs of nginx, a load balancer, a web firewall or a content network. Turn off logging of `/records-requests/private` in each of them. For nginx:
+
+```nginx
+# In the http block, outside the server blocks:
+limit_req_zone $binary_remote_addr zone=records:10m rate=60r/m;
+
+# The server on port 80 sees the address too.
+server {
+    listen 80;
+    server_name town.example.gov;
+    access_log off;
+    error_log /dev/null;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name town.example.gov;
+    ssl_certificate /etc/ssl/town/fullchain.pem;
+    ssl_certificate_key /etc/ssl/town/privkey.pem;
+
+    # A location that sets no header of its own takes these.
+    proxy_set_header Host town.example.gov;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For "";
+    proxy_set_header X-Forwarded-Host "";
+    proxy_set_header Forwarded "";
+
+    location /static/ { alias /srv/townlight/static/; }
+    location /media/images/ { alias /srv/townlight/media/images/; }
+
+    # The private link. nginx writes the address into the error log too,
+    # for example when it slows a visitor down, so both logs are off.
+    location ~* ^/records-requests/private {
+        access_log off;
+        error_log /dev/null;
+        limit_req zone=records burst=30 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8000;
+    }
+    location /records-requests/ {
+        limit_req zone=records burst=30 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8000;
+    }
+
+    # The city's computer sends file parts here. The nginx limit of 1 MB is too small.
+    location /townlight/v1/resident/ {
+        client_max_body_size 16m;
+        proxy_pass http://127.0.0.1:8000;
+    }
+    location / { proxy_pass http://127.0.0.1:8000; }
+}
+```
+
+The rate limit counts by network address. Many people behind one address, for example in a library, share it. Raise the numbers if that is a problem.
+
+**3. Back up the key file.** Keep a copy of the key file apart from the database backup. Without the key, waiting requests, saved statuses and open sessions cannot be read. The database backup holds encrypted requests of people, so protect it too. If you must use a new key file, the website goes on. Rows that it cannot read step aside, and the city's computer is told how many there are. If the old key comes back, they are tried again within an hour.
+
+**4. Know what stays on this server, and for how long.**
+
+| What | How long |
+| --- | --- |
+| A new request, encrypted | Until the city's computer has it, and then 30 days for repair |
+| A question to the city's computer about one link | Until it is answered, at most 24 hours |
+| An answer from the requester | Until the city's computer has it. If that computer refuses it, its time stays 14 days and its text does not. |
+| The page with messages, answer and file list | 15 minutes |
+| The last status: number, status word and dates | 14 days, and never after 90 days from the closing of the request |
+| The parts of a file | 15 minutes after the last part arrived |
+| A replaced link, only its SHA-256 | 60 days |
+
+The website checks the time at each reading, and removes old rows a few at a time while it runs. During a download, one file passes through an unnamed temporary file of the operating system without encryption. Use an encrypted disk.
+
+**5. After the city's computer was restored from a backup,** offer it the requests of the days since the backup again:
+
+```text
+python manage.py requeue_records_requests --since 2026-12-20
+```
+
+The day is a day on the town's clock. The command prints only counts. It reaches back 30 days. A request that the city's computer still has stays one request. If the town made a new link after the backup, make a new link for that request again: the city's computer has forgotten the new one, and the old one stays closed here.
+
+**6. Limits.** At most 2,000 new requests wait for the city's computer. After that the page says that it did not get the request. A released file can be 100 MB at most (25 parts of 4 MiB). One link gets one file at a time, and at most 20 files are on their way at the same time.
+
 ## Architecture and API
 
 ![Townlight portal architecture](https://townlight.github.io/assets/portal-architecture.svg)
@@ -137,6 +251,10 @@ The export also includes city branding fields, all published service guidance, d
 | `GET /meetings/<pk>/release/` | Existing integrity-checked approved release route with byte ranges; publication status is checked on every request |
 | `GET /search/?q=records` | Live/public service title and published meeting title search; no private or external search |
 | `GET /<service-slug>/` | Wagtail-published guidance and any configured service handoff |
+| `/records-requests/` | Send a records request, or open one with its private link or code. Not in a released version yet |
+| `GET /records-requests/private/<code>/` | Keeps the code in the encrypted session and redirects; it shows no page. Not in a released version yet |
+| `/records-requests/mine/<id>/` | One request. The ID means something only in the browser that opened the link. Not in a released version yet |
+| `POST /townlight/v1/resident/records-state/` | For the city's computer only: intake on or off, the contact line and the replaced links. Not in a released version yet |
 | `GET /source/` | Allowlisted corresponding portal source, including deployed CSS, JavaScript, SVG illustrations, templates and native bridge source when present |
 
 These resident routes create no records or accounts. The private native API and explicit publication approval contract below are unchanged.

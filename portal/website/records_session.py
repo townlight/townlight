@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The private links that one browser has open, encrypted in its server session.
+
+A page address holds a random id that means something only in this session. So
+an address in a log or in the browser's history opens nothing for anyone else,
+and it looks the same for a link that exists and for one that does not.
+"""
+import hmac
+import json
+import uuid
+from datetime import timedelta
+
+from django.contrib.sessions.models import Session
+from django.db import transaction
+from django.utils import timezone
+
+from .records_store import TooManyHere
+from .resident_inbox import ResidentInboxUnavailable, _decrypt, _fernet, _hour_limit
+
+VAULT_KEY = "records_requests_vault"
+LINK_LIMIT = 50
+
+
+def _read(raw):
+    empty = {"links": {}, "sent": []}
+    if not raw:
+        return empty
+    cipher = _fernet()
+    try:
+        vault = _decrypt(cipher, str(raw))
+    except ResidentInboxUnavailable:
+        # The city replaced the key file. The person can open the link again.
+        return empty
+    if not isinstance(vault, dict) or not isinstance(vault.get("links"), dict):
+        return empty
+    return {"links": vault["links"], "sent": list(vault.get("sent") or [])}
+
+
+def ensure(session):
+    """Give this browser a session before a transaction that may roll back."""
+    session.get(VAULT_KEY)
+    if not session.session_key:
+        session.create()
+
+
+def remember(session, token, sent=False):
+    """Put one link into the session, save it now, and return its page id.
+
+    Two tabs can do this at the same time, so the stored session is read again
+    under a lock. The caller has called ``ensure``.
+    """
+    with transaction.atomic():
+        row = Session.objects.select_for_update().filter(pk=session.session_key).first()
+        vault = _read(row.get_decoded().get(VAULT_KEY) if row else None)
+        if sent:
+            now = timezone.now()
+            hour_ago = (now - timedelta(hours=1)).timestamp()
+            vault["sent"] = [moment for moment in vault["sent"] if moment > hour_ago]
+            if len(vault["sent"]) >= _hour_limit():
+                raise TooManyHere
+            vault["sent"].append(now.timestamp())
+        link_id = next((name for name, known in vault["links"].items()
+                        if hmac.compare_digest(known, token)), None)
+        if link_id is None:
+            link_id = str(uuid.uuid4())
+            vault["links"][link_id] = token
+            for stale in list(vault["links"])[:-LINK_LIMIT]:
+                del vault["links"][stale]
+        body = json.dumps(vault, separators=(",", ":")).encode("ascii")
+        before = session.get(VAULT_KEY), session.modified
+        session[VAULT_KEY] = _fernet().encrypt(body).decode("ascii")
+        try:
+            session.save()
+        except Exception:
+            session[VAULT_KEY], session.modified = before
+            raise
+        # Saved here. A second save at the end of the request could undo what
+        # another tab saves in between. A new session still sends its cookie.
+        session.modified = before[1]
+    return link_id
+
+
+def token_of(session, link_id):
+    """The token behind a page address of this browser, or None."""
+    value = _read(session.get(VAULT_KEY))["links"].get(str(link_id))
+    return value if isinstance(value, str) else None
+
+
+def put_back(session, raw):
+    """Forget what a transaction that rolled back had put into the session."""
+    changed = session.modified
+    session[VAULT_KEY] = raw
+    session.modified = changed

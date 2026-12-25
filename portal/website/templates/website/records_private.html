@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% comment %}SPDX-License-Identifier: Apache-2.0{% endcomment %}
+{% block title %}{{ title }}{% endblock %}
+{% block description %}The private page of one records request.{% endblock %}
+{% block content %}
+<section class="section"><div class="container records">
+<h1>{{ title }}</h1>
+{% if problem %}
+  <div class="notice problem" role="alert"><p><strong>{{ problem }}</strong> {{ problem_why }}{% if problem_kept %} {{ problem_kept }}{% endif %}</p></div>
+{% endif %}
+
+{% if state == "asking" %}
+  <div class="notice" role="status">
+    {% if away %}<p>The town's computer has not answered since {{ away }}. We cannot look up this link now. Try again later.</p>
+    {% else %}<p>We are asking the town's computer about this link. Wait a few seconds, then choose Look again.</p>{% endif %}
+    <p><a class="button outline" href="{{ here }}">Look again</a></p>
+  </div>
+
+{% elif state == "refused" %}
+  <div class="notice problem" role="alert"><p>The town's computer did not take your request. Please contact the town.</p></div>
+  {% if received %}<p>You sent it on {{ received }}.</p>{% endif %}
+
+{% elif state != "unavailable" %}
+  {% if received %}<p>Received {{ received }}.</p>{% endif %}
+  {% if state == "waiting" %}
+    <div class="notice">{% include "website/includes/records_link.html" %}</div>
+    <p>Your request number will show here when the town's computer has picked up your request. The time above is the time that counts as received by this website.</p>
+  {% endif %}
+  {% if away %}<div class="notice"><p>The town's computer has not answered since {{ away }}. This is the last status we have. Your request is saved and keeps its received time.</p></div>{% endif %}
+  <h2>Status</h2>
+  {% if not number %}<p>Request number: not given yet</p>{% endif %}
+  <p><strong>{{ status_words }}</strong></p>
+  {% if due_lines %}<p>{{ due_lines|join:" " }}{% if due_passed %} You can contact the town{% if contact %}: {{ contact }}{% else %}.{% endif %}{% endif %}</p>{% endif %}
+  <p>As of {{ as_of }}.</p>
+  <div class="screen-only">
+    {% if asked and not away %}<p>We are asking the town's computer for news. Wait a few seconds, then choose Look again.</p>{% endif %}
+    <p><a class="button outline" href="{{ here }}">Look again</a></p>
+  </div>
+
+  {% if state == "fresh" %}
+    {% if answer or files or taken_back %}
+      <h2 id="files">Your answer from the town</h2>
+      {% for item in taken_back %}<p>The town took back {{ item.what }} on {{ item.on }}. Please contact the town if you have questions.</p>{% endfor %}
+      {% if answer %}
+        <div class="answer-text">{{ answer.text|linebreaks }}</div>
+        <p>You can read this answer here until {{ answer.until }}.</p>
+      {% endif %}
+      {% if files %}
+        {% if away %}<p>The town's computer is not connected now, so it cannot send files. Try again later.</p>{% endif %}
+        <ul class="files">
+          {% for item in files %}
+            <li>
+              <p><strong>{{ item.name }}</strong> ({{ item.size|filesizeformat }})</p>
+              <p>You can get this file until {{ item.until }}.</p>
+              {% if item.job.ready %}
+                <p>Your file is here for about 15 minutes. Save it before you get another file.</p>
+                <p><a class="button" href="{% url 'records-requests-file' link_id item.id %}">Save the file<span class="sr-only"> {{ item.name }}</span></a></p>
+              {% elif item.job and not item.job.problem %}
+                <p role="status">Getting your file: {{ item.job.arrived }} of {{ item.job.parts }} parts. Choose Look again.</p>
+                <p><a class="button outline" href="{{ here }}#files">Look again<span class="sr-only"> for {{ item.name }}</span></a></p>
+              {% elif not away %}
+                {% if item.job %}<p>The file did not arrive as the town sent it. Get it again. If this happens again, contact the town.</p>{% endif %}
+                <form method="post" action="{% url 'records-requests-file' link_id item.id %}">
+                  {% csrf_token %}
+                  <button class="button" type="submit">Get this file<span class="sr-only"> {{ item.name }}</span></button>
+                </form>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    {% endif %}
+  {% endif %}
+{% endif %}
+
+{% if state != "asking" and state != "refused" %}
+  {% if state == "fresh" or state == "saved" or answer_form %}
+    <h2 id="messages">Messages</h2>
+    {% if state == "saved" %}<p>The messages show here when the town's computer has answered.</p>
+    {% elif state == "fresh" and not messages %}<p>There are no messages.</p>{% endif %}
+    {% if messages %}
+      <ol class="messages">
+        {% for item in messages %}<li><p><strong>{{ item.who }}</strong>, {{ item.at }}</p>{{ item.text|linebreaks }}</li>{% endfor %}
+      </ol>
+    {% endif %}
+    {% if answers_waiting %}<p role="status">{{ answers_waiting }} {{ answers_waiting|pluralize:"answer,answers" }} from you {{ answers_waiting|pluralize:"is,are" }} saved here. {{ answers_waiting|pluralize:"It waits,They wait" }} for the town's computer.</p>{% endif %}
+    {% for moment in answers_refused %}<p><strong>The town did not get the answer that you sent on {{ moment }}.</strong> Please contact the town.</p>{% endfor %}
+  {% endif %}
+  {% if answer_form %}
+    <form method="post" action="{% url 'records-requests-answer' link_id %}">
+      {% csrf_token %}
+      {{ answer_form.as_p }}
+      <button class="button" type="submit">Send answer</button>
+    </form>
+  {% endif %}
+{% endif %}
+
+{% include "website/includes/records_contact.html" %}
+{% if private_link and state != "waiting" %}
+  <details><summary>Show my private link</summary>{% include "website/includes/records_link.html" %}</details>
+{% endif %}
+<p class="screen-only"><a href="{% url 'records-requests' %}">Public records requests</a></p>
+</div></section>
+{% endblock %}

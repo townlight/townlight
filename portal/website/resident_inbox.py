@@ -35,7 +35,18 @@ RATE_WINDOW = timedelta(hours=1)
 SHA256 = re.compile(r"[0-9a-f]{64}")
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "[::1]", "::1"}
 LOOPBACK_REMOTES = {"127.0.0.1", "::1"}
-OPERATIONS = {value for value, _ in ResidentCommand.OPERATIONS}
+RECORDS_OPERATIONS = frozenset({
+    "records_create", "records_read", "records_reply", "records_file_part",
+})
+# Records commands have their own limits, so only records_store may queue them.
+OPERATIONS = {value for value, _ in ResidentCommand.OPERATIONS} - RECORDS_OPERATIONS
+# While 311, parks or communications commands wait, Records gets half of a claim.
+# A file part is 4 MiB, so a claim never holds more than three.
+FILE_PARTS_IN_CLAIM = 3
+# A row that cannot be decrypted steps aside for this long. It is not deleted,
+# because the right key may come back.
+HOLD_UNREADABLE = timedelta(hours=1)
+CLAIM_ROUNDS = 100
 
 
 class ResidentInboxUnavailable(Exception):
@@ -195,40 +206,66 @@ def _claim_owner(owner=None, limit=CLAIM_LIMIT):
         limit = max(1, min(CLAIM_LIMIT, int(limit)))
     except (TypeError, ValueError) as exc:
         raise ResidentInboxRejected("Invalid claim limit") from exc
+    from . import records_store
+
     cipher = _fernet()
     now = timezone.now()
     claimed = []
     with transaction.atomic():
-        candidates_query = ResidentCommand.objects.select_for_update()
+        ready = ResidentCommand.objects.select_for_update().filter(
+            Q(state="queued") | Q(state="claimed", lease_until__lt=now))
         if owner is not None:
-            candidates_query = candidates_query.filter(owner_session_digest64=owner)
-        candidates = list(
-            candidates_query.filter(
-                Q(state="queued") | Q(state="claimed", lease_until__lt=now)
-            ).order_by("created_at", "id")[:limit]
-        )
-        for row in candidates:
-            lease_id = uuid.uuid4()
-            lease_until = now + timedelta(seconds=LEASE_SECONDS)
-            changed = ResidentCommand.objects.filter(pk=row.pk).filter(
-                Q(state="queued") | Q(state="claimed", lease_until__lt=now)
-            ).update(
-                state="claimed", lease_id=lease_id, lease_until=lease_until,
-                updated_at=now,
-            )
-            if not changed:
-                continue
-            row.refresh_from_db()
-            claimed.append({
-                "id": str(row.id),
-                "operation": row.operation,
-                "payload": _decrypt(cipher, row.encrypted_payload),
-                "payload_sha256": row.payload_sha256,
-                "owner_session_digest64": row.owner_session_digest64,
-                "lease_id": str(lease_id),
-                "lease_until": lease_until.isoformat(),
-            })
+            ready = ready.filter(owner_session_digest64=owner)
+        others = ready.exclude(operation__in=RECORDS_OPERATIONS).order_by("created_at", "id")
+        share = limit // 2 if others.exists() else limit
+        files = FILE_PARTS_IN_CLAIM
+        for _ in range(CLAIM_ROUNDS):
+            # The other parts go first: a Records command can take much longer.
+            room = limit - len(claimed)
+            records = records_store.fair(ready, min(share, room), files, now)
+            candidates = list(others[:room - len(records)]) + records
+            unreadable = []
+            for row in candidates:
+                try:
+                    payload = _decrypt(cipher, row.encrypted_payload)
+                except ResidentInboxUnavailable:
+                    unreadable.append(row.pk)
+                    continue
+                item = _lease(row, payload, now)
+                if item is None:
+                    continue
+                claimed.append(item)
+                if row.operation in RECORDS_OPERATIONS:
+                    share -= 1
+                    files -= row.operation == "records_file_part"
+            if not unreadable:
+                break
+            ResidentCommand.objects.filter(pk__in=unreadable).update(
+                state="claimed", lease_id=None, lease_until=now + HOLD_UNREADABLE,
+                updated_at=now)
     return claimed
+
+
+def _lease(row, payload, now):
+    lease_id = uuid.uuid4()
+    lease_until = now + timedelta(seconds=LEASE_SECONDS)
+    changed = ResidentCommand.objects.filter(pk=row.pk).filter(
+        Q(state="queued") | Q(state="claimed", lease_until__lt=now)
+    ).update(
+        state="claimed", lease_id=lease_id, lease_until=lease_until,
+        updated_at=now,
+    )
+    if not changed:
+        return None
+    return {
+        "id": str(row.id),
+        "operation": row.operation,
+        "payload": payload,
+        "payload_sha256": row.payload_sha256,
+        "owner_session_digest64": row.owner_session_digest64,
+        "lease_id": str(lease_id),
+        "lease_until": lease_until.isoformat(),
+    }
 
 
 def claim_commands(session_key, limit=CLAIM_LIMIT):
@@ -245,6 +282,7 @@ def _acknowledge_owner(owner, command_id, lease_id, payload_sha256,
     body = _canonical(result, MAX_RESULT_BYTES)
     cipher = _fernet()
     state = "failed" if failed else "completed"
+    changes = {}
     now = timezone.now()
     with transaction.atomic():
         row = ResidentCommand.objects.select_for_update().filter(pk=command_id).first()
@@ -255,6 +293,14 @@ def _acknowledge_owner(owner, command_id, lease_id, payload_sha256,
             raise ResidentInboxConflict("Lease is stale or expired")
         if not _same(row.payload_sha256, payload_sha256):
             raise ResidentInboxConflict("Payload fingerprint mismatch")
+        if row.operation in RECORDS_OPERATIONS:
+            from . import records_store
+
+            state, kept = records_store.accept(row, result, failed, now)
+            body = _canonical(kept, MAX_RESULT_BYTES)
+            if row.operation != "records_create":
+                # It holds the token, and sometimes an answer of the requester.
+                changes["encrypted_payload"] = ""
         changed = ResidentCommand.objects.filter(
             pk=command_id,
             owner_session_digest64=owner,
@@ -268,6 +314,7 @@ def _acknowledge_owner(owner, command_id, lease_id, payload_sha256,
             lease_id=None,
             lease_until=None,
             updated_at=now,
+            **changes,
         )
         if not changed:
             raise ResidentInboxConflict("Lease is stale or expired")
@@ -348,10 +395,14 @@ def claim(request):
             owner = _owner_from(data)
         else:
             owner = None
-        commands = _claim_owner(owner, CLAIM_LIMIT)
+        from . import records_store
+
+        # An older city computer reads only "commands".
+        answer = {"commands": _claim_owner(owner, CLAIM_LIMIT), **records_store.claim_facts()}
+        records_store.tidy()
     except Exception as exc:  # noqa: BLE001 - generic 503 must hide internals
         return _error(exc)
-    return JsonResponse({"commands": commands})
+    return JsonResponse(answer)
 
 
 @csrf_exempt
