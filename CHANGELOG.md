@@ -30,6 +30,7 @@
 - City website: meeting pages have one order on wide and narrow screens, and long numbers and names wrap at 320 pixels.
 - City website: the operator guide says to publish only recordings with captions in the picture.
 - City website: a meeting recording can have captions and a transcript page, both from one WebVTT file that belongs to that exact recording. A recording without them says so. Run `migrate` for this version.
+- City website: when it refuses an item because its number is taken, it tells the city host which number and item it has. The host needs this after a lost reply.
 
 ### Security
 

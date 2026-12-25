@@ -486,6 +486,30 @@ class SignedManifestReceiverTests(TestCase):
             self.assertEqual(self.post(data, "packet", 1).status_code, 200)
 
     @CORE_ONLY
+    def test_only_a_correctly_signed_host_learns_what_holds_the_number(self):
+        first, files = self.bundle("packet", self.packet)
+        self.assertEqual(
+            self.post(first, "packet", 1, header=self.header(files, "packet", 1)).status_code, 200)
+        other, files = self.bundle("packet", self.packet + b"2")
+        current = {"current_sequence": 1, "current_digest": hashlib.sha256(first).hexdigest()}
+        taken = self.post(other, "packet", 1, header=self.header(files, "packet", 1))
+        self.assertEqual((taken.status_code, taken.json()), (409, {
+            "status": "conflict", "detail": "publication sequence conflicts with the accepted revision", **current}))
+        gap = self.post(other, "packet", 3, header=self.header(files, "packet", 3))
+        self.assertEqual((gap.status_code, gap.json()["status"]), (409, "sequence_gap"))
+        self.assertEqual({key: gap.json()[key] for key in current}, current)
+        for name, header in (
+            ("unsigned", None),
+            ("another key", self.header(files, "packet", 1, private=Ed25519PrivateKey.generate())),
+            ("another city", self.header(files, "packet", 1, city="elsewhere")),
+            ("another stream", self.header(files, "packet", 1, stream="x:packet")),
+        ):
+            with self.subTest(name):
+                refused = self.post(other, "packet", 1, header=header)
+                self.assertEqual(refused.status_code, 400)
+                self.assertNotIn("current", refused.content.decode())
+
+    @CORE_ONLY
     def test_captions_need_their_own_signature_and_stream(self):
         from townlight_core.connectors.signed_manifest import PublicationFile
 
