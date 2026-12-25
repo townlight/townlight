@@ -17,6 +17,9 @@
 - City website: the last step of recovering access to a 311 request shows the tracking number and the new access token. It showed a server error.
 - System Health now names Library, Utilities or Elections when that department is stopped because its database cannot be opened, and gives the next step. Before, it said OK.
 - **Prepare Records** now says that Records is ready only after its services are healthy. If they are not ready in three minutes, it says what is not ready and gives the next step. It starts every service that it stopped, also when the work fails. Loading the Records demonstration does the same.
+- City website: Parks forms use a date and time picker on the local clock of the place, and explain a time that the clocks skip or show twice. Times typed with a UTC offset still work.
+- City website: each Parks field has its own label, required fields say so, and prices, dates and opening hours are in plain words. The pages show amenities, a program's accessibility and who may join.
+- City website: a page shows the booking or registration and asks the resident to confirm before it is cancelled.
 
 ## Windows 1.13.0.2 public beta
 
