@@ -695,7 +695,7 @@ function finishedBase() {
     t.state.app.domain_authority=authority;
     const begin=()=>{
       show('Staff');let fail;
-      invokeImpl=async(cmd)=>cmd==='supervisor_action'?new Promise((_,reject)=>fail=reject):structuredClone(t.state.app);
+      invokeImpl=async(cmd)=>cmd==='supervisor_action'?new Promise((_,reject)=>fail=reject):structuredClone(cmd==='suite_domain_request'?t.fallbackState.city_work:t.state.app);
       const done=start();
       return async()=>{while(!fail)await Promise.resolve();fail(new Error('LATE_FAILURE'));await done;};
     };
@@ -767,6 +767,57 @@ console.log("PASS: xss-and-state existing checks plus Windows audit D1/D2/D5 reg
     if (memory().includes(`"${text}"`) || memory().includes(`Words of ${text}`)) fail(`walk-up: ${text} stayed after the visitor left the screen`);
   }
   t.state.activeSurface = "Staff"; t.state.activeArea = "home"; t.render();
+
+  // Late answers: a read belongs to the surface and the account that started it.
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  await settle();
+  if (!memory().includes("NEIGHBOR")) fail("walk-up: staff must get their data again");
+  const answer = invokeImpl;
+  const holdRead = (held) => {
+    let release; const gate = new Promise((resolve) => { release = resolve; });
+    invokeImpl = async (cmd, args) => {
+      const operation = args?.request?.operation;
+      if (operation === "state" && cmd === held) await gate;
+      return answer(cmd, args);
+    };
+    return release;
+  };
+  t.state.activeSurface = "Resident/Public"; t.render();
+  let release = holdRead("records_public_request");
+  let load = t.loadAppState(); await settle();
+  t.state.activeSurface = "Staff"; t.render(); await settle();
+  if (!memory().includes("NEIGHBOR")) fail("walk-up: a waiting public read must not stop the staff read");
+  release(); await load; t.render(); await settle();
+  if (!memory().includes("NEIGHBOR")) fail("walk-up: a late public read emptied the staff list");
+
+  release = holdRead("suite_domain_request");
+  load = t.loadAppState(); await settle();
+  t.state.activeSurface = "Resident/Public"; t.render();
+  release(); await load; await settle();
+  if (memory().includes("NEIGHBOR")) fail("walk-up: a late staff read put staff data behind the public surface");
+
+  t.state.activeSurface = "Staff"; t.render(); await settle();
+  release = holdRead("suite_domain_request");
+  load = t.loadAppState(); await settle();
+  t.state.app.access = { configured: true, signed_in: false, role: null, operator_email: null }; t.render();
+  release(); await load; await settle();
+  if (memory().includes("NEIGHBOR")) fail("walk-up: a late staff read came in after the sign-out");
+  invokeImpl = answer;
+
+  // A demonstration that ends behind the public surface: staff get its message and read their data again.
+  t.state.app.access = structuredClone(shell.access); t.state.activeArea = "records"; t.state.activeSurface = "Staff"; t.render(); await settle();
+  invokeImpl = async (cmd, args) => {
+    if (cmd !== "supervisor_action") return answer(cmd, args);
+    await new Promise((resolve) => { release = resolve; });
+    return { accepted: true, message: "DEMO_LOADED", state: { ...structuredClone(staff), records_requests: [] } };
+  };
+  load = t.handleCityWorkAction("load-demo-town", { confirmed: true }); await settle();
+  t.state.activeSurface = "Resident/Public"; t.render();
+  release(); await load;
+  if (memory().includes("NEIGHBOR") || memory().includes("DEMO_LOADED")) fail("walk-up: the demonstration result came into the public surface");
+  t.state.activeSurface = "Staff"; t.render(); await settle();
+  if (!memory().includes("DEMO_LOADED") || !memory().includes("Words of NEIGHBOR")) fail("walk-up: staff must get the demonstration message and fresh data");
+  invokeImpl = answer;
 }
 console.log("PASS: the public surface holds no staff data and no request of another person in memory.");
 

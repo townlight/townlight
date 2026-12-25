@@ -61,6 +61,8 @@ async function open(page, { signedIn = false, shared = false } = {}) {
     window.__calls = [];
     window.__status = "fulfilled";
     window.__hold = null;
+    window.__staffHold = null;
+    window.__publicHold = null;
     window.__TAURI_INTERNALS__ = {
       invoke: async (command, args = {}) => {
         const operation = args.request?.operation;
@@ -71,6 +73,7 @@ async function open(page, { signedIn = false, shared = false } = {}) {
           return { accepted: true, status: "Signed out", message: "Signed out.", next_action: "Sign in." };
         }
         if ((command === "suite_domain_request" || command === "records_domain_request") && operation === "state") {
+          if (window.__staffHold) await window.__staffHold;
           if (window.__staffOutage) throw new Error("Synthetic staff outage");
           return { ...work([...neighbors, own("fulfilled")]), access: { reviews: [{ review_id: "r1", title: "Neighbor review",
             body: "Neighbor words 1", status: "passes", findings: [], language: "en", has_alt_text: true }], audit_events: [] } };
@@ -78,13 +81,21 @@ async function open(page, { signedIn = false, shared = false } = {}) {
         if (command === "records_public_request") {
           if (shared) throw new Error("Synthetic denied");
           const payload = args.request.payload ?? {};
-          if (operation === "state") return work(neighbors);
+          if (operation === "state") {
+            if (window.__publicHold) await window.__publicHold;
+            return work(neighbors);
+          }
           if (window.__hold) await window.__hold;
           if (operation === "submit") {
             return { accepted: true, message: `Public records request ${visitor.number} received.`, state: work([own("received"), ...neighbors]) };
           }
           const accepted = payload.trackingNumber.trim().toUpperCase() === visitor.number
             && payload.requesterContact.trim().toLowerCase() === visitor.contact;
+          if (operation === "message" && accepted && window.__status !== "received") {
+            throw { code: "invalid-input", message: window.__status === "closed"
+              ? "This records request is closed. Create a new request for new records work."
+              : "This records request has already been fulfilled. Close it or create a new request." };
+          }
           return { accepted, message: accepted ? "Status found" : noMatch,
             state: work(accepted ? [...neighbors, own(window.__status)] : neighbors) };
         }
@@ -170,6 +181,7 @@ test("a wrong number and a wrong contact look the same", async ({ page }) => {
 
 test("Clear this screen, leaving the screen and another surface remove the visit", async ({ page }) => {
   await openWalkUp(page);
+  await page.evaluate(() => { window.__status = "received"; });
   const visit = async () => {
     await page.getByLabel("Your name").fill(VISITOR.name);
     await page.getByLabel("Email or phone").fill(VISITOR.contact);
@@ -260,6 +272,161 @@ test("staff see an error, not an empty list, when their data cannot be read agai
   await page.getByRole("button", { name: "Retry Records" }).click();
   await page.getByRole("tab", { name: "Work on one request" }).click();
   await expect(page.locator("main")).toContainText("Fictional neighbor 1");
+});
+
+const hold = (page, name) => page.evaluate((key) => {
+  window[key] = new Promise((resolve) => { window[`${key}Release`] = resolve; });
+}, name);
+const release = (page, name) => page.evaluate(async (key) => {
+  window[`${key}Release`]();
+  window[key] = null;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+}, name);
+const staffReads = (page) => page.evaluate(() => window.__calls.filter((call) => call === "suite_domain_request:state").length);
+const loading = (page) => page.getByRole("heading", { name: "Loading saved records" });
+
+test("the staff view opens at once and reads its data one time", async ({ page }) => {
+  await openWalkUp(page, { signedIn: true });
+  const before = await staffReads(page);
+  await hold(page, "__staffHold");
+  await surface(page, "Staff");
+  await expect(page.getByRole("tab", { name: "Staff", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(loading(page)).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("No local records requests have been created yet.");
+  await page.locator("#audit-toggle").click();
+  await expect(page.locator(".audit-drawer")).toContainText("Loading");
+  await expect(page.locator(".audit-drawer")).not.toContainText("No entries");
+  await page.locator("#audit-toggle").click();
+  await surface(page, "Staff");
+  await surface(page, "IT/Admin");
+  await expect(loading(page)).toBeVisible();
+
+  // Back to the public screen and to staff again while the same read still runs.
+  await surface(page, "Resident/Public");
+  await expect(heading(page)).toBeVisible();
+  await expect(loading(page)).toHaveCount(0);
+  await surface(page, "Staff");
+  await expect(loading(page)).toBeVisible();
+  expect(await staffReads(page)).toBe(before + 1);
+
+  // The staff answer comes while the public screen shows.
+  await surface(page, "Resident/Public");
+  await release(page, "__staffHold");
+  await expect(heading(page)).toBeVisible();
+  await expectBlankVisit(page);
+  await page.locator("#audit-toggle").click();
+  await expectNowhere(page, PRIVATE_TEXT);
+  await page.locator("#audit-toggle").click();
+
+  await surface(page, "Staff");
+  await page.getByRole("tab", { name: "Work on one request" }).click();
+  await expect(page.locator("main")).toContainText("Fictional neighbor 1");
+});
+
+test("a failed staff read shows an error, and the retry shows that it runs", async ({ page }) => {
+  await openWalkUp(page, { signedIn: true });
+  await hold(page, "__staffHold");
+  await surface(page, "Staff");
+  await expect(loading(page)).toBeVisible();
+  await page.evaluate(() => { window.__staffOutage = true; });
+  await release(page, "__staffHold");
+  await expect(page.getByRole("heading", { name: "Records service is unavailable" })).toBeVisible();
+  await page.evaluate(() => { window.__staffOutage = false; });
+  await hold(page, "__staffHold");
+  const before = await staffReads(page);
+  await page.getByRole("button", { name: "Retry Records" }).click();
+  await expect(page.getByRole("button", { name: "Loading saved records" })).toBeDisabled();
+  await expect.poll(() => staffReads(page)).toBe(before + 1);
+  await release(page, "__staffHold");
+  await page.getByRole("tab", { name: "Work on one request" }).click();
+  await expect(page.locator("main")).toContainText("Fictional neighbor 1");
+});
+
+test("a late public read does not empty the staff list", async ({ page }) => {
+  await openWalkUp(page, { signedIn: true });
+  await nav(page, /Search City Knowledge/);
+  await hold(page, "__publicHold");
+  await nav(page, /Records Requests/);
+  await expect.poll(() => page.evaluate(() => window.__calls.at(-1))).toBe("records_public_request:state");
+  await surface(page, "Staff");
+  await release(page, "__publicHold");
+  await page.getByRole("tab", { name: "Work on one request" }).click();
+  await expect(page.locator("main")).toContainText("Fictional neighbor 1");
+});
+
+test("the staff review says who can look up the request", async ({ page }) => {
+  await open(page, { signedIn: true });
+  await nav(page, /Records Requests/);
+  await page.getByRole("tab", { name: "Work on one request" }).click();
+  const review = page.locator('[data-guided-review="work"]');
+  // REQ-0004 has no saved contact here. The neighbors have one.
+  for (const [number, hasContact] of [["REQ-0004", false], ["REQ-0101", true]]) {
+    const card = page.locator("main article.workflow-record").filter({ hasText: number });
+    const select = card.getByRole("button", { name: "Work On This" });
+    if (await select.count()) await select.click();
+    for (const button of ["Approve Response", "Mark Fulfilled", "Close Request"]) {
+      await page.getByRole("button", { name: button, exact: true }).first().click();
+      await expect(review).toBeVisible();
+      if (hasContact) {
+        await expect(review).toContainText(/The requester (can|sees)/);
+        await expect(review).not.toContainText("no contact is saved");
+      } else {
+        await expect(review).toContainText("Nobody can look up this request on the Resident/Public screen, because no contact is saved with it.");
+        await expect(review).not.toContainText(/The requester (can|sees)/);
+      }
+    }
+  }
+});
+
+for (const status of ["fulfilled", "closed"]) {
+  test(`a finished request takes no message and says how to ask again (${status})`, async ({ page }) => {
+    await openWalkUp(page);
+    await page.evaluate((value) => { window.__status = value; }, status);
+    const main = page.locator("main");
+    // Sent from the form, before the visitor saw the status.
+    await page.getByLabel("Request number").fill(VISITOR.number);
+    await page.getByLabel("Submitted contact").fill(VISITOR.contact);
+    await page.getByLabel("Message to records staff").fill("One more question");
+    await page.getByRole("button", { name: "Send Request Message" }).click();
+    await expect(main).toContainText("Your message was not sent, because the city has finished this request.");
+    await expect(main).toContainText("Submit Public Records Request");
+    await expect(main).not.toContainText(/Close it or create|new records work|Refresh the saved state/);
+    await expectNowhere(page, PRIVATE_TEXT);
+
+    await page.getByRole("button", { name: "Clear this screen" }).click();
+    await expect(page.getByLabel("Message to records staff")).toBeVisible();
+    await lookUp(page, VISITOR.number, VISITOR.contact);
+    await expect(page.locator("main article.workflow-record")).toContainText("This request is finished.");
+    await expect(page.locator("main article.workflow-record")).toContainText("make a new request");
+    await expect(page.getByLabel("Message to records staff")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Send Request Message" })).toHaveCount(0);
+  });
+}
+
+test("a message with a wrong contact does not tell that the request is finished", async ({ page }) => {
+  await openWalkUp(page);
+  await page.getByLabel("Request number").fill(VISITOR.number);
+  await page.getByLabel("Submitted contact").fill("wrong@example.invalid");
+  await page.getByLabel("Message to records staff").fill("One more question");
+  await page.getByRole("button", { name: "Send Request Message" }).click();
+  await expect(page.getByText(NO_MATCH)).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("finished");
+  await expect(page.getByLabel("Message to records staff")).toBeVisible();
+});
+
+test("an open request still takes a message", async ({ page }) => {
+  await openWalkUp(page);
+  await page.evaluate(() => { window.__status = "received"; });
+  await lookUp(page, VISITOR.number, VISITOR.contact);
+  await expect(page.locator("main article.workflow-record")).toHaveCount(1);
+  await expect(page.locator("main")).not.toContainText("This request is finished.");
+  await expect(page.getByLabel("Message to records staff")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send Request Message" })).toBeVisible();
+});
+
+test("the clear text does not read like a withdrawal", async ({ page }) => {
+  await openWalkUp(page);
+  await expect(page.locator("main")).toContainText("Before you leave, choose Clear this screen. It takes your request and everything that you typed off this screen. The city still has your request.");
 });
 
 test("sign-out on the public surface removes the visit", async ({ page }) => {
