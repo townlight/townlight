@@ -333,13 +333,13 @@ There are four kinds of answer:
 | Kind | When you can use it |
 |---|---|
 | **Released copies** | Each document on the request has a release copy. |
-| **We do not keep this** | The request matches the town's list, and all of the request is about records the town does not keep. |
+| **We do not keep this** | The request matches the town's list. You read the whole request, and it asks for nothing else. |
 | **Question to the requester** | You confirmed that the request is too vague. |
 | **Acknowledgement** | The request is new and has no acknowledgement yet. |
 
 The box says why Townlight offers this letter. It also says why another kind cannot be used now. For example:
 
-- Only a part of the request is about records you do not keep. Answer the other part too.
+- Only a part of the request is about records you do not keep. Answer the other part too. This shows when a person dismissed a mark for another record of the request, or when your list has a record that no mark names.
 - A file of the request has no text that Townlight can read. Open the file, read it, and choose **I read the file**.
 - The received date is a guess. Check it first in the box **Received date**. A letter with a guessed date cannot be approved.
 - A document has no release copy yet.
@@ -347,9 +347,10 @@ The box says why Townlight offers this letter. It also says why another kind can
 ### Approve, send, and close
 
 1. Read the letter. Change it if you need to.
-2. Choose **Approve this answer**, or press Ctrl+Enter while you are in the Answer box. The button works only after the letter is on the screen. Ctrl+Enter works only when the last line of the letter is in view. If it is not, the first press scrolls the letter and approves nothing. The same keys work for **Mark answered and close**, with the same rule. One press approves one request. A key that you hold down does nothing more. Release it before the next press.
-3. Choose **Copy the letter** and **Copy the address**. Paste them into your mail program and send the letter.
-4. Choose **Mark answered and close**. Townlight exports the response, builds the release package when the request needs one, marks the request answered, and closes it.
+2. For **We do not keep this**: read the whole request. Then tick **I read the whole request. It asks for nothing else.** The approve button and Ctrl+Enter work only after that. Townlight cannot decide this for you. If the request has words that may ask for more, the box says "Check this first. The request also has these words:" with the words. They are only a hint. The tick goes away when you open another request, or when the kind, the letter, or the marks change. Townlight saves who ticked it and when.
+3. Choose **Approve this answer**, or press Ctrl+Enter while you are in the Answer box. The button works only after the letter is on the screen. Ctrl+Enter works only when the last line of the letter is in view. If it is not, the first press scrolls the letter and approves nothing. The same keys work for **Mark answered and close**, with the same rule. One press approves one request. A key that you hold down does nothing more. Release it before the next press.
+4. Choose **Copy the letter** and **Copy the address**. Paste them into your mail program and send the letter.
+5. Choose **Mark answered and close**. Townlight exports the response, builds the release package when the request needs one, marks the request answered, and closes it.
 
 If nobody confirmed the mark "We do not keep this" yet, the box says "This also confirms the mark: We do not keep this." Your approval then confirms it, for this one request.
 
@@ -466,6 +467,8 @@ The screen can show a short sentence from the Townlight Records service. Read it
 | "Something went wrong in the local AI step. Townlight tries again by itself." | Wait a few minutes. If it stays, ask the administrator. |
 | "Not every document has a release copy yet. Attach the missing copies first." | Choose **Work on this request** and attach the missing copies. |
 | "Only part of this request is about records you do not keep. Answer the other part too." | Choose **Write my own answer** or **Work on this request**. |
+| "Read the whole request. Then tick: It asks for nothing else." | Read the request above the letter. Tick the box only if the letter answers all of it. |
+| "The letter still has the old received date, ..." | A person corrected the received date. Put the new date from the message into the letter, then approve it. |
 | "The text has a field that Townlight does not know. Use only the fields in the list." | Open **Fields that Townlight fills in** and correct the word in braces. |
 | "The request is not closed yet. Press the button again." | Choose **Mark answered and close** again. |
 | "The copies changed after the letter was approved. Read and approve the letter again." | Read the letter, then choose **Approve this answer**. |

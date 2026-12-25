@@ -1335,6 +1335,9 @@ pub enum RecordsRequest {
         pile_id: Option<Uuid>,
         expected_response_sha256: Option<String>,
         basis_sha256: String,
+        /// The clerk read the whole request. Without it the service refuses a "not kept" letter.
+        #[serde(default)]
+        asks_nothing_else: bool,
     },
     SavePileAnswer {
         id: Uuid,
@@ -1871,6 +1874,7 @@ impl RecordsRequest {
                 pile_id,
                 expected_response_sha256,
                 basis_sha256,
+                asks_nothing_else,
             } => (
                 Method::POST,
                 request_answer_path(id),
@@ -1880,6 +1884,7 @@ impl RecordsRequest {
                     "pile_id": pile_id,
                     "expected_response_sha256": expected_response_sha256,
                     "basis_sha256": basis_sha256,
+                    "asks_nothing_else": asks_nothing_else,
                 })),
             ),
             Self::SavePileAnswer {
@@ -2916,7 +2921,29 @@ mod tests {
                     "text": "Please tell us the year.\n",
                     "pile_id": null,
                     "expected_response_sha256": null,
-                    "basis_sha256": "b".repeat(64)
+                    "basis_sha256": "b".repeat(64),
+                    "asks_nothing_else": false
+                })),
+            ),
+            (
+                serde_json::json!({
+                    "operation": "save-request-answer",
+                    "id": id,
+                    "kind": "not_kept",
+                    "text": "We do not keep it.",
+                    "expected_response_sha256": null,
+                    "basis_sha256": "b",
+                    "asks_nothing_else": true
+                }),
+                Method::POST,
+                format!("/desktop/v1/request-pile/requests/{id}/answer"),
+                Some(serde_json::json!({
+                    "kind": "not_kept",
+                    "text": "We do not keep it.",
+                    "pile_id": null,
+                    "expected_response_sha256": null,
+                    "basis_sha256": "b",
+                    "asks_nothing_else": true
                 })),
             ),
             (
@@ -2985,6 +3012,9 @@ mod tests {
             "Enter the received date as YYYY-MM-DD, or leave it empty to confirm the date.",
             "The received date cannot be in the future.",
             "This mark was already decided.",
+            "Read the whole request. Then tick: It asks for nothing else.",
+            "The request may ask for more than the records on your list. Read the whole request, then choose the letter.",
+            "The letter still has the old received date, August 31, 2027. The received date is now August 30, 2027. Correct the letter.",
             "The received date is a guess, and nobody has checked it. Confirm or correct the received date first.",
             "The due date was counted from a guessed received date. Check the received date, or set the due date yourself.",
             "A file of this request has no text that Townlight can read. Open the file, read it, and press: I read the file.",
@@ -3033,6 +3063,7 @@ mod tests {
             serde_json::json!({"operation": "save-answer-text", "kind": "../settings", "body": "x", "version": 0}),
             serde_json::json!({"operation": "get-request-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "denial"}),
             serde_json::json!({"operation": "save-request-answer", "id": ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"], "kind": "not_kept", "text": "x", "expected_response_sha256": null, "basis_sha256": "b"}),
+            serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "not_kept", "text": "x", "expected_response_sha256": null, "basis_sha256": "b", "asks_nothing_else": "yes"}),
             serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "ids": [], "kind": "not_kept", "text": "x", "expected_response_sha256": null, "basis_sha256": "b"}),
             serde_json::json!({"operation": "finish-records-request", "id": "11111111-1111-4111-8111-111111111111"}),
         ] {

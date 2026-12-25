@@ -616,16 +616,19 @@ async function installMock(page: Page, options: BootOptions = {}) {
         else if (!kind && saved.approved) kind = saved.kind;
         else if (!kind && saved.draft) kind = ["copies", "not_kept"].find((name) => !not[name]) || null;
         else if (!kind && wording) kind = not[wording.kind] ? null : wording.kind;
-        else if (!kind) kind = KINDS.find((name) => !not[name]) || null;
+        // A guess that the request asks for more never blocks the kind. Townlight only does not pick it.
+        else if (!kind) kind = KINDS.find((name) => !not[name] && !(name === "not_kept" && saved.moreWords?.length)) || null;
         const own = wording?.kind === kind;
         const body = own ? wording.body : db.answerTexts.find((entry: any) => entry.kind === kind)?.body || "";
+        const long = (day: string) =>
+          new Date(`${day.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-US", {
+            timeZone: "UTC", year: "numeric", month: "long", day: "numeric",
+          });
         const values: Record<string, string> = {
           name: item.requester,
           number: item.tracking_number,
-          received: "August 31, 2027",
-          due: new Date(`${item.due_on}T00:00:00Z`).toLocaleDateString("en-US", {
-            timeZone: "UTC", year: "numeric", month: "long", day: "numeric",
-          }),
+          received: long(item.received_at),
+          due: long(String(item.due_on)),
           records: "police body camera video",
           keepers: "Police Records Unit keeps it.",
           missing: "which record and which dates",
@@ -651,6 +654,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
           why: done ? "This request is already answered or closed." : kind ? why[kind] : Object.values(not).find((reason) => reason.includes("guessed") || reason.includes("a guess")) || "Townlight has no standard answer for this request. Write your own answer.",
           text: showSaved ? saved.draft : letter,
           source: showSaved ? "saved" : own ? "pile" : "standard",
+          more_words: kind === "not_kept" && !done ? saved.moreWords || [] : [],
           copies: saved.copies,
           contact: item.contact,
           saved_response_sha256: textHash(saved.draft),
@@ -669,6 +673,18 @@ async function installMock(page: Page, options: BootOptions = {}) {
           throw { code: "conflict", message: "Someone else changed the answer of this request. Reload and read it again." };
         if (now.basis_sha256 !== req.basis_sha256)
           throw { code: "conflict", message: "The facts behind this letter changed. Reload and read the letter again." };
+        if (req.kind === "not_kept" && req.asks_nothing_else !== true)
+          throw { code: "invalid-input", message: "Read the whole request. Then tick: It asks for nothing else." };
+        const day = (value: string) =>
+          new Date(`${value.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-US", {
+            timeZone: "UTC", year: "numeric", month: "long", day: "numeric",
+          });
+        const old = item.received_before && day(item.received_before);
+        if (old && req.text.includes(old) && !req.text.includes(day(item.received_at)))
+          throw {
+            code: "invalid-input",
+            message: `The letter still has the old received date, ${old}. The received date is now ${day(item.received_at)}. Correct the letter.`,
+          };
         saved.letters.push({ kind: req.kind, text: req.text });
         if (["question", "acknowledgement"].includes(req.kind)) {
           item.status = req.kind === "question" ? "clarification" : "received";
@@ -1039,6 +1055,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
               throw { code: "conflict", message: "This request is already answered or closed." };
             if (req.received_on > today) throw { code: "invalid-input", message: "The received date cannot be in the future." };
             const moved = req.received_on && req.received_on !== item.received_at.slice(0, 10);
+            if (moved) item.received_before = item.received_at;
             if (moved) item.received_at = `${req.received_on}T12:00:00-06:00`;
             Object.assign(item, {
               received_guessed: false,
@@ -2879,7 +2896,7 @@ const openAnswerPile = (page: Page) =>
 const setPile = (page: Page, change: string) =>
   page.evaluate((code) => new Function("pile", code)((window as any).__pile), change);
 
-test("one request: read the letter, approve, copy, mark answered and close, in four presses", async ({ page, context }) => {
+test("one request: read the letter, approve, copy, mark answered and close, with a tick and four presses", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await boot(page);
   await page.getByRole("button", { name: "REQ-2027-0003" }).click();
@@ -2895,6 +2912,7 @@ test("one request: read the letter, approve, copy, mark answered and close, in f
   await expect(box.getByRole("button", { name: "Mark answered and close" })).toHaveCount(0);
 
   const letter = await letterBox(page).inputValue();
+  await readWhole(page);
   await box.getByRole("button", { name: "Approve this answer" }).click();
   await expect(box).toContainText("Approved. Copy the letter and send it yourself.");
   await expect(page.locator("[data-pile-live]")).toContainText("Approved. Copy the letter");
@@ -2902,8 +2920,8 @@ test("one request: read the letter, approve, copy, mark answered and close, in f
   expect(shown).toEqual({ id: IDS.R3, kind: null, pile_id: null, standard: false });
   const saves = await pileCalls(page, "save-request-answer");
   expect(saves).toHaveLength(1);
-  expect(Object.keys(saves[0]).sort()).toEqual(["basis_sha256", "expected_response_sha256", "id", "kind", "pile_id", "text"]);
-  expect(saves[0]).toMatchObject({ id: IDS.R3, kind: "not_kept", text: letter, pile_id: null });
+  expect(Object.keys(saves[0]).sort()).toEqual(["asks_nothing_else", "basis_sha256", "expected_response_sha256", "id", "kind", "pile_id", "text"]);
+  expect(saves[0]).toMatchObject({ id: IDS.R3, kind: "not_kept", text: letter, pile_id: null, asks_nothing_else: true });
   await expect(box.getByRole("button", { name: "Copy the letter" })).toBeFocused();
   await expect(page.locator(`[data-pile-mark="${IDS.M3}"]`)).toContainText("You confirmed this");
 
@@ -2928,6 +2946,7 @@ for (const [name, key] of [["Enter on the button", "Enter"], ["Ctrl+Enter", "Con
     await openAnswerPile(page);
     await page.getByRole("button", { name: "Start with the first" }).click();
     const approve = page.getByRole("button", { name: "Approve this answer" });
+    await readWhole(page);
     await expect(approve).toBeEnabled();
     if (key === "Enter") await approve.focus();
     else {
@@ -2967,6 +2986,7 @@ test("a double click approves and does not also close", async ({ page }) => {
   await boot(page);
   await page.getByRole("button", { name: "REQ-2027-0003" }).click();
   const approve = answerBox(page).getByRole("button", { name: "Approve this answer" });
+  await readWhole(page);
   await expect(approve).toBeEnabled();
   await approve.dblclick();
   await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
@@ -2986,6 +3006,8 @@ test("approve works only after the letter is painted, and Ctrl+Enter only when i
   await page.getByRole("button", { name: "REQ-2027-0003" }).click();
   await expect(letterBox(page)).toHaveValue(/Casey Muster/);
   const approve = answerBox(page).getByRole("button", { name: "Approve this answer" });
+  await readWhole(page);
+  // The tick alone does not open the button before the letter is painted.
   await expect(approve).toBeDisabled();
   await letterBox(page).focus();
   await page.keyboard.press("Control+Enter");
@@ -3027,6 +3049,7 @@ test("a slow answer for one request never shows under another one", async ({ pag
     const id = fail ? IDS.R1 : IDS.R3;
     await openRequest(page, id);
     const main = answerBox(page).locator('[data-answer-action="save"]');
+    await readWhole(page);
     await expect(main).toBeEnabled();
     await setPile(page, `pile.flags.delayNext["save-request-answer"] = [400]; pile.flags.conflictOnce["save-request-answer"] = ${fail};`);
     await main.click();
@@ -3116,6 +3139,7 @@ test("a close that fails after the request is marked answered can be pressed aga
   await boot(page);
   await openRequest(page, IDS.R3);
   const box = answerBox(page);
+  await readWhole(page);
   await box.getByRole("button", { name: "Approve this answer" }).click();
   const letter = await letterBox(page).inputValue();
   await setPile(page, 'pile.flags.failStep = "close";');
@@ -3142,6 +3166,7 @@ test("copying fails: the letter is marked for Ctrl+C and the address is shown", 
   });
   await openRequest(page, IDS.R3);
   const box = answerBox(page);
+  await readWhole(page);
   await box.getByRole("button", { name: "Approve this answer" }).click();
   await box.getByRole("button", { name: "Copy the letter" }).click();
   await expect(box.getByRole("alert")).toContainText("Townlight could not copy the letter. It is marked now. Press Ctrl+C.");
@@ -3186,6 +3211,7 @@ test("keyboard only: one request of a pile from the list to the next one", async
   await page.keyboard.press("Space");
   await expect(page.locator("#pile-panel-title")).toBeFocused();
   await expect(page.locator("#pile-panel-title")).toHaveText("REQ-2027-1001");
+  await readWhole(page);
   await expect(page.getByRole("button", { name: "Approve this answer" })).toBeEnabled();
   await tabTo(/^Letter$/);
   await expect(letterBox(page)).toHaveValue(/Thank you\.$/);
@@ -3203,6 +3229,7 @@ test("a failed close says what is done, and the same button goes on from there",
   await boot(page);
   await openRequest(page, IDS.R3);
   const box = answerBox(page);
+  await readWhole(page);
   await box.getByRole("button", { name: "Approve this answer" }).click();
   await setPile(page, 'pile.flags.failStep = "fulfil";');
   await box.getByRole("button", { name: "Mark answered and close" }).click();
@@ -3223,6 +3250,7 @@ test("someone else changed the facts: the approval is refused and nothing typed 
   await letterBox(page).fill("Dear Casey, my own words.");
   await setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R3}").due_on = "2027-09-09";`);
   const box = answerBox(page);
+  await readWhole(page);
   await box.getByRole("button", { name: "Approve this answer" }).click();
   await expect(box.getByRole("alert")).toContainText("The facts behind this letter changed. Reload and read the letter again.");
   await expect(letterBox(page)).toHaveValue("Dear Casey, my own words.");
@@ -3230,6 +3258,7 @@ test("someone else changed the facts: the approval is refused and nothing typed 
   await expect(letterBox(page)).toHaveValue(/Dear Casey Muster/);
   await expect(page.getByLabel("Your earlier text (not saved)")).toHaveValue("Dear Casey, my own words.");
   await box.getByRole("button", { name: "Use my earlier text" }).click();
+  await readWhole(page);
   await box.getByRole("button", { name: "Approve this answer" }).click();
   await expect(box).toContainText("Approved. Copy the letter");
   expect((await pileCalls(page, "save-request-answer")).at(-1)!.text).toBe("Dear Casey, my own words.");
@@ -3254,6 +3283,7 @@ test("an approved letter can change only through a new approval", async ({ page 
   await boot(page);
   await openRequest(page, IDS.R3);
   const box = answerBox(page);
+  await readWhole(page);
   await box.getByRole("button", { name: "Approve this answer" }).click();
   await expect(letterBox(page)).toHaveJSProperty("readOnly", true);
   const first = await letterBox(page).inputValue();
@@ -3266,6 +3296,7 @@ test("an approved letter can change only through a new approval", async ({ page 
   await expect(page.getByLabel("Your earlier text (not saved)")).toHaveValue("A better letter.");
   await box.getByRole("button", { name: "Change the letter" }).click();
   await box.getByRole("button", { name: "Use my earlier text" }).click();
+  await readWhole(page);
   await box.getByRole("button", { name: "Approve this answer" }).click();
   await expect(box.getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
   const saves = await pileCalls(page, "save-request-answer");
@@ -3298,6 +3329,7 @@ test("a kind that does not fit any more gives way, with the reason, and typed te
   await letterBox(page).fill("My own words.");
   await setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R3}").marks = [];`);
   const box = answerBox(page);
+  await readWhole(page);
   await box.getByRole("button", { name: "Approve this answer" }).click();
   await expect(box.getByRole("alert")).toContainText("Townlight did not find a record from your list in this request.");
   await box.getByRole("button", { name: "Reload the answer" }).click();
@@ -3317,7 +3349,7 @@ test("no standard answer fits: the box says why and opens the work tab", async (
   await expect(page.getByRole("tab", { name: "Work on one request" })).toHaveAttribute("aria-selected", "true");
 });
 
-test("a pile of four: one text, then three presses for each request", async ({ page, context }) => {
+test("a pile of four: one text, then a tick and three presses for each request", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await boot(page, { answerPile: 4 });
   let presses = 0;
@@ -3345,6 +3377,10 @@ test("a pile of four: one text, then three presses for each request", async ({ p
     await expect(page.locator("[data-pile-run]")).toContainText(`${n - 1} of 4 answered.`);
     await expect(letterBox(page)).toHaveValue(`Hello Member ${n} Example. We do not have police body camera video. REQ-2027-100${n}`);
     await expect(letterBox(page)).toBeInViewport();
+    // The next request never starts with a tick.
+    await expect(wholeTick(page)).not.toBeChecked();
+    presses += 1;
+    await wholeTick(page).check();
     await press("Approve this answer");
     await press("Copy the letter");
     await press("Mark answered and close");
@@ -3352,7 +3388,7 @@ test("a pile of four: one text, then three presses for each request", async ({ p
   await expect(box).toContainText("4 of 4 answered.");
   await expect(box).toContainText("No other request in this pile waits for an approval.");
   await expect(page.locator("#pile-panel-title")).toBeFocused();
-  expect(presses).toBe(3 + 4 * 3);
+  expect(presses).toBe(3 + 4 * 4);
   const saves = await pileCalls(page, "save-request-answer");
   expect(saves.map((call: any) => call.id)).toEqual([1, 2, 3, 4].map(memberId));
   expect(saves.every((call: any) => call.pile_id === PILE)).toBe(true);
@@ -3377,6 +3413,7 @@ test("going through a pile: Skip, a request opened alone, Stop, and a failed nex
   await page.getByRole("button", { name: "Skip" }).click();
   await expect(title).toHaveText("REQ-2027-1002");
   await expect(page.locator("[data-pile-panel]")).toContainText("the letter for REQ-2027-1001");
+  await readWhole(page);
   await page.getByRole("button", { name: "Approve this answer" }).click();
   await setPile(page, 'pile.flags.failOnce["list-pile-answers"] = true;');
   await page.getByRole("button", { name: "Mark answered and close" }).click();
@@ -3497,6 +3534,7 @@ test("hostile words stay plain text in every answer box", async ({ page }) => {
   await page.keyboard.type("x");
   // A late error of the service, about a request that was left, with hostile words in it.
   await setPile(page, 'pile.flags.delayNext["save-request-answer"] = [200]; pile.flags.conflictOnce["save-request-answer"] = true;');
+  await readWhole(page);
   await answerBox(page).getByRole("button", { name: "Approve this answer" }).click();
   await openAnswerPile(page);
   await expect(page.locator("[data-pile-panel]")).toContainText(`The answer for ${evil} was not saved.`);
@@ -3927,6 +3965,7 @@ test("the real answers of the service show the right letter, states and buttons"
   await expect(box).toContainText("This also confirms the mark: We do not keep this.");
   // The answer of the service approves the text that was sent, so send that text.
   await letterBox(page).fill(REAL_ANSWERS.approved.text);
+  await readWhole(page);
   await box.getByRole("button", { name: "Approve this answer" }).click();
   await expect(box.getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
   await expect(letterBox(page)).toHaveValue(REAL_ANSWERS.approved.text);
@@ -3983,6 +4022,13 @@ test("the real answers of the service show the right letter, states and buttons"
 // ---- the text on the screen is the text that is approved, copied and closed with ----
 
 const APPROVED = "Approved letter of this test.";
+const wholeTick = (page: Page) => page.getByLabel("I read the whole request. It asks for nothing else.");
+/** The clerk read the request. Only a "We do not keep this" letter asks for the tick. */
+async function readWhole(page: Page) {
+  await expect(answerBox(page).locator('[data-answer-action="save"]')).toBeVisible();
+  await expect(letterBox(page)).not.toHaveAttribute("aria-busy", "true");
+  if (await wholeTick(page).count()) await wholeTick(page).check();
+}
 /** A person checked the received date of the second request, so its letters can have the date. */
 const dateChecked = (page: Page) =>
   setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R2}").received_guessed = false;`);
@@ -4035,6 +4081,7 @@ test("the standard letter never stands as approved after the draft was approved 
   await page.getByRole("tab", { name: "Request pile" }).click();
   await expect.poll(async () => (await pileCalls(page, "get-request-answer")).length).toBeGreaterThan(reads);
   await expect(letterBox(page)).toHaveValue(/does not keep police body camera video/);
+  await readWhole(page);
   await expect(box.getByRole("button", { name: "Approve this answer" })).toBeEnabled();
   await notApproved(page);
   await box.getByRole("button", { name: "Keep the approved letter" }).click();
@@ -4066,6 +4113,7 @@ for (const [when, change] of [
     await openRequest(page, IDS.R3);
     const box = answerBox(page);
     const close = box.getByRole("button", { name: "Mark answered and close" });
+    await readWhole(page);
     await box.getByRole("button", { name: "Approve this answer" }).click();
     await expect(close).toBeEnabled();
     await setPile(page, change.replace("ID", JSON.stringify(IDS.R3)));
@@ -4096,6 +4144,7 @@ test("someone else closed the request with another letter: the screen does not c
   await boot(page);
   await openRequest(page, IDS.R3);
   const box = answerBox(page);
+  await readWhole(page);
   await box.getByRole("button", { name: "Approve this answer" }).click();
   await approveOther(page, IDS.R3, "Letter B of another clerk.");
   await setPile(page, `pile.db.answers["${IDS.R3}"].done = ["export", "fulfil", "close"]; pile.db.items.find((item) => item.id === "${IDS.R3}").status = "closed";`);
@@ -4114,6 +4163,7 @@ for (const place of ["#pile-search-input", "#pile-text-not_kept", "[data-pile-pa
     }
     await openAnswerPile(page);
     await page.getByRole("button", { name: "Start with the first" }).click();
+    await readWhole(page);
     await expect(page.getByRole("button", { name: "Approve this answer" })).toBeEnabled();
     await letterBox(page).scrollIntoViewIfNeeded();
     await page.locator(place).evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
@@ -4132,6 +4182,7 @@ for (const place of ["#pile-search-input", "#pile-text-not_kept", "[data-pile-pa
 test("a key that is still down after an approval does nothing, also when the browser does not say repeat", async ({ page }) => {
   await boot(page);
   await openRequest(page, IDS.R3);
+  await readWhole(page);
   await expect(answerBox(page).getByRole("button", { name: "Approve this answer" })).toBeEnabled();
   await letterBox(page).focus();
   const down = () =>
@@ -4157,6 +4208,7 @@ test("typed text never disappears: no kind fits, or a new letter is approved", a
   await letterBox(page).fill("My typed words.");
   await setPile(page, `Object.assign(pile.db.items.find((item) => item.id === "${IDS.R3}"), { marks: [], status: "searching" });`);
   const box = answerBox(page);
+  await readWhole(page);
   await box.getByRole("button", { name: "Approve this answer" }).click();
   await box.getByRole("button", { name: "Reload the answer" }).click();
   await expect(box.getByRole("button", { name: "Write my own answer" })).toBeVisible();
@@ -4183,8 +4235,10 @@ for (const ending of ["good", "bad"]) {
   test(`a late ${ending} answer after sign-out says nothing to the next person`, async ({ page }) => {
     await boot(page);
     await openRequest(page, IDS.R3);
+    await readWhole(page);
     await expect(answerBox(page).getByRole("button", { name: "Approve this answer" })).toBeEnabled();
     await setPile(page, `pile.flags.delayNext["save-request-answer"] = [700]; pile.flags.conflictOnce["save-request-answer"] = ${ending === "bad"};`);
+    await readWhole(page);
     await answerBox(page).getByRole("button", { name: "Approve this answer" }).click();
     await page.getByRole("button", { name: "Sign Out" }).evaluate((el) => (el as HTMLElement).click());
     await expect(page.locator("[data-pile-panel]")).toHaveCount(0);
@@ -4200,6 +4254,7 @@ test("the not-saved message about a request goes away when that request is saved
   await boot(page);
   await openRequest(page, IDS.R3);
   const approve = answerBox(page).getByRole("button", { name: "Approve this answer" });
+  await readWhole(page);
   await expect(approve).toBeEnabled();
   await setPile(page, 'pile.flags.delayNext["save-request-answer"] = [300]; pile.flags.conflictOnce["save-request-answer"] = true;');
   await approve.click();
@@ -4207,6 +4262,7 @@ test("the not-saved message about a request goes away when that request is saved
   const panel = page.locator("[data-pile-panel]");
   await expect(panel).toContainText("The answer for REQ-2027-0003 was not saved.");
   await openRequest(page, IDS.R3);
+  await readWhole(page);
   await approve.click();
   await expect(answerBox(page)).toContainText("Approved. Copy the letter");
   await expect(panel).not.toContainText("was not saved");
@@ -4226,6 +4282,7 @@ test("the run says what is true for each request, and keeps the message before i
   await expect(live).not.toContainText("then approve it");
   await page.getByRole("button", { name: "Skip" }).click();
   await expect(live).toHaveText("The letter for REQ-2027-1003 is ready. Read it, then approve it.");
+  await readWhole(page);
   await page.getByRole("button", { name: "Approve this answer" }).click();
   await page.getByRole("button", { name: "Mark answered and close" }).click();
   await expect(live).toContainText("REQ-2027-1003 is answered and closed.");
@@ -4283,6 +4340,7 @@ test("a whole standard letter shows without scrolling inside its box", async ({ 
   await openRequest(page, IDS.R3);
   await expect(letterBox(page)).toHaveValue(/please answer this letter\.\n\nRecords office$/);
   expect(await whole("#pile-answer-text")).toBeLessThanOrEqual(0);
+  await readWhole(page);
   await answerBox(page).getByRole("button", { name: "Approve this answer" }).click();
   await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
   expect(await whole("#pile-answer-text")).toBeLessThanOrEqual(0);
@@ -4295,8 +4353,11 @@ test("Ctrl+Enter waits until the end of a letter that is longer than the screen 
   await page.setViewportSize({ width: 1400, height: 620 });
   await boot(page);
   await openRequest(page, IDS.R3);
+  await readWhole(page);
   await expect(answerBox(page).getByRole("button", { name: "Approve this answer" })).toBeEnabled();
   await letterBox(page).fill(Array.from({ length: 45 }, (_, n) => `Line ${n + 1}.`).join("\n"));
+  await readWhole(page);
+  await letterBox(page).focus();
   await letterBox(page).evaluate((box: HTMLTextAreaElement) => {
     box.setSelectionRange(0, 0);
     box.scrollIntoView({ block: "start" });
@@ -4318,6 +4379,7 @@ for (const [what, shape] of [
     await page.setViewportSize({ width: 1400, height: shape.height });
     await boot(page);
     await openRequest(page, IDS.R3);
+    await readWhole(page);
     await expect(answerBox(page).getByRole("button", { name: "Approve this answer" })).toBeEnabled();
     await letterBox(page).fill(Array.from({ length: shape.lines }, (_, n) => `Line ${n + 1}.`).join("\n"));
     // The whole box is in view, but its last lines are not.
@@ -4337,6 +4399,7 @@ for (const [what, shape] of [
       ["Approve this answer", "save-request-answer"],
       ["Mark answered and close", "finish-records-request"],
     ]) {
+      if (operation === "save-request-answer") await readWhole(page);
       await expect(answerBox(page).getByRole("button", { name: button })).toBeEnabled();
       expect(await showStart()).toBe(true);
       await page.keyboard.press("Control+Enter");
@@ -4356,6 +4419,7 @@ test("words about a text that is thrown away are not said again", async ({ page 
   await openAnswerPile(page);
   const live = page.locator("[data-pile-live]");
   await page.getByRole("button", { name: "Start with the first" }).click();
+  await readWhole(page);
   await expect(page.getByRole("button", { name: "Approve this answer" })).toBeEnabled();
   await letterBox(page).fill("Half a letter.");
   await setPile(page, 'pile.flags.delayNext["get-request-answer"] = [800];');
@@ -4387,6 +4451,7 @@ test("Change the letter stays open while the request is read again", async ({ pa
   const reads = (await pileCalls(page, "get-request-answer")).length;
   await page.getByRole("tab", { name: "Request pile" }).click();
   await expect.poll(async () => (await pileCalls(page, "get-request-answer")).length).toBeGreaterThan(reads);
+  await readWhole(page);
   await expect(box.getByRole("button", { name: "Approve this answer" })).toBeEnabled();
   await expect(letterBox(page)).toBeEditable();
   await letterBox(page).fill("Changed.");
@@ -4531,10 +4596,12 @@ test("a new received date takes the approval back, and the letter needs a new re
     pile.db.answerTexts[1].body = "Dear {name}, the town does not keep {records}.";`);
   await openRequest(page, IDS.R3);
   const box = answerBox(page);
+  await readWhole(page);
   await box.getByRole("button", { name: "Approve this answer" }).click();
   await expect(box.getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
   await receivedBox(page).getByLabel("Another date: received date", { exact: true }).fill("2027-08-30");
   await receivedBox(page).getByRole("button", { name: "Use another date" }).click();
+  await readWhole(page);
   await expect(box.getByRole("button", { name: "Approve this answer" })).toBeEnabled();
   await expect(box.getByRole("button", { name: "Mark answered and close" })).toHaveCount(0);
 });
@@ -4598,6 +4665,126 @@ test("a file that a person must read: one button, also after an old Yes, and onl
   await expect(page.locator(`[data-pile-mark="${IDS.M1}"]`).getByRole("button")).toHaveText(["Yes", "No, it is fine"]);
 });
 
+test("we do not keep this: approve only after the tick, and each change takes the tick away", async ({ page }) => {
+  await boot(page);
+  await setPile(page, `
+    const item = pile.db.items.find((entry) => entry.id === "${IDS.R3}");
+    item.marks.push({ id: "77777777-7777-4777-8777-777777777773", kind: "too_vague", reason: "No dates.", evidence: {}, state: "pending" });`);
+  await openRequest(page, IDS.R3);
+  const box = answerBox(page);
+  const tick = wholeTick(page);
+  const approve = box.locator('[data-answer-action="save"]');
+  const WHY = "The approve button works after you read the whole request and tick this box.";
+  const off = async () => {
+    await expect(tick).toBeEnabled();
+    await expect(tick).not.toBeChecked();
+    await expect(approve).toBeDisabled();
+    await expect(approve).toHaveAccessibleDescription(new RegExp(WHY));
+    await expect(tick).toHaveAccessibleDescription(WHY);
+  };
+  await expect(letterBox(page)).toHaveValue(/does not keep/);
+  await off();
+  await expect(box).not.toContainText("Check this first.");
+  // The keys do nothing without the tick, and say why.
+  await letterBox(page).focus();
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press("Control+Enter");
+  await expect(page.locator("[data-pile-live]")).toContainText("Read the whole request. Then tick: It asks for nothing else.");
+  await expect(tick).toBeFocused();
+  expect(await pileCalls(page, "save-request-answer")).toHaveLength(0);
+
+  // The keyboard sets the tick, and the focus stays on it.
+  await page.keyboard.press("Space");
+  await expect(tick).toBeChecked();
+  await expect(tick).toBeFocused();
+  await expect(approve).toBeEnabled();
+  await expect(box).not.toContainText(WHY);
+
+  // The text changes.
+  await letterBox(page).focus();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("!");
+  await off();
+  await expect(letterBox(page)).toBeFocused();
+  await expect(page.locator("[data-pile-live]")).toContainText("The tick is cleared, because the letter changed.");
+  // The kind changes.
+  await tick.check();
+  await box.getByLabel("Kind of answer").selectOption("acknowledgement");
+  await expect(letterBox(page)).toHaveValue(/We received your records request/);
+  await expect(tick).toHaveCount(0);
+  await expect(approve).toBeEnabled();
+  await box.getByLabel("Kind of answer").selectOption("not_kept");
+  await expect(letterBox(page)).toHaveValue(/does not keep/);
+  await off();
+  // The marks change.
+  await tick.check();
+  await page.locator('[data-pile-mark="77777777-7777-4777-8777-777777777773"]').getByRole("button", { name: "No, it is fine" }).click();
+  await off();
+  // Another request, and back.
+  await tick.check();
+  await openRequest(page, IDS.R1);
+  await openRequest(page, IDS.R3);
+  await off();
+
+  await tick.check();
+  await approve.click();
+  await expect(box).toContainText("Approved");
+  await expect(tick).toHaveCount(0);
+  expect(await pileCalls(page, "save-request-answer")).toMatchObject([{ kind: "not_kept", asks_nothing_else: true }]);
+  // A new approval needs a new tick.
+  await box.getByRole("button", { name: "Change the letter" }).click();
+  await off();
+});
+
+test("a letter that still has the old received date is refused, and the box says it", async ({ page }) => {
+  await boot(page);
+  await dateChecked(page);
+  await setPile(page, `const item = pile.db.items.find((entry) => entry.id === "${IDS.R3}");
+    Object.assign(item, { received_guessed: true });
+    pile.db.answerTexts[1].body = "Dear {name}, the town does not keep {records}.";`);
+  await openRequest(page, IDS.R3);
+  await receivedBox(page).getByLabel("Another date: received date", { exact: true }).fill("2027-08-30");
+  await receivedBox(page).getByRole("button", { name: "Use another date" }).click();
+  await expect(receivedBox(page)).toContainText("Checked by Dana Lee");
+  const box = answerBox(page);
+  await expect(wholeTick(page)).toBeEnabled();
+  await letterBox(page).fill("Your request came on August 31, 2027. We do not keep it.");
+  await readWhole(page);
+  await box.getByRole("button", { name: "Approve this answer" }).click();
+  const words = "The letter still has the old received date, August 31, 2027. The received date is now August 30, 2027. Correct the letter.";
+  await expect(box.getByRole("alert")).toContainText(words);
+  await expect(page.locator("[data-pile-live]")).toContainText(words);
+  await expect(letterBox(page)).toHaveValue("Your request came on August 31, 2027. We do not keep it.");
+  // The clerk corrects the letter, reads again and approves.
+  await letterBox(page).fill("Your request came on August 30, 2027. We do not keep it.");
+  await expect(wholeTick(page)).not.toBeChecked();
+  await readWhole(page);
+  await box.getByRole("button", { name: "Approve this answer" }).click();
+  await expect(box).toContainText("Approved. Copy the letter");
+});
+
+test("the words that may ask for more stand above the tick, as plain text", async ({ page }) => {
+  await boot(page);
+  await setPile(page, `pile.db.answers["${IDS.R3}"] = { draft: "", approved: null, kind: null, letters: [], done: [], copies: [],
+    moreWords: ["email", "photos", "<img src=x onerror=window.hacked=1>"] };`);
+  await openRequest(page, IDS.R3);
+  const box = answerBox(page);
+  // Townlight does not pick this kind. The clerk can.
+  await expect(box.getByLabel("Kind of answer")).toHaveValue("acknowledgement");
+  await expect(box).not.toContainText("Check this first.");
+  await box.getByLabel("Kind of answer").selectOption("not_kept");
+  const words = "Check this first. The request also has these words: email, photos, <img src=x onerror=window.hacked=1>.";
+  await expect(box).toContainText(words);
+  await expect(box.locator("img")).toHaveCount(0);
+  await expect(wholeTick(page)).not.toBeChecked();
+  await expect(wholeTick(page)).toHaveAccessibleDescription(new RegExp("^Check this first\\. The request also has these words: email, photos"));
+  const above = await box.getByText("Check this first.").evaluate((el, id) =>
+    Boolean(el.compareDocumentPosition(document.getElementById(id)!) & Node.DOCUMENT_POSITION_FOLLOWING), "pile-answer-whole");
+  expect(above).toBe(true);
+  await wholeTick(page).check();
+  await box.getByRole("button", { name: "Approve this answer" }).click();
+  await expect(box).toContainText("Approved");
+});
+
 test("a copy that changes during the close: read again, then every step again", async ({ page }) => {
   await boot(page);
   await setPile(page, `pile.db.answers["${IDS.R3}"] = { draft: "", approved: null, kind: null, letters: [], done: [], copies: [{ title: "Plan", file_name: "plan.pdf", status: "release copy", sha256: "a" }] };
@@ -4605,11 +4792,13 @@ test("a copy that changes during the close: read again, then every step again", 
   await openRequest(page, IDS.R3);
   const box = answerBox(page);
   await expect(letterBox(page)).toHaveValue(/We release these copies/);
+  await readWhole(page);
   await box.getByRole("button", { name: "Approve this answer" }).click();
   await box.getByRole("button", { name: "Mark answered and close" }).click();
   await expect(box.getByRole("alert")).toContainText("This answer is not approved now. Read and approve the letter again.");
   await expect(box.getByRole("alert")).not.toContainText("Press the button again.");
   await expect(box.getByRole("button", { name: "Mark answered and close" })).toHaveCount(0);
+  await readWhole(page);
   await box.getByRole("button", { name: "Approve this answer" }).click();
   await box.getByRole("button", { name: "Mark answered and close" }).click();
   await expect(box).toContainText("This request is answered and closed.");
@@ -4667,6 +4856,20 @@ test("answer screens: names, zoom to 200 percent, no side scroll, and pictures",
     await check("9-earlier-text", "[data-pile-answer] .pile-answer-kept");
     await answerBox(page).getByRole("button", { name: "Remove my earlier text" }).click();
     await openRequest(page, IDS.R3);
+    await expect(wholeTick(page)).toBeEnabled();
+    await check("22-no-tick", "[data-pile-answer] label[for='pile-answer-text']");
+    await setPile(page, `pile.db.answers["${IDS.R3}"] = { draft: "", approved: null, kind: null, letters: [], done: [], copies: [], moreWords: ["email", "photos"] };`);
+    await openRequest(page, IDS.R1);
+    await openRequest(page, IDS.R3);
+    await answerBox(page).getByLabel("Kind of answer").selectOption("not_kept");
+    await expect(answerBox(page)).toContainText("Check this first.");
+    await expect(wholeTick(page)).toBeEnabled();
+    await check("23-warning", "[data-pile-answer] label[for='pile-answer-text']");
+    await check("24-warning-close", "#pile-answer-more");
+    await setPile(page, `delete pile.db.answers["${IDS.R3}"];`);
+    await openRequest(page, IDS.R1);
+    await openRequest(page, IDS.R3);
+    await readWhole(page);
     await expect(answerBox(page).getByRole("button", { name: "Approve this answer" })).toBeEnabled();
     await check("1-letter", "[data-pile-answer]");
     await setPile(page, `
@@ -4704,8 +4907,10 @@ test("answer screens: names, zoom to 200 percent, no side scroll, and pictures",
     await check("16-pile-reasons", ".pile-answer-members");
     await setPile(page, `pile.db.items.find((item) => item.id === "${memberId(3)}").received_guessed = false;`);
     await page.getByRole("button", { name: "Start with the first" }).click();
+    await readWhole(page);
     await expect(page.getByRole("button", { name: "Approve this answer" })).toBeEnabled();
     await check("3-run", "[data-pile-unsaved='panel']");
+    await readWhole(page);
     await page.getByRole("button", { name: "Approve this answer" }).click();
     await expect(page.getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
     await setPile(page, 'pile.flags.failStep = "close";');
@@ -4731,6 +4936,7 @@ test("answer screens: names, zoom to 200 percent, no side scroll, and pictures",
     await expect(answerBox(page).getByRole("button", { name: "Save this question" })).toBeEnabled();
     await check("10-not-approved", "[data-pile-answer]");
     await openRequest(page, memberId(3));
+    await readWhole(page);
     await answerBox(page).getByRole("button", { name: "Approve this answer" }).click();
     await approveOther(page, memberId(3), "Letter B of another clerk.");
     await answerBox(page).getByRole("button", { name: "Mark answered and close" }).click();
