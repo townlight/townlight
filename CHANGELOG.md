@@ -20,6 +20,8 @@
 - Move the Records source pin to the commit that has the request pile service (1.8.3, no version change).
 - The request pile finds more copies, form letters and small rewordings, and keeps different requests apart. It does not find most repeats that people tell in their own words. The Records source pin moves to that commit (1.8.3, no version change).
 - The Records source pin moves to the commit with the local AI step (1.8.3, no version change).
+- The Records source pin moves to the commit with the draft answers service (1.8.3, no version change). An update adds database changes for the request pile and the draft answers. They run by themselves when Townlight starts. Make a backup with **Backup Now** before the update: Townlight does not make one for this.
+- The AI policy templates for Records match what the software does. A city that already has them keeps its old ones. An administrator must replace each one, and the city must correct any copy that it published.
 - City website: the Parks page opens again when the city has published a program. It showed a server error.
 - City website: residents can subscribe to city updates, confirm, and change or stop their emails from a browser. The forms were refused with a 403 error.
 - City website: the last step of recovering access to a 311 request shows the tracking number and the new access token. It showed a server error.
@@ -48,7 +50,7 @@
 - Windows app, **Resident/Public**, **Public Records Requests**: this walk-up screen showed the requester's name and the words of every fulfilled records request. Anyone at that computer could read them without typing anything. Public search showed them too. Now a visitor sees a request only after they enter its request number and the contact that was given with it, and they see only that one request.
 - When staff were signed in and switched to **Resident/Public**, the staff list and the audit trail stayed loaded behind the public screen, and **Audit Trail** could show them. The app now removes them on the switch and reads them again for staff.
 - A new **Clear this screen** button takes the visitor's request and everything that they typed off the screen. The city still has the request. The app also does this when the visitor leaves the screen, when the surface changes and at sign-out.
-- The app is safe with an older Records service, which can still send the fulfilled requests: the app drops them. The Records service itself also stops sending them after the Records source pin moves to the fixed version.
+- The Records service itself no longer sends other requests to this screen. The app also drops them if an older Records service sends them.
 
 ## Windows 1.13.0.2 public beta
 
