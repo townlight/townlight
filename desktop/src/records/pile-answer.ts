@@ -29,6 +29,8 @@ export type AnswerHost = {
   listChanged: () => void;
   /** Reads the details of the open request and shows them. Gives the problem, or null. */
   readDetails: (id: string) => Promise<ErrorInfo | null>;
+  /** The number of a request from its details, or "" as long as nobody read them. */
+  numberOf: (id: string) => string;
   /** The hash of the request words that are on the screen. */
   wordsHash: (id: string) => string;
   /** The details on the screen say that the request is answered or closed. */
@@ -88,7 +90,7 @@ export function createAnswerDesk(host: AnswerHost) {
     tell: (message, place = "") => (place || letter?.loading ? say(message, place) : announce(message)),
     isAnswered: (id) =>
       host.isAnswered(id) || (letter?.id === id && ["close", "done"].includes(letter.data?.next_step)),
-    numberOf: (id) => (letter?.id === id ? letter.number : "this request"),
+    numberOf: (id) => host.numberOf(id) || "this request",
     session: () => session,
     running: () => Boolean(run),
     lock: (id) => {
@@ -96,9 +98,11 @@ export function createAnswerDesk(host: AnswerHost) {
       letter.busy = "attach";
       return true;
     },
-    unlock: (id, said) => {
+    unlock: (id, said, reread) => {
       if (letter?.id !== id || letter.busy !== "attach") return;
       letter.busy = "";
+      // Nobody knows if the copy is attached. The answer can be another one now.
+      if (!said && reread) void refresh(id);
       if (!said) return;
       // A new copy is a new fact. The service chooses the letter again, unless the clerk wrote one.
       letter.sent = "";

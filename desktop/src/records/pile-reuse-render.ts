@@ -7,6 +7,7 @@ export const REASON_LIMIT = 2000;
 export const TITLE_LIMIT = 300;
 
 const REDACTED = "redacted copy";
+const STOP = "Do not offer this copy any more";
 const WARN_HELP = "Townlight cannot know who a copy is about. You decide.";
 
 export const isRedacted = (copy: any): boolean => copy?.status === REDACTED;
@@ -20,11 +21,23 @@ export const copyTitle = (copy: any): string => String(copy?.title || copy?.file
 /** The title as the service saves it: in one line. */
 export const oneLine = (text: string): string => text.trim().split(/\s+/).join(" ");
 
-/** What the requester will read about this copy: the title and the file name that go out. */
+/** The Records service writes this note at every copy that it attaches again. It gives the words with
+ *  a copy that is released as is. With a redacted copy it gives none, but it writes them too. */
+const SAME_COPY = "Same copy as released before";
+
+/** What the requester will read about this copy: the title, the file name, the note and the own reason. */
 export function outgoing(offer: any, typed: string): string {
   const title = oneLine(typed) || (offer.needs_title ? "" : String(offer.title || ""));
-  return `The requester will read: ${title ? `“${title}”` : "a new title that you still have to write"}, ${offer.new_file_name ?? offer.file_name}`;
+  const note = `the note “${offer.new_basis || SAME_COPY}”`;
+  return `The requester will read: ${title ? `“${title}”` : "a new title that you still have to write"}, ${offer.new_file_name ?? offer.file_name}, ${
+    isRedacted(offer) ? `${note}, and your reason` : `and ${note}`
+  }.`;
 }
+
+/** The title field is open when the clerk opened it, when it is needed, and as long as it has a text.
+ *  A text in it is sent with the copy, so it must be on the screen. */
+export const titleOpen = (offer: any, forms: any, text: (what: string, id: string) => string): boolean =>
+  Boolean(offer.needs_title || forms[offer.copy_id] === "title" || text("title", offer.copy_id));
 
 /** Every field that this offer needs has a text. */
 export const canAttach = (offer: any, text: (what: string, id: string) => string): boolean =>
@@ -185,7 +198,7 @@ function renderOffer(offer: any, view: any): string {
   const words = redacted
     ? "Redact, with your own reason from the field above."
     : `Release: “${escapeHtml(offer.new_basis)}”.`;
-  const titled = offer.needs_title || view.forms[id] === "title";
+  const titled = titleOpen(offer, view.forms, view.text);
   const titleHelp = reuseId("title-help", id);
   const out = reuseId("out", id);
   return `<article class="pile-reuse-item">${head}
@@ -250,8 +263,17 @@ function renderBefore(view: any): string {
         Number(found.looked_at || 0).toLocaleString("en-US"),
       )} newest answers with a copy for anyone.</p>`
     : "";
-  const problem = view.offersError
-    ? retry(view.offersError.kind, `Townlight could not look for copies that were released before. ${view.offersError.message}`)
+  // Without its own copies nobody knows if this request has one that was stopped.
+  const failed = view.offersError || view.copiesError;
+  const problem = failed
+    ? retry(
+        failed.kind,
+        [
+          view.offersError && "Townlight could not look for copies that were released before.",
+          view.copiesError && "Townlight could not read the copies of this request.",
+          failed.message,
+        ].filter(Boolean).join(" "),
+      )
     : "";
   const left = leftOver(view.left);
   const line = !found
@@ -317,6 +339,8 @@ function chooser(copy: any, view: any, later: boolean): string {
             describe,
           }),
       copy.audience === "requester_only" ? "" : button("requester_only", copy, "Only this requester", { disabled: busy }),
+      // A mistake in the copy must not wait for another choice first.
+      copy.audience ? "" : button("stop", copy, STOP, { quiet: true, disabled: busy }),
       later
         ? button("later", copy, "Decide later", { disabled: busy })
         : button("cancel", copy, "Cancel", { quiet: true, disabled: busy }),
@@ -340,7 +364,7 @@ function stopForm(copy: any, view: any): string {
     ${reasonField("stop-reason", copy, "Why must this copy not be offered any more?", help, busy)}
     <p class="pile-help" id="${escapeHtml(help)}">Write the reason. The button works after that. A request that is still open and has this copy cannot be answered with it any more.</p>
     ${actions(
-      button("withdrawn", copy, "Do not offer this copy any more", {
+      button("withdrawn", copy, STOP, {
         primary: true,
         disabled: busy || !view.text("stop-reason", id).trim(),
         describe: help,
@@ -401,7 +425,7 @@ function renderOwnCopy(copy: any, view: any): string {
     body = actions(
       save,
       button("change", copy, known ? "Change" : "Decide now", { disabled: busy }),
-      known && copy.audience !== "withdrawn" ? button("stop", copy, "Do not offer this copy any more", { quiet: true, disabled: busy }) : "",
+      copy.audience !== "withdrawn" ? button("stop", copy, STOP, { quiet: true, disabled: busy }) : "",
     );
   }
   return `<article class="pile-reuse-item">${head}${state}${whyNot}${notice}${body}</article>`;
