@@ -2460,7 +2460,8 @@ test("confirmed pile with new suggested members asks about only the new ones", a
     version: 5,
   });
   await expect(panel).toContainText("New requests were not added.");
-  await expect(panel).toContainText("You said these requests belong together.");
+  // The pile was confirmed before. This press was only about the new requests.
+  await expect(panel).toContainText("These requests belong together. A person decided this.");
 });
 
 test("settings conflict keeps only changed fields and names fields both changed", async ({ page }) => {
