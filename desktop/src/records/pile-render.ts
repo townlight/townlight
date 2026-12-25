@@ -216,6 +216,7 @@ export function renderShell(): string {
     </div>
   </header>
   <div data-pile-banner></div>
+  <div data-pile-unsaved="list"></div>
   <div data-pile-live class="sr-only" role="status" aria-live="polite"></div>
   <div data-pile-setup></div>
   <div class="pile-work" data-pile-work hidden>
@@ -641,7 +642,10 @@ function renderRequestDetailBody(opts: any): string {
         .join("")
     : `<p class="pile-empty-note">This request is not in a pile.</p>`;
 
+  const answerBox = `<section class="pile-section pile-answer" data-pile-answer aria-labelledby="pile-answer-heading"></section>`;
+
   return `<div data-pile-panel-notice>${renderNotice(notice)}</div>
+    ${opts.inRun ? `<div data-pile-run></div>` : ""}
     <dl class="pile-meta">
       <div><dt>Number</dt><dd>${escapeHtml(detail.tracking_number || detail.id || "—")}</dd></div>
       <div><dt>Requester</dt><dd>${escapeHtml(detail.requester || "No name")}</dd></div>
@@ -651,6 +655,7 @@ function renderRequestDetailBody(opts: any): string {
       <div><dt>Contact</dt><dd>${escapeHtml(detail.contact || "Not given")}</dd></div>
       <div><dt>Status</dt><dd>${escapeHtml(detail.status || "Open")}</dd></div>
     </dl>
+    ${opts.inRun ? answerBox : ""}
     <section class="pile-section" aria-labelledby="pile-text-heading">
       <h3 id="pile-text-heading">Request text</h3>
       <p class="pile-help">Text from the requester is shown as plain words. Townlight never follows links or runs it.</p>
@@ -713,6 +718,7 @@ function renderRequestDetailBody(opts: any): string {
       <p class="pile-help">Townlight suggests marks. A person decides each one.</p>
       ${markCards}
     </section>
+    ${opts.inRun ? "" : answerBox}
     <section class="pile-section" aria-labelledby="pile-piles-heading">
       <h3 id="pile-piles-heading">Piles</h3>
       <p class="pile-help">Townlight suggests piles. A person decides each one.</p>
@@ -759,12 +765,17 @@ export function renderRequestPanel(opts: any): string {
     <div class="pile-panel-head">
       <div>
         <p class="eyebrow">${escapeHtml(eyebrow)}</p>
-        <h2 id="pile-panel-title">${escapeHtml(title)}</h2>
+        <h2 id="pile-panel-title" tabindex="-1">${escapeHtml(title)}</h2>
       </div>
       <button type="button" class="pile-btn pile-btn-quiet" data-pile-action="close-panel" aria-label="Close request details">Close</button>
     </div>
-    <div class="pile-panel-body">${body}</div>
+    <div class="pile-panel-body"><div data-pile-unsaved="panel"></div>${body}</div>
   </aside>`;
+}
+
+/** Only a pile that a person confirmed as the same request can have one text. */
+export function pileTakesAnswer(pile: any): boolean {
+  return pile?.state === "confirmed" && pile.relation === "same_request";
 }
 
 export function renderPilePanel(opts: any): string {
@@ -881,6 +892,12 @@ export function renderPilePanel(opts: any): string {
         <p class="pile-note">${escapeHtml(stateText)}</p>
         ${laterText ? `<p class="pile-note">${escapeHtml(laterText)}</p>` : ""}
       </div>
+      ${
+        pileTakesAnswer(pile)
+          ? `<section class="pile-section pile-answer" data-pile-wording aria-labelledby="pile-wording-heading"></section>
+      <h3 class="pile-members-heading">Requests in this pile</h3>`
+          : ""
+      }
       ${membersHtml}
       ${actionsHtml}`;
   }
@@ -889,11 +906,11 @@ export function renderPilePanel(opts: any): string {
     <div class="pile-panel-head">
       <div>
         <p class="eyebrow">Pile</p>
-        <h2 id="pile-panel-title">${escapeHtml(label)}</h2>
+        <h2 id="pile-panel-title" tabindex="-1">${escapeHtml(label)}</h2>
       </div>
       <button type="button" class="pile-btn pile-btn-quiet" data-pile-action="close-panel" aria-label="Close pile details">Close</button>
     </div>
-    <div class="pile-panel-body">${body}</div>
+    <div class="pile-panel-body"><div data-pile-unsaved="panel"></div>${body}</div>
   </aside>`;
 }
 
@@ -1417,6 +1434,7 @@ export function renderSettingsSection(opts: any): string {
         }>Reload settings</button>
       </div>
     </form>
+    <section class="pile-mailbox" data-pile-texts aria-labelledby="pile-texts-heading"></section>
     <section class="pile-mailbox pile-ai" data-pile-ai aria-labelledby="pile-ai-heading">${renderLocalAI(
       opts.localAI || {},
     )}</section>
