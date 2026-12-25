@@ -2912,6 +2912,42 @@ mod tests {
             safe_service_detail(plain.to_string().as_bytes()).as_deref(),
             Some("Enter the due date as YYYY-MM-DD, or leave it empty.")
         );
+        // Every sentence that the draft answers of the service can send with an error.
+        for sentence in [
+            "This request was not found.",
+            "This pile was not found.",
+            "Someone else changed the answer of this request. Reload and read it again.",
+            "The facts behind this letter changed. Reload and read the letter again.",
+            "Someone else changed this text. Reload and try again.",
+            "This pile was changed by someone else. Reload and try again.",
+            "This request is already answered or closed.",
+            "Townlight is adding requests at this moment. Try again in a minute.",
+            "Only part of this request is about records you do not keep. Answer the other part too.",
+            "Not every document has a release copy yet. Attach the missing copies first.",
+            "This pile is not confirmed as the same request.",
+            "The text has a field that Townlight does not know. Use only the fields in the list.",
+            "The text needs the field for the records.",
+            "The text needs the field for the copies.",
+            "The text needs the field for what is missing.",
+            "The text is empty. Write a text first.",
+            "The letter is empty. Write the letter first.",
+            "The text is longer than 20,000 characters. Make it shorter.",
+            "The text has a character that Townlight cannot save.",
+            "Townlight did not find a record from your list in this request.",
+            "Your list no longer has this record. Add it in Settings, then open the request again.",
+            "No document is attached to this request.",
+            "Nobody confirmed that this request is too vague.",
+            "Townlight no longer finds what is missing in this request.",
+            "Work on this request already started, so it needs no acknowledgement.",
+            "An acknowledgement was saved before.",
+            "The copies changed after the letter was approved. Read and approve the letter again.",
+        ] {
+            let body = serde_json::json!({ "detail": sentence }).to_string();
+            assert_eq!(
+                safe_service_detail(body.as_bytes()).as_deref(),
+                Some(sentence)
+            );
+        }
         for bad in [
             serde_json::json!({"detail": "<script>alert(1)</script>"}),
             serde_json::json!({"detail": "Traceback (most recent call last): File \"x.py\""}),
