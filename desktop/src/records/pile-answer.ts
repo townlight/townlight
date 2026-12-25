@@ -546,6 +546,10 @@ export function createAnswerDesk(host: AnswerHost) {
     };
     announce(own.notice.message);
     draw();
+    // The button lost the focus while it was busy. Give it back for the second press.
+    if (document.activeElement?.id === "pile-answer-heading") {
+      q('[data-answer-action="finish"]')?.focus({ preventScroll: true });
+    }
     host.requestChanged(own.id);
   }
 
