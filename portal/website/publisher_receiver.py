@@ -72,17 +72,21 @@ def revision_state(cursor, sequence, digest):
 
 
 def refused_sequence(meeting_id, kind, state="conflict", detail=SEQUENCE_CONFLICT):
-    """Refuse a number, and say which number and item this stream has now.
+    """Refuse a number, and say which number, item and job this stream has now.
 
-    The host needs this to know if an item with a lost reply arrived.  Only a
-    caller that passed the credential, and the signature when one is required,
-    gets here.
+    The host needs this to know if an item with a lost reply arrived.  Two items
+    can have the same bytes, so the host also needs the id of the job that sent
+    it.  Only a caller that passed the credential, and the signature when one is
+    required, gets here.
     """
     cursor = publication_cursor(meeting_id, kind)
+    job = PublicationCursor.objects.filter(
+        meeting_id=meeting_id, kind=kind, sequence=cursor.sequence, digest=cursor.digest).first() if cursor else None
     return JsonResponse({
         "status": state, "detail": detail,
         "current_sequence": cursor.sequence if cursor else 0,
         "current_digest": cursor.digest if cursor else "",
+        "current_correlation_id": job.correlation_id if job else "",
     }, status=409)
 
 
@@ -435,14 +439,18 @@ def receive(request, meeting_id, kind, sequence):
                     )
                 except PublicationTrustError as exc:
                     return refused_trust(exc, meeting_id, kind)
-            if kind == "dataset":
-                from .datasets import project_dataset
-                status = project_dataset(meeting_id, sequence, digest, data, artifact)
-            elif kind == "article":
-                from .communications_projection import project_article
-                status = project_article(meeting_id, sequence, digest, data, artifact)
-            else:
-                status = project_revision(meeting_id, kind, sequence, digest, data, artifact)
+            # The item and the id of its job are stored together or not at all.
+            with transaction.atomic():
+                if kind == "dataset":
+                    from .datasets import project_dataset
+                    status = project_dataset(meeting_id, sequence, digest, data, artifact)
+                elif kind == "article":
+                    from .communications_projection import project_article
+                    status = project_article(meeting_id, sequence, digest, data, artifact)
+                else:
+                    status = project_revision(meeting_id, kind, sequence, digest, data, artifact)
+                if status not in ("conflict", "nothing_to_withdraw"):
+                    receipt = record_receipt(meeting_id, kind, sequence, digest, correlation_id, status)
     except CaptionsError as exc:
         return JsonResponse({"detail": f"Captions refused. {exc}"}, status=400)
     except CaptionsMismatchError:
@@ -459,6 +467,4 @@ def receive(request, meeting_id, kind, sequence):
         return JsonResponse(
             {"status": status, "detail": "This website never had the item, so there is nothing to withdraw"},
             status=409)
-    return JsonResponse(
-        record_receipt(meeting_id, kind, sequence, digest, correlation_id, status),
-    )
+    return JsonResponse(receipt)

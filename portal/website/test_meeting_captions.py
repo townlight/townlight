@@ -127,11 +127,11 @@ class CaptionsCase:
                 archive.writestr("captions.vtt" if stream == "captions" else "release.bin", content)
         return buffer.getvalue()
 
-    def post(self, data, kind, sequence):
+    def post(self, data, kind, sequence, **headers):
         return self.client.post(
             f"/townlight/v1/publications/{self.meeting}/{kind}/{sequence}/", data, secure=True,
             content_type="application/zip", HTTP_AUTHORIZATION="Bearer " + self.token,
-            HTTP_X_TOWNLIGHT_SHA256=sha(data))
+            HTTP_X_TOWNLIGHT_SHA256=sha(data), **headers)
 
     def publish(self, captions=CAPTIONS, video=VIDEO):
         self.assertEqual(self.post(self.bundle("recording", video), "recording", 1).status_code, 200)

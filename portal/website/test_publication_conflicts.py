@@ -7,7 +7,8 @@ from unittest.mock import patch
 
 from django.test import TestCase
 
-from .models import Meeting
+from .models import Meeting, PublicationCursor
+from .publisher_receiver import publication_cursor
 from .test_meeting_captions import CAPTIONS, OTHER_VIDEO, VIDEO, CaptionsCase, sha
 
 KINDS = ("packet", "recording", "captions", "dataset", "article")
@@ -58,19 +59,38 @@ class ConflictAnswerTests(ArticleStub, CaptionsCase, TestCase):
     def test_every_kind_names_the_item_that_holds_the_number(self):
         for kind in KINDS:
             first = self.item_bundle(kind, "1")
-            self.assertEqual(self.post(first, kind, 1).status_code, 200)
+            self.assertEqual(self.post(first, kind, 1, HTTP_X_TOWNLIGHT_CORRELATION_ID=f"job-{kind}").status_code, 200)
             for other in (self.item_bundle(kind, "2"), self.item_bundle(kind)):
                 with self.subTest(kind):
                     refused = self.post(other, kind, 1)
                     self.assertEqual(refused.status_code, 409)
                     self.assertEqual(refused.json(), {
                         "status": "conflict", "detail": "publication sequence conflicts with the accepted revision",
-                        "current_sequence": 1, "current_digest": sha(first)})
+                        "current_sequence": 1, "current_digest": sha(first), "current_correlation_id": f"job-{kind}"})
                     self.token, real = "Y" * 43, self.token
                     stranger = self.post(other, kind, 1)
                     self.token = real
                     self.assertEqual(stranger.status_code, 401)
                     self.assertNotIn("current", stranger.content.decode())
+
+    def test_the_job_is_named_only_with_its_own_number_and_item(self):
+        """An older website could store the item and then stop before it stored the job."""
+        for kind in ("dataset", "article"):
+            with self.subTest(kind):
+                self.post(self.item_bundle(kind, "1"), kind, 1, HTTP_X_TOWNLIGHT_CORRELATION_ID="first")
+                self.post(self.item_bundle(kind, "2"), kind, 2, HTTP_X_TOWNLIGHT_CORRELATION_ID="second")
+                PublicationCursor.objects.filter(kind=kind).update(sequence=1, correlation_id="first")
+                refused = self.post(self.item_bundle(kind, "3"), kind, 2).json()
+                self.assertEqual((refused["current_sequence"], refused["current_correlation_id"]), (2, ""))
+
+    def test_an_item_and_its_job_are_stored_together(self):
+        for kind in KINDS:
+            with self.subTest(kind):
+                with patch("website.publisher_receiver.publication_receipt", side_effect=OSError):
+                    self.assertEqual(self.post(self.item_bundle(kind, "1"), kind, 1).status_code, 503)
+                self.assertIsNone(publication_cursor(self.meeting, kind))
+                # The next try works.  (The captions need the recording.)
+                self.assertEqual(self.post(self.item_bundle(kind, "1"), kind, 1).status_code, 200)
 
     def test_other_refusals_have_their_own_names(self):
         withdrawal = self.post(self.item_bundle("article"), "article", 1)
