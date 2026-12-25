@@ -2,11 +2,13 @@
  *  One press approves one request. Nothing here sends anything. */
 import {
   isMessageKind,
+  needsWholeTick,
   renderAnswerBox,
   renderAnswerTexts,
   renderPileAnswerBox,
   renderRunBar,
   renderUnsaved,
+  wholeTickHelp,
 } from "./pile-answer-render.ts";
 
 type ErrorInfo = { kind: string; message: string };
@@ -192,12 +194,29 @@ export function createAnswerDesk(host: AnswerHost) {
         mine.shown = true;
         if (approved() && !read.has(mine.id)) read.set(mine.id, mine.hash);
         const main = q(MAIN_BUTTON);
-        main?.removeAttribute("disabled");
+        if (!wholeMissing()) main?.removeAttribute("disabled");
         // The close button lost the focus while it was busy. Give it back for the second press.
         if (mine.focusMain && document.activeElement?.id === "pile-answer-heading") main?.focus({ preventScroll: true });
         mine.focusMain = false;
       }),
     );
+  }
+
+  /** Does the letter still wait for "I read the whole request"? */
+  const wholeMissing = (): boolean =>
+    Boolean(needsWholeTick(letter?.data) && !letter.whole && q('[data-answer-action="save"]'));
+
+  /** The tick belongs to one request, one kind, one text and the marks of now. */
+  function setWhole(on: boolean): void {
+    if (!letter || letter.whole === on) return;
+    letter.whole = on;
+    // Change only these places. A new drawing of the box would disturb a person who types.
+    const box = q("#pile-answer-whole") as HTMLInputElement | null;
+    if (!box) return;
+    box.checked = on;
+    const help = q("#pile-answer-whole-help");
+    if (help) help.textContent = wholeTickHelp(on);
+    q('[data-answer-action="save"]')?.toggleAttribute("disabled", !on || !letter.shown || Boolean(letter.busy) || letter.loading);
   }
 
   const letterVisible = (): boolean => {
@@ -328,6 +347,8 @@ export function createAnswerDesk(host: AnswerHost) {
       version: 0,
       load: 0,
       kind: earlier?.kind || "",
+      /** "I read the whole request. It asks for nothing else." Never ticked in advance. */
+      whole: false,
       /** The clerk chose this kind. Otherwise the service chooses, also after a change. */
       picked: false,
     };
@@ -341,6 +362,7 @@ export function createAnswerDesk(host: AnswerHost) {
     const load = ++own.load;
     const before = own.data;
     own.loading = true;
+    own.whole = false;
     own.error = null;
     own.notice = null;
     draw();
@@ -505,6 +527,11 @@ export function createAnswerDesk(host: AnswerHost) {
       : "";
   }
 
+  function askForTick(): void {
+    announce("Read the whole request. Then tick: It asks for nothing else.");
+    q("#pile-answer-whole")?.focus();
+  }
+
   /** Approves, or saves a message, for the one request on the screen. */
   async function saveLetter(): Promise<void> {
     const own = letter;
@@ -515,6 +542,10 @@ export function createAnswerDesk(host: AnswerHost) {
       own.notice = { kind: "error", message: problem };
       draw();
       q("#pile-answer-text")?.focus();
+      return;
+    }
+    if (wholeMissing()) {
+      askForTick();
       return;
     }
     const mine = session;
@@ -530,6 +561,7 @@ export function createAnswerDesk(host: AnswerHost) {
         pile_id: own.pileId,
         expected_response_sha256: own.data.saved_response_sha256,
         basis_sha256: own.data.basis_sha256,
+        asks_nothing_else: needsWholeTick(own.data) && own.whole,
       });
       const message = isMessageKind(kind);
       const hash = await textHash(text);
@@ -551,6 +583,7 @@ export function createAnswerDesk(host: AnswerHost) {
       own.text = text;
       own.base = text;
       own.hash = hash;
+      own.whole = false;
       if (own.kept === text) own.kept = "";
       own.standard = false;
       own.reopened = false;
@@ -1125,6 +1158,7 @@ export function createAnswerDesk(host: AnswerHost) {
       case "change":
         if (approved() && !letter.busy) {
           letter.reopened = true;
+          letter.whole = false;
           letter.notice = null;
           letter.shown = false;
           draw();
@@ -1232,6 +1266,7 @@ export function createAnswerDesk(host: AnswerHost) {
     const now = edited(item) ? item.text : "";
     item.text = item.kept;
     item.kept = now;
+    if (item === letter) letter.whole = false;
     item.notice = null;
     item.shown = false;
     item.version = (item.version || 0) + (item === letter ? 1 : 0);
@@ -1251,6 +1286,10 @@ export function createAnswerDesk(host: AnswerHost) {
     const box = event.target as HTMLTextAreaElement;
     if (box.id === "pile-answer-text") {
       if (letter) letter.text = box.value;
+      if (letter?.whole) {
+        setWhole(false);
+        announce("The tick is cleared, because the letter changed.");
+      }
       return true;
     }
     if (box.id === "pile-wording-text") {
@@ -1266,7 +1305,8 @@ export function createAnswerDesk(host: AnswerHost) {
 
   function onChange(event: Event): boolean {
     const field = event.target as HTMLSelectElement;
-    if (field.id === "pile-answer-kind") changeKind(field.value);
+    if (field.id === "pile-answer-whole") setWhole((event.target as HTMLInputElement).checked);
+    else if (field.id === "pile-answer-kind") changeKind(field.value);
     else if (field.id === "pile-wording-kind") changeWordingKind(field.value);
     else return false;
     return true;
@@ -1308,7 +1348,8 @@ export function createAnswerDesk(host: AnswerHost) {
       );
       return true;
     }
-    if (!main.disabled) main.click();
+    if (main.disabled && letter.shown && !letter.busy && !letter.loading && wholeMissing()) askForTick();
+    else if (!main.disabled) main.click();
     return true;
   }
 
