@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import zipfile
+import zlib
 from contextlib import closing
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -23,6 +24,12 @@ from townlight_runtime import publication_signing, publisher_handoff, spine_stat
 LOG = logging.getLogger(__name__)
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43,128}")
 CHUNK = 1024**2
+SHA256 = re.compile(r"[0-9a-f]{64}")
+# The words of a signed website from before it named its item.
+SEQUENCE_CONFLICT = "publication sequence conflicts with the accepted revision"
+DAMAGED_BUNDLE = "The saved copy of this item is damaged, so it was not sent. Send the item again."
+UNREADABLE_BUNDLE = (zipfile.BadZipFile, zlib.error, EOFError, KeyError, ValueError, AttributeError,
+                     NotImplementedError, RuntimeError)
 BUNDLE_FILES = {"packet": "packet.pdf", "captions": "captions.vtt"}
 
 
@@ -190,22 +197,26 @@ class PublisherQueue:
             db.execute("DELETE FROM publication_sent WHERE meeting_id=? AND kind=? AND sequence=? AND job=?",
                        (job["meeting_id"], job["kind"], sequence, job["sequence"]))
 
-    def taken_by_earlier_job(self, job, sequence):
-        """Count a number as accepted if an earlier job of ours went out with it.
+    def count_named_item(self, job, response):
+        """Count a number as accepted if the website names an item that this queue sent.
 
-        Ask this only after the website said that the number is taken.  The
-        earlier job had no clear answer, so its reply was lost.  Without such a
-        job the number is not ours, and the refusal stands.
+        The website names the number and the digest that it has.  Both must
+        belong to one job of this stream that this queue noted before sending;
+        then only its reply was lost.  Nothing is guessed: an unknown item, or
+        an older website that names nothing, leaves the refusal as it is.
         """
+        named = named_item(response)
+        if named is None:
+            return False
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            earlier = db.execute("""SELECT artifact FROM publication_sent
-                WHERE meeting_id=? AND kind=? AND sequence=? AND job<>?""",
-                (job["meeting_id"], job["kind"], sequence, job["sequence"])).fetchall()
-            if not earlier:
+            sent = db.execute("""SELECT sent.artifact FROM publication_sent sent JOIN jobs
+                ON jobs.meeting_id=sent.meeting_id AND jobs.kind=sent.kind AND jobs.sequence=sent.job
+                WHERE sent.meeting_id=? AND sent.kind=? AND sent.sequence=? AND jobs.digest=?""",
+                (job["meeting_id"], job["kind"], *named)).fetchone()
+            if not sent:
                 return False
-            for row in earlier:
-                record_accepted(db, job["meeting_id"], job["kind"], sequence, row["artifact"])
+            record_accepted(db, job["meeting_id"], job["kind"], named[0], sent["artifact"])
             return True
 
     def confirm(self, job, sequence, artifact):
@@ -251,17 +262,26 @@ class PublisherQueue:
             self.finish(job, "retrying", "Portal destination or service credential is unavailable")
             return
         if not path.is_file():
-            self.handoff_failed(job, "Approved outbound bundle is missing")
-            self.finish(job, "rejected", "Approved outbound bundle is missing")
+            self.fail(job, "rejected", "Approved outbound bundle is missing")
             return
-        artifact = bundle_artifact(path)
-        # A second try happens only when the first finds that an earlier job of
-        # ours already has the number.
+        try:
+            artifact = bundle_artifact(path)
+        except OSError:
+            self.fail(job, "retrying", "The saved copy of this item cannot be read now")
+            return
+        except UNREADABLE_BUNDLE:
+            self.fail(job, "rejected", DAMAGED_BUNDLE)
+            return
+        # A second try happens only when the website names an item of ours.
         if not self.send(job, path, artifact, origin, token):
-            self.send(job, path, artifact, origin, token)
+            self.send(job, path, artifact, origin, token, last=True)
 
-    def send(self, job, path, artifact, origin, token):
-        """Send once.  False means: that number was already ours, send again with the next."""
+    def fail(self, job, state, message):
+        self.handoff_failed(job, message)
+        self.finish(job, state, message)
+
+    def send(self, job, path, artifact, origin, token, last=False):
+        """Send once.  False means: the website has our earlier item, send again with the next number."""
         sequence = self.delivery_sequence(job["meeting_id"], job["kind"])
         endpoint = f"/townlight/v1/publications/{job['meeting_id']}/{job['kind']}/{sequence}/"
         try:
@@ -273,6 +293,9 @@ class PublisherQueue:
             self.finish(job, "retrying", f"Refusing to send an unsigned publication: {exc}")
             return True
         except publication_signing.PublicationSigningError as exc:
+            if not intact(path, job["digest"]):
+                self.fail(job, "rejected", DAMAGED_BUNDLE)
+                return True
             self.handoff_failed(job, f"Publication signing is not usable: {exc}")
             self.finish(job, "retrying", f"Publication signing is not usable: {exc}")
             return True
@@ -296,7 +319,7 @@ class PublisherQueue:
             self.handoff_failed(job, "Portal connection or transfer failed")
             self.finish(job, "retrying", "Portal connection or transfer failed")
             return True
-        if number_is_taken(response) and self.taken_by_earlier_job(job, sequence):
+        if not last and self.count_named_item(job, response):
             return False
         if response.status_code == 200:
             result = reply_body(response)
@@ -348,7 +371,14 @@ class PublisherQueue:
             try:
                 job = self.next_job()
                 if job:
-                    self.deliver(job)
+                    try:
+                        self.deliver(job)
+                    except (OSError, sqlite3.Error):
+                        raise
+                    except Exception:
+                        # One item must never stop the others.  It waits for its next try.
+                        LOG.exception("A website publication failed in a way that is not known")
+                        self.finish(job, "retrying", "This item could not be sent. Ask city IT to read the host log")
                     continue
             except (OSError, sqlite3.Error):
                 LOG.warning("Townlight publication queue is unavailable; will retry")
@@ -395,35 +425,54 @@ def reply_body(response):
         return None
 
 
-def number_is_taken(response):
-    """Say if the website already has an item with this number.
+def intact(path, digest):
+    """Say if a saved bundle still has the bytes that were approved."""
+    try:
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest() == digest
+    except OSError:
+        return True  # Not readable now is not the same as damaged.
 
-    It answers "conflict" for other bytes and "unchanged" for the same bytes.
-    Other refusals, such as a gap in the numbers, are not an answer to this.
-    """
+
+def named_item(response):
+    """The number and digest that the website says it has, only from a "conflict" answer."""
     body = reply_body(response)
-    if not isinstance(body, dict):
-        return False
-    if response.status_code == 200:
-        return body.get("status") == "unchanged"
-    return response.status_code == 409 and (
-        body.get("status") == "conflict"
-        or body.get("detail") == "publication sequence conflicts with the accepted revision")
+    if response.status_code != 409 or not isinstance(body, dict) or body.get("status") != "conflict":
+        return None
+    sequence, digest = body.get("current_sequence"), body.get("current_digest")
+    if (type(sequence) is not int or not 0 < sequence < 2**63
+            or not isinstance(digest, str) or not SHA256.fullmatch(digest)):
+        return None
+    return sequence, digest
 
 
 def refusal(kind, response):
     """Say in our own words why the website refused; its text is never repeated."""
-    body = reply_body(response) if kind == "captions" else None
-    detail = body.get("detail") if isinstance(body, dict) else None
-    if response.status_code == 400 and detail == "Invalid publication identity":
+    body = reply_body(response)
+    body = body if isinstance(body, dict) else {}
+    status, detail = body.get("status"), body.get("detail")
+    if kind == "captions" and response.status_code == 400 and detail == "Invalid publication identity":
         # A website from before captions answers any kind that it does not know this way.
         return ("This city website cannot show captions yet. Ask city IT to update the website. "
                 "Then send the captions again.")
     if response.status_code == 400 and str(detail).startswith("Captions refused."):
         return "The city website did not accept this captions file. Make the file again, then send it again."
-    if response.status_code == 409 and str(detail).startswith("These captions do not belong"):
+    if response.status_code == 409 and status == "recording_mismatch":
         return ("The city website shows a different recording, or none. Send the recording for these captions "
                 "first. Then send the captions again.")
+    if response.status_code == 409 and status == "nothing_to_withdraw":
+        return "The city website never had this item, so there is nothing to withdraw."
+    named = named_item(response)
+    if named:
+        return (f"The city website has another version of this item, which this queue did not send "
+                f"(number {named[0]}, file {named[1][:12]}). Look at the item on the website, and ask city IT "
+                "before you send it again.")
+    if response.status_code == 409 and (status == "conflict" or detail == SEQUENCE_CONFLICT):
+        return ("The city website already has a version of this item, and is too old to say which one. "
+                "Look at the item on the website. Ask city IT to update the website, then send the item again.")
+    if response.status_code == 409 and status == "sequence_gap":
+        return ("The city website and this queue do not agree on the next number of this item. "
+                "Look at the item on the website, and ask city IT before you send it again.")
     return f"Portal rejected the publication (HTTP {response.status_code})"
 
 
