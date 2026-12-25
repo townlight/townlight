@@ -78,6 +78,7 @@
   <p><a href="{% url 'resident-311-lookup' %}">Track a request instead</a></p>
 
 {% elif mode == "recovery_complete" %}
+  {% if refused %}<p role="alert">{{ refused }} You have {{ tries_left }} {{ tries_left|pluralize:"try,tries" }} left.</p>{% endif %}
   <p>Enter the six-digit recovery code that was sent to the email address on file.</p>
   <p>The code works for 10 minutes and for five tries. If it has run out, <a href="{% url 'resident-311-recover' %}">start again to get a new code</a>.</p>
   <form method="post" action="{% url 'resident-311-recover' %}">

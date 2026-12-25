@@ -15,6 +15,7 @@ from .resident_inbox import _fernet, enqueue, read_owned
 
 VAULT_KEY = "resident_311_vault"
 PENDING_LIMIT = 50
+TRIES_LIMIT = 20
 _TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{32,128}")
 _TRACKING_RE = re.compile(
     r"(?:TL311-([a-f0-9]{32})|([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-"
@@ -71,7 +72,7 @@ def _ensure_session(session):
 def _load(session):
     raw = session.get(VAULT_KEY) if hasattr(session, "get") else None
     if raw in (None, ""):
-        return {"credentials": {}, "pending": {}}
+        return {"credentials": {}, "pending": {}, "tries": {}}
     try:
         plaintext = _cipher().decrypt(str(raw).encode("ascii")).decode("utf-8")
         data = json.loads(plaintext)
@@ -81,9 +82,10 @@ def _load(session):
         raise ResidentSessionError
     credentials = data.get("credentials", {})
     pending = data.get("pending", {})
-    if not isinstance(credentials, dict) or not isinstance(pending, dict):
+    tries = data.get("tries", {})
+    if not all(isinstance(part, dict) for part in (credentials, pending, tries)):
         raise ResidentSessionError
-    return {"credentials": dict(credentials), "pending": dict(pending)}
+    return {"credentials": dict(credentials), "pending": dict(pending), "tries": dict(tries)}
 
 
 def _store(session, vault):
@@ -238,6 +240,10 @@ def complete_recovery(session, challenge_id, code, command_id, new_token=None):
     if not isinstance(token, str):
         token = _token(new_token) if new_token is not None else secrets.token_urlsafe(32)
         _add_pending(vault, command_id, token)
+        # Each command is one try of the code that belongs to the challenge.
+        vault["tries"][command_id] = challenge_id
+        for stale in list(vault["tries"])[:-TRIES_LIMIT]:
+            del vault["tries"][stale]
         _store(session, vault)
     return submit(
         session,
@@ -245,6 +251,13 @@ def complete_recovery(session, challenge_id, code, command_id, new_token=None):
         {"challenge_id": challenge_id, "code": code, "new_token": token},
         command_id,
     )
+
+
+def recovery_tries(session, command_id):
+    """Return the challenge of a try and how many tries this browser sent for it."""
+    tries = _load(session)["tries"]
+    challenge_id = tries.get(_command_id(command_id))
+    return challenge_id, list(tries.values()).count(challenge_id)
 
 
 def mark_recovered(session, command_id):
@@ -274,6 +287,7 @@ def mark_recovered(session, command_id):
 
 __all__ = [
     "PENDING_LIMIT",
+    "TRIES_LIMIT",
     "ResidentSessionError",
     "ResidentSessionNotFound",
     "ResidentSessionRejected",
@@ -287,6 +301,7 @@ __all__ = [
     "mark_successful",
     "normalize_tracking",
     "pending_token",
+    "recovery_tries",
     "save_credential",
     "status",
     "submit",
