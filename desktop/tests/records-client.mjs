@@ -85,6 +85,28 @@ assert.equal(result.state.records_requests, canonical.records_requests);
 assert.deepEqual(result.state.meetings, []);
 await assert.rejects(controller.action("create-meeting", {}, current));
 assert.equal(controllerCalls.length, 2); // Explicitly unavailable; never legacy fallback.
+// An older server can send every fulfilled request. The controller keeps only the verified one.
+const own = {id:"own", request_id:"own", public_tracking_number:"REQ-0004", documents:[]};
+const neighbor = {id:"other", request_id:"other", public_tracking_number:"REQ-0101", documents:[]};
+const overShared = {records_requests:[neighbor, own], notification_events:[{id:"n"}], audit_entries:[{id:"a"}], publication_events:[{id:"p"}]};
+let publicAnswer = {accepted:true, message:"Status found", state:overShared};
+const walkUp = createRecordsController(async (command, args) => {
+  assert.equal(command, "records_public_request");
+  return args.request.operation === "state" ? overShared : publicAnswer;
+});
+const kept = async (action, trackingNumber = "") => {
+  const {state} = await walkUp.action(action, {trackingNumber, requesterContact:"synthetic"}, {records_requests:[]});
+  assert.deepEqual([state.notification_events, state.audit_entries, state.publication_events], [[], [], []]);
+  return state.records_requests;
+};
+assert.deepEqual((await walkUp.refresh(true)).records_requests, []);
+assert.deepEqual(await kept("lookup-public-records-request", " req-0004 "), [own]);
+assert.deepEqual(await kept("add-public-records-message", "REQ-0004"), [own]);
+publicAnswer = {accepted:false, message:"No match", state:overShared};
+assert.deepEqual(await kept("lookup-public-records-request", "REQ-0101"), []);
+publicAnswer = {accepted:true, message:"Public records request REQ-0004 received.", state:overShared};
+assert.deepEqual(await kept("submit-public-records-request"), [own]);
+console.log("PASS: the public controller keeps only the verified request, whatever the server sends.");
 const unavailable = createRecordsController(async () => {throw {message:"Backend unavailable", outcome_unknown:true};});
 await assert.rejects(unavailable.action("draft-records-response", {recordsRequestId:"legacy-1"}, current));
 console.log("PASS: Canonical controller refreshes SQL state and never falls back to the legacy writer.");

@@ -21,6 +21,13 @@
 - System Health now names Library, Utilities or Elections when that department is stopped because its database cannot be opened, and gives the next step. Before, it said OK.
 - **Prepare Records** now says that Records is ready only after its services are healthy. If they are not ready in three minutes, it says what is not ready and gives the next step. It starts every service that it stopped, also when the work fails. Loading the Records demonstration does the same.
 
+### Security
+
+- Windows app, **Resident/Public**, **Public Records Requests**: this walk-up screen showed the requester's name and the words of every fulfilled records request. Anyone at that computer could read them without typing anything. Public search showed them too. Now a visitor sees a request only after they enter its request number and the contact that was given with it, and they see only that one request.
+- When staff were signed in and switched to **Resident/Public**, the staff list and the audit trail stayed loaded behind the public screen, and **Audit Trail** could show them. The app now removes them on the switch and reads them again for staff.
+- A new **Clear this screen** button takes the visitor's request and everything that they typed off the screen. The city still has the request. The app also does this when the visitor leaves the screen, when the surface changes and at sign-out.
+- The app is safe with an older Records service, which can still send the fulfilled requests: the app drops them. The Records service itself also stops sending them after the Records source pin moves to the fixed version.
+
 ## Windows 1.13.0.2 public beta
 
 - Repair release. If the PostgreSQL database cannot be opened for Utilities, Library or Elections, that department now says that it is unavailable and does not open its older local file, so new records are not split between two places.
