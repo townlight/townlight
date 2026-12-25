@@ -336,7 +336,7 @@ function Run-Installed([string]$Phase) {
         )) {
           try {
             if (Test-Path -LiteralPath $logPair.Source -PathType Leaf) {
-              Copy-Item -LiteralPath $logPair.Source -Destination (Join-Path $EvidenceRoot $logPair.Dest) -ErrorAction Stop
+              Copy-RedactedLog -Source $logPair.Source -Destination (Join-Path $EvidenceRoot $logPair.Dest)
             }
           } catch {
             Write-Warning "ULE pre-cleanup diagnostic copy failed for $($logPair.Source): $($_.Exception.Message)"

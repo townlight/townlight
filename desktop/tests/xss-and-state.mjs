@@ -135,7 +135,7 @@ rewritten = rewritten.replace(
 rewritten = rewritten.replace(/import\s+["']\.\/styles\.css["'];?/, "");
 rewritten +=
   "\nexport const __test__ = { get state() { return state; }, " +
-  "get appStateLoaded() { return appStateLoaded; }, loadAppState, render, handleCityWorkAction, " +
+  "get appStateLoaded() { return appStateLoaded; }, loadAppState, render, handleCityWorkAction, handleSupervisorAction, " +
     "renderFirstRunWizard, renderModuleRow, fallbackState };\n";
 
 globalThis.__TEST_INVOKE__ = (...args) => invokeImpl(...args);
@@ -650,6 +650,85 @@ function finishedBase() {
   t.state.app.access={configured:true,signed_in:true,role:'code-staff',operator_email:'synthetic-code@example.invalid'};
   t.state.domainLoadError='Records temporarily unavailable';t.state.activeArea='code';t.state.activeSurface='Staff';t.render();
   if(appEl.innerHTML.includes('Records service is unavailable')||!appEl.innerHTML.includes('data-code-action="lookup"'))fail('D1: a Records outage must not replace authorized Code');
+  // An unfinished Records setup stays in view on the page that started it.
+  t.state.domainLoadError=null;t.state.activeArea='records';
+  t.state.app.access={configured:true,signed_in:true,role:'local-admin',operator_email:'synthetic-admin@example.invalid'};
+  t.render(); // A new sign-in clears earlier results.
+  t.state.supervisorActionResult={accepted:false,action:'activate-records',status:'Records is not ready yet',message:'SETUP_UNFINISHED',next_action:'Open System Health.'};
+  for(const tab of ['pile','work']) {
+    t.state.recordsTab=tab;t.render();
+    if(!appEl.innerHTML.includes(`id="records-panel-${tab}"`))fail('Records setup: the page must show its tabs');
+    if(appEl.innerHTML.split('SETUP_UNFINISHED').length!==2)fail(`Records setup: the ${tab} tab must show an unfinished setup once`);
+  }
+  // The refresh after the action fails when the services are down. Both messages show.
+  t.state.domainLoadError='REFRESH_FAILED';t.state.recordsTab='pile';t.render();
+  if(!appEl.innerHTML.includes('REFRESH_FAILED')||appEl.innerHTML.split('SETUP_UNFINISHED').length!==2)fail('Records setup: a failed refresh must not hide the unfinished setup');
+  t.state.domainLoadError=null;t.state.supervisorActionResult=null;t.render();
+
+  // Prepare Records is off on both pages while it runs, and a second start is ignored.
+  t.state.app.domain_authority='legacy';t.state.pendingSupervisorReviewAction=null;
+  const prepareButton=()=>appEl.innerHTML.match(/<button[^>]*data-supervisor-action="activate-records"[^>]*>/)?.[0]||'';
+  let finishSetup,starts=0;
+  invokeImpl=async(cmd)=>cmd==='supervisor_action'?(starts++,new Promise(resolve=>finishSetup=resolve)):structuredClone(t.state.app);
+  t.render();
+  if(!prepareButton()||prepareButton().includes('disabled'))fail('Records setup: the button must be on before the action');
+  const setup=t.handleSupervisorAction('activate-records',null,{confirmed:true});
+  await t.handleSupervisorAction('activate-records',null);
+  if(t.state.supervisorActionResult?.status!=='Working'||t.state.pendingSupervisorReviewAction)fail('Records setup: a second click must keep the running action in view');
+  for(const area of ['records','health']) {
+    t.state.activeArea=area;t.state.activeSurface=area==='health'?'IT/Admin':'Staff';t.render();
+    if(!prepareButton().includes('disabled'))fail(`Records setup: the button must be off on the ${area} page while it runs`);
+  }
+  finishSetup({accepted:false,action:'activate-records',status:'Records was not prepared',message:'SETUP_FAILED',next_action:'Try again.'});
+  await setup;
+  if(starts!==1)fail('Records setup: only one action may start');
+  if(!prepareButton()||prepareButton().includes('disabled'))fail('Records setup: the button must be on again after a failure');
+
+  // A result that arrives in the Resident/Public view waits for the same staff account.
+  const staffAccess={configured:true,signed_in:true,role:'local-admin',operator_email:'synthetic-admin@example.invalid'};
+  const signedOut={configured:true,signed_in:false,role:null,operator_email:null};
+  const show=(surface,access=staffAccess)=>{t.state.app.access=access;t.state.activeSurface=surface;t.state.activeArea='records';t.state.recordsTab='work';t.render();};
+  for(const [name,authority,slot,start] of [
+    ['setup','legacy','supervisorActionResult',()=>t.handleSupervisorAction('activate-records',null,{confirmed:true})],
+    ['demo','python-records','workActionResult',()=>t.handleCityWorkAction('load-demo-town',{confirmed:true})],
+  ]) {
+    t.state.app.domain_authority=authority;
+    const begin=()=>{
+      show('Staff');let fail;
+      invokeImpl=async(cmd)=>cmd==='supervisor_action'?new Promise((_,reject)=>fail=reject):structuredClone(t.state.app);
+      const done=start();
+      return async()=>{while(!fail)await Promise.resolve();fail(new Error('LATE_FAILURE'));await done;};
+    };
+    let finish=begin();
+    show('Resident/Public');
+    if(t.state[slot])fail(`${name}: the public view must not hold the running action`);
+    show('Staff');
+    if(name==='setup'&&t.state[slot]?.status!=='Working')fail('setup: the running action must be in view again');
+    if(name==='demo'&&!t.state.workActionInFlightTags.has('load-demo-town'))fail('demo: the load must still be marked as running');
+    show('Resident/Public');
+    await finish();
+    if(t.state[slot]||appEl.innerHTML.includes('LATE_FAILURE'))fail(`${name}: the public view must not show the result`);
+    show('Staff');
+    if(!appEl.innerHTML.includes('LATE_FAILURE'))fail(`${name}: the staff view must show the result`);
+    if(t.state.workActionInFlightTags.size)fail(`${name}: nothing runs any more`);
+
+    // Away and back before the end.
+    finish=begin();show('Resident/Public');show('Staff');await finish();
+    if(!appEl.innerHTML.includes('LATE_FAILURE'))fail(`${name}: the result must show after a return to the staff view`);
+
+    // Sign-out drops it, also when the same account signs in again. So does another account.
+    for(const next of [staffAccess,{...staffAccess,operator_email:'synthetic-other@example.invalid'}]) {
+      for(const early of [true,false]) {
+        finish=begin();show('Resident/Public');
+        if(!early)await finish();
+        if(next===staffAccess)show('Resident/Public',signedOut);
+        show('Staff',next);
+        if(early)await finish();
+        t.render();
+        if(t.state[slot]||appEl.innerHTML.includes('LATE_FAILURE'))fail(`${name}: another sign-in must not see the result`);
+      }
+    }
+  }
 }
 console.log("PASS: xss-and-state existing checks plus Windows audit D1/D2/D5 regressions");
 

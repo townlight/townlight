@@ -379,7 +379,7 @@ def test_publication_signs_executable_before_bundling_and_checks_embedded_bytes(
     assert "Installed executable hash differs from packaged evidence" in workflow
     assert "Bundling changed executable bytes after signing intake." in workflow
     package = json.loads(_read(ROOT / "desktop" / "package.json"))
-    assert package["devDependencies"]["@tauri-apps/cli"] == "2.13.0"
+    assert package["devDependencies"]["@tauri-apps/cli"] == "2.13.1"
 
 
 def test_release_checks_both_artifacts_and_receipt_against_selected_run() -> None:

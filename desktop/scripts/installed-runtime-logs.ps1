@@ -31,6 +31,18 @@ function ConvertTo-RedactedLogLine {
     return $text
 }
 
+function Copy-RedactedLog {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Source,
+        [Parameter(Mandatory)][string]$Destination,
+        [int]$Tail = 5000
+    )
+    Get-Content -LiteralPath $Source -Tail $Tail -ErrorAction Stop |
+        ForEach-Object { ConvertTo-RedactedLogLine -Line $_ } |
+        Set-Content -LiteralPath $Destination -Encoding utf8 -ErrorAction Stop
+}
+
 function Copy-InstalledRuntimeLogs {
     [CmdletBinding()]
     param(
@@ -76,9 +88,7 @@ function Copy-InstalledRuntimeLogs {
         foreach ($file in @(Get-ChildItem -LiteralPath $folder -Filter '*.log' -File -ErrorAction SilentlyContinue)) {
             try {
                 $target = Join-Path $destination ('runtime-' + $leaf + '-' + $file.Name)
-                Get-Content -LiteralPath $file.FullName -Tail $Tail -ErrorAction Stop |
-                    ForEach-Object { ConvertTo-RedactedLogLine -Line $_ } |
-                    Set-Content -LiteralPath $target -Encoding utf8 -ErrorAction Stop
+                Copy-RedactedLog -Source $file.FullName -Destination $target -Tail $Tail
                 $copied.Add($file.FullName)
             } catch {
                 Write-Warning "Runtime log copy failed for $($file.FullName): $($_.Exception.Message)"

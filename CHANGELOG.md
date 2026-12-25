@@ -15,6 +15,8 @@
 - City website: the Parks page opens again when the city has published a program. It showed a server error.
 - City website: residents can subscribe to city updates, confirm, and change or stop their emails from a browser. The forms were refused with a 403 error.
 - City website: the last step of recovering access to a 311 request shows the tracking number and the new access token. It showed a server error.
+- System Health now names Library, Utilities or Elections when that department is stopped because its database cannot be opened, and gives the next step. Before, it said OK.
+- **Prepare Records** now says that Records is ready only after its services are healthy. If they are not ready in three minutes, it says what is not ready and gives the next step. It starts every service that it stopped, also when the work fails. Loading the Records demonstration does the same.
 
 ## Windows 1.13.0.2 public beta
 

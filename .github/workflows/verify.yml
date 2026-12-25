@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       relevant: ${{ steps.diff.outputs.relevant }}
+      runtime: ${{ steps.diff.outputs.runtime }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,21 +28,40 @@ jobs:
             head="${{ github.event.pull_request.head.sha }}"
           else
             echo "relevant=true" >> "$GITHUB_OUTPUT"
+            echo "runtime=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           zero_sha="0000000000000000000000000000000000000000"
           if [ -z "$base" ] || [ "$base" = "$zero_sha" ]; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
+            echo "runtime=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if ! changed=$(git diff --name-only "$base" "$head" 2>&1); then
+          # --no-renames also lists the old path of a moved file.
+          if ! changed=$(git diff --no-renames --name-only "$base" "$head" 2>&1); then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
+            echo "runtime=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if echo "$changed" | grep -Eq '^\.github/workflows/verify\.yml$|^config/|^desktop/package(-lock)?\.json$|^docs/|^installer/|^scripts/|^tests/|^\.agent-workflows/|^[^/]+\.md$|^[^/]+\.txt$|^[^/]+\.json$|^[^/]+\.toml$'; then
+          # `relevant` gates the repository checks, which include the documentation checks.
+          verify_paths='^\.github/workflows/verify\.yml$|^config/|^desktop/package(-lock)?\.json$|^docs/|^installer/|^scripts/|^tests/|^\.agent-workflows/|^[^/]+\.md$|^[^/]+\.txt$|^[^/]+\.json$|^[^/]+\.toml$'
+          # The installed-evidence contract test reads these files.
+          evidence_paths='^\.github/workflows/(desktop-windows-msi|installed-community-existing-candidate)\.yml$|^desktop/tests/installed/community-services\.py$|^desktop/scripts/test-installed-maintenance\.ps1$'
+          if grep -Eq "$verify_paths|$evidence_paths" <<< "$changed"; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"
+          fi
+          # `runtime` gates the PostgreSQL runtime tests. Documents are dropped first, so a
+          # docs-only change skips them. The store inventory is a document that one of those
+          # tests reads, so it counts as code here.
+          code=$(grep -Ev '^docs/|^\.agent-workflows/|\.(md|mdx|rst|docx|pdf)$|(^|/)(LICENSE|NOTICE)$|^(README|USER-MANUAL)\.txt$' <<< "$changed" || true)
+          runtime_paths='^desktop/runtime/python-services/|^desktop/src-tauri/resources/staff-roles\.json$'
+          if grep -Eq "$verify_paths|$runtime_paths" <<< "$code" \
+            || grep -Fxq 'docs/architecture/store-inventory.md' <<< "$changed"; then
+            echo "runtime=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "runtime=false" >> "$GITHUB_OUTPUT"
           fi
 
   verify:
@@ -85,7 +105,7 @@ jobs:
       - name: Verify canonical Townlight suite state
         run: |
           python scripts/check-suite-state.py
-          python -m pytest tests/test_suite_state.py tests/test_module_manifest_contract.py tests/test_windows_msi_workflow_contract.py -q
+          python -m pytest tests/test_suite_state.py tests/test_module_manifest_contract.py tests/test_windows_msi_workflow_contract.py tests/test_verify_change_filter.py tests/test_installed_evidence_upload.py -q
 
       - name: Install desktop dependencies for security audit
         working-directory: desktop
@@ -147,7 +167,7 @@ jobs:
   phase2-runtime-tests:
     name: Phase 2 runtime tests
     needs: detect-verify-relevant-changes
-    if: needs.detect-verify-relevant-changes.outputs.relevant == 'true'
+    if: needs.detect-verify-relevant-changes.outputs.runtime == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
