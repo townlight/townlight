@@ -27,7 +27,8 @@ CHUNK = 1024**2
 SHA256 = re.compile(r"[0-9a-f]{64}")
 # The words of a signed website from before it named its item.
 SEQUENCE_CONFLICT = "publication sequence conflicts with the accepted revision"
-DAMAGED_BUNDLE = "The saved copy of this item is damaged, so it was not sent. Send the item again."
+DAMAGED_BUNDLE = ("The saved copy of this item is damaged. An earlier try may have reached the website. "
+                  "Check the website, then send or withdraw the item again.")
 UNREADABLE_BUNDLE = (zipfile.BadZipFile, zlib.error, EOFError, KeyError, ValueError, AttributeError,
                      NotImplementedError, RuntimeError)
 BUNDLE_FILES = {"packet": "packet.pdf", "captions": "captions.vtt"}
@@ -50,8 +51,17 @@ class PublisherQueue:
             digest TEXT NOT NULL, blob TEXT NOT NULL, actor TEXT NOT NULL, approval TEXT,
             created_at INTEGER NOT NULL, action TEXT NOT NULL, state TEXT NOT NULL,
             attempts INTEGER NOT NULL DEFAULT 0, retry_at INTEGER NOT NULL DEFAULT 0, last_error TEXT,
+            job_id TEXT NOT NULL DEFAULT '',
             PRIMARY KEY (meeting_id, kind, sequence)
         )""")
+        # ``job_id`` is random, so a queue that is restored from a backup never
+        # gives it to another job.  It is empty for jobs from before it existed.
+        if "job_id" not in {column["name"] for column in db.execute("PRAGMA table_info(jobs)")}:
+            try:
+                db.execute("ALTER TABLE jobs ADD COLUMN job_id TEXT NOT NULL DEFAULT ''")
+            except sqlite3.OperationalError as exc:
+                if "duplicate column" not in str(exc):  # Another thread was first.
+                    raise
         # The signed sequence counts deliveries the portal accepted.  It never
         # skips a number the sender did not send, and it survives a restart.
         db.execute("""CREATE TABLE IF NOT EXISTS publication_sequence (
@@ -88,18 +98,20 @@ class PublisherQueue:
                     require_shown_recording(db, meeting_id, manifest["release_sha256"])
                 prior = db.execute("""SELECT * FROM jobs WHERE meeting_id=? AND kind=?
                     ORDER BY sequence DESC LIMIT 1""", (meeting_id, kind)).fetchone()
-                if prior and prior["digest"] == digest and prior["state"] not in ("rejected", "stale"):
+                # Only a file that still waits is not queued twice.  Everything
+                # else goes to the website again: after a restore of the host or
+                # the website, this queue cannot know what residents see.
+                if (prior and prior["digest"] == digest and manifest["action"] != "withdraw"
+                        and prior["state"] in ("queued", "retrying")):
                     return job_status(prior)
-                if manifest["action"] == "withdraw" and not prior:
-                    raise ValueError("There is no queued publication for this meeting")
                 sequence = prior["sequence"] + 1 if prior else 1
                 os.replace(staged, final)
                 staged = None
                 db.execute("""INSERT INTO jobs
-                    (meeting_id,kind,sequence,digest,blob,actor,approval,created_at,action,state)
-                    VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                    (meeting_id,kind,sequence,digest,blob,actor,approval,created_at,action,state,job_id)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                     (meeting_id, kind, sequence, digest, name, actor, approval, int(time.time()),
-                     manifest["action"], "queued"))
+                     manifest["action"], "queued", uuid4().hex))
                 if prior and prior["state"] in ("queued", "retrying", "rejected"):
                     db.execute("""UPDATE jobs SET state='superseded' WHERE meeting_id=? AND kind=? AND sequence=?""",
                                (meeting_id, kind, prior["sequence"]))
@@ -200,20 +212,23 @@ class PublisherQueue:
     def count_named_item(self, job, response):
         """Count a number as accepted if the website names an item that this queue sent.
 
-        The website names the number and the digest that it has.  Both must
-        belong to one job of this stream that this queue noted before sending;
-        then only its reply was lost.  Nothing is guessed: an unknown item, or
-        an older website that names nothing, leaves the refusal as it is.
+        The website names the number, the digest and the job that it has.  All
+        three must belong to one job of this stream that this queue noted before
+        sending; then only its reply was lost.  The number and the digest are
+        not enough: two withdrawals of one item have the same bytes.  Nothing is
+        guessed: an unknown job, or an older website that names nothing, leaves
+        the refusal as it is.
         """
         named = named_item(response)
         if named is None:
             return False
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            sent = db.execute("""SELECT sent.artifact FROM publication_sent sent JOIN jobs
+            sent = db.execute("""SELECT jobs.*, sent.artifact FROM publication_sent sent JOIN jobs
                 ON jobs.meeting_id=sent.meeting_id AND jobs.kind=sent.kind AND jobs.sequence=sent.job
-                WHERE sent.meeting_id=? AND sent.kind=? AND sent.sequence=? AND jobs.digest=?""",
-                (job["meeting_id"], job["kind"], *named)).fetchone()
+                WHERE sent.meeting_id=? AND sent.kind=? AND sent.sequence=? AND jobs.digest=?
+                AND jobs.job_id<>''""", (job["meeting_id"], job["kind"], *named[:2])).fetchall()
+            sent = next((row for row in sent if publisher_handoff.correlation_id(row) == named[2]), None)
             if not sent:
                 return False
             record_accepted(db, job["meeting_id"], job["kind"], named[0], sent["artifact"])
@@ -435,7 +450,7 @@ def intact(path, digest):
 
 
 def named_item(response):
-    """The number and digest that the website says it has, only from a "conflict" answer."""
+    """The number, digest and job that the website says it has, only from a "conflict" answer."""
     body = reply_body(response)
     if response.status_code != 409 or not isinstance(body, dict) or body.get("status") != "conflict":
         return None
@@ -443,7 +458,7 @@ def named_item(response):
     if (type(sequence) is not int or not 0 < sequence < 2**63
             or not isinstance(digest, str) or not SHA256.fullmatch(digest)):
         return None
-    return sequence, digest
+    return sequence, digest, body.get("current_correlation_id")
 
 
 def refusal(kind, response):
@@ -464,12 +479,15 @@ def refusal(kind, response):
         return "The city website never had this item, so there is nothing to withdraw."
     named = named_item(response)
     if named:
-        return (f"The city website has another version of this item, which this queue did not send "
+        return (f"The city website has a version of this item that this queue does not recognise "
                 f"(number {named[0]}, file {named[1][:12]}). Look at the item on the website, and ask city IT "
                 "before you send it again.")
     if response.status_code == 409 and (status == "conflict" or detail == SEQUENCE_CONFLICT):
-        return ("The city website already has a version of this item, and is too old to say which one. "
-                "Look at the item on the website. Ask city IT to update the website, then send the item again.")
+        # Before it had names, the website gave one answer for two things: a taken
+        # number, and a withdrawal of an article that it never had.
+        return ("The city website refused this item, and is too old to say why. It may have another version of "
+                "this item, or may never have had it. Look at the item on the website. Ask city IT to update "
+                "the website, then send or withdraw the item again.")
     if response.status_code == 409 and status == "sequence_gap":
         return ("The city website and this queue do not agree on the next number of this item. "
                 "Look at the item on the website, and ask city IT before you send it again.")

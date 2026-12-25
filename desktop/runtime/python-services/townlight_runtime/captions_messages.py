@@ -8,9 +8,8 @@ SEND_RECORDING_FIRST = ("Send this recording to the website first. When the stat
                         "website confirmed it, send the captions.")
 NOT_A_VIDEO = "The website plays only MP4 video, so it cannot show captions for this file."
 RECORDING_CHANGED = "The exact approved public recording is unavailable or changed."
-NONE_TO_WITHDRAW = "There are no captions to withdraw for this meeting."
 SENTENCES = frozenset({
-    NOT_CHECKED, FILE_CHANGED, SEND_RECORDING_FIRST, NOT_A_VIDEO, RECORDING_CHANGED, NONE_TO_WITHDRAW})
+    NOT_CHECKED, FILE_CHANGED, SEND_RECORDING_FIRST, NOT_A_VIDEO, RECORDING_CHANGED})
 
 
 def is_known(detail):

@@ -193,9 +193,6 @@ async def withdraw(meeting_id: UUID, kind: Literal["packet", "recording", "capti
         raise HTTPException(422, "Explicit withdrawal confirmation is required")
     try:
         return await run_in_threadpool(queue(request).enqueue, envelope(meeting_id, kind, "withdraw"), str(actor.id))
-    except ValueError:
-        raise HTTPException(409, captions_messages.NONE_TO_WITHDRAW if kind == "captions" else
-                            "There is no managed publication for this meeting") from None
     except (sqlite3.Error, OSError):
         raise HTTPException(503, "The publication queue is unavailable") from None
 

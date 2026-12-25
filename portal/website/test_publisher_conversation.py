@@ -92,7 +92,8 @@ class Conversation(ArticleStub, CaptionsCase):
                     # The two answers of the website from before it named its item.
                     answer = json.loads(reply.content)
                     reply = publisher_queue.httpx.Response(409, json=(
-                        {"detail": answer["detail"]} if test.signed else {"status": "conflict"}))
+                        {"detail": answer["detail"]} if test.signed and answer["status"] != "nothing_to_withdraw"
+                        else {"status": "conflict"}))
                 return reply
 
         network = patch.object(publisher_queue.httpx, "Client", Network)
@@ -193,8 +194,152 @@ class UnsignedConversationTests(Conversation, TestCase):
                         with patch("townlight_runtime.publisher_queue.time.time", return_value=10**10):
                             self.go(kind)
                     self.assertEqual(self.row(kind)["state"], "rejected")
-                    self.assertIn("which this queue did not send", self.row(kind)["last_error"])
+                    self.assertIn("does not recognise", self.row(kind)["last_error"])
                     self.assertEqual((self.public(kind), self.number(kind)), (False, number))
+
+    def restore(self, backup):
+        shutil.rmtree(self.queue.root)
+        shutil.copytree(backup, self.queue.root)
+
+    def backup(self):
+        folder = self.root / f"backup-{self.meeting}"
+        self.queue.connect().close()
+        shutil.copytree(self.queue.root, folder)
+        return folder
+
+    def go_later(self, kind):
+        with patch("townlight_runtime.publisher_queue.time.time", return_value=10**10):
+            return self.go(kind)
+
+    def check_an_equal_item_of_a_lost_job_is_not_ours(self, equal, waiting):
+        """The website has the same bytes with the same number, from a job that the backup does not know."""
+        for kind in self.each_kind():
+            self.add(kind, "1")
+            self.go(kind)
+            self.add(kind, equal)
+            self.deliver("before")
+            self.add(kind, waiting)
+            backup = self.backup()
+            self.add(kind, equal)
+            self.assertEqual(self.go(kind), "delivered")
+            before = (self.public(kind), self.number(kind))
+            self.assertEqual(before, (equal is not None, 2))
+            self.restore(backup)
+            for _ in range(3):
+                self.go_later(kind)
+            self.assertEqual(self.row(kind)["state"], "rejected")
+            self.assertIn("does not recognise", self.row(kind)["last_error"])
+            self.assertEqual((self.public(kind), self.number(kind)), before)
+
+    def test_an_equal_withdrawal_of_a_lost_job_is_not_ours(self):
+        self.check_an_equal_item_of_a_lost_job_is_not_ours(None, "2")
+
+    def test_an_equal_file_of_a_lost_job_is_not_ours(self):
+        self.check_an_equal_item_of_a_lost_job_is_not_ours("2", "3")
+
+    def test_an_equal_job_with_the_same_job_number_is_not_ours(self):
+        """After the restore the queue gives the lost job's number again, to an item with the same bytes."""
+        for kind in self.each_kind():
+            self.add(kind, "1")
+            self.go(kind)
+            backup = self.backup()
+            self.add(kind)
+            self.assertEqual(self.go(kind), "delivered")
+            self.restore(backup)
+            self.add(kind)
+            self.deliver("before")
+            self.add(kind, "2")
+            for _ in range(3):
+                self.go_later(kind)
+            self.assertEqual(self.row(kind)["state"], "rejected")
+            self.assertIn("does not recognise", self.row(kind)["last_error"])
+            self.assertEqual((self.public(kind), self.number(kind)), (False, 2))
+
+    def test_a_withdrawal_of_an_item_that_nobody_had_shows_nothing(self):
+        for kind in self.each_kind():
+            self.add(kind)
+            self.assertEqual(self.go(kind), "rejected" if kind == "article" else "delivered")
+            self.assertFalse(self.public(kind))
+            page = {"dataset": "/datasets/", "article": "/communications/"}.get(kind, "/meetings/")
+            self.assertNotContains(self.client.get(page, secure=True), self.meeting)
+            self.add(kind, "1")
+            self.assertEqual(self.go(kind), "delivered")
+            self.assertTrue(self.public(kind))
+
+    def test_a_website_that_names_no_job_is_refused(self):
+        for kind in self.each_kind():
+            self.add(kind, "1")
+            self.deliver("after")
+            PublicationCursor.objects.filter(meeting_id=self.meeting, kind=kind).update(correlation_id="")
+            self.add(kind)
+            self.assertEqual(self.go(kind), "rejected")
+            self.assertIn("does not recognise", self.row(kind)["last_error"])
+
+    def test_a_press_after_a_restore_of_the_host_shows_the_answer_of_the_website(self):
+        for kind in self.each_kind():
+            self.add(kind, "1")
+            self.go(kind)
+            self.add(kind)
+            self.go(kind)
+            backup = self.backup()
+            self.add(kind, "2")
+            self.go(kind)
+            self.restore(backup)
+            self.assertTrue(self.public(kind))
+            self.add(kind)
+            self.assertEqual(self.go(kind), "rejected")
+            self.assertIn("(number 3, file ", self.row(kind)["last_error"])
+
+    def test_a_press_after_a_restore_of_the_website_reaches_it(self):
+        """Without signing the website takes a later number; with signing it says that the numbers differ."""
+        for kind in self.each_kind():
+            self.add(kind, "1")
+            self.go(kind)
+            self.add(kind)
+            self.assertEqual(self.go(kind), "delivered")
+            self.website_restored(kind)
+            self.assertTrue(self.public(kind))
+            self.add(kind)
+            if self.signed:
+                self.assertEqual(self.go(kind), "rejected")
+                self.assertIn("do not agree on the next number", self.row(kind)["last_error"])
+            else:
+                self.assertEqual(self.go(kind), "delivered")
+                self.assertFalse(self.public(kind))
+
+    def website_restored(self, kind):
+        """Put the website back to the first item: the state after number 1."""
+        other = self.module.PublisherQueue(self.root / f"first-{self.meeting}")
+        for model in (PublicationCursor, DatasetPublication, ArticlePublication):
+            key = "meeting_id" if model is PublicationCursor else "id"
+            model.objects.filter(**{key: self.meeting}).delete()
+        Meeting.objects.filter(external_id=self.meeting).delete()
+        now, self.queue = self.queue, other
+        if kind == "captions":
+            self.add("recording", "1")
+            self.go("recording")
+        self.add(kind, "1")
+        self.go(kind)
+        self.queue = now
+
+    def test_the_same_file_can_be_sent_again(self):
+        for kind in self.each_kind():
+            self.add(kind, "1")
+            self.go(kind)
+            self.website_restored(kind)
+            self.add(kind, "1")
+            self.assertEqual(self.go(kind), "delivered")
+            self.assertEqual((self.public(kind), self.number(kind)), (True, 2))
+
+    def test_a_withdrawal_without_an_earlier_job_reaches_the_website(self):
+        for kind in self.each_kind():
+            backup = self.backup()
+            self.add(kind, "1")
+            self.go(kind)
+            self.restore(backup)
+            self.add(kind)
+            self.assertEqual(self.go(kind), "rejected")
+            self.assertIn("(number 1, file ", self.row(kind)["last_error"])
 
     def test_a_withdrawal_of_an_article_that_never_arrived_keeps_the_counter(self):
         self.new_meeting("article")
@@ -244,6 +389,16 @@ class UnsignedConversationTests(Conversation, TestCase):
             self.assertEqual(self.go(kind), "rejected")
             self.assertIn("update the website", self.row(kind)["last_error"])
             self.assertEqual((self.number(kind), self.queue.delivery_sequence(self.meeting, kind)), (1, 1))
+
+    def test_an_older_website_and_an_article_that_it_never_had(self):
+        """The old answer is the same as for a taken number, so the words must be true for both."""
+        self.old = True
+        self.new_meeting("article")
+        self.add("article", "1")
+        self.deliver("before")
+        self.add("article")
+        self.assertEqual(self.go("article"), "rejected")
+        self.assertIn("may have another version of this item, or may never have had it", self.row("article")["last_error"])
 
     def test_the_repair_in_the_readme_frees_a_stream_that_was_already_stuck(self):
         """The steps for city IT, with the SQL as the README gives it."""

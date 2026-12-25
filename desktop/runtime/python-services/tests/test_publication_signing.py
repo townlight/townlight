@@ -448,14 +448,14 @@ def test_an_older_website_gives_a_clear_message_and_the_file_can_be_sent_again(t
     (Reply(409, {"status": "recording_mismatch", "detail": "<b>"}), "a different recording"),
     (Reply(409, {"status": "nothing_to_withdraw"}), "nothing to withdraw"),
     (Reply(409, {"status": "sequence_gap", "current_sequence": 4, "current_digest": "a" * 64}), "do not agree"),
-    (Reply(409, {"detail": "publication sequence conflicts with the accepted revision"}), "too old to say"),
+    (Reply(409, {"detail": "publication sequence conflicts with the accepted revision"}), "too old to say why"),
     (Reply(409, {"status": "conflict", "current_sequence": 4, "current_digest": "a" * 64}),
      "number 4, file aaaaaaaaaaaa)"),
-    (Reply(409, {"status": "conflict", "current_sequence": "4", "current_digest": "<b>"}), "too old to say"),
+    (Reply(409, {"status": "conflict", "current_sequence": "4", "current_digest": "<b>"}), "too old to say why"),
     (Reply(409, {"status": "other"}), "HTTP 409"),
     (Reply(400, {"detail": "Captions refused. <b>Line 3</b>"}), "did not accept this captions file"),
     (Reply(400, ["odd"]), "HTTP 400"),
-    (Reply(409, {"status": "conflict"}), "too old to say"),
+    (Reply(409, {"status": "conflict"}), "too old to say why"),
 ])
 def test_a_refusal_is_in_our_own_words_and_never_the_website_text(tmp_path, website, reply, part):
     queue = confirmed_recording(tmp_path)
@@ -539,13 +539,14 @@ def strict_website(monkeypatch, website, portal):
             reply = Reply(409, {"status": "sequence_gap", "current_sequence": cursor.sequence if cursor else 0})
         elif known == "conflict":
             reply = Reply(409, {"status": "conflict", "current_sequence": cursor.sequence,
-                                "current_digest": cursor.digest})
+                                "current_digest": cursor.digest, "current_correlation_id": cursor.job})
             if state.old:
                 reply = Reply(409, {"detail": "publication sequence conflicts with the accepted revision"}
                               if state.signed else {"status": "conflict"})
         else:
             if known is None:
-                state.cursors[(meeting, kind)] = SimpleNamespace(sequence=number, digest=digest)
+                state.cursors[(meeting, kind)] = SimpleNamespace(
+                    sequence=number, digest=digest, job=headers["X-Townlight-Correlation-Id"])
                 state.taken.append((kind, number, digest))
             reply = Reply(200, {"status": known or "applied"})
         state.codes.append(reply.status_code)
@@ -629,13 +630,13 @@ def test_a_host_with_an_old_queue_still_cannot_climb_over_the_website(tmp_path, 
     """A refusal counts as our own lost item only if the website names an item that this queue sent."""
     from types import SimpleNamespace
 
-    strict_website.cursors[(MEETING, "packet")] = SimpleNamespace(sequence=7, digest="f" * 64)
+    strict_website.cursors[(MEETING, "packet")] = SimpleNamespace(sequence=7, digest="f" * 64, job="x")
     queue = publisher_queue.PublisherQueue(tmp_path)
     for part in (b"", b"two"):
         queue_kind(queue, tmp_path, "packet", part)
         send_all(queue)
         assert states(queue)["packet"][1] == "rejected"
-        assert "which this queue did not send (number 7, file ffffffffffff)" in states(queue)["packet"][2]
+        assert "does not recognise (number 7, file ffffffffffff)" in states(queue)["packet"][2]
     assert strict_website.taken == []
     assert len(strict_website.codes) == 2
 
@@ -673,7 +674,7 @@ def test_an_older_website_still_refuses_and_the_counter_stays(tmp_path, strict_w
     withdraw_kind(queue, kind)
     send_all(queue)
     assert states(queue)[kind][:2] == ("withdraw", "rejected")
-    assert "Ask city IT to update the website, then send the item again." in states(queue)[kind][2]
+    assert "Ask city IT to update the website, then send or withdraw the item again." in states(queue)[kind][2]
     assert len(strict_website.codes) == 2
     assert queue.delivery_sequence(MEETING, kind) == 1
     # After the website update the same withdrawal goes through.
@@ -719,6 +720,26 @@ def test_a_damaged_bundle_stops_only_itself(tmp_path, website, monkeypatch, requ
     assert "The saved copy of this item is damaged" in states(queue)["packet"][2]
     # A new copy of the same item can go out.
     queue_kind(queue, tmp_path, "packet", b"")
+    send_all(queue)
+    assert states(queue)["packet"][1] == "delivered"
+
+
+def test_a_queue_from_the_version_before_keeps_its_jobs(tmp_path, website):
+    """Its jobs have no random id: they are sent, but are never taken for the item that the website names."""
+    from contextlib import closing
+
+    from townlight_runtime import publisher_handoff
+
+    queue = publisher_queue.PublisherQueue(tmp_path)
+    queue_kind(queue, tmp_path, "packet", b"")
+    with closing(queue.connect()) as db, db:
+        db.execute("ALTER TABLE jobs DROP COLUMN job_id")
+    job = queue.next_job()
+    assert publisher_handoff.correlation_id(job) == f"portal:{MEETING}:packet:1"
+    queue.mark_sent(job, 1, "")
+    named = {"status": "conflict", "current_sequence": 1, "current_digest": job["digest"]}
+    for correlation in (publisher_handoff.correlation_id(job), "", None):
+        assert not queue.count_named_item(job, Reply(409, {**named, "current_correlation_id": correlation}))
     send_all(queue)
     assert states(queue)["packet"][1] == "delivered"
 
@@ -984,8 +1005,8 @@ def test_a_staff_computer_gets_every_captions_message(gateway):
         refused = send(**changes)
         assert (refused.status_code, refused.json()["detail"]) == (422, message)
     withdraw = gateway.client.post(f"{gateway.base}/{MEETING_ID}/captions/withdraw", json={"confirm": True})
-    assert (withdraw.status_code, withdraw.json()["detail"]) == (
-        409, "There are no captions to withdraw for this meeting.")
+    # The website decides if there is something to withdraw; the queue may be a restored one.
+    assert (withdraw.status_code, withdraw.json()["action"]) == (202, "withdraw")
     assert send().status_code == 202
 
 
