@@ -1,5 +1,18 @@
 # Downstream Pin Lockstep Record
 
+## December 25, 2026 — Records draft answers source-pin refresh
+
+The Townlight Records `source_commit` pin in `installer/modules.json` and
+`config/suite-state.json` moves from
+`332d4a1676a4c88cbba6d5d3440b441023e08376` to
+`c4d50226048fe9fa690328f87c2c735ad7d5b538` (1.8.3, no version change). The new
+pin adds the draft answers service that the new Answer box needs, stops sending
+other requests to the walk-up screen, and corrects the AI policy templates. It
+adds database migration `034_draft_answers`. The Core requirement stays at
+`1.3.0.dev4`.
+No module package version changes. No module release, signing, tag or
+publication is performed, and no new release claim is made.
+
 ## December 24, 2026 — Records local AI step source-pin refresh
 
 The Townlight Records `source_commit` pin in `installer/modules.json` and
