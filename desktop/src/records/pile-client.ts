@@ -90,6 +90,9 @@ export function createPileClient(invoke: PileInvoke) {
     getOriginal: (id: string): Promise<any> => call("get-pile-request-original", { id }),
     setDueDate: (id: string, dueOn: string | null, version: number): Promise<any> =>
       call("set-pile-due-date", { id, due_on: dueOn, version }),
+    /** `null` confirms the received date that the request shows. */
+    setReceivedDate: (id: string, receivedOn: string | null, version: number): Promise<any> =>
+      call("set-pile-received-date", { id, received_on: receivedOn, version }),
     getPile: (id: string): Promise<any> => call("get-pile", { id }),
     decidePile: (
       id: string,

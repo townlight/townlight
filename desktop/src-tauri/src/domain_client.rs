@@ -1291,6 +1291,12 @@ pub enum RecordsRequest {
         id: Uuid,
         version: u64,
     },
+    SetPileReceivedDate {
+        #[serde(default)]
+        received_on: Option<String>,
+        id: Uuid,
+        version: u64,
+    },
     GetPile {
         id: Uuid,
     },
@@ -1789,6 +1795,15 @@ impl RecordsRequest {
                 format!("/desktop/v1/request-pile/requests/{id}/due-date"),
                 Some(serde_json::json!({"due_on": due_on, "version": version})),
             ),
+            Self::SetPileReceivedDate {
+                id,
+                received_on,
+                version,
+            } => (
+                Method::POST,
+                format!("/desktop/v1/request-pile/requests/{id}/received-date"),
+                Some(serde_json::json!({"received_on": received_on, "version": version})),
+            ),
             Self::GetPile { id } => (
                 Method::GET,
                 format!("/desktop/v1/request-pile/piles/{id}"),
@@ -1908,11 +1923,13 @@ enum FinishStep {
     Close,
 }
 
-const FINISH_STEPS: usize = 4;
+/// Four steps, and room for doing them again when a copy changes on the way.
+const MAX_FINISH_STEPS: usize = 8;
 
 /// Runs only the steps that the service still names, one after another. It
-/// never approves, never repeats a step, and stops at the first error. A second
-/// press starts here again and goes on from the step that is missing.
+/// never approves and stops at the first error. It does a step again only when
+/// the service names it again after another step. A second press starts here
+/// again and goes on from the step that is missing.
 async fn finish_steps<Read, Reading, Run, Running>(
     approved: &str,
     mut read: Read,
@@ -1924,9 +1941,17 @@ where
     Run: FnMut(FinishStep) -> Running,
     Running: Future<Output = Result<(), DomainError>>,
 {
-    let mut done: Vec<FinishStep> = Vec::new();
+    let mut last = None;
+    let mut count = 0;
     loop {
         let answer = read().await?;
+        if answer.get("next_step").and_then(Value::as_str) == Some("approve") {
+            return Err(DomainError::new(
+                "conflict",
+                "This answer is not approved now. Read and approve the letter again.",
+                false,
+            ));
+        }
         if answer
             .get("approved_response_sha256")
             .and_then(Value::as_str)
@@ -1944,16 +1969,10 @@ where
             Some("package") => FinishStep::Package,
             Some("fulfil") => FinishStep::Fulfil,
             Some("close") => FinishStep::Close,
-            Some("approve") => {
-                return Err(DomainError::new(
-                    "conflict",
-                    "This answer is not approved now. Read and approve the letter again.",
-                    false,
-                ))
-            }
             _ => return Err(DomainError::transport(false)),
         };
-        if done.contains(&step) || done.len() >= FINISH_STEPS {
+        // A step can come again after a changed copy. The same step twice in a row means no progress.
+        if last == Some(step) || count >= MAX_FINISH_STEPS {
             return Err(DomainError::new(
                 "not-finished",
                 "Townlight did a step, but the request does not show it. Reload the request and look at it before you go on.",
@@ -1961,7 +1980,8 @@ where
             ));
         }
         run(step).await?;
-        done.push(step);
+        last = Some(step);
+        count += 1;
     }
 }
 
@@ -2790,6 +2810,18 @@ mod tests {
                 None,
             ),
             (
+                serde_json::json!({"operation": "set-pile-received-date", "id": id, "received_on": null, "version": 4}),
+                Method::POST,
+                format!("/desktop/v1/request-pile/requests/{id}/received-date"),
+                Some(serde_json::json!({"received_on": null, "version": 4})),
+            ),
+            (
+                serde_json::json!({"operation": "set-pile-received-date", "id": id, "received_on": "2027-08-30", "version": 4}),
+                Method::POST,
+                format!("/desktop/v1/request-pile/requests/{id}/received-date"),
+                Some(serde_json::json!({"received_on": "2027-08-30", "version": 4})),
+            ),
+            (
                 serde_json::json!({"operation": "set-pile-due-date", "id": id, "due_on": null, "version": 4}),
                 Method::POST,
                 format!("/desktop/v1/request-pile/requests/{id}/due-date"),
@@ -2986,6 +3018,9 @@ mod tests {
             serde_json::json!({"operation": "create-pile-import", "files": [{"file_name": "x", "sha256": "a", "content_base64": "eA==", "path": "C:/secret"}]}),
             serde_json::json!({"operation": "decide-pile-mark", "id": "11111111-1111-4111-8111-111111111111", "decision": "maybe"}),
             serde_json::json!({"operation": "set-pile-due-date", "id": "11111111-1111-4111-8111-111111111111", "due_on": null}),
+            serde_json::json!({"operation": "set-pile-received-date", "id": "11111111-1111-4111-8111-111111111111", "received_on": null}),
+            serde_json::json!({"operation": "set-pile-received-date", "id": "11111111-1111-4111-8111-111111111111", "received_on": null, "version": 1, "due_on": null}),
+            serde_json::json!({"operation": "set-pile-received-date", "id": "../settings", "received_on": null, "version": 1}),
             serde_json::json!({"operation": "save-answer-text", "kind": "../settings", "body": "x", "version": 0}),
             serde_json::json!({"operation": "get-request-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "denial"}),
             serde_json::json!({"operation": "save-request-answer", "id": ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"], "kind": "not_kept", "text": "x", "expected_response_sha256": null, "basis_sha256": "b"}),
@@ -3073,6 +3108,43 @@ mod tests {
         // A press after the end does nothing.
         FakeFinish::finish(&fake).unwrap();
         assert_eq!(fake.borrow().ran.len(), 4);
+    }
+
+    #[test]
+    fn finish_does_a_step_again_when_the_service_asks_for_it_again() {
+        use FinishStep::{Close, Export, Fulfil, Package};
+        // A copy changed on the way, so the service wants a new export and a new package.
+        let steps = ["export", "package", "export", "package", "fulfil", "close"];
+        let fake = FakeFinish::new(&steps);
+        assert_eq!(FakeFinish::finish(&fake).unwrap()["next_step"], "done");
+        assert_eq!(
+            fake.borrow().ran,
+            [Export, Package, Export, Package, Fulfil, Close]
+        );
+        // The same after a new press.
+        fake.borrow_mut().left = steps.to_vec();
+        FakeFinish::finish(&fake).unwrap();
+        assert_eq!(fake.borrow().ran.len(), 12);
+        // It never goes on without an end.
+        let endless = FakeFinish::new(&["export", "package"].repeat(20));
+        assert_eq!(
+            FakeFinish::finish(&endless).unwrap_err().code,
+            "not-finished"
+        );
+        assert_eq!(endless.borrow().ran.len(), MAX_FINISH_STEPS);
+    }
+
+    #[test]
+    fn finish_says_that_the_approval_does_not_count_any_more() {
+        let fake = FakeFinish::new(&["approve"]);
+        fake.borrow_mut().approved = "";
+        let error = FakeFinish::finish(&fake).unwrap_err();
+        assert_eq!(error.code, "conflict");
+        assert_eq!(
+            error.message,
+            "This answer is not approved now. Read and approve the letter again."
+        );
+        assert!(fake.borrow().ran.is_empty());
     }
 
     #[test]

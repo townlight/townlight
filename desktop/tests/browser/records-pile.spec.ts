@@ -578,9 +578,22 @@ async function installMock(page: Page, options: BootOptions = {}) {
         const steps = STEPS.filter((step) => step !== "package" || saved.kind !== "not_kept");
         return steps.find((step) => !saved.done.includes(step)) || "done";
       };
-      const whyNot = (item: any): Record<string, string> => {
+      const whyNot = (item: any, wording: any = null): Record<string, string> => {
         const saved = answerOf(item.id);
         const out: Record<string, string> = {};
+        // A guessed date never goes into a letter as a fact.
+        if (item.received_guessed || item.received_unreadable) {
+          for (const { kind, body } of db.answerTexts) {
+            const text = wording?.kind === kind ? wording.body : body;
+            if (text.includes("{received}")) out[kind] = "The received date is a guess, and nobody has checked it. Confirm or correct the received date first.";
+            else if (text.includes("{due}") && !item.due_reviewed)
+              out[kind] = "The due date was counted from a guessed received date. Check the received date, or set the due date yourself.";
+          }
+        }
+        if (saved.noCopy) out.copies = "Not every document has a release copy yet. Attach the missing copies first.";
+        if (saved.partOnly) out.not_kept = "Only part of this request is about records you do not keep. Answer the other part too.";
+        if (markOf(item, "needs_reading")?.state === "pending")
+          out.not_kept = "A file of this request has no text that Townlight can read. Open the file and read it. Then decide the mark: A person must read this.";
         if (!saved.copies.length) out.copies = "No document is attached to this request.";
         if (!markOf(item, "not_kept")) out.not_kept = "Townlight did not find a record from your list in this request.";
         if (markOf(item, "too_vague")?.state !== "confirmed") out.question = "Nobody confirmed that this request is too vague.";
@@ -591,11 +604,11 @@ async function installMock(page: Page, options: BootOptions = {}) {
         const item = db.items.find((entry: any) => entry.id === req.id);
         if (!item) throw { code: "not-found", message: "This request was not found." };
         const saved = answerOf(item.id);
-        const not = whyNot(item);
         const step = nextStep(item);
         // As in the service: marked answered counts as answered, also when the close is still missing.
         const done = step === "done" || step === "close";
         const wording = req.pile_id ? db.pileAnswers[req.pile_id] : null;
+        const not = whyNot(item, wording);
         let kind = req.kind || null;
         if (done) kind = saved.kind;
         else if (kind && not[kind]) throw { code: "invalid-input", message: not[kind] };
@@ -632,7 +645,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
           number: item.tracking_number,
           kind,
           kinds: KINDS.map((name) => ({ kind: name, can_use: !done && !not[name], why_not: done ? "This request is already answered or closed." : not[name] || null })),
-          why: done ? "This request is already answered or closed." : kind ? why[kind] : "Townlight has no standard answer for this request. Write your own answer.",
+          why: done ? "This request is already answered or closed." : kind ? why[kind] : Object.values(not).find((reason) => reason.includes("guessed") || reason.includes("a guess")) || "Townlight has no standard answer for this request. Write your own answer.",
           text: showSaved ? saved.draft : letter,
           source: showSaved ? "saved" : own ? "pile" : "standard",
           copies: saved.copies,
@@ -681,13 +694,13 @@ async function installMock(page: Page, options: BootOptions = {}) {
         const done: string[] = [];
         for (;;) {
           const answer = readAnswer({ id: req.id });
-          if (answer.approved_response_sha256 !== req.approved_response_sha256)
-            throw { code: "conflict", message: "Someone else changed the answer of this request. Reload and read it again." };
           const step = answer.next_step;
-          if (step === "done") return answer;
           if (step === "approve")
             throw { code: "conflict", message: "This answer is not approved now. Read and approve the letter again." };
-          if (done.includes(step) || done.length >= 4)
+          if (answer.approved_response_sha256 !== req.approved_response_sha256)
+            throw { code: "conflict", message: "Someone else changed the answer of this request. Reload and read it again." };
+          if (step === "done") return answer;
+          if (done.at(-1) === step || done.length >= 8)
             throw { code: "not-finished", message: "Townlight did a step, but the request does not show it. Reload the request and look at it before you go on." };
           if (flags.failStep === step) {
             flags.failStep = "";
@@ -697,6 +710,12 @@ async function installMock(page: Page, options: BootOptions = {}) {
           (db.steps ||= []).push(`${item.tracking_number}:${step}`);
           if (step === "close") item.status = "closed";
           done.push(step);
+          if (flags.copyAfterStep === step) {
+            // A copy changed: the approval does not count any more, and each file must be made again.
+            flags.copyAfterStep = "";
+            Object.assign(saved, { approved: null, done: [] });
+            item.status = "drafted";
+          }
           if (flags.otherAfterStep === step) {
             flags.otherAfterStep = "";
             db.approveOther(item.id, "Letter B of another clerk.");
@@ -708,7 +727,9 @@ async function installMock(page: Page, options: BootOptions = {}) {
         if (item.status === "closed" || saved.done.includes("fulfil")) return ["answered", ""];
         if (saved.approved) return ["approved", ""];
         if (saved.letters.at(-1)?.kind === "question") return ["question_saved", ""];
-        const not = whyNot(item);
+        const not = whyNot(item, wording);
+        const guess = Object.values(not).find((reason) => reason.includes("a guess"));
+        if (!wording && guess) return ["needs_look", guess];
         if (wording ? not[wording.kind] : ["copies", "not_kept", "question"].every((kind) => not[kind]))
           return ["needs_look", wording ? not[wording.kind] : "Townlight has no standard answer for this request. Write your own answer."];
         return ["to_approve", ""];
@@ -1005,6 +1026,38 @@ async function installMock(page: Page, options: BootOptions = {}) {
             item.due_state = diff < 0 ? "overdue" : diff <= 2 ? "soon" : "later";
             return clone(item);
           }
+          case "set-pile-received-date": {
+            conflict();
+            const item = db.items.find((entry: any) => entry.id === req.id);
+            if (!item) throw { code: "not-found", message: "This request was not found." };
+            if (req.version !== item.version)
+              throw { code: "conflict", message: "The request was changed by someone else. Reload and try again." };
+            if (["closed", "fulfilled"].includes(item.status))
+              throw { code: "conflict", message: "This request is already answered or closed." };
+            if (req.received_on > today) throw { code: "invalid-input", message: "The received date cannot be in the future." };
+            const moved = req.received_on && req.received_on !== item.received_at.slice(0, 10);
+            if (moved) item.received_at = `${req.received_on}T12:00:00-06:00`;
+            Object.assign(item, {
+              received_guessed: false,
+              received_unreadable: false,
+              received_checked: true,
+              received_checked_by: "Dana Lee",
+              received_checked_at: "2027-09-01T09:00:00-06:00",
+              version: item.version + 1,
+            });
+            if (!item.due_reviewed) {
+              item.due_on = "2027-09-02";
+              db.details[item.id].due_explanation = `Counted again from ${item.received_at.slice(0, 10)}.`;
+            }
+            const letter = answerOf(item.id);
+            if (moved && letter.approved) Object.assign(letter, { approved: null, done: [] });
+            return clone({
+              ...item,
+              notice: item.due_reviewed
+                ? "A person set or checked the due date, so it did not change. Check that it still fits the received date."
+                : "",
+            });
+          }
           case "decide-pile-mark": {
             conflict();
             let found: any = null;
@@ -1083,7 +1136,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
             if (/\{(?!(name|number|received|due|records|keepers|missing|copies)\})/.test(req.body || ""))
               throw { code: "invalid-input", message: "The text has a field that Townlight does not know. Use only the fields in the list." };
             Object.assign(text, req.body === null
-              ? { body: builtIn[req.kind], built_in: true, version: 0 }
+              ? { body: builtIn[req.kind], built_in: true, version: text.version + 1 }
               : { body: req.body, built_in: false, version: text.version + 1 });
             return clone({ texts: db.answerTexts, fields: FIELDS });
           }
@@ -2954,6 +3007,7 @@ test("approve works only after the letter is painted, and Ctrl+Enter only when i
 
 test("a slow answer for one request never shows under another one", async ({ page }) => {
   await boot(page);
+  await dateChecked(page);
   await setPile(page, 'pile.flags.delayNext["get-request-answer"] = [500, 0];');
   await openRequest(page, IDS.R3);
   await openRequest(page, IDS.R2);
@@ -2980,6 +3034,7 @@ test("a slow answer for one request never shows under another one", async ({ pag
 
 test("a letter that nobody saved stays, with a word, on every way out", async ({ page }) => {
   await boot(page);
+  await dateChecked(page);
   await openRequest(page, IDS.R3);
   await expect(letterBox(page)).toHaveValue(/Casey Muster/);
   await letterBox(page).fill("My own words for Casey.");
@@ -3393,6 +3448,13 @@ test("standard answers in Settings: save, unknown field, conflict, built-in text
   await expect(text).toHaveValue(/^Dear \{name\},/);
   await expect(section.getByLabel("Your earlier text (not saved)")).toHaveValue("Their text {records}");
   expect((await pileCalls(page, "save-answer-text")).at(-1)).toEqual({ kind: "not_kept", body: null, version: 2 });
+  // The version goes on after a reset. Whether a text is built in comes from `built_in` only.
+  await expect(section.locator("#pile-text-state-not_kept")).toContainText("This is the built-in text.");
+  await section.getByRole("button", { name: "Remove my earlier text: We do not keep this" }).click();
+  await text.fill("A third text {records}");
+  await section.getByRole("button", { name: "Save: We do not keep this" }).click();
+  await expect(section.locator("#pile-text-state-not_kept")).toContainText("This is the text of your town.");
+  expect((await pileCalls(page, "save-answer-text")).at(-1)).toEqual({ kind: "not_kept", body: "A third text {records}", version: 3 });
 
   // Text that is not saved is still there after Settings was closed, and says so.
   const question = section.getByLabel("Question to the requester", { exact: true });
@@ -3484,7 +3546,7 @@ const REAL_ANSWERS = {
     ]
   },
   "letter": {
-    "request_id": "be0e162a-3bb0-40d4-bbcf-433e25ec1e64",
+    "request_id": "9bc223a4-75c0-44df-9006-56480facb864",
     "number": "REQ-0001",
     "kind": "not_kept",
     "kinds": [
@@ -3521,7 +3583,7 @@ const REAL_ANSWERS = {
     "next_step": "approve"
   },
   "approved": {
-    "request_id": "be0e162a-3bb0-40d4-bbcf-433e25ec1e64",
+    "request_id": "9bc223a4-75c0-44df-9006-56480facb864",
     "number": "REQ-0001",
     "kind": "not_kept",
     "kinds": [
@@ -3553,7 +3615,7 @@ const REAL_ANSWERS = {
     "contact": "eve@example.org",
     "saved_response_sha256": "e90672555ba40aa4c71c088816d0acdd157f48225193459eb9a61866c2fa7ef1",
     "approved_response_sha256": "e90672555ba40aa4c71c088816d0acdd157f48225193459eb9a61866c2fa7ef1",
-    "basis_sha256": "2718d98ed7364c2bede1575d39a060f206376c4dcdaefe5b9b30c0f53073fa74",
+    "basis_sha256": "d0b0270dfc76d2df3da4e3109cd0ec33a6495045aa02427766be08052b9f7116",
     "confirms_mark": false,
     "next_step": "export"
   },
@@ -3574,31 +3636,31 @@ const REAL_ANSWERS = {
     },
     "members": [
       {
-        "request_id": "09aedaea-371f-48fe-9bf6-df34cdfce3d7",
+        "request_id": "290a6390-ae29-48ee-b2b7-661dbd518b16",
         "number": "REQ-0003",
         "name": "Eve Marsh",
         "state": "needs_look",
         "why": "Not confirmed in this pile."
       },
       {
-        "request_id": "3a0ecc98-a60d-4e9a-9f85-0c02ff56d60f",
+        "request_id": "869d574b-5016-4e72-8569-1e3c503d9607",
         "number": "REQ-0002",
         "name": "Ann Ordway",
         "state": "to_approve",
         "why": ""
       },
       {
-        "request_id": "be0e162a-3bb0-40d4-bbcf-433e25ec1e64",
+        "request_id": "9bc223a4-75c0-44df-9006-56480facb864",
         "number": "REQ-0001",
         "name": "Eve Marsh",
         "state": "approved",
         "why": ""
       }
     ],
-    "next_request_id": "3a0ecc98-a60d-4e9a-9f85-0c02ff56d60f"
+    "next_request_id": "869d574b-5016-4e72-8569-1e3c503d9607"
   },
   "none": {
-    "request_id": "09aedaea-371f-48fe-9bf6-df34cdfce3d7",
+    "request_id": "290a6390-ae29-48ee-b2b7-661dbd518b16",
     "number": "REQ-0003",
     "kind": null,
     "kinds": [
@@ -3633,11 +3695,159 @@ const REAL_ANSWERS = {
     "basis_sha256": null,
     "confirms_mark": false,
     "next_step": "approve"
+  },
+  "reset": {
+    "kind": "not_kept",
+    "body": "Dear {name},\n\nThis is about your records request {number}, received {received}.\n\nThe town does not keep {records}.\n\n{keepers}\n\nIf you think this is wrong, or you want other records, please answer this letter.\n\nRecords office",
+    "built_in": true,
+    "version": 4
+  },
+  "part": {
+    "kind": "acknowledgement",
+    "kinds": [
+      {
+        "kind": "copies",
+        "can_use": false,
+        "why_not": "No document is attached to this request."
+      },
+      {
+        "kind": "not_kept",
+        "can_use": false,
+        "why_not": "Only part of this request is about records you do not keep. Answer the other part too."
+      },
+      {
+        "kind": "question",
+        "can_use": false,
+        "why_not": "Nobody confirmed that this request is too vague."
+      },
+      {
+        "kind": "acknowledgement",
+        "can_use": true,
+        "why_not": null
+      }
+    ],
+    "why": "This request is new and has no acknowledgement yet. Only part of this request is about records you do not keep. Answer the other part too.",
+    "text": "Dear Eve Marsh,\n\nWe received your records request on August 2, 2027. Its number is REQ-0004.\n\nWe plan to answer by August 5, 2027.\n\nRecords office",
+    "source": "standard",
+    "basis_sha256": "de4f27887dd513fa5b4bf5882df2112f12a09793e0e9b2e794da5d9efd2e2aa7",
+    "confirms_mark": false,
+    "next_step": "approve"
+  },
+  "unread": {
+    "kind": "acknowledgement",
+    "kinds": [
+      {
+        "kind": "copies",
+        "can_use": false,
+        "why_not": "No document is attached to this request."
+      },
+      {
+        "kind": "not_kept",
+        "can_use": false,
+        "why_not": "A file of this request has no text that Townlight can read. Open the file and read it. Then decide the mark: A person must read this."
+      },
+      {
+        "kind": "question",
+        "can_use": false,
+        "why_not": "Nobody confirmed that this request is too vague."
+      },
+      {
+        "kind": "acknowledgement",
+        "can_use": true,
+        "why_not": null
+      }
+    ],
+    "why": "This request is new and has no acknowledgement yet. A file of this request has no text that Townlight can read. Open the file and read it. Then decide the mark: A person must read this.",
+    "text": "Dear Eve Marsh,\n\nWe received your records request on August 2, 2027. Its number is REQ-0005.\n\nWe plan to answer by August 5, 2027.\n\nRecords office",
+    "source": "standard",
+    "basis_sha256": "f219052d267f35efba1339a4bb8f02acae5cd055fc5e55f0aae4a45fe0eb68b8",
+    "confirms_mark": false,
+    "next_step": "approve"
+  },
+  "guessed": {
+    "kind": null,
+    "kinds": [
+      {
+        "kind": "copies",
+        "can_use": false,
+        "why_not": "No document is attached to this request."
+      },
+      {
+        "kind": "not_kept",
+        "can_use": false,
+        "why_not": "The received date is a guess, and nobody has checked it. Confirm or correct the received date first."
+      },
+      {
+        "kind": "question",
+        "can_use": false,
+        "why_not": "Nobody confirmed that this request is too vague."
+      },
+      {
+        "kind": "acknowledgement",
+        "can_use": false,
+        "why_not": "The received date is a guess, and nobody has checked it. Confirm or correct the received date first."
+      }
+    ],
+    "why": "The received date is a guess, and nobody has checked it. Confirm or correct the received date first.",
+    "text": "",
+    "source": "standard",
+    "basis_sha256": null,
+    "confirms_mark": false,
+    "next_step": "approve"
+  },
+  "members": [
+    {
+      "request_id": "335b7bc2-43a1-42ee-a061-82204fd62bb0",
+      "number": "REQ-0006",
+      "name": "Eve Marsh",
+      "state": "needs_look",
+      "why": "The received date is a guess, and nobody has checked it. Confirm or correct the received date first."
+    },
+    {
+      "request_id": "bd8a6cfb-9ed2-4031-a830-a3c483969d65",
+      "number": "REQ-0004",
+      "name": "Eve Marsh",
+      "state": "needs_look",
+      "why": "Townlight has no standard answer for this request. Write your own answer."
+    },
+    {
+      "request_id": "c8f946d6-5955-430b-b9e0-0cc5198bc257",
+      "number": "REQ-0005",
+      "name": "Eve Marsh",
+      "state": "needs_look",
+      "why": "Townlight has no standard answer for this request. Write your own answer."
+    }
+  ],
+  "receivedAsk": {
+    "received_on": "2026-11-02",
+    "version": 2
+  },
+  "received": {
+    "id": "3992a2c9-ce68-4a6f-93f1-d90701e9403a",
+    "tracking_number": "REQ-0008",
+    "requester": "Eve Marsh",
+    "contact": "eve@example.org",
+    "received_at": "2026-11-02T12:00:00-07:00",
+    "received_guessed": false,
+    "received_unreadable": false,
+    "received_checked": true,
+    "received_checked_by": "Synthetic Records Officer",
+    "received_checked_at": "2026-12-25T11:16:19.446759-07:00",
+    "due_on": "2026-11-10",
+    "days_left": -45,
+    "due_state": "overdue",
+    "due_reviewed": true,
+    "text_start": "Please send the police reports for 14 Kestrel Lane in 2020.",
+    "status": "received",
+    "version": 3,
+    "piles": [],
+    "marks": [],
+    "notice": "A person set or checked the due date, so it did not change. Check that it still fits the received date."
   }
 };
 
 test("the real answers of the service show the right letter, states and buttons", async ({ page }) => {
-  await boot(page, { answerPile: 2 });
+  await boot(page, { answerPile: 3 });
   // Hand the answers of the service to the screen as they are. Only the ids fit the list of this test.
   await page.evaluate(
     ({ real, ids }) => {
@@ -3649,29 +3859,40 @@ test("the real answers of the service show the right letter, states and buttons"
         [real.none.request_id]: ids.R1,
         [first]: ids.M1,
         [real.pile.next_request_id]: ids.M2,
+        [real.received.id]: ids.R2,
       };
       const fit = (value: any) =>
         JSON.parse(Object.entries(map).reduce((text, [from, to]) => text.split(from).join(to), JSON.stringify(value)));
       w.realCalls = [];
       let saved = false;
+      let dated = false;
+      const short: Record<string, any> = { [ids.R3]: real.part, [ids.M3]: real.unread, [ids.R2]: real.guessed };
       core.invoke = async (command: string, args: any) => {
         const req = args?.request;
         const answers: Record<string, () => any> = {
           "get-answer-texts": () => real.texts,
           "list-pile-answers": () => real.pile,
           "get-request-answer": () =>
-            req.id === ids.R1 ? real.none
+            short[req.id] && !(req.id === ids.R2 && dated) ? { ...real.letter, ...short[req.id], request_id: req.id }
+              : req.id === ids.R1 ? real.none
               : req.id === ids.M2 ? { ...real.none, request_id: ids.M2, text: "A draft of a person.", source: "saved" }
                 : saved ? real.approved : real.letter,
           "save-request-answer": () => ((saved = true), real.approved),
+          "set-pile-received-date": () => ((dated = true), real.received),
+          "save-answer-text": () => ({
+            ...real.texts,
+            texts: real.texts.texts.map((text: any) => (text.kind === "not_kept" ? real.reset : text)),
+          }),
         };
         const answer = command === "records_domain_request" && answers[req?.operation];
+        if (dated && req?.operation === "get-pile-request" && req.id === ids.R2)
+          return { ...(await before(command, args)), ...fit(real.received), notice: undefined };
         if (!answer) return before(command, args);
         w.realCalls.push(req);
         return fit(answer());
       };
     },
-    { real: REAL_ANSWERS, ids: { R1: IDS.R1, M1: memberId(1), M2: memberId(2) } },
+    { real: REAL_ANSWERS, ids: { R1: IDS.R1, R2: IDS.R2, R3: IDS.R3, M1: memberId(1), M2: memberId(2), M3: memberId(3) } },
   );
   const box = answerBox(page);
   await openRequest(page, IDS.R1);
@@ -3710,11 +3931,48 @@ test("the real answers of the service show the right letter, states and buttons"
     expected_response_sha256: REAL_ANSWERS.letter.saved_response_sha256,
     basis_sha256: REAL_ANSWERS.letter.basis_sha256,
   });
+
+  // The reasons of the service, word for word.
+  for (const [id, real] of [
+    [IDS.R3, REAL_ANSWERS.part],
+    [memberId(3), REAL_ANSWERS.unread],
+    [IDS.R2, REAL_ANSWERS.guessed],
+  ] as const) {
+    await openRequest(page, id);
+    await expect(box).toContainText(`Why: ${real.why}`);
+    for (const entry of real.kinds.filter((item) => item.why_not))
+      await expect(box.locator(".pile-answer-why-not")).toContainText(entry.why_not!);
+  }
+  await expect(box.locator('[data-answer-action="save"]')).toHaveCount(0);
+  const received = page.locator("section[aria-labelledby='pile-received-heading']");
+  await received.getByLabel("Another date: received date", { exact: true }).fill(REAL_ANSWERS.receivedAsk.received_on);
+  await received.getByRole("button", { name: "Use another date" }).click();
+  await expect(page.locator("[data-pile-panel]")).toContainText(REAL_ANSWERS.received.notice);
+  await expect(received).toContainText(`Checked by ${REAL_ANSWERS.received.received_checked_by}`);
+  const asked = (await page.evaluate(() => (window as any).realCalls)).filter(
+    (call: any) => call.operation === "set-pile-received-date",
+  );
+  expect(asked).toMatchObject([{ received_on: REAL_ANSWERS.receivedAsk.received_on, version: 1 }]);
+
+  // After a reset the version is not 0, and the text is still the built-in one.
+  await page.keyboard.press("Escape");
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+  const texts = page.locator("[data-pile-texts]");
+  await texts.getByRole("button", { name: "Use the built-in text again: We do not keep this" }).click();
+  await expect(texts).toContainText("The built-in text is used again.");
+  await expect(texts.locator("#pile-text-state-not_kept")).toContainText("This is the built-in text.");
+  await texts.getByRole("button", { name: "Save: We do not keep this" }).click();
+  await expect
+    .poll(async () => (await page.evaluate(() => (window as any).realCalls)).filter((call: any) => call.operation === "save-answer-text").at(-1).version)
+    .toBe(REAL_ANSWERS.reset.version);
 });
 
 // ---- the text on the screen is the text that is approved, copied and closed with ----
 
 const APPROVED = "Approved letter of this test.";
+/** A person checked the received date of the second request, so its letters can have the date. */
+const dateChecked = (page: Page) =>
+  setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R2}").received_guessed = false;`);
 const approveOther = (page: Page, id: string, text: string) =>
   setPile(page, `pile.db.approveOther(${JSON.stringify(id)}, ${JSON.stringify(text)});`);
 const notApproved = async (page: Page) => {
@@ -3880,6 +4138,7 @@ test("a key that is still down after an approval does nothing, also when the bro
 
 test("typed text never disappears: no kind fits, or a new letter is approved", async ({ page }) => {
   await boot(page);
+  await dateChecked(page);
   await openRequest(page, IDS.R3);
   await expect(letterBox(page)).toHaveValue(/Casey Muster/);
   await letterBox(page).fill("My typed words.");
@@ -4003,6 +4262,7 @@ test("the words of the request stand above the letter, long ones with Show all",
 
 test("a whole standard letter shows without scrolling inside its box", async ({ page }) => {
   await boot(page);
+  await dateChecked(page);
   // The longest standard letter: released copies, one on each line.
   await setPile(page, `pile.db.answers["${IDS.R2}"] = { draft: "", approved: null, kind: null, letters: [], done: [], copies: Array.from({ length: 12 }, (_, n) => ({ title: "Released memo about the draft budget of the parks department, part " + (n + 1), file_name: "memo-" + (n + 1) + ".pdf", status: "release copy", sha256: "c".repeat(64) })) };`);
   const whole = (selector: string) =>
@@ -4148,6 +4408,144 @@ for (const [what, operation] of [["close", "finish-records-request"], ["pile tex
   }
 }
 
+// ---- received date and reasons ----
+
+const GUESSED = "The received date is a guess, and nobody has checked it. Confirm or correct the received date first.";
+const receivedBox = (page: Page) => page.locator("section[aria-labelledby='pile-received-heading']");
+
+test("a guessed received date: each reason in full, then one press confirms it and the letter comes", async ({ page }) => {
+  await boot(page);
+  await openRequest(page, IDS.R2);
+  const box = answerBox(page);
+  await expect(box).toContainText(`Why: ${GUESSED}`);
+  await expect(box.locator(".pile-answer-why-not")).toContainText(`Acknowledgement: ${GUESSED}`);
+  await expect(box.locator('[data-answer-action="save"]')).toHaveCount(0);
+  const received = receivedBox(page);
+  await expect(received).toContainText("Received date guessed");
+  await received.getByRole("button", { name: "The date is right" }).click();
+  await expect(received).toContainText("Checked by Dana Lee");
+  expect(await pileCalls(page, "set-pile-received-date")).toEqual([{ id: IDS.R2, received_on: null, version: 1 }]);
+  await expect(letterBox(page)).toHaveValue(/We received your records request on/);
+  await expect(page.locator("[data-pile-panel]")).toContainText("The received date is saved as checked by a person.");
+  await expect(page.locator("[data-pile-panel]")).toContainText("Counted again from 2027-09-01.");
+  await expect(received.getByRole("button", { name: "The date is right" })).toHaveCount(0);
+  await expect(page.locator(`tr[data-pile-row="${IDS.R2}"]`)).not.toContainText("Received date guessed");
+  // The button that had the focus is gone. The focus stays in this place.
+  await expect(page.locator("#pile-received-heading")).toBeFocused();
+});
+
+test("another received date: the due date of a person stays and the screen says so, typed text stays", async ({ page }) => {
+  await boot(page);
+  await setPile(page, `pile.db.answerTexts[3].body = "Dear {name}, no date here.";
+    Object.assign(pile.db.items.find((item) => item.id === "${IDS.R2}"), { due_reviewed: true });`);
+  await openRequest(page, IDS.R2);
+  await expect(letterBox(page)).toHaveValue(/no date here/);
+  await letterBox(page).fill("My own words.");
+  const received = receivedBox(page);
+  await received.getByRole("button", { name: "Use another date" }).click();
+  await expect(page.locator("[data-pile-panel]")).toContainText("Choose a date first.");
+  await received.getByLabel("Another date: received date", { exact: true }).fill("2027-08-30");
+  await received.getByRole("button", { name: "Use another date" }).click();
+  const panel = page.locator("[data-pile-panel]");
+  await expect(panel).toContainText(
+    "Saved your received date for this request. A person set or checked the due date, so it did not change. Check that it still fits the received date.",
+  );
+  await expect(page.locator("[data-pile-live]")).toContainText("it did not change");
+  expect(await pileCalls(page, "set-pile-received-date")).toEqual([{ id: IDS.R2, received_on: "2027-08-30", version: 1 }]);
+  await expect(panel.locator(".pile-meta")).toContainText("Aug 30, 2027");
+  await expect.poll(async () => (await pileCalls(page, "get-request-answer")).length).toBeGreaterThan(1);
+  await expect(letterBox(page)).toHaveValue("My own words.");
+  // The date can still be corrected, with the new version.
+  await received.getByLabel("Another date: received date", { exact: true }).fill("2027-08-29");
+  await received.getByRole("button", { name: "Use another date" }).click();
+  await expect.poll(async () => (await pileCalls(page, "set-pile-received-date")).length).toBe(2);
+  expect((await pileCalls(page, "set-pile-received-date"))[1]).toMatchObject({ received_on: "2027-08-29", version: 2 });
+});
+
+test("a received date that someone else changed first, a closed request, and a date in the future", async ({ page }) => {
+  await boot(page);
+  await openRequest(page, IDS.R2);
+  const panel = page.locator("[data-pile-panel]");
+  const received = receivedBox(page);
+  const input = received.getByLabel("Another date: received date", { exact: true });
+  const use = received.getByRole("button", { name: "Use another date" });
+  await input.fill("2027-08-30");
+  await setPile(page, 'pile.flags.conflictOnce["set-pile-received-date"] = true;');
+  await use.click();
+  await expect(panel).toContainText("This request was changed by someone else. Your date is kept.");
+  await panel.getByRole("button", { name: "Reload request" }).click();
+  await expect(panel).toContainText("Request reloaded. Your typing is kept.");
+  await expect(input).toHaveValue("2027-08-30");
+  await input.fill("2027-12-30");
+  await use.click();
+  await expect(panel).toContainText("The received date cannot be in the future.");
+  await expect(input).toHaveValue("2027-12-30");
+  await setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R2}").status = "closed";`);
+  await input.fill("2027-08-30");
+  await use.click();
+  await expect(panel).toContainText("This request is already answered or closed.");
+});
+
+test("a new received date takes the approval back, and the letter needs a new reading", async ({ page }) => {
+  await boot(page);
+  await setPile(page, `Object.assign(pile.db.items.find((item) => item.id === "${IDS.R3}"), { received_guessed: true });
+    pile.db.answerTexts[1].body = "Dear {name}, the town does not keep {records}.";`);
+  await openRequest(page, IDS.R3);
+  const box = answerBox(page);
+  await box.getByRole("button", { name: "Approve this answer" }).click();
+  await expect(box.getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+  await receivedBox(page).getByLabel("Another date: received date", { exact: true }).fill("2027-08-30");
+  await receivedBox(page).getByRole("button", { name: "Use another date" }).click();
+  await expect(box.getByRole("button", { name: "Approve this answer" })).toBeEnabled();
+  await expect(box.getByRole("button", { name: "Mark answered and close" })).toHaveCount(0);
+});
+
+test("reasons stand in full where the clerk needs them, also in the pile", async ({ page }) => {
+  await boot(page, { answerPile: 4 });
+  await setPile(page, `
+    const find = (n) => pile.db.items.find((item) => item.id.endsWith("00000000000" + n) && item.id.startsWith("5555"));
+    find(1).received_guessed = true;
+    pile.db.answers[find(2).id] = { draft: "", approved: null, kind: null, letters: [], done: [], copies: [], partOnly: true };
+    find(3).marks.push({ ...pile.db.items.find((item) => item.id === "${IDS.R2}").marks[0], id: "77777777-7777-4777-8777-777777777771" });
+    pile.db.answers[find(4).id] = { draft: "", approved: null, kind: null, letters: [], done: [], copies: [{ title: "Plan", file_name: "plan.pdf", status: "release copy", sha256: "a" }], noCopy: true };`);
+  await openAnswerPile(page);
+  const list = page.locator(".pile-answer-members");
+  await expect(list.getByRole("listitem").filter({ hasText: "REQ-2027-1001" })).toContainText(GUESSED);
+  await openRequest(page, memberId(2));
+  const box = answerBox(page);
+  const why = box.locator(".pile-answer-why-not");
+  await expect(why).toContainText("We do not keep this: Only part of this request is about records you do not keep. Answer the other part too.");
+  await openRequest(page, memberId(4));
+  await expect(why).toContainText("Released copies: Not every document has a release copy yet. Attach the missing copies first.");
+  await openRequest(page, memberId(3));
+  await expect(why).toContainText("We do not keep this: A file of this request has no text that Townlight can read. Open the file and read it. Then decide the mark: A person must read this.");
+  // After the mark is decided the letter comes by itself.
+  await page.locator('[data-pile-mark-id="77777777-7777-4777-8777-777777777771"][data-pile-action="mark-yes"]').click();
+  await expect(why).not.toContainText("has no text that Townlight can read");
+  await box.getByLabel("Kind of answer").selectOption("not_kept");
+  await expect(letterBox(page)).toHaveValue(/does not keep police body camera video/);
+});
+
+test("a copy that changes during the close: read again, then every step again", async ({ page }) => {
+  await boot(page);
+  await setPile(page, `pile.db.answers["${IDS.R3}"] = { draft: "", approved: null, kind: null, letters: [], done: [], copies: [{ title: "Plan", file_name: "plan.pdf", status: "release copy", sha256: "a" }] };
+    pile.flags.copyAfterStep = "package";`);
+  await openRequest(page, IDS.R3);
+  const box = answerBox(page);
+  await expect(letterBox(page)).toHaveValue(/We release these copies/);
+  await box.getByRole("button", { name: "Approve this answer" }).click();
+  await box.getByRole("button", { name: "Mark answered and close" }).click();
+  await expect(box.getByRole("alert")).toContainText("This answer is not approved now. Read and approve the letter again.");
+  await expect(box.getByRole("alert")).not.toContainText("Press the button again.");
+  await expect(box.getByRole("button", { name: "Mark answered and close" })).toHaveCount(0);
+  await box.getByRole("button", { name: "Approve this answer" }).click();
+  await box.getByRole("button", { name: "Mark answered and close" }).click();
+  await expect(box).toContainText("This request is answered and closed.");
+  expect(await page.evaluate(() => (window as any).__pile.db.steps)).toEqual(
+    ["export", "package", "export", "package", "fulfil", "close"].map((step) => `REQ-2027-0003:${step}`),
+  );
+});
+
 test("answer screens: names, zoom to 200 percent, no side scroll, and pictures", async ({ browser, baseURL }) => {
   test.setTimeout(180_000);
   // 200 percent of a 1400 by 1000 window is a page of 700 by 500.
@@ -4177,8 +4575,16 @@ test("answer screens: names, zoom to 200 percent, no side scroll, and pictures",
         await page.screenshot({ path: `${SHOTS}/answer-${shot}-${name}.png` });
       }
     };
+    await setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R2}").due_reviewed = true;`);
     await openRequest(page, IDS.R2);
+    await expect(answerBox(page)).toContainText(`Why: ${GUESSED}`);
+    await check("13-received-guessed", "section[aria-labelledby='pile-received-heading']");
+    await check("14-reasons", "[data-pile-answer]");
+    await receivedBox(page).getByLabel("Another date: received date", { exact: true }).fill("2027-08-30");
+    await receivedBox(page).getByRole("button", { name: "Use another date" }).click();
+    await expect(receivedBox(page)).toContainText("Checked by Dana Lee");
     await expect(answerBox(page).getByRole("button", { name: "Save this acknowledgement" })).toBeEnabled();
+    await check("15-received-checked", "[data-pile-panel-notice]");
     await letterBox(page).fill("Dear Blake, my own words.");
     await setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R2}").requester = "Blake Newname";`);
     await answerBox(page).getByRole("button", { name: "Save this acknowledgement" }).click();
@@ -4195,6 +4601,12 @@ test("answer screens: names, zoom to 200 percent, no side scroll, and pictures",
     await openAnswerPile(page);
     await expect(page.getByRole("button", { name: "Start with the first" })).toBeEnabled();
     await check("2-pile", "[data-pile-wording]");
+    await setPile(page, `pile.db.items.find((item) => item.id === "${memberId(3)}").received_guessed = true;`);
+    await openRequest(page, IDS.R1);
+    await openAnswerPile(page);
+    await expect(page.locator(".pile-answer-members")).toContainText(GUESSED);
+    await check("16-pile-reasons", ".pile-answer-members");
+    await setPile(page, `pile.db.items.find((item) => item.id === "${memberId(3)}").received_guessed = false;`);
     await page.getByRole("button", { name: "Start with the first" }).click();
     await expect(page.getByRole("button", { name: "Approve this answer" })).toBeEnabled();
     await check("3-run", "[data-pile-unsaved='panel']");
