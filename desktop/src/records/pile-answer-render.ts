@@ -103,6 +103,26 @@ const SAVE_LABEL: Record<string, string> = {
   acknowledgement: "Save this acknowledgement",
 };
 
+/** Only this kind closes a request without a record. So a person must say that the letter covers it all. */
+export const needsWholeTick = (data: any): boolean => data?.kind === "not_kept";
+
+/** Why the button does not work yet. Empty after the tick. */
+export const wholeTickHelp = (ticked: boolean): string =>
+  ticked ? "" : "The approve button works after you read the whole request and tick this box.";
+
+function wholeTick(letter: any, working: boolean): string {
+  const words = (Array.isArray(letter.data.more_words) ? letter.data.more_words : []).filter(Boolean);
+  const warning = words.length
+    ? `<div class="pile-notice is-warn"><p id="pile-answer-more"><strong>Check this first.</strong> The request also has these words: ${escapeHtml(
+        words.join(", "),
+      )}.</p></div>`
+    : "";
+  return `${warning}<label class="pile-check"><input type="checkbox" id="pile-answer-whole" aria-describedby="${
+    words.length ? "pile-answer-more " : ""
+  }pile-answer-whole-help"${letter.whole ? " checked" : ""}${working ? " disabled" : ""} /> I read the whole request. It asks for nothing else.</label>
+    <p class="pile-help" id="pile-answer-whole-help">${wholeTickHelp(Boolean(letter.whole))}</p>`;
+}
+
 export function renderAnswerBox(letter: any): string {
   const heading = `<h3 id="pile-answer-heading" tabindex="-1">Answer</h3>`;
   const notice = renderNotice(letter.notice);
@@ -216,15 +236,16 @@ export function renderAnswerBox(letter: any): string {
       data.confirms_mark && !message
         ? `<p class="pile-note" id="pile-answer-confirms">This also confirms the mark: We do not keep this.</p>`
         : "";
-    const describe = `${confirms ? "pile-answer-confirms " : ""}pile-answer-help`;
-    actions = `${confirms}<div class="pile-answer-actions">${
+    const tick = needsWholeTick(data);
+    const describe = `${tick ? "pile-answer-whole-help " : ""}${confirms ? "pile-answer-confirms " : ""}pile-answer-help`;
+    actions = `${tick ? wholeTick(letter, working) : ""}${confirms}<div class="pile-answer-actions">${
       data.kind
         ? button(
             "save",
             letter.busy === "save" ? "Saving..." : SAVE_LABEL[data.kind] || "Approve this answer",
             {
               primary: true,
-              disabled: working || !letter.shown,
+              disabled: working || !letter.shown || (tick && !letter.whole),
               extra: ` aria-describedby="${describe}" aria-keyshortcuts="Control+Enter"`,
             },
           )
