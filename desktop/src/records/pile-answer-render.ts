@@ -295,7 +295,7 @@ export function renderAnswerBox(letter: any): string {
         : own
     }${swap}${keepApproved}</div>`;
   }
-  const help = done
+  const help = done || (letter.answered && !locked)
     ? ""
     : message
     ? "Townlight sends nothing. It puts this letter in the local list of notices. Send the letter yourself."
