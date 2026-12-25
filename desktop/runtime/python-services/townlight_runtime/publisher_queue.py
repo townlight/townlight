@@ -26,6 +26,10 @@ CHUNK = 1024**2
 BUNDLE_FILES = {"packet": "packet.pdf", "captions": "captions.vtt"}
 
 
+class RecordingNotShownError(ValueError):
+    """The website has not confirmed the recording that these captions belong to."""
+
+
 class PublisherQueue:
     def __init__(self, profile):
         self.root = Path(profile) / "publisher"
@@ -47,32 +51,17 @@ class PublisherQueue:
             meeting_id TEXT NOT NULL, kind TEXT NOT NULL, sequence INTEGER NOT NULL,
             PRIMARY KEY (meeting_id, kind)
         )""")
+        # Which job went out with which number, written before it is sent.  The
+        # row of the last accepted number stays: it says what the website has.
+        # ``artifact`` is the SHA-256 of the file, or "" for a withdrawal.
+        db.execute("""CREATE TABLE IF NOT EXISTS publication_sent (
+            meeting_id TEXT NOT NULL, kind TEXT NOT NULL, sequence INTEGER NOT NULL,
+            job INTEGER NOT NULL, artifact TEXT NOT NULL,
+            PRIMARY KEY (meeting_id, kind, sequence, job)
+        )""")
         return db
 
     def enqueue(self, manifest, actor, approval=None, artifact=None):
-        result = self.add_job(manifest, actor, approval, artifact)
-        if manifest["kind"] == "recording":
-            self.withdraw_old_captions(manifest, actor)
-        return result
-
-    def withdraw_old_captions(self, recording, actor):
-        """Captions belong to one exact recording, so they go when it is replaced or withdrawn.
-
-        The website hides them by itself.  This keeps the queue in step, so that
-        a person can send the same captions again if that recording comes back.
-        A captions job keeps the SHA-256 of its recording in ``approval``.
-        """
-        captions = self.latest(recording["meeting_id"], "captions")
-        if (captions and captions["action"] == "publish" and captions["state"] != "rejected"
-                and captions["approval"] != recording.get("artifact_sha256")):
-            self.add_job({**recording_identity(recording), "kind": "captions", "action": "withdraw"}, actor)
-
-    def latest(self, meeting_id, kind):
-        with closing(self.connect()) as db:
-            return db.execute("""SELECT * FROM jobs WHERE meeting_id=? AND kind=?
-                ORDER BY sequence DESC LIMIT 1""", (str(meeting_id), kind)).fetchone()
-
-    def add_job(self, manifest, actor, approval=None, artifact=None):
         meeting_id, kind = manifest["meeting_id"], manifest["kind"]
         self.root.mkdir(parents=True, exist_ok=True)
         name = f"{uuid4().hex}.zip"
@@ -88,9 +77,11 @@ class PublisherQueue:
                 digest = hashlib.file_digest(stream, "sha256").hexdigest()
             with closing(self.connect()) as db, db:
                 db.execute("BEGIN IMMEDIATE")
+                if kind == "captions" and manifest["action"] == "publish":
+                    require_shown_recording(db, meeting_id, manifest["release_sha256"])
                 prior = db.execute("""SELECT * FROM jobs WHERE meeting_id=? AND kind=?
                     ORDER BY sequence DESC LIMIT 1""", (meeting_id, kind)).fetchone()
-                if prior and prior["digest"] == digest and prior["state"] != "rejected":
+                if prior and prior["digest"] == digest and prior["state"] not in ("rejected", "stale"):
                     return job_status(prior)
                 if manifest["action"] == "withdraw" and not prior:
                     raise ValueError("There is no queued publication for this meeting")
@@ -162,7 +153,7 @@ class PublisherQueue:
 
     def remove_finished(self):
         with closing(self.connect()) as db:
-            rows = db.execute("SELECT blob FROM jobs WHERE state IN ('delivered','superseded') AND blob<>''").fetchall()
+            rows = db.execute("SELECT blob FROM jobs WHERE state IN ('delivered','superseded','stale') AND blob<>''").fetchall()
             for row in rows:
                 try:
                     (self.root / row["blob"]).unlink(missing_ok=True)
@@ -187,13 +178,56 @@ class PublisherQueue:
                 (str(meeting_id), kind)).fetchone()
         return (row["sequence"] if row else 0) + 1
 
-    def record_delivery(self, meeting_id, kind, sequence):
-        """Record a delivery the portal accepted for this stream."""
+    def mark_sent(self, job, sequence, artifact):
+        """Remember, before sending, that this job uses this number.  True the first time."""
         with closing(self.connect()) as db, db:
-            db.execute("""INSERT INTO publication_sequence (meeting_id, kind, sequence)
-                VALUES (?,?,?) ON CONFLICT(meeting_id, kind) DO UPDATE SET
-                sequence=MAX(publication_sequence.sequence, excluded.sequence)""",
-                (str(meeting_id), kind, sequence))
+            return db.execute("INSERT OR IGNORE INTO publication_sent VALUES (?,?,?,?,?)",
+                              (job["meeting_id"], job["kind"], sequence, job["sequence"], artifact)).rowcount == 1
+
+    def forget_sent(self, job, sequence):
+        """The website refused this job, so it did not use the number."""
+        with closing(self.connect()) as db, db:
+            db.execute("DELETE FROM publication_sent WHERE meeting_id=? AND kind=? AND sequence=? AND job=?",
+                       (job["meeting_id"], job["kind"], sequence, job["sequence"]))
+
+    def taken_by_earlier_job(self, job, sequence):
+        """Count a number as accepted if an earlier job of ours went out with it.
+
+        Ask this only after the website said that the number is taken.  The
+        earlier job had no clear answer, so its reply was lost.  Without such a
+        job the number is not ours, and the refusal stands.
+        """
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            earlier = db.execute("""SELECT artifact FROM publication_sent
+                WHERE meeting_id=? AND kind=? AND sequence=? AND job<>?""",
+                (job["meeting_id"], job["kind"], sequence, job["sequence"])).fetchall()
+            if not earlier:
+                return False
+            for row in earlier:
+                record_accepted(db, job["meeting_id"], job["kind"], sequence, row["artifact"])
+            return True
+
+    def confirm(self, job, sequence, artifact):
+        """The website has this job: keep the number and the state together."""
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("""UPDATE jobs SET state='delivered', attempts=?, retry_at=0, last_error=NULL
+                WHERE meeting_id=? AND kind=? AND sequence=? AND state IN ('queued','retrying')""",
+                (job["attempts"] + 1, job["meeting_id"], job["kind"], job["sequence"]))
+            db.execute("DELETE FROM publication_sent WHERE meeting_id=? AND kind=? AND sequence<=?",
+                       (job["meeting_id"], job["kind"], sequence))
+            db.execute("INSERT INTO publication_sent VALUES (?,?,?,?,?)",
+                       (job["meeting_id"], job["kind"], sequence, job["sequence"], artifact))
+            record_accepted(db, job["meeting_id"], job["kind"], sequence, artifact)
+        self.remove_finished()
+
+    def last_sent(self, job):
+        """The number and file that this job last went out with, or None."""
+        with closing(self.connect()) as db:
+            return db.execute("""SELECT sequence, artifact FROM publication_sent
+                WHERE meeting_id=? AND kind=? AND job=? ORDER BY sequence DESC LIMIT 1""",
+                (job["meeting_id"], job["kind"], job["sequence"])).fetchone()
 
     def deliver(self, job):
         try:
@@ -201,9 +235,14 @@ class PublisherQueue:
         except spine_status.SpineFallbackError as exc:
             self.finish(job, "retrying", f"Refusing to publish without the durable handoff store: {exc}")
             return
+        path = self.root / job["blob"]
         if receipt is not None:
             # The first receipt wins.  Nothing is sent a second time.
-            self.finish(job, "delivered")
+            sent = self.last_sent(job)
+            if sent is None:
+                self.finish(job, "delivered")
+            else:
+                self.confirm(job, sent["sequence"], sent["artifact"])
             return
         try:
             origin, token = publisher_config()
@@ -211,11 +250,18 @@ class PublisherQueue:
             self.handoff_failed(job, "Portal destination or service credential is unavailable")
             self.finish(job, "retrying", "Portal destination or service credential is unavailable")
             return
-        path = self.root / job["blob"]
         if not path.is_file():
             self.handoff_failed(job, "Approved outbound bundle is missing")
             self.finish(job, "rejected", "Approved outbound bundle is missing")
             return
+        artifact = bundle_artifact(path)
+        # A second try happens only when the first finds that an earlier job of
+        # ours already has the number.
+        if not self.send(job, path, artifact, origin, token):
+            self.send(job, path, artifact, origin, token)
+
+    def send(self, job, path, artifact, origin, token):
+        """Send once.  False means: that number was already ours, send again with the next."""
         sequence = self.delivery_sequence(job["meeting_id"], job["kind"])
         endpoint = f"/townlight/v1/publications/{job['meeting_id']}/{job['kind']}/{sequence}/"
         try:
@@ -225,11 +271,11 @@ class PublisherQueue:
         except spine_status.SpineFallbackError as exc:
             self.handoff_failed(job, f"Refusing to send an unsigned publication: {exc}")
             self.finish(job, "retrying", f"Refusing to send an unsigned publication: {exc}")
-            return
+            return True
         except publication_signing.PublicationSigningError as exc:
             self.handoff_failed(job, f"Publication signing is not usable: {exc}")
             self.finish(job, "retrying", f"Publication signing is not usable: {exc}")
-            return
+            return True
         headers = {
             "Content-Length": str(path.stat().st_size),
             "Content-Type": "application/zip",
@@ -239,6 +285,7 @@ class PublisherQueue:
         }
         if manifest is not None:
             headers[publication_signing.MANIFEST_HEADER] = manifest
+        first_time = self.mark_sent(job, sequence, artifact)
         try:
             with path.open("rb") as source, httpx.Client(
                 base_url=origin, verify=ssl.create_default_context(), follow_redirects=False,
@@ -248,12 +295,11 @@ class PublisherQueue:
         except (httpx.HTTPError, OSError):
             self.handoff_failed(job, "Portal connection or transfer failed")
             self.finish(job, "retrying", "Portal connection or transfer failed")
-            return
+            return True
+        if number_is_taken(response) and self.taken_by_earlier_job(job, sequence):
+            return False
         if response.status_code == 200:
-            try:
-                result = response.json()
-            except (AttributeError, ValueError):
-                result = None
+            result = reply_body(response)
             if isinstance(result, dict) and result.get("receipt_id"):
                 # The portal's receipt, exactly as it answered.
                 receipt = result
@@ -268,10 +314,11 @@ class PublisherQueue:
                     "stream": f"{job['meeting_id']}:{job['kind']}",
                 }
             self.handoff_delivered(job, receipt)
-            self.record_delivery(job["meeting_id"], job["kind"], sequence)
-            self.finish(job, "delivered")
-            return
+            self.confirm(job, sequence, artifact)
+            return True
         if response.status_code in (400, 409, 413):
+            if first_time:
+                self.forget_sent(job, sequence)
             message = refusal(job["kind"], response)
             self.handoff_failed(job, message)
             self.finish(job, "rejected", message)
@@ -279,6 +326,7 @@ class PublisherQueue:
             message = f"Portal unavailable or credential rejected (HTTP {response.status_code})"
             self.handoff_failed(job, message)
             self.finish(job, "retrying", message)
+        return True
 
     def handoff_failed(self, job, reason):
         """Mark the durable handoff failed so a later attempt can retry it."""
@@ -307,18 +355,66 @@ class PublisherQueue:
             stop.wait(2)
 
 
-def recording_identity(manifest):
-    return {"version": manifest["version"], "meeting_id": manifest["meeting_id"]}
+def require_shown_recording(db, meeting_id, release_sha256):
+    """Captions wait until the website has confirmed their exact recording."""
+    recording = db.execute("""SELECT action, state FROM jobs WHERE meeting_id=? AND kind='recording'
+        ORDER BY sequence DESC LIMIT 1""", (meeting_id,)).fetchone()
+    shown = db.execute("""SELECT sent.artifact FROM publication_sent sent JOIN publication_sequence last
+        ON last.meeting_id=sent.meeting_id AND last.kind=sent.kind AND last.sequence=sent.sequence
+        WHERE sent.meeting_id=? AND sent.kind='recording'""", (meeting_id,)).fetchone()
+    # A recording from before this table has no row; the website then compares.
+    if (not recording or tuple(recording) != ("publish", "delivered")
+            or (shown and shown["artifact"] != release_sha256)):
+        raise RecordingNotShownError
+
+
+def record_accepted(db, meeting_id, kind, sequence, artifact):
+    """Keep the accepted number, and stop calling captions delivered when their recording went."""
+    db.execute("""INSERT INTO publication_sequence (meeting_id, kind, sequence)
+        VALUES (?,?,?) ON CONFLICT(meeting_id, kind) DO UPDATE SET
+        sequence=MAX(publication_sequence.sequence, excluded.sequence)""", (meeting_id, kind, sequence))
+    db.execute("DELETE FROM publication_sent WHERE meeting_id=? AND kind=? AND sequence<?",
+               (meeting_id, kind, sequence))
+    if kind == "recording":
+        # The website removes the captions of a replaced or withdrawn recording
+        # by itself.  A captions job keeps its recording's SHA-256 in ``approval``.
+        db.execute("""UPDATE jobs SET state='stale' WHERE meeting_id=? AND kind='captions' AND action='publish'
+            AND state IN ('queued','retrying','delivered') AND approval<>?""", (meeting_id, artifact))
+
+
+def bundle_artifact(path):
+    """The SHA-256 of the file in a bundle, or "" for a withdrawal."""
+    with zipfile.ZipFile(path) as bundle:
+        return json.loads(bundle.read("manifest.json")).get("artifact_sha256", "")
+
+
+def reply_body(response):
+    try:
+        return response.json()
+    except (AttributeError, ValueError):
+        return None
+
+
+def number_is_taken(response):
+    """Say if the website already has an item with this number.
+
+    It answers "conflict" for other bytes and "unchanged" for the same bytes.
+    Other refusals, such as a gap in the numbers, are not an answer to this.
+    """
+    body = reply_body(response)
+    if not isinstance(body, dict):
+        return False
+    if response.status_code == 200:
+        return body.get("status") == "unchanged"
+    return response.status_code == 409 and (
+        body.get("status") == "conflict"
+        or body.get("detail") == "publication sequence conflicts with the accepted revision")
 
 
 def refusal(kind, response):
     """Say in our own words why the website refused; its text is never repeated."""
-    detail = None
-    if kind == "captions":
-        try:
-            detail = response.json().get("detail")
-        except (AttributeError, ValueError):
-            detail = None
+    body = reply_body(response) if kind == "captions" else None
+    detail = body.get("detail") if isinstance(body, dict) else None
     if response.status_code == 400 and detail == "Invalid publication identity":
         # A website from before captions answers any kind that it does not know this way.
         return ("This city website cannot show captions yet. Ask city IT to update the website. "

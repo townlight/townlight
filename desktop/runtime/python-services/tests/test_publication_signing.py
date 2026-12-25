@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import httpx
 import pytest
 import sqlalchemy as sa
 from cryptography.hazmat.primitives import serialization
@@ -394,6 +395,13 @@ def queue_captions(queue, directory, content=CAPTIONS, video=VIDEO):
     }, "clerk", release, path)
 
 
+def confirmed_recording(directory):
+    queue = publisher_queue.PublisherQueue(directory)
+    queue_recording(queue, directory)
+    send_all(queue)
+    return queue
+
+
 def states(queue):
     return {row["kind"]: (row["action"], row["state"], row["last_error"]) for row in queue.status(MEETING)}
 
@@ -405,10 +413,10 @@ def test_the_host_and_the_website_check_captions_with_the_same_code():
 
 @needs_signed_manifest_core
 def test_captions_go_out_signed_on_their_own_stream(tmp_path, signing_key, website, portal):
-    queue = publisher_queue.PublisherQueue(tmp_path)
+    queue = confirmed_recording(tmp_path)
     queue_captions(queue, tmp_path)
     send_all(queue)
-    (endpoint, bundle, headers), = website.sent
+    _, (endpoint, bundle, headers) = website.sent
     assert endpoint == f"/townlight/v1/publications/{MEETING}/captions/1/"
     path = tmp_path / "sent.zip"
     path.write_bytes(bundle)
@@ -421,7 +429,7 @@ def test_captions_go_out_signed_on_their_own_stream(tmp_path, signing_key, websi
 
 
 def test_an_older_website_gives_a_clear_message_and_the_file_can_be_sent_again(tmp_path, website):
-    queue = publisher_queue.PublisherQueue(tmp_path)
+    queue = confirmed_recording(tmp_path)
     # The exact answer of the website before captions, from publisher_receiver.receive.
     website.replies = [Reply(400, {"detail": "Invalid publication identity"})]
     queue_captions(queue, tmp_path)
@@ -433,7 +441,7 @@ def test_an_older_website_gives_a_clear_message_and_the_file_can_be_sent_again(t
     queue_captions(queue, tmp_path)
     send_all(queue)
     assert states(queue)["captions"][:2] == ("publish", "delivered")
-    assert [endpoint[-2] for endpoint, _, _ in website.sent] == ["1", "1"]
+    assert [endpoint[-2] for endpoint, _, _ in website.sent[1:]] == ["1", "1"]
 
 
 @pytest.mark.parametrize(("reply", "part"), [
@@ -444,7 +452,7 @@ def test_an_older_website_gives_a_clear_message_and_the_file_can_be_sent_again(t
     (Reply(409, {"status": "conflict"}), "HTTP 409"),
 ])
 def test_a_refusal_is_in_our_own_words_and_never_the_website_text(tmp_path, website, reply, part):
-    queue = publisher_queue.PublisherQueue(tmp_path)
+    queue = confirmed_recording(tmp_path)
     website.replies = [reply]
     queue_captions(queue, tmp_path)
     send_all(queue)
@@ -460,7 +468,7 @@ def test_other_kinds_keep_their_refusal_text(tmp_path, website):
     assert states(queue)["recording"][2] == "Portal rejected the publication (HTTP 400)"
 
 
-def test_a_new_or_withdrawn_recording_withdraws_the_captions(tmp_path, website):
+def test_captions_go_only_when_the_website_has_the_new_recording(tmp_path, website):
     queue = publisher_queue.PublisherQueue(tmp_path)
     queue_recording(queue, tmp_path)
     send_all(queue)
@@ -471,18 +479,222 @@ def test_a_new_or_withdrawn_recording_withdraws_the_captions(tmp_path, website):
     queue_recording(queue, tmp_path, title="Council, new title")
     assert states(queue)["captions"][0] == "publish"
     queue_recording(queue, tmp_path, content=VIDEO + b"2", copy="copy-2")
-    assert states(queue)["captions"][:2] == ("withdraw", "queued")
+    website.replies = [Reply(400, {"detail": "Invalid publication bundle"})]
     send_all(queue)
-    # The first recording and its captions come back only when a person sends both.
+    assert states(queue)["recording"][1] == "rejected"
+    # The website still has the old recording and its captions, and got no captions message.
+    assert states(queue)["captions"][:2] == ("publish", "delivered")
+    assert website.sent[-1][0].endswith("/recording/2/")
+    queue_recording(queue, tmp_path, content=VIDEO + b"2", copy="copy-2")
+    assert states(queue)["captions"][:2] == ("publish", "delivered")
+    send_all(queue)
+    assert states(queue)["captions"][:2] == ("publish", "stale")
+    # The first recording comes back without its captions, until a person sends them.
     queue_recording(queue, tmp_path)
-    assert states(queue)["captions"][0] == "withdraw"
     send_all(queue)
+    assert states(queue)["captions"][:2] == ("publish", "stale")
     queue_captions(queue, tmp_path)
     send_all(queue)
     assert states(queue)["captions"][:2] == ("publish", "delivered")
-    assert website.sent[-1][0].endswith("/captions/3/")
+    assert website.sent[-1][0].endswith("/captions/2/")
     queue.enqueue({"version": 2, "action": "withdraw", "kind": "recording", "meeting_id": MEETING}, "clerk")
-    assert states(queue)["captions"][0] == "withdraw"
+    assert states(queue)["captions"][:2] == ("publish", "delivered")
+    send_all(queue)
+    assert states(queue)["captions"][:2] == ("publish", "stale")
+    assert not [body for endpoint, body, _ in website.sent if "/captions/" in endpoint and b'"withdraw"' in body]
+
+
+class LostReplyError(httpx.HTTPError):
+    pass
+
+
+@pytest.fixture()
+def strict_website(monkeypatch, website, portal):
+    """A made-up website with the real order check of the receiver, signed or not.
+
+    ``lose`` holds, for the next requests, "before" (the request is lost) or
+    "after" (the website takes it and the reply is lost).
+    """
+    from types import SimpleNamespace
+
+    from website.publisher_receiver import revision_state
+
+    state = SimpleNamespace(cursors={}, taken=[], lose=[], signed=False, codes=[])
+
+    def post(self, endpoint, content, headers):
+        _, _, _, _, meeting, kind, number, _ = endpoint.split("/")
+        number, digest = int(number), headers["X-Townlight-SHA256"]
+        loss = state.lose.pop(0) if state.lose else None
+        if loss == "before":
+            raise LostReplyError("lost")
+        cursor = state.cursors.get((meeting, kind))
+        known = revision_state(cursor, number, digest)
+        if known is None and state.signed and number != (cursor.sequence if cursor else 0) + 1:
+            reply = Reply(409, {"detail": "publication manifest sequence is not the expected one"})
+        elif known == "conflict":
+            reply = Reply(409, {"detail": "publication sequence conflicts with the accepted revision"}
+                          if state.signed else {"status": "conflict"})
+        else:
+            if known is None:
+                state.cursors[(meeting, kind)] = SimpleNamespace(sequence=number, digest=digest)
+                state.taken.append((kind, number, digest))
+            reply = Reply(200, {"status": known or "applied"})
+        state.codes.append(reply.status_code)
+        if loss == "after":
+            raise LostReplyError("lost")
+        return reply
+
+    monkeypatch.setattr(website, "post", post)
+    return state
+
+
+def queue_kind(queue, directory, kind, part):
+    """Queue one of three made-up versions of a packet, a recording or its captions."""
+    if kind == "captions":
+        return queue_captions(queue, directory, CAPTIONS + part)
+    if kind == "recording":
+        return queue_recording(queue, directory, VIDEO + part)
+    path = directory / "packet.pdf"
+    path.write_bytes(ARTIFACT + part)
+    return queue.enqueue({
+        "version": 2, "action": "publish", "kind": "packet", "meeting_id": MEETING, "title": "Council",
+        "scheduled_start": "2025-11-21T12:00:00-07:00", "agenda": "", "index": [],
+        "artifact_sha256": hashlib.sha256(ARTIFACT + part).hexdigest(), "artifact_size": len(ARTIFACT + part),
+    }, "clerk", "review", path)
+
+
+def withdraw_kind(queue, kind):
+    return queue.enqueue({"version": 2, "action": "withdraw", "kind": kind, "meeting_id": MEETING}, "clerk")
+
+
+def deliver_next(queue):
+    queue.deliver(queue.next_job())
+
+
+@pytest.mark.parametrize("signed", [False, True])
+@pytest.mark.parametrize("loss", ["before", "after"])
+@pytest.mark.parametrize("following", ["withdrawal", "new item", "the same item"])
+@pytest.mark.parametrize("kind", ["packet", "recording", "captions"])
+def test_the_next_item_arrives_after_a_lost_reply(tmp_path, strict_website, kind, following, loss, signed):
+    strict_website.signed = signed
+    queue = confirmed_recording(tmp_path) if kind == "captions" else publisher_queue.PublisherQueue(tmp_path)
+    queue_kind(queue, tmp_path, kind, b"")
+    strict_website.lose = [loss]
+    deliver_next(queue)
+    assert states(queue)[kind][1] == "retrying"
+    if following == "withdrawal":
+        withdraw_kind(queue, kind)
+    else:
+        queue_kind(queue, tmp_path, kind, b"\nNOTE two\n")
+    if following == "the same item":
+        queue_kind(queue, tmp_path, kind, b"")
+    last = queue.next_job()["digest"]
+    send_all(queue)
+    assert states(queue)[kind][1] == "delivered"
+    # What the clerk did last is what the website has, and the numbers have no gap.
+    taken = [item for item in strict_website.taken if item[0] == kind]
+    assert taken[-1][2] == last
+    assert [number for _, number, _ in taken] == list(range(1, len(taken) + 1))
+    # The numbers still agree: the next item needs no second try.
+    strict_website.codes.clear()
+    queue_kind(queue, tmp_path, kind, b"\nNOTE three\n")
+    if kind != "captions" or states(queue)["recording"][1] == "delivered":
+        send_all(queue)
+    assert strict_website.codes == [200]
+
+
+def test_two_lost_replies_in_a_row(tmp_path, strict_website):
+    strict_website.signed = True
+    queue = publisher_queue.PublisherQueue(tmp_path)
+    for part in (b"", b"two"):
+        queue_kind(queue, tmp_path, "packet", part)
+        strict_website.lose = ["after"] if not part else [None, "after"]
+        deliver_next(queue)
+    withdraw_kind(queue, "packet")
+    send_all(queue)
+    assert states(queue)["packet"][:2] == ("withdraw", "delivered")
+    assert [number for _, number, _ in strict_website.taken] == [1, 2, 3]
+
+
+def test_a_host_with_an_old_queue_still_cannot_climb_over_the_website(tmp_path, strict_website):
+    """A refusal counts as our own lost item only if this queue sent one with that number."""
+    from types import SimpleNamespace
+
+    strict_website.cursors[(MEETING, "packet")] = SimpleNamespace(sequence=7, digest="f" * 64)
+    queue = publisher_queue.PublisherQueue(tmp_path)
+    for part in (b"", b"two"):
+        queue_kind(queue, tmp_path, "packet", part)
+        send_all(queue)
+        assert states(queue)["packet"][1:] == ("rejected", "Portal rejected the publication (HTTP 409)")
+    assert strict_website.taken == []
+    assert len(strict_website.codes) == 2
+
+
+def test_a_crash_after_the_receipt_keeps_the_numbers_right(tmp_path, strict_website, monkeypatch):
+    queue = publisher_queue.PublisherQueue(tmp_path)
+    queue_kind(queue, tmp_path, "packet", b"")
+    job = queue.next_job()
+    receipts = {}
+    monkeypatch.setattr(publisher_queue.publisher_handoff, "already_delivered", lambda job: receipts.get(job["digest"]))
+    monkeypatch.setattr(publisher_queue.publisher_handoff, "delivered", lambda job, receipt: receipts.update(
+        {job["digest"]: receipt}))
+
+    def crash(*_):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(queue, "confirm", crash)
+        with pytest.raises(KeyboardInterrupt):
+            queue.deliver(job)
+    queue = publisher_queue.PublisherQueue(tmp_path)
+    send_all(queue)
+    assert states(queue)["packet"][1] == "delivered"
+    assert queue.delivery_sequence(MEETING, "packet") == 2
+
+
+def test_captions_with_a_lost_reply_are_not_called_delivered_after_a_new_recording(tmp_path, strict_website):
+    queue = confirmed_recording(tmp_path)
+    queue_captions(queue, tmp_path)
+    strict_website.lose = ["after"]
+    deliver_next(queue)
+    queue_recording(queue, tmp_path, VIDEO + b"2")
+    waiting = queue.next_job()
+    assert waiting["kind"] == "recording"
+    queue.deliver(waiting)
+    assert states(queue)["captions"][1] == "stale"
+    queue_recording(queue, tmp_path)
+    send_all(queue)
+    # The same bytes again: the website must take them as a new item, not as a repeat.
+    queue_captions(queue, tmp_path)
+    send_all(queue)
+    assert states(queue)["captions"][1] == "delivered"
+    assert [number for kind, number, _ in strict_website.taken if kind == "captions"] == [1, 2]
+
+
+def test_captions_belong_to_the_confirmed_recording_after_a_lost_one(tmp_path, strict_website):
+    queue = publisher_queue.PublisherQueue(tmp_path)
+    queue_recording(queue, tmp_path)
+    strict_website.lose = ["before"]
+    deliver_next(queue)
+    queue_recording(queue, tmp_path, VIDEO + b"2")
+    send_all(queue)
+    with pytest.raises(publisher_queue.RecordingNotShownError):
+        queue_captions(queue, tmp_path)
+    assert queue_captions(queue, tmp_path, video=VIDEO + b"2")["state"] == "queued"
+
+
+def test_captions_are_queued_only_for_the_recording_that_the_website_has(tmp_path, website):
+    queue = confirmed_recording(tmp_path)
+    with pytest.raises(publisher_queue.RecordingNotShownError):
+        queue_captions(queue, tmp_path, video=VIDEO + b"2")
+    # Another clerk replaces the recording between the first check and the queue.
+    queue_recording(queue, tmp_path, VIDEO + b"2")
+    with pytest.raises(publisher_queue.RecordingNotShownError):
+        queue_captions(queue, tmp_path)
+    send_all(queue)
+    with pytest.raises(publisher_queue.RecordingNotShownError):
+        queue_captions(queue, tmp_path)
+    assert "captions" not in states(queue)
 
 
 @pytest.fixture()
@@ -514,6 +726,8 @@ def publisher_api(monkeypatch):
         def exec_module(module):
             pass
 
+    # Records opens its database with an async driver on import; these tests use no database.
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     # Read the test client before a test puts a made-up website in the place of httpx.Client.
     import fastapi.testclient  # noqa: F401
 
@@ -555,8 +769,10 @@ def staff(tmp_path, publisher_api, monkeypatch, website):
 
     departments = []
 
+    allowed = {"clerk"}
+
     async def actor(request, session, proof, department):
-        if proof != "clerk":
+        if proof not in allowed:
             raise fastapi.HTTPException(403, "Not allowed")
         departments.append(department)
         return SimpleNamespace(id="clerk-1")
@@ -577,7 +793,7 @@ def staff(tmp_path, publisher_api, monkeypatch, website):
     queue = publisher_queue.PublisherQueue(tmp_path)
     monkeypatch.setitem(globals(), "MEETING", MEETING_ID)
     client = TestClient(app, headers={"X-Townlight-Session": "clerk"})
-    return SimpleNamespace(client=client, queue=queue, release=release, departments=departments, path=tmp_path,
+    return SimpleNamespace(client=client, queue=queue, release=release, departments=departments, path=tmp_path, allow=allowed.add,
                            captions="/desktop/v1/portal/publications/captions")
 
 
@@ -636,3 +852,90 @@ def test_captions_need_the_same_approval_as_the_recording(staff):
     refused = staff.client.post(staff.captions, json=captions_body())
     assert (refused.status_code, "video" in refused.json()["detail"]) == (409, True)
     assert "captions" not in states(staff.queue)
+
+
+GENERAL = "The city host did not accept this operation."
+
+
+@pytest.fixture()
+def gateway(staff):
+    """The real captions route behind the real gateway that staff computers use."""
+    if importlib.util.find_spec("townlight_records") is None:
+        pytest.skip("needs Townlight Records for the staff sign-in")
+    import json
+    from types import SimpleNamespace
+
+    import fastapi
+    from argon2 import PasswordHasher
+    from fastapi.testclient import TestClient
+    from townlight_runtime.shared_staff import install_shared_staff
+
+    config = staff.path / "config"
+    config.mkdir()
+    person = {"display_name": "Admin", "email": "admin@city.example", "role": "local-admin",
+              "passcode_hash": PasswordHasher().hash(PASSWORD), "passcode_algorithm": "argon2id-v1", "active": True}
+    (config / "first-admin.json").write_text(json.dumps(person), encoding="utf-8")
+    (config / "staff-users.json").write_text("[]", encoding="utf-8")
+    outer = fastapi.FastAPI()
+    install_shared_staff(outer, staff.client.app, staff.path)
+    client = TestClient(outer)
+    signed_in = client.post("/staff/v1/session", json={"email": person["email"], "passcode": PASSWORD})
+    assert signed_in.status_code == 200, signed_in.text
+    proof = next(value for value in signed_in.json().values() if isinstance(value, str) and len(value) > 30)
+    staff.allow(proof)
+    client.headers["X-Townlight-Session"] = proof
+    return SimpleNamespace(client=client, staff=staff, base="/staff/v1/api/desktop/v1/portal/publications")
+
+
+def test_a_staff_computer_gets_every_captions_message(gateway):
+    from townlight_runtime import webvtt
+
+    def send(**changes):
+        return gateway.client.post(f"{gateway.base}/captions", json=captions_body(**changes))
+
+    early = send()
+    assert early.status_code == 409
+    assert early.json()["detail"].startswith("Send this recording to the website first.")
+    queue_recording(gateway.staff.queue, gateway.staff.path)
+    send_all(gateway.staff.queue)
+    good = b"00:01.000 --> 00:02.000\n"
+    for changes, message in (
+        ({"captions_checked": False}, "Check the captions against the recording first."),
+        ({"sha256": "0" * 64}, "The captions file changed on the way. Choose the file again."),
+        ({"content": b""}, webvtt.FILE_PROBLEMS["empty"]),
+        ({"content": b"1\n00:00:01,000 --> 00:00:02,000\nHi\n"}, webvtt.FILE_PROBLEMS["srt"]),
+        ({"content": b"WEBVTT\n\n" + good + b"<script>x</script>\n"}, "Line 3: " + webvtt.LINE_PROBLEMS["tag"]),
+        ({"content": b"WEBVTT\n\nNOTE a\n\nHello\n"}, "Line 5: " + webvtt.LINE_PROBLEMS["untimed"]),
+    ):
+        refused = send(**changes)
+        assert (refused.status_code, refused.json()["detail"]) == (422, message)
+    withdraw = gateway.client.post(f"{gateway.base}/{MEETING_ID}/captions/withdraw", json={"confirm": True})
+    assert (withdraw.status_code, withdraw.json()["detail"]) == (
+        409, "There are no captions to withdraw for this meeting.")
+    assert send().status_code == 202
+
+
+@pytest.mark.parametrize("detail", [
+    "internal database path C:/secret/x.sqlite3", "Line 3: internal database path C:/secret/x.sqlite3",
+    "The captions file is empty. C:/secret", ["The captions file is empty."], {"message": "The captions file is empty."},
+])
+def test_the_gateway_never_passes_on_other_text(gateway, publisher_api, monkeypatch, detail):
+    import fastapi
+
+    async def refuse(*args):
+        raise fastapi.HTTPException(422, detail)
+
+    monkeypatch.setattr(publisher_api, "mapped_native_actor", refuse)
+    refused = gateway.client.post(f"{gateway.base}/captions", json=captions_body())
+    assert (refused.status_code, refused.json()) == (422, {"detail": GENERAL})
+
+
+def test_the_gateway_passes_captions_messages_only_for_captions(gateway, publisher_api, monkeypatch):
+    import fastapi
+
+    async def refuse(*args):
+        raise fastapi.HTTPException(409, "The captions file is empty.")
+
+    monkeypatch.setattr(publisher_api, "mapped_native_actor", refuse)
+    refused = gateway.client.post(f"{gateway.base}/{MEETING_ID}/recording/withdraw", json={"confirm": True})
+    assert refused.json()["detail"] == GENERAL
