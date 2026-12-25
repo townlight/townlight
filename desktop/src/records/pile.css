@@ -1832,8 +1832,13 @@
   padding: 7px 10px;
 }
 
+/* Each box grows with its letter, so that a clerk reads all of it without scrolling in the box. */
 .pile-answer-text {
+  box-sizing: border-box;
   display: block;
+  field-sizing: content;
+  max-height: 60lh;
+  min-height: 9lh;
   line-height: 1.55;
   padding: 10px 12px;
   resize: vertical;

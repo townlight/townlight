@@ -57,13 +57,13 @@ function kindSelect(id: string, kinds: any[], chosen: string, disabled: boolean)
 }
 
 /** Text of the clerk that another text took the place of. It stays until the clerk removes it. */
-function keptText(id: string, kept: string, disabled: boolean): string {
+function keptText(id: string, kept: string, disabled: boolean, fits = true): string {
   if (!kept) return "";
   return `<div class="pile-answer-kept">
     <label class="pile-answer-label" for="${id}">Your earlier text (not saved)</label>
     <textarea id="${id}" class="pile-answer-text" rows="5" readonly></textarea>
     <div class="pile-answer-actions">
-      ${button("use-kept", "Use my earlier text", { disabled })}
+      ${button("use-kept", "Use my earlier text", { disabled: disabled || !fits })}
       ${button("drop-kept", "Remove my earlier text", { quiet: true, disabled })}
     </div>
   </div>`;
@@ -134,12 +134,14 @@ export function renderAnswerBox(letter: any): string {
     state = `<p class="pile-answer-state"><span class="pile-badge pile-badge-ok">Saved</span> ${
       letter.sent === "question" ? "The question" : "The acknowledgement"
     } is saved in the local list of notices. The request stays open.</p>`;
+  } else if (letter.unread) {
+    state = `<p class="pile-answer-state"><span class="pile-badge pile-badge-warn">New letter</span> Another letter is approved for this request now. Read it before you go on.</p>`;
   } else if (letter.approved) {
     state = `<p class="pile-answer-state"><span class="pile-badge pile-badge-ok">Approved</span> ${escapeHtml(
       stepState(data.next_step) || "A person approved this letter. The request is not closed yet.",
     )}</p>`;
-  } else if (letter.reopened) {
-    state = `<p class="pile-answer-state"><span class="pile-badge pile-badge-warn">Changing</span> The approved letter counts until you approve the new one.</p>`;
+  } else if (letter.other) {
+    state = `<p class="pile-answer-state"><span class="pile-badge pile-badge-warn">Not approved</span> This text is not approved. The approved letter counts until you approve the new one.</p>`;
   } else if (data.source === "saved") {
     state = `<p class="pile-answer-state"><span class="pile-badge">Draft</span> This request already has a draft.</p>`;
   }
@@ -165,12 +167,13 @@ export function renderAnswerBox(letter: any): string {
   if (!data.kind && !data.text) {
     return `${heading}${why}${state}${notice}${choose}
       ${done ? "" : `<p class="pile-help">You can write the answer yourself on the tab “Work on one request”.</p><div class="pile-answer-actions">${own}</div>`}
-      ${keptText("pile-answer-kept", letter.kept, working)}`;
+      ${keptText("pile-answer-kept", letter.kept, working, false)}`;
   }
 
-  const textLabel = done || letter.approved ? "Approved letter" : letter.sent ? "Saved letter" : "Letter";
+  const textLabel =
+    letter.approved || (done && letter.matches) ? "Approved letter" : letter.sent ? "Saved letter" : "Letter";
   const swap =
-    locked || !data.kind
+    locked || !data.kind || letter.other
       ? ""
       : data.source === "saved"
         ? button("standard", "Use the standard answer instead", { disabled: working })
@@ -182,6 +185,9 @@ export function renderAnswerBox(letter: any): string {
     : `<p class="pile-help">This request has no address to copy.</p>`;
   const copying = `${button("copy-letter", "Copy the letter")}${contact}`;
 
+  const keepApproved = letter.other
+    ? button("keep-approved", "Keep the approved letter", { quiet: true, disabled: working })
+    : "";
   let actions = "";
   if (done) {
     actions = "";
@@ -190,13 +196,18 @@ export function renderAnswerBox(letter: any): string {
       "again",
       letter.sent === "question" ? "Write another question" : "Write another answer",
       { quiet: true, disabled: working },
-    )}</div>`;
+    )}${keepApproved}</div>`;
+  } else if (letter.unread) {
+    actions = `<div class="pile-answer-actions">${button("read-new", "I read the new letter", {
+      primary: true,
+      disabled: working || !letter.shown,
+    })}</div>`;
   } else if (letter.approved) {
     actions = `<div class="pile-answer-actions">${copying}</div>
       <div class="pile-answer-actions">${button(
         "finish",
         letter.busy === "finish" ? "Closing..." : "Mark answered and close",
-        { primary: true, disabled: working, extra: ' aria-describedby="pile-answer-help"' },
+        { primary: true, disabled: working || !letter.shown, extra: ' aria-describedby="pile-answer-help"' },
       )}${data.next_step === "close" ? "" : button("change", "Change the letter", { quiet: true, disabled: working })}</div>`;
   } else {
     const confirms =
@@ -216,7 +227,7 @@ export function renderAnswerBox(letter: any): string {
             },
           )
         : own
-    }${swap}${letter.reopened ? button("keep-approved", "Keep the approved letter", { quiet: true, disabled: working }) : ""}</div>`;
+    }${swap}${keepApproved}</div>`;
   }
   const help = message
     ? "Townlight sends nothing. It puts this letter in the local list of notices. Send the letter yourself."
@@ -224,14 +235,14 @@ export function renderAnswerBox(letter: any): string {
   return `${heading}${why}${state}${choose}
     ${letter.loading ? loadingLine("Getting the letter ready…") : ""}
     <label class="pile-answer-label" for="pile-answer-text">${textLabel}</label>
-    <textarea id="pile-answer-text" class="pile-answer-text" rows="13"${locked || !data.kind ? " readonly" : ""}${
+    <textarea id="pile-answer-text" class="pile-answer-text" rows="18"${locked || !data.kind ? " readonly" : ""}${
       working ? ' readonly aria-busy="true"' : ""
     } spellcheck="true"></textarea>
     ${data.kind === "copies" ? copyList(Array.isArray(data.copies) ? data.copies : []) : ""}
     ${notice}
     ${actions}
     <p class="pile-help pile-answer-help" id="pile-answer-help">${help}</p>
-    ${keptText("pile-answer-kept", letter.kept, working || locked)}`;
+    ${keptText("pile-answer-kept", letter.kept, working, !locked && Boolean(data.kind))}`;
 }
 
 /** The bar above a letter while the clerk goes through a pile, one request at a time. */
