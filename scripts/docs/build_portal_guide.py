@@ -12,7 +12,7 @@ verification=base/'docs/portal/verification.md'; verification_html=site/'referen
 subprocess.run(['pandoc',str(verification),'-s','--toc','--toc-depth=2','--template',str(assets/'template.html'),'-M','title=Townlight Portal Verification','-M','description=Portal candidate verification','-o',str(verification_html)],check=True)
 v=verification_html.read_text(encoding='utf8').replace('href="guide.md"','href="../manuals/portal.html"')
 v=v.replace('href="receipts/resident-website-acceptance.json"','href="portal-resident-website-acceptance.json"')
-v=v.replace('Documentation edition 30 October 2026<br>Existing component versions retained<br>Signed suite installer 1.6.0.1<br>Private beta documentation companion','Separately deployed portal beta · 2 November 2026<br>Existing signed installer predates this integration')
+v=v.replace('Documentation edition 30 October 2026<br>Existing component versions retained<br>Signed suite installer 1.6.0.1<br>Private beta documentation companion','Separately deployed portal beta · 2 November 2026<br>The signed installer of that time (Windows 1.10.0.1) did not include this integration')
 v=v.replace('<h1\nid="portal-verification-and-isolated-acceptance">Portal verification and isolated acceptance</h1>','<h2 id="portal-verification-and-isolated-acceptance">Portal verification and isolated acceptance</h2>')
 v=re.sub(r'<h1\s+id="portal-verification-and-isolated-acceptance">(.*?)</h1>',r'<h2 id="portal-verification-and-isolated-acceptance">\1</h2>',v,flags=re.S)
 verification_html.write_text(v,encoding='utf8')
