@@ -29,6 +29,7 @@
 - The request pile finds more copies, form letters and small rewordings, and keeps different requests apart. It does not find most repeats that people tell in their own words. The Records source pin moves to that commit (1.8.3, no version change).
 - The Records source pin moves to the commit with the local AI step (1.8.3, no version change).
 - The Records source pin moves to the commit with the draft answers service (1.8.3, no version change). An update adds database changes for the request pile and the draft answers. They run by themselves when Townlight starts. Make a backup with **Backup Now** before the update: Townlight does not make one for this.
+- The Records source pin moves to the commit with the released copies service (1.8.3, no version change). An update adds one more database change, in the same way. No old copy is offered after the update: a named person must say first that anyone may have it. When someone turns the local AI off and on again, work from before the off no longer writes its progress or its problem over the new start.
 - The AI policy templates for Records match what the software does. A city that already has them keeps its old ones. An administrator must replace each one, and the city must correct any copy that it published.
 - City website: the Parks page opens again when the city has published a program. It showed a server error.
 - City website: residents can subscribe to city updates, confirm, and change or stop their emails from a browser. The forms were refused with a 403 error.
