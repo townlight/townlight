@@ -15,6 +15,20 @@ use uuid::Uuid;
 mod council_packet_client;
 
 const DOMAIN_ORIGIN: &str = "http://127.0.0.1:15480";
+
+#[cfg(not(test))]
+fn domain_origin() -> String {
+    DOMAIN_ORIGIN.to_string()
+}
+
+/// A test can put a made-up service in the place of the real one, for its own thread only.
+#[cfg(test)]
+fn domain_origin() -> String {
+    tests::FAKE_ORIGIN
+        .with_borrow(Clone::clone)
+        .unwrap_or_else(|| DOMAIN_ORIGIN.to_string())
+}
+
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 static SHARED_WRITES_PENDING: LazyLock<Mutex<HashMap<String, Uuid>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -2377,7 +2391,7 @@ async fn send_with_header(
         crate::shared_staff::url(&format!("/staff/v1/api{path}"))
             .map_err(|_| DomainError::transport(false))?
     } else {
-        reqwest::Url::parse(&format!("{DOMAIN_ORIGIN}{path}"))
+        reqwest::Url::parse(&format!("{}{path}", domain_origin()))
             .map_err(|_| DomainError::transport(false))?
     };
     let mut outgoing = client
@@ -2471,6 +2485,11 @@ async fn send_with_header(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    thread_local! {
+        pub(super) static FAKE_ORIGIN: std::cell::RefCell<Option<String>> =
+            const { std::cell::RefCell::new(None) };
+    }
 
     #[test]
     #[ignore = "requires the paired disposable Python runtime on fixed loopback port 15480"]
@@ -3116,6 +3135,127 @@ mod tests {
         fake.borrow_mut().stuck = true;
         assert_eq!(FakeFinish::finish(&fake).unwrap_err().code, "not-finished");
         assert_eq!(fake.borrow().ran, [FinishStep::Export]);
+    }
+
+    /// Answers like the service and writes down each call: method, path and body.
+    fn fake_finish_service(
+        listener: std::net::TcpListener,
+        id: Uuid,
+        artifacts: [Uuid; 2],
+    ) -> Vec<(String, Value)> {
+        use std::io::{BufRead, BufReader, Read};
+        const STEPS: [&str; 5] = ["export", "package", "fulfil", "close", "done"];
+        let mut calls = Vec::new();
+        let mut step = 0;
+        let mut plans = 0;
+        loop {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream);
+            let mut first = String::new();
+            reader.read_line(&mut first).unwrap();
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line.trim().is_empty() {
+                    break;
+                }
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            let call = first.trim_end().trim_end_matches(" HTTP/1.1").to_string();
+            let answer = if call.starts_with("GET ") {
+                serde_json::json!({"request_id": id, "approved_response_sha256": "seen", "next_step": STEPS[step]})
+            } else if call.ends_with("/artifacts") {
+                use sha2::{Digest, Sha256};
+                let content = "Made-up export";
+                plans += 1;
+                serde_json::json!({"artifact_id": artifacts[plans - 1], "file_name": format!("{}.md", artifacts[plans - 1]),
+                    "content": content, "sha256": format!("{:x}", Sha256::digest(content)), "created_at_unix_seconds": 1000})
+            } else {
+                step += 1;
+                serde_json::json!({})
+            };
+            let last = call.starts_with("GET ") && STEPS[step] == "done";
+            calls.push((call, body));
+            let answer = answer.to_string();
+            write!(
+                reader.get_mut(),
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}",
+                answer.len()
+            )
+            .unwrap();
+            if last {
+                return calls;
+            }
+        }
+    }
+
+    #[test]
+    fn finish_calls_the_route_of_each_step_in_order() {
+        let _lock = crate::first_run::test_env_lock()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        // The export files go to a folder of this test.
+        let root = std::env::temp_dir().join(format!("townlight-finish-test-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(root.join("config")).unwrap();
+        std::fs::write(
+            root.join("config").join("locations.json"),
+            serde_json::json!({"install_root": root, "data_root": root, "backup_root": root})
+                .to_string(),
+        )
+        .unwrap();
+        let before = std::env::var_os("TOWNLIGHT_DESKTOP_STATE_DIR");
+        std::env::set_var("TOWNLIGHT_DESKTOP_STATE_DIR", &root);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let (id, artifacts) = (Uuid::new_v4(), [Uuid::new_v4(), Uuid::new_v4()]);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || sender.send(fake_finish_service(listener, id, artifacts)));
+        FAKE_ORIGIN.set(Some(origin));
+        let result = tauri::async_runtime::block_on(finish_request(id, "seen", "proof"));
+        FAKE_ORIGIN.set(None);
+        match before {
+            Some(value) => std::env::set_var("TOWNLIGHT_DESKTOP_STATE_DIR", value),
+            None => std::env::remove_var("TOWNLIGHT_DESKTOP_STATE_DIR"),
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(result.unwrap()["next_step"], "done");
+
+        let calls = receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+        let routes: Vec<&str> = calls.iter().map(|(call, _)| call.as_str()).collect();
+        let answer = format!("GET /desktop/v1/request-pile/requests/{id}/answer");
+        let request = format!("POST /desktop/v1/requests/{id}");
+        assert_eq!(
+            routes,
+            [
+                answer.clone(),
+                format!("{request}/artifacts"),
+                format!("{request}/artifacts/{}/complete", artifacts[0]),
+                answer.clone(),
+                format!("{request}/artifacts"),
+                format!("{request}/artifacts/{}/complete", artifacts[1]),
+                answer.clone(),
+                format!("{request}/actions"),
+                answer.clone(),
+                format!("{request}/actions"),
+                answer,
+            ]
+        );
+        assert_eq!(calls[1].1, serde_json::json!({"kind": "response"}));
+        assert_eq!(calls[4].1, serde_json::json!({"kind": "release-package"}));
+        assert_eq!(
+            calls[7].1,
+            serde_json::json!({"action": "fulfill-records-request", "payload": {}})
+        );
+        assert_eq!(
+            calls[9].1,
+            serde_json::json!({"action": "close-records-request", "payload": {}})
+        );
     }
 
     #[test]
