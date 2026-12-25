@@ -75,6 +75,7 @@ export function bindPublisher(root, invoke, client) {
     retrying: "waiting to retry",
     delivered: "confirmed by the website",
     rejected: "needs staff attention",
+    stale: "removed with its recording; send the captions again if this recording is back",
   };
 
   function clear(select, label) {
@@ -175,6 +176,9 @@ export function bindPublisher(root, invoke, client) {
     }
     if (!fulfilled.length) status.textContent = "No fulfilled Records requests are available.";
   }));
+  // The browser reports no change when a person picks the same file again after an
+  // edit. So the field forgets the old file, and its check, when it is opened.
+  for (const open of ["click", "drop"]) captions.addEventListener(open, clearCaptions);
   // The check is for one file and one recording. A change of either needs a new check.
   for (const field of [captions, requests, recordings]) {
     field.addEventListener("change", () => {

@@ -32,8 +32,45 @@ TAG = re.compile(
 )
 
 
+# Every message that this check can give.  They repeat nothing from the file.
+FILE_PROBLEMS = {
+    "empty": "The captions file is empty.",
+    "large": "The captions file is larger than 2 MB.",
+    "encoding": "The captions file is not UTF-8 text. Save it again as UTF-8.",
+    "control": "The captions file has hidden control characters, so it is not a plain text file.",
+    "srt": "This is an SRT file. Save the captions as WebVTT, a file that ends in .vtt.",
+    "other": "This is not a WebVTT file. The first line must be WEBVTT.",
+    "many": f"The file has more than {MAX_CUES} captions.",
+    "wordless": "The file has no captions with words in them.",
+}
+LINE_PROBLEMS = {
+    "tag": "these captions have a tag that captions cannot use. Remove it and save the file again.",
+    "long": f"this line is longer than {MAX_LINE} characters.",
+    "header": "put an empty line between the WEBVTT part and the first caption.",
+    "note": "a note runs into a caption. Put an empty line between them.",
+    "style": "this file has style or region settings. Save the captions again without them.",
+    "untimed": "this text has no start and end time.",
+    "timing": "the start and end time are not written the WebVTT way.",
+    "backwards": "the caption ends before it starts.",
+    "order": "the caption starts before the one above it.",
+    "together": "two captions run together. Put an empty line between them.",
+    "words": f"one caption has more than {MAX_CUE_TEXT} characters.",
+}
+
+
 class CaptionsError(ValueError):
-    """The file is refused.  The message is safe to show: it repeats nothing from the file."""
+    """The file is refused.  The message is one of the lists above, so it is safe to show."""
+
+    def __init__(self, problem, line=None):
+        super().__init__(FILE_PROBLEMS[problem] if line is None else f"Line {line}: {LINE_PROBLEMS[problem]}")
+
+
+def is_captions_message(text):
+    """Say if ``text`` is exactly one message of this check."""
+    if not isinstance(text, str):
+        return False
+    line = re.fullmatch(r"Line [1-9][0-9]{0,6}: (.+)", text)
+    return line[1] in LINE_PROBLEMS.values() if line else text in FILE_PROBLEMS.values()
 
 
 @dataclass
@@ -70,8 +107,7 @@ def _parts(text, number):
             speaker = _words(tag["note"] or "") if tag["start"] else ""
     words.append(text[place:])
     if "<" in TAG.sub("", text):
-        raise CaptionsError(
-            f"Line {number}: these captions have a tag that captions cannot use. Remove it and save the file again.")
+        raise CaptionsError("tag", number)
     finish()
     return parts
 
@@ -79,29 +115,29 @@ def _parts(text, number):
 def read_captions(contents):
     """Return the cues of a WebVTT file, or raise CaptionsError."""
     if not contents:
-        raise CaptionsError("The captions file is empty.")
+        raise CaptionsError("empty")
     if len(contents) > MAX_BYTES:
-        raise CaptionsError("The captions file is larger than 2 MB.")
+        raise CaptionsError("large")
     try:
         text = contents.decode("utf-8")
     except UnicodeDecodeError:
-        raise CaptionsError("The captions file is not UTF-8 text. Save it again as UTF-8.") from None
+        raise CaptionsError("encoding") from None
     text = text.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
     if CONTROL.search(text):
-        raise CaptionsError("The captions file has hidden control characters, so it is not a plain text file.")
+        raise CaptionsError("control")
     lines = text.split("\n")
     if re.fullmatch(r"WEBVTT(?:[ \t].*)?", lines[0]) is None:
         if SRT_TIMING.search(text[:4000]):
-            raise CaptionsError("This is an SRT file. Save the captions as WebVTT, a file that ends in .vtt.")
-        raise CaptionsError("This is not a WebVTT file. The first line must be WEBVTT.")
+            raise CaptionsError("srt")
+        raise CaptionsError("other")
     for number, line in enumerate(lines, 1):
         if len(line) > MAX_LINE:
-            raise CaptionsError(f"Line {number} is longer than {MAX_LINE} characters.")
+            raise CaptionsError("long", number)
 
     place = 0
     while place < len(lines) and lines[place]:
         if "-->" in lines[place]:
-            raise CaptionsError(f"Line {place + 1}: put an empty line between the WEBVTT part and the first caption.")
+            raise CaptionsError("header", place + 1)
         place += 1
     cues = []
     while place < len(lines):
@@ -115,33 +151,32 @@ def read_captions(contents):
         if not any("-->" in line for line in block[:2]):
             if re.fullmatch(r"NOTE(?:[ \t].*)?", block[0]):
                 if any("-->" in line for line in block):
-                    raise CaptionsError(f"Line {first + 1}: a note runs into a caption. Put an empty line between them.")
+                    raise CaptionsError("note", first + 1)
                 continue
             if re.fullmatch(r"(?:STYLE|REGION)[ \t]*", block[0]):
-                raise CaptionsError(
-                    f"Line {first + 1}: this file has style or region settings. Save the captions again without them.")
-            raise CaptionsError(f"Line {first + 1}: this text has no start and end time.")
+                raise CaptionsError("style", first + 1)
+            raise CaptionsError("untimed", first + 1)
         at = 0 if "-->" in block[0] else 1
         number = first + at + 1
         timing = TIMING.fullmatch(block[at])
         if timing is None or not all(SETTING.fullmatch(item) for item in timing[9].split()):
-            raise CaptionsError(f"Line {number}: the start and end time are not written the WebVTT way.")
+            raise CaptionsError("timing", number)
         start, end = _milliseconds(*timing.group(1, 2, 3, 4)), _milliseconds(*timing.group(5, 6, 7, 8))
         if end <= start:
-            raise CaptionsError(f"Line {number}: the caption ends before it starts.")
+            raise CaptionsError("backwards", number)
         if cues and start < cues[-1].start_ms:
-            raise CaptionsError(f"Line {number}: the caption starts before the one above it.")
+            raise CaptionsError("order", number)
         payload = block[at + 1:]
         if any("-->" in line for line in payload):
-            raise CaptionsError(f"Line {number}: two captions run together. Put an empty line between them.")
+            raise CaptionsError("together", number)
         payload = "\n".join(payload)
         if len(payload) > MAX_CUE_TEXT:
-            raise CaptionsError(f"Line {number}: one caption has more than {MAX_CUE_TEXT} characters.")
+            raise CaptionsError("words", number)
         if len(cues) == MAX_CUES:
-            raise CaptionsError(f"The file has more than {MAX_CUES} captions.")
+            raise CaptionsError("many")
         cues.append(Cue(start, end, _parts(payload, number)))
     if not any(cue.parts for cue in cues):
-        raise CaptionsError("The file has no captions with words in them.")
+        raise CaptionsError("wordless")
     return cues
 
 
