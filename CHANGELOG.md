@@ -10,6 +10,7 @@
 - Add draft answers to the request pile. A request shows a letter from the town's standard text, filled with facts from the records system. No AI writes it. A person reads and approves each letter, one request at a time, copies it, and sends it. If another person approves a different letter, Townlight asks the clerk to read it before the request can be closed.
 - Add **Mark answered and close**. It exports the response, builds the release package when one is needed, and closes the request. After a failure, press it again: a finished step is not done twice.
 - Add **Received date** to a request with a guessed received date. A person confirms or corrects the date. Before that, no letter with this date can be approved.
+- Change the mark **A person must read this**: it has one button, **I read the file**. Until then "We do not keep this" cannot be used.
 - Add one text for a pile of the same request, and **Standard answers** in the request pile settings.
 - Add **Find repeats with a local AI** to the request pile settings. It is off until a Townlight administrator turns it on. It runs only on the city computer, needs a 7.2 GB download, and only suggests piles. A person decides each pile.
 - The local model program now starts with flash attention off for all models. With it on, the model for this job stopped the program on NVIDIA cards.

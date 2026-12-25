@@ -575,7 +575,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
         const saved = answerOf(item.id);
         if (item.status === "closed") return "done";
         if (!saved.approved) return "approve";
-        const steps = STEPS.filter((step) => step !== "package" || saved.kind !== "not_kept");
+        const steps = STEPS.filter((step) => step !== "package" || saved.kind !== "not_kept" || markOf(item, "needs_reading"));
         return steps.find((step) => !saved.done.includes(step)) || "done";
       };
       const whyNot = (item: any, wording: any = null): Record<string, string> => {
@@ -592,8 +592,9 @@ async function installMock(page: Page, options: BootOptions = {}) {
         }
         if (saved.noCopy) out.copies = "Not every document has a release copy yet. Attach the missing copies first.";
         if (saved.partOnly) out.not_kept = "Only part of this request is about records you do not keep. Answer the other part too.";
-        if (markOf(item, "needs_reading")?.state === "pending")
-          out.not_kept = "A file of this request has no text that Townlight can read. Open the file and read it. Then decide the mark: A person must read this.";
+        // Suggested and confirmed both say: it still must be read. Only the dismissal says that a person read it.
+        if (markOf(item, "needs_reading"))
+          out.not_kept = "A file of this request has no text that Townlight can read. Open the file, read it, and press: I read the file.";
         if (!saved.copies.length) out.copies = "No document is attached to this request.";
         if (!markOf(item, "not_kept")) out.not_kept = "Townlight did not find a record from your list in this request.";
         if (markOf(item, "too_vague")?.state !== "confirmed") out.question = "Nobody confirmed that this request is too vague.";
@@ -622,7 +623,9 @@ async function installMock(page: Page, options: BootOptions = {}) {
           name: item.requester,
           number: item.tracking_number,
           received: "August 31, 2027",
-          due: String(item.due_on),
+          due: new Date(`${item.due_on}T00:00:00Z`).toLocaleDateString("en-US", {
+            timeZone: "UTC", year: "numeric", month: "long", day: "numeric",
+          }),
           records: "police body camera video",
           keepers: "Police Records Unit keeps it.",
           missing: "which record and which dates",
@@ -1064,6 +1067,9 @@ async function installMock(page: Page, options: BootOptions = {}) {
             for (const item of db.items) {
               const mark = (item.marks || []).find((entry: any) => entry.id === req.id);
               if (mark) {
+                const reading = mark.kind === "needs_reading" && req.decision === "dismiss" && mark.state === "confirmed";
+                if (["confirmed", "dismissed"].includes(mark.state) && !reading)
+                  throw { code: "conflict", message: "This mark was already decided." };
                 mark.state = req.decision === "confirm" ? "confirmed" : "dismissed";
                 found = mark;
               }
@@ -3744,7 +3750,7 @@ const REAL_ANSWERS = {
       {
         "kind": "not_kept",
         "can_use": false,
-        "why_not": "A file of this request has no text that Townlight can read. Open the file and read it. Then decide the mark: A person must read this."
+        "why_not": "A file of this request has no text that Townlight can read. Open the file, read it, and press: I read the file."
       },
       {
         "kind": "question",
@@ -3757,7 +3763,7 @@ const REAL_ANSWERS = {
         "why_not": null
       }
     ],
-    "why": "This request is new and has no acknowledgement yet. A file of this request has no text that Townlight can read. Open the file and read it. Then decide the mark: A person must read this.",
+    "why": "This request is new and has no acknowledgement yet. A file of this request has no text that Townlight can read. Open the file, read it, and press: I read the file.",
     "text": "Dear Eve Marsh,\n\nWe received your records request on August 2, 2027. Its number is REQ-0005.\n\nWe plan to answer by August 5, 2027.\n\nRecords office",
     "source": "standard",
     "basis_sha256": "f219052d267f35efba1339a4bb8f02acae5cd055fc5e55f0aae4a45fe0eb68b8",
@@ -4551,12 +4557,45 @@ test("reasons stand in full where the clerk needs them, also in the pile", async
   await openRequest(page, memberId(4));
   await expect(why).toContainText("Released copies: Not every document has a release copy yet. Attach the missing copies first.");
   await openRequest(page, memberId(3));
-  await expect(why).toContainText("We do not keep this: A file of this request has no text that Townlight can read. Open the file and read it. Then decide the mark: A person must read this.");
-  // After the mark is decided the letter comes by itself.
-  await page.locator('[data-pile-mark-id="77777777-7777-4777-8777-777777777771"][data-pile-action="mark-yes"]').click();
+  await expect(why).toContainText("We do not keep this: A file of this request has no text that Townlight can read. Open the file, read it, and press: I read the file.");
+  // After the clerk read the file the letter comes by itself.
+  await page.getByRole("button", { name: "I read the file" }).click();
   await expect(why).not.toContainText("has no text that Townlight can read");
   await box.getByLabel("Kind of answer").selectOption("not_kept");
   await expect(letterBox(page)).toHaveValue(/does not keep police body camera video/);
+});
+
+test("a file that a person must read: one button, also after an old Yes, and only it opens the letter", async ({ page }) => {
+  await boot(page);
+  for (const state of ["pending", "confirmed"]) {
+    await setPile(page, `
+      const find = (id) => pile.db.items.find((item) => item.id === id);
+      find("${IDS.R3}").marks = find("${IDS.R3}").marks.filter((mark) => mark.kind !== "needs_reading");
+      find("${IDS.R3}").marks.push({ ...find("${IDS.R2}").marks[0], id: "77777777-7777-4777-8777-777777777772", state: "${state}" });`);
+    await openRequest(page, IDS.R3);
+    const card = page.locator('[data-pile-mark="77777777-7777-4777-8777-777777777772"]');
+    const box = answerBox(page);
+    const why = box.locator(".pile-answer-why-not");
+    await expect(why).toContainText(
+      "We do not keep this: A file of this request has no text that Townlight can read. Open the file, read it, and press: I read the file.",
+    );
+    await expect(card.getByRole("button")).toHaveText(["I read the file"]);
+    await card.getByRole("button", { name: "I read the file" }).click();
+    // The decided mark stays on the screen with its name.
+    await expect(card).toContainText("A person must read this");
+    await expect(card).toContainText("You read the file.");
+    await expect(card.getByRole("button")).toHaveCount(0);
+    await expect(page.locator("[data-pile-live]")).toContainText("You read the file.");
+    await expect(why).not.toContainText("has no text that Townlight can read");
+    await expect(letterBox(page)).toHaveValue(/does not keep police body camera video/);
+    await expect(page.locator(`tr[data-pile-row="${IDS.R3}"]`)).not.toContainText("A person must read this");
+    await page.keyboard.press("Escape");
+  }
+  const id = "77777777-7777-4777-8777-777777777772";
+  expect(await pileCalls(page, "decide-pile-mark")).toEqual([{ id, decision: "dismiss" }, { id, decision: "dismiss" }]);
+  // The other marks keep their two buttons.
+  await openRequest(page, IDS.R1);
+  await expect(page.locator(`[data-pile-mark="${IDS.M1}"]`).getByRole("button")).toHaveText(["Yes", "No, it is fine"]);
 });
 
 test("a copy that changes during the close: read again, then every step again", async ({ page }) => {
@@ -4644,6 +4683,12 @@ test("answer screens: names, zoom to 200 percent, no side scroll, and pictures",
       await openRequest(page, memberId(n));
       await expect(answerBox(page).locator(".pile-answer-why-not")).toContainText(words);
       await check(shot, "[data-pile-answer]");
+      if (n !== 3) continue;
+      const card = '[data-pile-mark="77777777-7777-4777-8777-777777777771"]';
+      await check("20-read-the-file", card);
+      await page.locator(card).getByRole("button", { name: "I read the file" }).click();
+      await expect(page.locator(card)).toContainText("You read the file.");
+      await check("21-file-was-read", card);
     }
     await setPile(page, `for (const n of [1, 2]) delete pile.db.answers[["${memberId(1)}", "${memberId(2)}"][n - 1]];
       pile.db.items.find((item) => item.id === "${memberId(3)}").marks.pop();`);

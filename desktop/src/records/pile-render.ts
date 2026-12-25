@@ -577,6 +577,9 @@ export function firstLines(text: string): string {
   return `${cut}\n…`;
 }
 
+/** "Yes" on this mark would only say that the file still must be read. So it has one button. */
+export const isReadingMark = (mark: any): boolean => markLabel(mark?.kind) === "A person must read this";
+
 function renderRequestDetailBody(opts: any): string {
   const { detail, settings, dueDraft, notice, today } = opts;
   const dueSaving = Boolean(opts.dueSaving);
@@ -584,7 +587,7 @@ function renderRequestDetailBody(opts: any): string {
   const receivedSaving = Boolean(opts.receivedSaving);
   const anyBusy = dueSaving || receivedSaving || Boolean(markBusy);
   const marks = (Array.isArray(detail.marks) ? detail.marks : []).filter(
-    (mark: any) => mark && mark.state !== "dismissed",
+    (mark: any) => mark && (mark.state !== "dismissed" || isReadingMark(mark)),
   );
   const piles = (Array.isArray(detail.piles) ? detail.piles : []).filter(
     (pile: any) => pile && pile.state !== "dismissed",
@@ -618,7 +621,17 @@ function renderRequestDetailBody(opts: any): string {
           const busy = anyBusy;
           const yesLabel = markBusy === `${mark.id}:confirm` ? "Saving..." : "Yes";
           const noLabel = markBusy === `${mark.id}:dismiss` ? "Saving..." : "No, it is fine";
-          const actions = confirmed
+          const reading = isReadingMark(mark);
+          const wasRead = reading && mark.state === "dismissed";
+          const actions = wasRead
+            ? `<p class="pile-note">You read the file.</p>`
+            : reading
+            ? `<div class="pile-mark-actions">
+                <button type="button" class="pile-btn pile-btn-small" data-pile-action="mark-no" data-pile-mark-id="${escapeHtml(mark.id)}"${busy ? " disabled" : ""}>${
+                  markBusy === `${mark.id}:dismiss` ? "Saving..." : "I read the file"
+                }</button>
+              </div>`
+            : confirmed
             ? `<p class="pile-note">You confirmed this mark.</p>`
             : `<div class="pile-mark-actions">
                 <button type="button" class="pile-btn pile-btn-small" data-pile-action="mark-yes" data-pile-mark-id="${escapeHtml(mark.id)}"${busy ? " disabled" : ""}>${escapeHtml(yesLabel)}</button>
@@ -627,7 +640,9 @@ function renderRequestDetailBody(opts: any): string {
           return `<article class="pile-mark" data-pile-mark="${escapeHtml(mark.id)}">
             <div class="pile-mark-head">
               <h4>${escapeHtml(markLabel(mark.kind))}</h4>
-              <span class="pile-badge pile-badge-suggest">${confirmed ? "You confirmed this" : "Townlight suggests"}</span>
+              <span class="pile-badge pile-badge-suggest">${
+                wasRead ? "You read the file" : confirmed ? "You confirmed this" : "Townlight suggests"
+              }</span>
             </div>
             <p class="pile-reason">${escapeHtml(mark.reason || "No reason was given.")}</p>
             ${evidence}
