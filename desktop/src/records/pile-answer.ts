@@ -61,21 +61,27 @@ export function createAnswerDesk(host: AnswerHost) {
   /** The approved letter that this person had on the screen, by request: its hash. */
   let read = new Map<string, string>();
   /** Words said a moment ago that the next words must not wipe out. */
-  let carry = "";
+  let carry: { message: string; place: string }[] = [];
   /** Keys that are down now. A key counts once, until it is released. */
   const down = new Set<string>();
   const again = new WeakSet<Event>();
 
-  /** Says something that more words follow at once. */
-  function say(message: string): void {
-    carry = [carry, message].filter(Boolean).join(" ");
-    announce(carry);
+  /** The carried words that are still true. Words about a text that is gone are left out. */
+  function carried(): string[] {
+    carry = carry.filter((entry) => !entry.place || unsaved.has(entry.place));
+    return carry.map((entry) => entry.message);
+  }
+
+  /** Says something that more words follow at once. `place` is the unsaved text that it is about. */
+  function say(message: string, place = ""): void {
+    carry.push({ message, place });
+    announce(carried().join(" "));
   }
 
   /** Says the words after the ones of a moment ago. */
   function sayLast(message: string): void {
-    const all = [carry, message].filter(Boolean).join(" ");
-    carry = "";
+    const all = [...carried(), message].filter(Boolean).join(" ");
+    carry = [];
     if (message) announce(all);
   }
 
@@ -201,8 +207,11 @@ export function createAnswerDesk(host: AnswerHost) {
     const top = q(".pile-panel-head")?.getBoundingClientRect().bottom ?? 0;
     // The end of the letter must be in view, and a good part of it.
     const seen = rect.bottom - Math.max(rect.top, top);
-    return rect.bottom <= window.innerHeight + 1 && seen >= Math.min(rect.height, 80);
+    return rect.bottom <= window.innerHeight + 1 && seen >= Math.min(rect.height, 80) && textAtEnd(box);
   };
+
+  /** The last line can also be out of sight inside the box: a very long letter, or a box made small. */
+  const textAtEnd = (box: HTMLElement): boolean => box.scrollTop + box.clientHeight >= box.scrollHeight - 1;
 
   // ---- letters nobody saved ---------------------------------------------
 
@@ -234,7 +243,7 @@ export function createAnswerDesk(host: AnswerHost) {
           pileId: letter.pileId,
           mark: markOf(letter.data),
         });
-        say(`The letter for ${letter.number} is not saved. Townlight keeps it until you close the app.`);
+        say(`The letter for ${letter.number} is not saved. Townlight keeps it until you close the app.`, place);
       } else {
         unsaved.delete(place);
       }
@@ -252,7 +261,7 @@ export function createAnswerDesk(host: AnswerHost) {
           kind: wording.kind,
           mark: wordingMark(wording.data),
         });
-        say(`The text for the pile ${wording.label} is not saved. Townlight keeps it until you close the app.`);
+        say(`The text for the pile ${wording.label} is not saved. Townlight keeps it until you close the app.`, place);
       } else {
         unsaved.delete(place);
       }
@@ -789,7 +798,7 @@ export function createAnswerDesk(host: AnswerHost) {
       sayLast(message);
       draw();
     }
-    carry = "";
+    carry = [];
     q("#pile-panel-title")?.focus({ preventScroll: true });
   }
 
@@ -846,7 +855,7 @@ export function createAnswerDesk(host: AnswerHost) {
         own.standard ? null : client.getAnswerTexts(),
       ]);
       if (wording !== own || own.load !== load) return;
-      if (!run) carry = "";
+      if (!run) carry = [];
       if (standard) {
         own.standard = Array.isArray(standard.texts) ? standard.texts : [];
         own.fields = standard.fields;
@@ -1263,9 +1272,14 @@ export function createAnswerDesk(host: AnswerHost) {
     }
     if (!letterVisible()) {
       const box = q("#pile-answer-text");
+      if (!box) return true;
       const head = q(".pile-panel-head")?.getBoundingClientRect().bottom ?? 0;
-      const fits = (box?.offsetHeight ?? 0) <= window.innerHeight - head - 24;
-      box?.scrollIntoView({ block: fits ? "end" : "start" });
+      // A box that is higher than the screen: show its start, and the clerk scrolls to its end.
+      const fits =
+        box.offsetHeight <= window.innerHeight - head - 24 ||
+        box.getBoundingClientRect().bottom <= window.innerHeight + 1;
+      box.scrollIntoView({ block: fits ? "end" : "start" });
+      box.scrollTop = fits ? box.scrollHeight : 0;
       announce(
         fits
           ? "Here is the letter. Read it, then press Ctrl and Enter again."
@@ -1319,6 +1333,8 @@ export function createAnswerDesk(host: AnswerHost) {
     },
     clearAway: () => {
       away = null;
+      // The panel is closed. Nothing follows the words that were just said.
+      carry = [];
     },
     /** The facts of the open request changed, or the clerk came back to it. */
     refresh: (id: string) => {
@@ -1329,7 +1345,7 @@ export function createAnswerDesk(host: AnswerHost) {
     reset: () => {
       session = {};
       read = new Map();
-      carry = "";
+      carry = [];
       letter = null;
       wording = null;
       run = null;
