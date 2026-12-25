@@ -15,7 +15,13 @@ from .resident_inbox import _fernet, enqueue, read_owned
 GENERIC = "We could not complete that request. Please try again."
 PENDING = "Your request is being processed. Refresh to check again."
 PREFERENCES_URL = "/communications/preferences/"
-# Encrypted in the session: which link asked to see its choices.
+COMPLETE = "Your request was completed."
+OUT_OF_DATE = (
+    "You changed your email choices after this page was opened. "
+    "Nothing was saved from this page, so your later choice stays."
+)
+# Encrypted in the session: the recent commands of each emailed link. A read is
+# "current" until the same link saves or stops, and then its answer is old.
 VAULT_KEY = "communications_preferences_vault"
 VAULT_LIMIT = 5
 TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{32,128}\Z")
@@ -52,6 +58,8 @@ class ConfirmForm(PlainForm):
 
 
 class PreferencesForm(ConfirmForm):
+    # Which read this page shows, so that an old page cannot undo a later change.
+    seen = forms.CharField(max_length=36, required=False, widget=forms.HiddenInput)
     topic = forms.MultipleChoiceField(
         choices=TOPICS, required=False, label="Topics", widget=forms.CheckboxSelectMultiple)
     language = forms.ChoiceField(
@@ -102,7 +110,7 @@ def _render(request, context, status=200):
     # Browsers send "Origin: null" from a no-referrer page and Django then rejects
     # the form. "origin" sends scheme/host/port only, never the emailed token in
     # the confirm/preferences query; non-form modes remain no-referrer.
-    if context.get("mode") in {"subscribe", "confirm", "preferences_start", "preferences"}:
+    if context.get("mode") in {"subscribe", "confirm", "preferences_start", "preferences", "again"}:
         response["Referrer-Policy"] = "origin"
     return response
 
@@ -120,8 +128,8 @@ def _pending(request, command_id):
     })
 
 
-def _submit(request, operation, payload):
-    command_id = str(uuid.uuid4())
+def _submit(request, operation, payload, command_id=None):
+    command_id = command_id or str(uuid.uuid4())
     enqueue(_session_key(request), operation, payload, command_id)
     return _pending(request, command_id)
 
@@ -131,14 +139,37 @@ def _vault(request):
     return json.loads(_fernet().decrypt(raw.encode("ascii"))) if raw else {}
 
 
-def _read_choices(request, token):
-    """Ask for the saved choices. A command with only the token changes nothing."""
+def _entry(request, command_id):
+    entry = _vault(request).get(str(command_id))
+    return entry if isinstance(entry, dict) else {}
+
+
+def _submit_preferences(request, payload):
+    """Send a read or a change, and remember it for this link.
+
+    A payload with only the token is a read and changes nothing. After a change
+    the older reads of the link are no longer current.
+    """
     command_id = str(uuid.uuid4())
-    vault = [*_vault(request).items(), (command_id, token)][-VAULT_LIMIT:]
-    enqueue(_session_key(request), "comms_preferences", {"token": token}, command_id)
+    token, is_read = payload["token"], set(payload) == {"token"}
+    vault = _vault(request)
+    if not is_read:
+        for entry in vault.values():
+            if entry["token"] == token:
+                entry["current"] = False
+    vault[command_id] = {"token": token, "current": is_read}
+    response = _submit(request, "comms_preferences", payload, command_id)
     request.session[VAULT_KEY] = _fernet().encrypt(
-        json.dumps(dict(vault)).encode("utf-8")).decode("ascii")
-    return _pending(request, command_id)
+        json.dumps(dict([*vault.items()][-VAULT_LIMIT:])).encode("utf-8")).decode("ascii")
+    return response
+
+
+def _again(request, title, message, command_id, status=200):
+    """Offer a new read. The page names an own command, never the link token."""
+    return _render(request, {
+        "mode": "again", "title": title, "message": message, "again": str(command_id),
+        "action": PREFERENCES_URL,
+    }, status)
 
 
 def _choices_page(request, form, status=200):
@@ -208,7 +239,20 @@ def preferences(request):
             "form": ConfirmForm(initial={"token": token}), "action": PREFERENCES_URL,
         })
     action = request.POST.get("action", "save")
-    form = (PreferencesForm if action == "save" else ConfirmForm)(request.POST)
+    data = request.POST
+    try:
+        if action == "read" and data.get("again"):
+            data = data.copy()
+            data["token"] = _entry(request, data["again"]).get("token", "")
+        seen = data.get("seen") if action == "save" else None
+        old_page = bool(seen) and not (
+            _entry(request, seen).get("current")
+            and _entry(request, seen).get("token") == data.get("token"))
+    except Exception:  # noqa: BLE001 - an unreadable session must not show details
+        return _message(request, "Request unavailable", GENERIC, 503)
+    if old_page:
+        return _again(request, "Your choices were not saved", OUT_OF_DATE, seen, 409)
+    form = (PreferencesForm if action == "save" else ConfirmForm)(data)
     valid = form.is_valid()
     if "token" in form.errors or action not in {"read", "stop", "save"}:
         return _message(request, "Request unavailable", GENERIC, 400)
@@ -216,11 +260,11 @@ def preferences(request):
         return _choices_page(request, form, 400)
     try:
         if action == "read":
-            return _read_choices(request, form.cleaned_data["token"])
+            return _submit_preferences(request, {"token": form.cleaned_data["token"]})
         if action == "stop":
-            return _submit(request, "comms_preferences", {
+            return _submit_preferences(request, {
                 "token": form.cleaned_data["token"], "active": False})
-        return _submit(request, "comms_preferences", form.payload())
+        return _submit_preferences(request, form.payload())
     except Exception:
         return _message(request, "Request unavailable", GENERIC, 503)
 
@@ -234,19 +278,22 @@ def command_status(request, command_id):
     state = row.get("state")
     if state == "completed":
         try:
-            token = _vault(request).get(str(command_id))
-        except Exception:
-            token = None
+            entry = _entry(request, command_id)
+        except Exception:  # noqa: BLE001 - show the plain message without the session
+            entry = {}
         saved = row.get("result")
-        if token and isinstance(saved, dict):
+        if entry and not entry["current"]:
+            return _again(request, "Request complete", COMPLETE, command_id)
+        if entry and isinstance(saved, dict):
             language = saved.get("language")
             return _choices_page(request, PreferencesForm(initial={
-                "token": token,
+                "token": entry["token"],
+                "seen": str(command_id),
                 "topic": saved.get("topics"),
                 "language": language if language in dict(LANGUAGES) else "",
                 "active": saved.get("active") is True,
             }))
-        return _message(request, "Request complete", "Your request was completed.")
+        return _message(request, "Request complete", COMPLETE)
     if state == "failed":
         return _message(request, "Request not completed", GENERIC, 502)
     return _render(request, {
