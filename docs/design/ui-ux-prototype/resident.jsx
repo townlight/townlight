@@ -34,7 +34,7 @@ function ResidentPortal({ install, setPage }) {
             <h1>City records, meetings, and notices — in one place.</h1>
             <p>Search published city information, follow upcoming meetings, and submit a public records request.</p>
             <div className="resident-search">
-              <input placeholder="Search meetings, records, notices…" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') setTab('search'); }} />
+              <input placeholder="Search meetings, notices, city code…" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') setTab('search'); }} />
               <button onClick={() => setTab('search')}>Search</button>
             </div>
           </div>
@@ -52,7 +52,7 @@ function ResidentPortal({ install, setPage }) {
               <a href="#" className="tile" onClick={e => { e.preventDefault(); setTab('records'); }}>
                 <div className="ic"><Icon name="archive" size={18} /></div>
                 <div className="ttl">Public records requests</div>
-                <div className="body">Submit a new request, check the status of an existing one, or browse previously released records.</div>
+                <div className="body">Submit a new request, or check the status of your own request.</div>
                 <div className="upd">Average response · 7 days</div>
               </a>
               {showCode && (
@@ -108,7 +108,7 @@ function ResidentPortal({ install, setPage }) {
 }
 
 function ResidentSearch({ q, install }) {
-  const corpus = window.CIVIC.SEARCH_CORPUS.filter(c => (install === 'full' || window.CIVIC.PARTIAL_MODULES.includes(c.mod)) && c.mod !== 'admin');
+  const corpus = window.CIVIC.SEARCH_CORPUS.filter(c => (install === 'full' || window.CIVIC.PARTIAL_MODULES.includes(c.mod)) && !['admin', 'records'].includes(c.mod)); // Records requests are never in public search.
   const hits = q ? corpus.filter(c => (c.ttl + ' ' + c.q).toLowerCase().includes(q.toLowerCase())) : corpus;
   return (
     <div className="resident-section">
@@ -162,7 +162,7 @@ function ResidentRecords() {
   return (
     <div className="resident-section">
       <h2 className="resident-h">Public records requests</h2>
-      <p className="resident-sub">Submit a new request or check the status of an existing one.</p>
+      <p className="resident-sub">Submit a new request or check the status of your own request.</p>
       <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 24 }}>
         <div style={{ background: 'var(--card)', border: '1px solid var(--rule)', borderRadius: 8, padding: 24 }}>
           <h3 style={{ fontFamily: 'var(--font-serif)', margin: '0 0 8px' }}>Submit a request</h3>
@@ -183,13 +183,10 @@ function ResidentRecords() {
         <div style={{ background: 'var(--paper-2)', border: '1px solid var(--rule)', borderRadius: 8, padding: 16 }}>
           <h3 style={{ fontFamily: 'var(--font-serif)', margin: '0 0 8px' }}>Check status</h3>
           <input className="input" placeholder="Request number (e.g. REQ-1184)" style={{ marginBottom: 8 }} />
-          <button className="btn">Look up status</button>
+          <input className="input" placeholder="Email or phone that you gave with it" style={{ marginBottom: 8 }} />
+          <button className="btn">Look up status</button> <button className="btn">Clear this screen</button>
           <div style={{ marginTop: 16, fontSize: 12, color: 'var(--ink-3)' }}>
-            Recently released:
-            <ul style={{ paddingLeft: 18, marginTop: 6 }}>
-              <li>FY24 budget worksheets <span className="muted">· Apr 28</span></li>
-              <li>Personnel records — city manager <span className="muted">· Apr 26</span></li>
-            </ul>
+            You see your request only when the number and the contact match. No other request appears here.
           </div>
         </div>
       </div>

@@ -58,7 +58,7 @@ Records**, comprising:
 
 - Townlight Core — local platform, audit, storage, runtime, and lifecycle
 - Townlight Records — intake, search, review, approval, export, fulfillment,
-  and public status
+  and a status lookup for the requester
 - Townlight Notice — deterministic notice and deadline workpapers
 - Townlight Access — accessibility review and records-ready exports
 

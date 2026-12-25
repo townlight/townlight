@@ -177,7 +177,7 @@ function IAPage({ install }) {
           <div className="grid-3">
             {[
               { ttl: 'Staff workspace', sub: 'Clerks, records, dept users, attorneys, admins, managers', items: ['Global dashboard','My tasks','Global search','Module nav (installed only)','Recently viewed','Notifications','User menu','Help','Admin (if authorized)'] },
-              { ttl: 'Resident portal', sub: 'Public — radically simpler', items: ['Search city records','Public meetings','Agendas / packets / minutes','Records request status','Submit records request','Public notices','Municipal code (if installed)','Subscribe (later)'] },
+              { ttl: 'Resident portal', sub: 'Public — radically simpler', items: ['Search city information','Public meetings','Agendas / packets / minutes','Records request status','Submit records request','Public notices','Municipal code (if installed)','Subscribe (later)'] },
               { ttl: 'IT/Admin console', sub: 'Operational truth', items: ['Installed modules','Module enable/disable','Service health','Version & compatibility','Identity / SSO','Backups','Connectors','Suggestions service','Updates','Logs / audit exports','Public portal config'] },
             ].map(s => (
               <div key={s.ttl} className="card"><div className="card-h"><div className="ttl">{s.ttl}<small>{s.sub}</small></div></div><div className="card-b" style={{ padding: 8 }}>

@@ -35,7 +35,7 @@ The following is the finite Records operation inventory. Every operation writes 
 |---|---|
 | create-records-request | Staff intake, reviewed date/basis, tracking, timeline, public status, outbox, audit |
 | submit-public-records-request | Public intake/contact, pending staff deadline review, filtered response |
-| lookup-public-records-request | Contact-matched public status lookup; read-only, no staff fields |
+| lookup-public-records-request | Contact-matched public status lookup; read-only, no staff fields, returns only the matched request |
 | add-public-records-message | Contact-matched requester message, timeline, status, outbox, audit |
 | set-records-deadline | Validated deadline and recorded basis |
 | calculate-records-deadline | Existing staff-specified calendar/business-day calculation; no new legal rule |
@@ -164,6 +164,8 @@ Extend the existing golden contract in a new version only where needed; retain i
 The versioned extension is records-desktop-lifecycle-v2.json, present in the native fixture directory and Sunshine backend/tests/fixtures. It anchors the unchanged v1 semantic hash and enumerates the accepted lifecycle, narrow approval preservation, public boundary, shared capabilities and persistence expectations. It is test data, not a new general workflow language. Executed adapters/assertions are still required; file presence alone is not migration proof.
 
 Two public-projection details must be preserved rather than silently tightened during this job: rc.3 clears response text, private review/search/fee/document fields but retains export-path strings; it does not distribute those files. For an already released request, matching-contact lookup reuses the existing status-only projection, whereas an unreleased matching request can expose its requester-visible thread. These are source-observed compatibility details, not new features or approval-policy changes. Changing them requires a separate owner decision and is not admitted as an incidental fix.
+
+Owner decision, December 25, 2026: the paragraph above no longer describes the released-request behavior. The rc.3 public state listed every fulfilled request, with the requester's name and words, to anyone at the walk-up screen. The public state now holds no request. A visitor gets one request, only after its number and the contact given with it match, with its requester-visible message thread, also after fulfillment. A wrong number and a wrong contact get the same answer. The rule that keeps export-path strings for the matched request does not change. The `public_boundary` part of records-desktop-lifecycle-v2.json records the new behavior in both repositories.
 
 This section records the first implementation batch. Unimplemented items were not evidence of completed behavior; installed acceptance and retirement were later phases at that checkpoint. Dated continuation evidence below supersedes checkpoint status, not scope.
 
