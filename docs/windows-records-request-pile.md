@@ -321,7 +321,7 @@ Choose **Close**, or press Escape, to close the panel.
 
 ## Answer a request
 
-Open a request. The words of the requester are at the top. If they are long, choose **Show all of the request**. Below them, the **Answer** box shows a letter. Townlight fills it from the town's standard text and from facts in the records system: the name, the number, the dates, the town's own list, and the released copies. No AI writes this letter. Words from the request never go into it.
+Open a request. The words of the requester stand above the letter. If they are long, choose **Show all of the request**. Below them, the **Answer** box shows a letter. Townlight fills it from the town's standard text and from facts in the records system: the name, the number, the dates, the town's own list, and the released copies. No AI writes this letter. Words from the request never go into it.
 
 **Townlight sends nothing.** You copy each letter and send it yourself, one by one.
 
@@ -339,7 +339,7 @@ The box says why Townlight offers this letter. It also says why another kind can
 ### Approve, send, and close
 
 1. Read the letter. Change it if you need to.
-2. Choose **Approve this answer**, or press Ctrl+Enter while you are in the Answer box. The button works only after the letter is on the screen. One press approves one request. A key that you hold down does nothing more. Release it before the next press.
+2. Choose **Approve this answer**, or press Ctrl+Enter while you are in the Answer box. The button works only after the letter is on the screen. Ctrl+Enter works only when the end of the letter is in view. One press approves one request. A key that you hold down does nothing more. Release it before the next press.
 3. Choose **Copy the letter** and **Copy the address**. Paste them into your mail program and send the letter.
 4. Choose **Mark answered and close**. Townlight exports the response, builds the release package when the request needs one, marks the request answered, and closes it.
 

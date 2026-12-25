@@ -383,6 +383,10 @@ function AnswerView() {
               </select>
             </label>
           )}
+          {/* Other states of this box:
+              - Another kind of letter while an approved one exists: badge "Not approved", button "Keep the approved letter".
+              - Another person approved a different letter: badge "New letter", one button "I read the new letter". Copy and close come after it.
+              - A long request: the first lines, then the button "Show all of the request". */}
           <label style={{ fontSize: 12, fontWeight: 600 }}>{approved ? 'Approved letter' : 'Letter'}
             <textarea rows={14} readOnly={approved} value={letter} onChange={e => setLetter(e.target.value)}
                       style={{ display: 'block', width: '100%', font: 'inherit', fontWeight: 400, padding: 10, marginTop: 4 }} />

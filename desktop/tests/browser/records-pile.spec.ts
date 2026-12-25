@@ -2873,6 +2873,7 @@ for (const [name, key] of [["Enter on the button", "Enter"], ["Ctrl+Enter", "Con
     if (key === "Enter") await approve.focus();
     else {
       await letterBox(page).focus();
+      await letterBox(page).evaluate((box) => box.scrollIntoView({ block: "end" }));
       await page.keyboard.down("Control");
     }
     await page.keyboard.down("Enter");
@@ -3999,6 +4000,8 @@ test("the words of the request stand above the letter, long ones with Show all",
 
 test("a whole standard letter shows without scrolling inside its box", async ({ page }) => {
   await boot(page);
+  // The longest standard letter: released copies, one on each line.
+  await setPile(page, `pile.db.answers["${IDS.R2}"] = { draft: "", approved: null, kind: null, letters: [], done: [], copies: Array.from({ length: 12 }, (_, n) => ({ title: "Released memo about the draft budget of the parks department, part " + (n + 1), file_name: "memo-" + (n + 1) + ".pdf", status: "release copy", sha256: "c".repeat(64) })) };`);
   const whole = (selector: string) =>
     page.locator(selector).evaluate((el: HTMLTextAreaElement) => el.scrollHeight - el.clientHeight);
   await openRequest(page, IDS.R3);
@@ -4007,7 +4010,76 @@ test("a whole standard letter shows without scrolling inside its box", async ({ 
   await answerBox(page).getByRole("button", { name: "Approve this answer" }).click();
   await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
   expect(await whole("#pile-answer-text")).toBeLessThanOrEqual(0);
+  await openRequest(page, IDS.R2);
+  await expect(letterBox(page)).toHaveValue(/part 12, memo-12\.pdf\n\nRecords office$/);
+  expect(await whole("#pile-answer-text")).toBeLessThanOrEqual(0);
 });
+
+test("Ctrl+Enter waits until the end of a letter that is longer than the screen was in view", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 620 });
+  await boot(page);
+  await openRequest(page, IDS.R3);
+  await expect(answerBox(page).getByRole("button", { name: "Approve this answer" })).toBeEnabled();
+  await letterBox(page).fill(Array.from({ length: 45 }, (_, n) => `Line ${n + 1}.`).join("\n"));
+  await letterBox(page).evaluate((box: HTMLTextAreaElement) => {
+    box.setSelectionRange(0, 0);
+    box.scrollIntoView({ block: "start" });
+  });
+  for (let i = 0; i < 2; i += 1) await page.keyboard.press("Control+Enter");
+  await expect(page.locator("[data-pile-live]")).toContainText("Read it to the end, then press Ctrl and Enter again.");
+  expect(await pileCalls(page, "save-request-answer")).toHaveLength(0);
+  await letterBox(page).evaluate((box) => box.scrollIntoView({ block: "end" }));
+  await page.keyboard.press("Control+Enter");
+  await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toBeVisible();
+  expect(await pileCalls(page, "save-request-answer")).toHaveLength(1);
+});
+
+test("Change the letter stays open while the request is read again", async ({ page }) => {
+  await boot(page);
+  await approveOther(page, IDS.R3, APPROVED);
+  await openRequest(page, IDS.R3);
+  const box = answerBox(page);
+  await box.getByRole("button", { name: "Change the letter" }).click();
+  await expect(box).toContainText("The approved letter counts until you approve the new one.");
+  await expect(box).not.toContainText("This text is not approved.");
+  await page.getByRole("tab", { name: "Work on one request" }).evaluate((el) => (el as HTMLElement).click());
+  await expect(page.getByRole("heading", { name: "Request Intake" })).toBeVisible();
+  const reads = (await pileCalls(page, "get-request-answer")).length;
+  await page.getByRole("tab", { name: "Request pile" }).click();
+  await expect.poll(async () => (await pileCalls(page, "get-request-answer")).length).toBeGreaterThan(reads);
+  await expect(box.getByRole("button", { name: "Approve this answer" })).toBeEnabled();
+  await expect(letterBox(page)).toBeEditable();
+  await letterBox(page).fill("Changed.");
+  await expect(box).toContainText("The approved letter counts until you approve the new one.");
+});
+
+for (const [what, operation] of [["close", "finish-records-request"], ["pile text", "save-pile-answer"]]) {
+  for (const bad of [false, true]) {
+    test(`a late ${bad ? "bad" : "good"} answer of a ${what} after sign-out says nothing to the next person`, async ({ page }) => {
+      await boot(page, { answerPile: 2 });
+      const live = page.locator("[data-pile-live]");
+      let press = page.getByRole("button", { name: "Mark answered and close" });
+      if (what === "close") {
+        await approveOther(page, IDS.R3, APPROVED);
+        await openRequest(page, IDS.R3);
+      } else {
+        await openAnswerPile(page);
+        press = page.getByRole("button", { name: "Use this text for this pile" });
+      }
+      await expect(press).toBeEnabled();
+      await setPile(page, `pile.flags.delayNext["${operation}"] = [700]; pile.flags.conflictOnce["${operation}"] = ${bad};`);
+      await press.click();
+      await page.getByRole("button", { name: "Sign Out" }).evaluate((el) => (el as HTMLElement).click());
+      await expect(page.locator("[data-pile-panel]")).toHaveCount(0);
+      await openRecords(page);
+      await expect(page.locator(`[data-pile-open-request="${IDS.R3}"]`)).toBeVisible();
+      const said = await live.textContent();
+      await page.waitForTimeout(1000);
+      await expect(live).toHaveText(said || "");
+      await expect(page.locator("[data-pile-view]")).not.toContainText(/could not confirm|was not saved|answered and closed|text for the pile/i);
+    });
+  }
+}
 
 test("answer screens: names, zoom to 200 percent, no side scroll, and pictures", async ({ browser, baseURL }) => {
   test.setTimeout(180_000);

@@ -140,6 +140,8 @@ export function renderAnswerBox(letter: any): string {
     state = `<p class="pile-answer-state"><span class="pile-badge pile-badge-ok">Approved</span> ${escapeHtml(
       stepState(data.next_step) || "A person approved this letter. The request is not closed yet.",
     )}</p>`;
+  } else if (letter.changing) {
+    state = `<p class="pile-answer-state"><span class="pile-badge pile-badge-warn">Changing</span> The approved letter counts until you approve the new one.</p>`;
   } else if (letter.other) {
     state = `<p class="pile-answer-state"><span class="pile-badge pile-badge-warn">Not approved</span> This text is not approved. The approved letter counts until you approve the new one.</p>`;
   } else if (data.source === "saved") {
