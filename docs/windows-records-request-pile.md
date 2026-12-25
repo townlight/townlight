@@ -354,6 +354,11 @@ The box says why Townlight offers this letter. It also says why another kind can
 
 If nobody confirmed the mark "We do not keep this" yet, the box says "This also confirms the mark: We do not keep this." Your approval then confirms it, for this one request.
 
+When the letter is approved, **Why** stands right above **Mark answered and close**. Read it before you close. The box can say:
+
+- "The requester sent a message after the letter was approved. Read it before you close the request." You can still close the request.
+- "The words of the request changed after the letter was approved. Read and approve the letter again." You cannot close the request before the new approval. This line stands at the top of the box.
+
 If a step of the closing fails, the box says which part is done. Choose **Mark answered and close** again. Townlight goes on from there. It does not do a finished step twice, except when a copy changed in the meantime. Then the box asks you to read and approve the letter again, and Townlight makes the export and the release package new.
 
 "Approved letter" always means the text that you see in the box. Only that text can be copied as approved, and Townlight closes the request only with that text. If you open another kind of letter, it is not approved. **Keep the approved letter** shows the approved one again.

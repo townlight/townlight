@@ -615,7 +615,8 @@ async function installMock(page: Page, options: BootOptions = {}) {
         else if (kind && not[kind]) throw { code: "invalid-input", message: not[kind] };
         else if (!kind && saved.approved) kind = saved.kind;
         else if (!kind && saved.draft) kind = ["copies", "not_kept"].find((name) => !not[name]) || null;
-        else if (!kind && wording) kind = not[wording.kind] ? null : wording.kind;
+        else if (!kind && wording)
+          kind = not[wording.kind] || (wording.kind === "not_kept" && saved.moreWords?.length) ? null : wording.kind;
         // A guess that the request asks for more never blocks the kind. Townlight only does not pick it.
         else if (!kind) kind = KINDS.find((name) => !not[name] && !(name === "not_kept" && saved.moreWords?.length)) || null;
         const own = wording?.kind === kind;
@@ -635,6 +636,9 @@ async function installMock(page: Page, options: BootOptions = {}) {
           copies: saved.copies.map((copy: any) => `${copy.title}, ${copy.file_name}`).join("\n"),
         };
         const letter = body.replace(/\{([a-z]+)\}/g, (_: string, name: string) => values[name]);
+        // As in the service: a person must choose the letter when the request may ask for more.
+        const mayAskMore = Boolean(saved.moreWords?.length) && !not.not_kept && !done && !saved.approved;
+        const MAY_ASK_MORE = "The request may ask for more than the records on your list. Read the whole request, then choose the letter.";
         const showSaved = Boolean(saved.draft) && (!kind || done || (!req.standard && ["copies", "not_kept"].includes(kind)));
         const mark = markOf(item, "not_kept");
         const why: Record<string, string> = {
@@ -644,14 +648,14 @@ async function installMock(page: Page, options: BootOptions = {}) {
               ? "Robin Clerk confirmed that the town does not keep police body camera video."
               : "Your list says that the town does not keep police body camera video. Nobody has confirmed this yet.",
           question: "Robin Clerk confirmed that this request is too vague.",
-          acknowledgement: "This request is new and has no acknowledgement yet.",
+          acknowledgement: `This request is new and has no acknowledgement yet.${mayAskMore ? ` ${MAY_ASK_MORE}` : ""}`,
         };
         return clone({
           request_id: item.id,
           number: item.tracking_number,
           kind,
           kinds: KINDS.map((name) => ({ kind: name, can_use: !done && !not[name], why_not: done ? "This request is already answered or closed." : not[name] || null })),
-          why: done ? "This request is already answered or closed." : kind ? why[kind] : Object.values(not).find((reason) => reason.includes("guessed") || reason.includes("a guess")) || "Townlight has no standard answer for this request. Write your own answer.",
+          why: done ? "This request is already answered or closed." : kind ? why[kind] : mayAskMore ? MAY_ASK_MORE : Object.values(not).find((reason) => reason.includes("guessed") || reason.includes("a guess")) || "Townlight has no standard answer for this request. Write your own answer.",
           text: showSaved ? saved.draft : letter,
           source: showSaved ? "saved" : own ? "pile" : "standard",
           more_words: kind === "not_kept" && !done ? saved.moreWords || [] : [],
@@ -750,6 +754,8 @@ async function installMock(page: Page, options: BootOptions = {}) {
         const not = whyNot(item, wording);
         const guess = Object.values(not).find((reason) => reason.includes("a guess"));
         if (!wording && guess) return ["needs_look", guess];
+        if (wording?.kind === "not_kept" && !not.not_kept && saved.moreWords?.length && !saved.approved)
+          return ["needs_look", "The request may ask for more than the records on your list. Read the whole request, then choose the letter."];
         if (wording ? not[wording.kind] : ["copies", "not_kept", "question"].every((kind) => not[kind]))
           return ["needs_look", wording ? not[wording.kind] : "Townlight has no standard answer for this request. Write your own answer."];
         return ["to_approve", ""];
@@ -3591,7 +3597,7 @@ const REAL_ANSWERS = {
     ]
   },
   "letter": {
-    "request_id": "9bc223a4-75c0-44df-9006-56480facb864",
+    "request_id": "c525a88d-7705-4eb1-bf8a-922a7d6c07c2",
     "number": "REQ-0001",
     "kind": "not_kept",
     "kinds": [
@@ -3623,12 +3629,21 @@ const REAL_ANSWERS = {
     "contact": "eve@example.org",
     "saved_response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "approved_response_sha256": null,
-    "basis_sha256": "f5dc9941ce34513b8c2897e1ef5c5f781e6fceb03781c36577bb704f6e90755f",
+    "basis_sha256": "3a950e9c211944375ebf2e655a518b75f778aca291f5e9238b7341b649eab0f0",
     "confirms_mark": true,
-    "next_step": "approve"
+    "next_step": "approve",
+    "more_words": []
+  },
+  "ask": {
+    "kind": "not_kept",
+    "text": "Dear Eve Marsh,\nAbout REQ-0001: the town does not keep police reports.\nThe county sheriff keeps them.\nRecords office",
+    "pile_id": "3d440b23-43e4-4712-baab-e1ba28770d59",
+    "expected_response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "basis_sha256": "e7cc2e251bbde02a5514682dc201b6141da4fa0bd2a5b5a39e9c271bba0aa355",
+    "asks_nothing_else": true
   },
   "approved": {
-    "request_id": "9bc223a4-75c0-44df-9006-56480facb864",
+    "request_id": "c525a88d-7705-4eb1-bf8a-922a7d6c07c2",
     "number": "REQ-0001",
     "kind": "not_kept",
     "kinds": [
@@ -3660,9 +3675,10 @@ const REAL_ANSWERS = {
     "contact": "eve@example.org",
     "saved_response_sha256": "e90672555ba40aa4c71c088816d0acdd157f48225193459eb9a61866c2fa7ef1",
     "approved_response_sha256": "e90672555ba40aa4c71c088816d0acdd157f48225193459eb9a61866c2fa7ef1",
-    "basis_sha256": "d0b0270dfc76d2df3da4e3109cd0ec33a6495045aa02427766be08052b9f7116",
+    "basis_sha256": "dc1cbb00533927224434ccec44487de775f585d0e4ee21f0c8caf006df686497",
     "confirms_mark": false,
-    "next_step": "export"
+    "next_step": "export",
+    "more_words": []
   },
   "pile": {
     "answer": {
@@ -3681,31 +3697,31 @@ const REAL_ANSWERS = {
     },
     "members": [
       {
-        "request_id": "290a6390-ae29-48ee-b2b7-661dbd518b16",
+        "request_id": "4db3fb1d-8bd0-4b74-871b-e5692d7e94ad",
         "number": "REQ-0003",
         "name": "Eve Marsh",
         "state": "needs_look",
         "why": "Not confirmed in this pile."
       },
       {
-        "request_id": "869d574b-5016-4e72-8569-1e3c503d9607",
-        "number": "REQ-0002",
-        "name": "Ann Ordway",
-        "state": "to_approve",
-        "why": ""
-      },
-      {
-        "request_id": "9bc223a4-75c0-44df-9006-56480facb864",
+        "request_id": "c525a88d-7705-4eb1-bf8a-922a7d6c07c2",
         "number": "REQ-0001",
         "name": "Eve Marsh",
         "state": "approved",
         "why": ""
+      },
+      {
+        "request_id": "d2291d4c-3373-4c95-9eb4-9f5fb8983f87",
+        "number": "REQ-0002",
+        "name": "Ann Ordway",
+        "state": "to_approve",
+        "why": ""
       }
     ],
-    "next_request_id": "869d574b-5016-4e72-8569-1e3c503d9607"
+    "next_request_id": "d2291d4c-3373-4c95-9eb4-9f5fb8983f87"
   },
   "none": {
-    "request_id": "290a6390-ae29-48ee-b2b7-661dbd518b16",
+    "request_id": "4db3fb1d-8bd0-4b74-871b-e5692d7e94ad",
     "number": "REQ-0003",
     "kind": null,
     "kinds": [
@@ -3739,7 +3755,8 @@ const REAL_ANSWERS = {
     "approved_response_sha256": null,
     "basis_sha256": null,
     "confirms_mark": false,
-    "next_step": "approve"
+    "next_step": "approve",
+    "more_words": []
   },
   "reset": {
     "kind": "not_kept",
@@ -3747,7 +3764,7 @@ const REAL_ANSWERS = {
     "built_in": true,
     "version": 4
   },
-  "part": {
+  "more": {
     "kind": "acknowledgement",
     "kinds": [
       {
@@ -3757,8 +3774,8 @@ const REAL_ANSWERS = {
       },
       {
         "kind": "not_kept",
-        "can_use": false,
-        "why_not": "Only part of this request is about records you do not keep. Answer the other part too."
+        "can_use": true,
+        "why_not": null
       },
       {
         "kind": "question",
@@ -3771,12 +3788,47 @@ const REAL_ANSWERS = {
         "why_not": null
       }
     ],
-    "why": "This request is new and has no acknowledgement yet. Only part of this request is about records you do not keep. Answer the other part too.",
+    "why": "This request is new and has no acknowledgement yet. The request may ask for more than the records on your list. Read the whole request, then choose the letter.",
     "text": "Dear Eve Marsh,\n\nWe received your records request on August 2, 2027. Its number is REQ-0004.\n\nWe plan to answer by August 5, 2027.\n\nRecords office",
     "source": "standard",
-    "basis_sha256": "de4f27887dd513fa5b4bf5882df2112f12a09793e0e9b2e794da5d9efd2e2aa7",
+    "basis_sha256": "0e1742e150c749143a42aa1f7b2332ec6872e25078941557b539d20165a24e28",
     "confirms_mark": false,
-    "next_step": "approve"
+    "next_step": "approve",
+    "more_words": []
+  },
+  "chosen": {
+    "kind": "not_kept",
+    "kinds": [
+      {
+        "kind": "copies",
+        "can_use": false,
+        "why_not": "No document is attached to this request."
+      },
+      {
+        "kind": "not_kept",
+        "can_use": true,
+        "why_not": null
+      },
+      {
+        "kind": "question",
+        "can_use": false,
+        "why_not": "Nobody confirmed that this request is too vague."
+      },
+      {
+        "kind": "acknowledgement",
+        "can_use": true,
+        "why_not": null
+      }
+    ],
+    "why": "Your list says that the town does not keep police reports. Nobody has confirmed this yet.",
+    "text": "Dear Eve Marsh,\n\nThis is about your records request REQ-0004, received August 2, 2027.\n\nThe town does not keep police reports.\n\nThe county sheriff keeps them.\n\nIf you think this is wrong, or you want other records, please answer this letter.\n\nRecords office",
+    "source": "standard",
+    "basis_sha256": "f9c564ce2fdbe3f508aa01f58012bfc3dd5488ba2916bff497e5aee007454d4e",
+    "confirms_mark": true,
+    "next_step": "approve",
+    "more_words": [
+      "payroll records"
+    ]
   },
   "unread": {
     "kind": "acknowledgement",
@@ -3805,9 +3857,10 @@ const REAL_ANSWERS = {
     "why": "This request is new and has no acknowledgement yet. A file of this request has no text that Townlight can read. Open the file, read it, and press: I read the file.",
     "text": "Dear Eve Marsh,\n\nWe received your records request on August 2, 2027. Its number is REQ-0005.\n\nWe plan to answer by August 5, 2027.\n\nRecords office",
     "source": "standard",
-    "basis_sha256": "f219052d267f35efba1339a4bb8f02acae5cd055fc5e55f0aae4a45fe0eb68b8",
+    "basis_sha256": "5ccc946e8d1a21e39a9261facfd0d737ad3560a297cf48e961199b4447dfe6bf",
     "confirms_mark": false,
-    "next_step": "approve"
+    "next_step": "approve",
+    "more_words": []
   },
   "guessed": {
     "kind": null,
@@ -3838,26 +3891,27 @@ const REAL_ANSWERS = {
     "source": "standard",
     "basis_sha256": null,
     "confirms_mark": false,
-    "next_step": "approve"
+    "next_step": "approve",
+    "more_words": []
   },
   "members": [
     {
-      "request_id": "335b7bc2-43a1-42ee-a061-82204fd62bb0",
+      "request_id": "aa073eb7-56d5-43a6-b6a9-9497d096fe9e",
       "number": "REQ-0006",
       "name": "Eve Marsh",
       "state": "needs_look",
       "why": "The received date is a guess, and nobody has checked it. Confirm or correct the received date first."
     },
     {
-      "request_id": "bd8a6cfb-9ed2-4031-a830-a3c483969d65",
-      "number": "REQ-0004",
+      "request_id": "d2e6ac01-a1a5-47ea-b03c-3a3bfa2509bd",
+      "number": "REQ-0005",
       "name": "Eve Marsh",
       "state": "needs_look",
       "why": "Townlight has no standard answer for this request. Write your own answer."
     },
     {
-      "request_id": "c8f946d6-5955-430b-b9e0-0cc5198bc257",
-      "number": "REQ-0005",
+      "request_id": "d538cd0d-eece-4a20-af4c-ee6a705830a5",
+      "number": "REQ-0004",
       "name": "Eve Marsh",
       "state": "needs_look",
       "why": "Townlight has no standard answer for this request. Write your own answer."
@@ -3868,7 +3922,7 @@ const REAL_ANSWERS = {
     "version": 2
   },
   "received": {
-    "id": "3992a2c9-ce68-4a6f-93f1-d90701e9403a",
+    "id": "afef2dd4-97ed-4e02-b646-22c26f072e9e",
     "tracking_number": "REQ-0008",
     "requester": "Eve Marsh",
     "contact": "eve@example.org",
@@ -3877,7 +3931,7 @@ const REAL_ANSWERS = {
     "received_unreadable": false,
     "received_checked": true,
     "received_checked_by": "Synthetic Records Officer",
-    "received_checked_at": "2026-12-25T11:16:19.446759-07:00",
+    "received_checked_at": "2026-12-25T12:13:42.944593-07:00",
     "due_on": "2026-11-10",
     "days_left": -45,
     "due_state": "overdue",
@@ -3888,6 +3942,11 @@ const REAL_ANSWERS = {
     "piles": [],
     "marks": [],
     "notice": "A person set or checked the due date, so it did not change. Check that it still fits the received date."
+  },
+  "reworded": {
+    "kind": "not_kept",
+    "next_step": "approve",
+    "why": "Synthetic Records Officer confirmed that the town does not keep police reports. The words of the request changed after the letter was approved. Read and approve the letter again."
   }
 };
 
@@ -3912,17 +3971,18 @@ test("the real answers of the service show the right letter, states and buttons"
       let saved = false;
       let dated = false;
       w.realMembers = false;
-      const short: Record<string, any> = { [ids.R3]: real.part, [ids.M3]: real.unread, [ids.R2]: real.guessed };
+      w.realReworded = false;
+      const short: Record<string, any> = { [ids.R3]: real.more, [ids.M3]: real.unread, [ids.R2]: real.guessed };
       core.invoke = async (command: string, args: any) => {
         const req = args?.request;
         const answers: Record<string, () => any> = {
           "get-answer-texts": () => real.texts,
           "list-pile-answers": () => (w.realMembers ? { ...real.pile, members: real.members } : real.pile),
           "get-request-answer": () =>
-            short[req.id] && !(req.id === ids.R2 && dated) ? { ...real.letter, ...short[req.id], request_id: req.id }
+            short[req.id] && !(req.id === ids.R2 && dated) ? { ...real.letter, ...(req.id === ids.R3 && req.kind === "not_kept" ? real.chosen : short[req.id]), request_id: req.id }
               : req.id === ids.R1 ? real.none
               : req.id === ids.M2 ? { ...real.none, request_id: ids.M2, text: "A draft of a person.", source: "saved" }
-                : saved ? real.approved : real.letter,
+                : saved ? { ...real.approved, ...(w.realReworded ? real.reworded : {}) } : real.letter,
           "save-request-answer": () => ((saved = true), real.approved),
           "set-pile-received-date": () => ((dated = true), real.received),
           "save-answer-text": () => ({
@@ -3977,11 +4037,20 @@ test("the real answers of the service show the right letter, states and buttons"
     text: REAL_ANSWERS.approved.text,
     expected_response_sha256: REAL_ANSWERS.letter.saved_response_sha256,
     basis_sha256: REAL_ANSWERS.letter.basis_sha256,
+    asks_nothing_else: REAL_ANSWERS.ask.asks_nothing_else,
   });
+  // The words of the request changed after the approval: the reason, a new tick, and no close.
+  await page.evaluate(() => ((window as any).realReworded = true));
+  await openRequest(page, IDS.R1);
+  await openRequest(page, memberId(1));
+  await expect(box).toContainText(`Why: ${REAL_ANSWERS.reworded.why}`);
+  await expect(box.getByRole("button", { name: "Mark answered and close" })).toHaveCount(0);
+  await expect(box.getByRole("button", { name: "Approve this answer" })).toBeDisabled();
+  await expect(wholeTick(page)).not.toBeChecked();
 
   // The reasons of the service, word for word.
   for (const [id, real] of [
-    [IDS.R3, REAL_ANSWERS.part],
+    [IDS.R3, REAL_ANSWERS.more],
     [memberId(3), REAL_ANSWERS.unread],
     [IDS.R2, REAL_ANSWERS.guessed],
   ] as const) {
@@ -3991,6 +4060,14 @@ test("the real answers of the service show the right letter, states and buttons"
       await expect(box.locator(".pile-answer-why-not")).toContainText(entry.why_not!);
   }
   await expect(box.locator('[data-answer-action="save"]')).toHaveCount(0);
+  // The service offers another kind, but the clerk can choose this one.
+  await openRequest(page, IDS.R3);
+  await expect(letterBox(page)).toHaveValue(REAL_ANSWERS.more.text);
+  await box.getByLabel("Kind of answer").selectOption("not_kept");
+  await expect(letterBox(page)).toHaveValue(REAL_ANSWERS.chosen.text);
+  await expect(box).toContainText(`The request also has these words: ${REAL_ANSWERS.chosen.more_words.join(", ")}.`);
+  expect((await page.evaluate(() => (window as any).realCalls)).at(-1)).toMatchObject({ operation: "get-request-answer", kind: "not_kept" });
+  await openRequest(page, IDS.R2);
   const received = page.locator("section[aria-labelledby='pile-received-heading']");
   await received.getByLabel("Another date: received date", { exact: true }).fill(REAL_ANSWERS.receivedAsk.received_on);
   await received.getByRole("button", { name: "Use another date" }).click();
@@ -4786,6 +4863,58 @@ test("the words that may ask for more stand above the tick, as plain text", asyn
   await expect(box).toContainText("Approved");
 });
 
+test("why stands right above the close button: a new message warns, new words need a new approval", async ({ page }) => {
+  await boot(page);
+  await approveOther(page, IDS.R3, APPROVED);
+  const message = "The requester sent a message after the letter was approved. Read it before you close the request.";
+  await setPile(page, `pile.db.answerExtra = { "${IDS.R3}": { why: "Robin Clerk confirmed that the town does not keep it. ${message}" } };`);
+  await openRequest(page, IDS.R3);
+  const box = answerBox(page);
+  const close = box.getByRole("button", { name: "Mark answered and close" });
+  await expect(close).toBeEnabled();
+  await expect(box.getByText(message)).toHaveCount(1);
+  expect(await close.evaluate((el) => el.closest(".pile-answer-actions")!.previousElementSibling!.textContent)).toContain(message);
+  await expect(close).toHaveAccessibleDescription(new RegExp(message));
+
+  const words = "The words of the request changed after the letter was approved. Read and approve the letter again.";
+  await setPile(page, `pile.db.answerExtra["${IDS.R3}"] = { next_step: "approve", why: "Robin Clerk confirmed it. ${words}" };`);
+  await openRequest(page, IDS.R1);
+  await openRequest(page, IDS.R3);
+  await expect(box).toContainText(words);
+  await expect(close).toHaveCount(0);
+  await expect(wholeTick(page)).not.toBeChecked();
+  await expect(box.getByRole("button", { name: "Approve this answer" })).toBeDisabled();
+
+  // The message alone blocks nothing.
+  await setPile(page, `pile.db.answerExtra = {};`);
+  await openRequest(page, IDS.R1);
+  await openRequest(page, IDS.R3);
+  await close.click();
+  await expect(box).toContainText("This request is answered and closed.");
+});
+
+test("a pile member that may ask for more: the reason in the list, another kind offered, the clerk can choose it", async ({ page }) => {
+  await boot(page, { answerPile: 3 });
+  await setPile(page, `pile.db.pileAnswers["${PILE}"] = { kind: "not_kept", body: "Pile text for {name}. No {records}.", version: 1 };
+    pile.db.answers["${memberId(2)}"] = { draft: "", approved: null, kind: null, letters: [], done: [], copies: [], moreWords: ["payroll records"] };`);
+  await openAnswerPile(page);
+  const member = page.locator(".pile-answer-members").getByRole("listitem").filter({ hasText: "REQ-2027-1002" });
+  await expect(member).toContainText("Needs a look");
+  await expect(member).toContainText("The request may ask for more than the records on your list. Read the whole request, then choose the letter.");
+  await member.getByRole("button", { name: /REQ-2027-1002/ }).click();
+  const box = answerBox(page);
+  await expect(box).toContainText("The request may ask for more than the records on your list. Read the whole request, then choose the letter.");
+  await expect(box.getByLabel("Kind of answer")).toHaveValue("acknowledgement");
+  await box.getByLabel("Kind of answer").selectOption("not_kept");
+  // A member that needs a look opens by itself, so the letter comes from the standard text.
+  await expect(letterBox(page)).toHaveValue(/does not keep police body camera video/);
+  expect((await pileCalls(page, "get-request-answer")).at(-1)).toMatchObject({ id: memberId(2), kind: "not_kept", pile_id: null });
+  await expect(box).toContainText("The request also has these words: payroll records.");
+  await readWhole(page);
+  await box.getByRole("button", { name: "Approve this answer" }).click();
+  await expect(box).toContainText("Approved. Copy the letter");
+});
+
 test("a copy that changes during the close: read again, then every step again", async ({ page }) => {
   await boot(page);
   await setPile(page, `pile.db.answers["${IDS.R3}"] = { draft: "", approved: null, kind: null, letters: [], done: [], copies: [{ title: "Plan", file_name: "plan.pdf", status: "release copy", sha256: "a" }] };
@@ -4856,6 +4985,12 @@ test("answer screens: names, zoom to 200 percent, no side scroll, and pictures",
     await expect(page.getByLabel("Your earlier text (not saved)")).toBeVisible();
     await check("9-earlier-text", "[data-pile-answer] .pile-answer-kept");
     await answerBox(page).getByRole("button", { name: "Remove my earlier text" }).click();
+    await approveOther(page, IDS.R1, APPROVED);
+    await setPile(page, `pile.db.answerExtra = { "${IDS.R1}": { why: "Robin Clerk confirmed that the town does not keep police body camera video. The requester sent a message after the letter was approved. Read it before you close the request." } };`);
+    await openRequest(page, IDS.R1);
+    await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+    await check("25-new-message", "#pile-answer-text");
+    await check("26-new-message-close", "#pile-answer-why");
     await openRequest(page, IDS.R3);
     await expect(wholeTick(page)).toBeEnabled();
     await check("22-no-tick", "[data-pile-answer] label[for='pile-answer-text']");
