@@ -1500,7 +1500,8 @@ jobs:
           name: signed-installed-${{ matrix.mode }}
           path: |
             ${{ runner.temp }}/installed-evidence/**
-            !${{ runner.temp }}/installed-evidence/community-fixture/publisher.token
-            !${{ runner.temp }}/installed-evidence/community-fixture/resident.key
-            !${{ runner.temp }}/installed-evidence/community-fixture/tls/localhost.key
+            !${{ runner.temp }}/installed-evidence/**/*.key
+            !${{ runner.temp }}/installed-evidence/**/*.pem
+            !${{ runner.temp }}/installed-evidence/**/*.pass
+            !${{ runner.temp }}/installed-evidence/**/*.token
           retention-days: 7

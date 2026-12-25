@@ -45,7 +45,9 @@ jobs:
           fi
           # `relevant` gates the repository checks, which include the documentation checks.
           verify_paths='^\.github/workflows/verify\.yml$|^config/|^desktop/package(-lock)?\.json$|^docs/|^installer/|^scripts/|^tests/|^\.agent-workflows/|^[^/]+\.md$|^[^/]+\.txt$|^[^/]+\.json$|^[^/]+\.toml$'
-          if grep -Eq "$verify_paths" <<< "$changed"; then
+          # The installed-evidence contract test reads these files.
+          evidence_paths='^\.github/workflows/(desktop-windows-msi|installed-community-existing-candidate)\.yml$|^desktop/tests/installed/community-services\.py$|^desktop/scripts/test-installed-maintenance\.ps1$'
+          if grep -Eq "$verify_paths|$evidence_paths" <<< "$changed"; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"
@@ -103,7 +105,7 @@ jobs:
       - name: Verify canonical Townlight suite state
         run: |
           python scripts/check-suite-state.py
-          python -m pytest tests/test_suite_state.py tests/test_module_manifest_contract.py tests/test_windows_msi_workflow_contract.py tests/test_verify_change_filter.py -q
+          python -m pytest tests/test_suite_state.py tests/test_module_manifest_contract.py tests/test_windows_msi_workflow_contract.py tests/test_verify_change_filter.py tests/test_installed_evidence_upload.py -q
 
       - name: Install desktop dependencies for security audit
         working-directory: desktop

@@ -105,6 +105,10 @@ def test_each_job_uses_its_own_filter_output() -> None:
         (["README.txt", "USER-MANUAL.txt"], True, False),
         (["requirements.txt"], True, True),
         (["desktop/README.md", "desktop/runtime/python-services/LICENSE"], False, False),
+        ([".github/workflows/desktop-windows-msi.yml"], True, False),
+        ([".github/workflows/installed-community-existing-candidate.yml"], True, False),
+        (["desktop/tests/installed/community-services.py"], True, False),
+        (["desktop/scripts/test-installed-maintenance.ps1"], True, False),
         (["desktop/src/main.js"], False, False),
     ],
 )
