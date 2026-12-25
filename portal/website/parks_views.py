@@ -112,6 +112,11 @@ def _resource_page(resource, booking_form=None, availability_form=None, error=No
     return context
 
 
+def _out_of_date(data):
+    """The city published a catalogue, but it is too old or damaged to show."""
+    return not data.get("available") and data.get("updated_at") is not None
+
+
 @require_GET
 def home(request):
     data = _cached(request)
@@ -122,6 +127,7 @@ def home(request):
         "mode": "home",
         "title": "Parks and recreation",
         "available": bool(data.get("available")),
+        "out_of_date": _out_of_date(data),
         "last_updated": data.get("updated_at"),
         "updated_at": data.get("updated_at"),
         "resources": catalog.get("resources") or [],
@@ -139,6 +145,11 @@ def resource(request, resource_id):
     data = _cached(request)
     if data is None:
         return _message(request, "Parks unavailable", UNAVAILABLE, 503)
+    if _out_of_date(data):
+        return render_page(request, {
+            "mode": "out_of_date", "title": "Parks information is not up to date",
+            "updated_at": data.get("updated_at"),
+        }, 503)
     item = _find(_catalog(data).get("resources"), ident)
     if item is None:
         return _message(request, "Resource not found", GENERIC, 404)
@@ -190,6 +201,11 @@ def program(request, program_id):
     data = _cached(request)
     if data is None:
         return _message(request, "Parks unavailable", UNAVAILABLE, 503)
+    if _out_of_date(data):
+        return render_page(request, {
+            "mode": "out_of_date", "title": "Parks information is not up to date",
+            "updated_at": data.get("updated_at"),
+        }, 503)
     catalog = _catalog(data)
     item = _find(catalog.get("programs"), ident)
     if item is None:

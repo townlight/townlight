@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from cryptography.fernet import Fernet
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.db import connection
 from django.http import HttpResponse
 from django.template.loader import render_to_string
 from django.test import (
@@ -22,6 +23,7 @@ from django.test import (
     TestCase,
     override_settings,
 )
+from django.test.utils import CaptureQueriesContext
 from django.views.defaults import server_error
 from wagtail.models import Page, Site
 
@@ -120,6 +122,16 @@ class SharedPageTests(TestCase):
             page = self.client.get("/meetings/")
         for link in links:
             self.assertContains(page, 'href="%s"' % link)
+
+    def test_the_parks_link_costs_one_light_query(self):
+        make_catalog()
+        ParksCatalog.objects.update(updated_at=datetime(2025, 1, 5, tzinfo=UTC))
+        with CaptureQueriesContext(connection) as queries:
+            page = self.client.get("/meetings/")
+        self.assertContains(page, 'href="/parks/"')
+        parks = [q["sql"] for q in queries if "website_parkscatalog" in q["sql"]]
+        self.assertEqual(len(parks), 1, parks)
+        self.assertNotIn('"catalog"', parks[0])
 
     def test_open_data_uses_the_site_layout(self):
         DatasetPublication.objects.create(title="Budget", digest="0" * 64, artifact_sha256="1" * 64)

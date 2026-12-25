@@ -56,10 +56,13 @@
     {% if mode == "home" %}
       {% if available %}
         <p>Parks information from the city{% if updated_at %}, last updated {{ updated_at|when }}{% endif %}.</p>
+      {% elif out_of_date %}
+        <p role="status">The Parks information is not up to date, so this page does not show it. The city last sent it on {{ updated_at|when }}. Please try again later, or contact the city.</p>
       {% else %}
         <p role="status">Parks information is currently unavailable. Please try again.</p>
       {% endif %}
 
+      {% if not out_of_date %}
       <section aria-labelledby="resources-heading">
         <h2 id="resources-heading">Resources</h2>
         {% if resources %}
@@ -98,6 +101,7 @@
           <p>No programs are currently listed.</p>
         {% endif %}
       </section>
+      {% endif %}
 
       <p>
         <a href="{{ household_url|default:'/parks/household/' }}">Open household</a>
@@ -243,6 +247,10 @@
         {{ form.as_p }}
         <button type="submit">Submit</button>
       </form>
+
+    {% elif mode == "out_of_date" %}
+      <p role="status">The city last sent its Parks information on {{ updated_at|when }}, so this page does not show it. Please try again later, or contact the city.</p>
+      <p><a href="/parks/">Go to Parks and recreation</a></p>
 
     {% elif mode == "cancel" %}
       <p>Nothing is cancelled yet. Check that this is the right one.</p>

@@ -5,7 +5,6 @@ from urllib.parse import urlsplit
 from django.views.decorators.http import require_GET
 
 from . import parks_household_context, parks_session, parks_views
-from .parks_forms import CancelForm
 
 HOUSEHOLD_URL = "/parks/household/"
 
@@ -125,21 +124,11 @@ def cancel(request, command_id, kind, item_id):
         if (row.get("state") != "completed"
                 or row.get("operation") != "parks_read_household"):
             return _error(request)
-        item = parks_household_context.find_item(row.get("result"), kind, item_id)
+        page = parks_household_context.cancel_page(
+            row.get("result"), kind, item_id, command_id)
     except Exception:
         return _error(request)
-    if item is None:
-        return _error(request)
-    return parks_views.render_page(request, {
-        "mode": "cancel",
-        "title": "Check before you cancel",
-        "kind": kind,
-        "item": item,
-        "context_id": str(command_id),
-        "form": CancelForm(initial={
-            "expected_revision": item["record"].get("revision")}),
-        "household_page": "/parks/commands/%s/" % command_id,
-    })
+    return parks_views.render_page(request, page) if page else _error(request)
 
 
 @require_GET

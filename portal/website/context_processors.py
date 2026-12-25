@@ -2,16 +2,20 @@ import os
 
 from django.conf import settings
 from wagtail.models import Site
-from .models import ArticlePublication, DatasetPublication, HomePage, ServicePage
-from .parks_household_context import published_catalog
+from .models import (
+    ArticlePublication,
+    DatasetPublication,
+    HomePage,
+    ParksCatalog,
+    ServicePage,
+)
 
 
 # Which parts this city has published. Templates call these only where they
 # show the links, so other pages run no extra query.
 
 def _parks_published():
-    catalog = published_catalog() or {}
-    return bool(catalog.get("resources") or catalog.get("programs"))
+    return ParksCatalog.objects.exists()
 
 
 def _news_published():
