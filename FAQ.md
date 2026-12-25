@@ -23,7 +23,7 @@ The accepted MSI contains Townlight Runtime 0.3.1 and Meetings 1.0.6 distributio
 
 **Where can I get the historical release?** Get [Windows x64 beta 1.8.1.1](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.1.1/Townlight-Windows-x64-1.8.1.1.msi) and the matching checksum from the [GitHub release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.8.1.1). Follow the [suite manual](USER-MANUAL.md).
 
-**How do I get Boards & Commissions, Contracts and Procurement?** Choose **Townlight Inspections candidate** during Windows setup. This profile installs all 22 modules. Use the existing clerk, city-staff and local administrator roles described in the [staff guide](https://townlight.github.io/manuals/windows-staff-workflows.html).
+**How do I get Boards & Commissions, Contracts and Procurement?** Choose **Townlight Inspections candidate** during Windows setup. This profile installs all 23 modules. Use the existing clerk, city-staff and local administrator roles described in the [staff guide](https://townlight.github.io/manuals/windows-staff-workflows.html).
 
 **Can I upgrade?** Back up the city profile and data, close Townlight and run the MSI. Open Townlight under the same Windows account. The supported upgrade tested here starts with 1.7.2.1. See the [exact signed MSI acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.1.1/ACCEPTANCE-Windows-1.8.1.1.md) for the observed results and older-version limits.
 

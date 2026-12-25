@@ -101,10 +101,13 @@ Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh
 | Utilities | civicutility | 0.2.0 |
 | Library | civiclibrary | 0.2.0 |
 | Elections | civicelections | 0.2.0 |
-| Safety | civicsafety | 0.1.1 |
 | Local runtime | townlight-runtime | 0.5.0 |
 
 Utilities, Library, Elections and Safety keep their original `civic*` distribution names (`civicutility`, `civiclibrary`, `civicelections`, `civicsafety`); in the Windows suite they are Townlight Utilities, Townlight Library, Townlight Elections and Townlight Safety. Townlight Safety 0.1.1 is an unpublished candidate in the `inspections-preview` build, not in Windows 1.13.0.2.
+
+| Unpublished candidate | Distribution | Candidate version |
+|---|---|---|
+| Safety | civicsafety | 0.1.1 |
 
 ## First run
 
@@ -476,7 +479,7 @@ When an organization ends testing, it controls retention/export and removes acce
 |----|----|
 | Approval | An explicit authorized decision on the saved text/artifact. It is separate from saving or attachment. |
 | Canonical record | The owning product’s retained identity and saved version, rather than an editable copied label. |
-| Composition | The selected set of desktop modules; the profile labeled Townlight Inspections candidate (it installs all 23 modules) is the profile Windows 1.13.0.2 installs. |
+| Composition | The selected set of desktop modules; the profile labeled Townlight Inspections candidate (it installs all 22 modules) is the profile Windows 1.13.0.2 installs. |
 | Corresponding source | The source/build material matching the delivered covered program, subject to its license. |
 | Derivative / Records copy | A separately prepared document with its own intended audience and hash. |
 | Hash / SHA256 | A fingerprint of exact bytes. It detects change; it does not establish legal authority. |

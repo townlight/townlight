@@ -561,6 +561,7 @@ async fn shared_app_state() -> Result<AppState, String> {
         "townlight_utilities",
         "townlight_library",
         "townlight_elections",
+        "townlight_safety",
     ]
     .into_iter()
     .map(str::to_string)
@@ -597,6 +598,7 @@ async fn shared_app_state() -> Result<AppState, String> {
                         | "utilities"
                         | "library"
                         | "elections"
+                        | "safety"
                 )
             })
             .collect(),

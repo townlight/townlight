@@ -8,7 +8,7 @@ For an existing city, make and verify a backup before testing an upgrade. Townli
 
 ## Staff access
 
-Select the profile labeled Townlight Inspections candidate (it installs all 22 modules), finish setup, then use **Prepare Records** in System Health if the workspace still uses legacy data. The
+Select the profile labeled Townlight Inspections candidate (it installs all 23 modules), finish setup, then use **Prepare Records** in System Health if the workspace still uses legacy data. The
 migration enables the local Meetings records used by the Boards attendance
 picker and link. Boards & Commissions is available to clerks,
 city staff and Townlight administrators. Contracts and Procurement are available
