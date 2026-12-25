@@ -224,7 +224,7 @@ export function renderAnswerBox(letter: any): string {
   return `${heading}${why}${state}${choose}
     ${letter.loading ? loadingLine("Getting the letter ready…") : ""}
     <label class="pile-answer-label" for="pile-answer-text">${textLabel}</label>
-    <textarea id="pile-answer-text" class="pile-answer-text" rows="13"${locked ? " readonly" : ""}${
+    <textarea id="pile-answer-text" class="pile-answer-text" rows="13"${locked || !data.kind ? " readonly" : ""}${
       working ? ' readonly aria-busy="true"' : ""
     } spellcheck="true"></textarea>
     ${data.kind === "copies" ? copyList(Array.isArray(data.copies) ? data.copies : []) : ""}
