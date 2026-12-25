@@ -12,6 +12,7 @@ import { createLibraryView } from "./library/view.ts";
 import { createElectionsView } from "./elections/view.ts";
 import { createRecordsRenderer } from "./records/view.js";
 import { createRecordsController } from "./records/controller.ts";
+import { isPublicRecordsAction } from "./records/client.ts";
 import { createPileView } from "./records/pile-view.ts";
 import { createMeetingsView } from "./meetings/view.js";
 import { bindImportLinks, renderImportLinks } from "./meetings/import-links.js";
@@ -783,11 +784,8 @@ const state = {
   accessReviewsShowAll: false,
   authActionResult: null,
   searchResults: [],
-  publicRecordsLookup: {
-    trackingNumber: "",
-    requesterContact: "",
-    found: false
-  },
+  // The one request that a walk-up visitor proved is theirs.
+  publicRecordsLookup: { trackingNumber: "", requesterContact: "", request: null },
   pendingSupervisorReviewAction: null,
   pendingSupervisorReviewServiceId: null,
   pendingModuleReviewAction: null,
@@ -1033,7 +1031,7 @@ function clearAccountWork() {
   state.searchResults = [];
   state.pendingWorkReviewAction = null;
   state.workActionInFlightTags.clear();
-  state.publicRecordsLookup = {trackingNumber: '', requesterContact: '', found: false};
+  state.publicRecordsLookup = { trackingNumber: "", requesterContact: "", request: null };
   state.auditOpen = false;
 }
 
@@ -1071,6 +1069,31 @@ function restoreStaffResults() {
     if (result.status !== "Working") delete staffResults[slot];
   }
   if (demoStartedBy === staffGeneration) state.workActionInFlightTags.add("load-demo-town");
+}
+
+const PUBLIC_RECORDS_FIELDS = ["publicRequester", "publicRequesterContact", "publicRecordsSummary",
+  "publicRequestLookup", "publicRequestContact", "publicRequestMessage"];
+
+// Nothing that one visitor typed or read may stay for the next person at the
+// same computer. The new generation also drops an answer that comes too late.
+function clearPublicRecordsVisit() {
+  workGeneration++;
+  PUBLIC_RECORDS_FIELDS.forEach((field) => { state.workDraft[field] = initialWorkDraft[field]; });
+  state.publicRecordsLookup = { trackingNumber: "", requesterContact: "", request: null };
+  state.workActionResult = null;
+  state.workActionInFlightTags.clear();
+}
+
+// Staff data must not stay behind the public surface, not even in memory.
+function publicSurfaceWork(work) {
+  return {
+    ...work,
+    records_requests: [],
+    notification_events: [],
+    audit_entries: [],
+    publication_events: (work.publication_events || []).filter((event) => event.source_module !== "townlight_records"),
+    access: { reviews: [], audit_events: [] }
+  };
 }
 
 // First-run wizard focus management.
@@ -1182,9 +1205,11 @@ async function loadAppState() {
     state.domainLoadError = null;
     const canReadSharedRecords = state.app.access?.signed_in
       && ["local-admin", "city-staff", "records-staff"].includes(state.app.access?.role);
-    if (state.app.domain_authority === "python-records" && (!state.app.shared_staff || canReadSharedRecords)) {
+    const publicOnly = !state.app.access?.signed_in || isPublicSurface();
+    // A city host computer has no public Records service; its public surface stays empty.
+    if (state.app.domain_authority === "python-records" && (!state.app.shared_staff || (canReadSharedRecords && !publicOnly))) {
       try {
-        state.app.city_work = await recordsController.refresh(!state.app.access?.signed_in, state.app.shared_staff);
+        state.app.city_work = await recordsController.refresh(publicOnly, state.app.shared_staff);
       } catch (error) {
         // The shell/config loaded successfully. Keep recovery controls usable
         // when a backup, restore or outage leaves the domain service stopped.
@@ -1204,6 +1229,30 @@ async function loadAppState() {
     state.appLoadError = String(error && error.message ? error.message : error);
     console.error("Townlight could not load saved state", error);
   }
+}
+
+let surfaceChange = 0;
+
+// The public surface drops staff data, so read it again before staff see it.
+// Returns false when a reload replaced the app state during the read.
+async function restoreStaffWork(change) {
+  const app = state.app;
+  let work = null;
+  let failure = null;
+  try {
+    if (app.domain_authority !== "python-records") {
+      work = (await invoke("get_app_state")).city_work;
+    } else if (!app.shared_staff || ["local-admin", "city-staff", "records-staff"].includes(app.access?.role)) {
+      work = await recordsController.refresh(false, app.shared_staff);
+    }
+  } catch (error) {
+    failure = String(error?.message || error);
+  }
+  if (change !== surfaceChange) return true;
+  if (app !== state.app) return false;
+  state.domainLoadError = failure;
+  if (work) state.app.city_work = work;
+  return true;
 }
 
 function hydrateSetupDraftFromApp() {
@@ -2874,7 +2923,7 @@ function guidedReviewForAction(action) {
       subject: requestSubject,
       status: request ? request.status : "No records request selected yet.",
       changes: "Records human approval for the drafted records response.",
-      visibility: "Internal staff status changes to human-approved; nothing is public until export and fulfillment.",
+      visibility: "Internal staff status changes to human-approved. The requester sees only the request status, with the request number and contact.",
       sources: [
         detailOrFallback(request?.response_draft, "No response draft has been saved yet."),
         request ? `${(request.exemption_reviews || []).length} exemption review note(s); ${(request.exemption_decisions || []).length} exemption decision(s); ${(request.citations || []).length} citation(s)` : "The desktop app will require a request before saving."
@@ -2934,7 +2983,7 @@ function guidedReviewForAction(action) {
       subject: requestSubject,
       status: request ? request.status : "No records request selected yet.",
       changes: "Marks the request fulfilled and records a publication event hash for the released response.",
-      visibility: "Resident/Public records status can show the released response metadata.",
+      visibility: "The requester can see the new status with the request number and the contact given with it. Nobody else sees the request on the Resident/Public screen.",
       sources: [
         request?.approved_at_unix_seconds ? "Response has human approval." : "Response is not approved yet.",
         request ? `${(request.exports || []).length} export package(s); ${(request.release_packages || []).length} release package manifest(s)` : "The desktop app will require a request before saving."
@@ -2949,7 +2998,7 @@ function guidedReviewForAction(action) {
       subject: requestSubject,
       status: request ? request.status : "No records request selected yet.",
       changes: "Closes the request after fulfillment and preserves the request history.",
-      visibility: "Closed fulfilled requests remain visible in public records status.",
+      visibility: "The requester can still see a closed request with the request number and the contact given with it.",
       sources: [
         request?.fulfilled_at_unix_seconds ? "Request has been fulfilled." : "Request is not fulfilled yet.",
         request ? `Due date: ${request.deadline}` : "The desktop app will require a request before saving."
@@ -3709,28 +3758,15 @@ function renderMeetingsWorkflow() {
   `;
 }
 
-function recordsRequestIsReleased(request) {
-  return request.status === "fulfilled" ||
-    request.status === "closed" ||
-    Boolean(request.fulfilled_at_unix_seconds);
-}
-
-function publicRecordsLookupVerifiedFor(request) {
-  const lookup = state.workDraft.publicRequestLookup.trim().toLowerCase();
-  const requesterContact = state.workDraft.publicRequestContact.trim().toLowerCase();
-  return Boolean(
-    lookup &&
-      requesterContact &&
-      state.publicRecordsLookup.found &&
-      state.publicRecordsLookup.trackingNumber === lookup &&
-      state.publicRecordsLookup.requesterContact === requesterContact &&
-      String(request.public_tracking_number || "").toLowerCase() === lookup
-  );
+function verifiedPublicRecordsRequest() {
+  const lookup = state.publicRecordsLookup;
+  const matches = lookup.request &&
+    lookup.trackingNumber === state.workDraft.publicRequestLookup.trim().toLowerCase() &&
+    lookup.requesterContact === state.workDraft.publicRequestContact.trim().toLowerCase();
+  return matches ? publicRecordsRequestView(lookup.request) : null;
 }
 
 function publicRecordsRequestView(request) {
-  const lookupVerified = publicRecordsLookupVerifiedFor(request);
-  if (!recordsRequestIsReleased(request) && !lookupVerified) return null;
   return {
     ...request,
     requester_contact: "",
@@ -3748,13 +3784,9 @@ function publicRecordsRequestView(request) {
     release_packages: [],
     timeline: [],
     public_status_events: request.public_status_events || [],
-    messages: lookupVerified ? (request.messages || []) : [],
+    messages: request.messages || [],
     documents: []
   };
-}
-
-function publicRecordsRequests(work) {
-  return work.records_requests.map(publicRecordsRequestView).filter(Boolean);
 }
 
 function publicCodeSourceView(source) {
@@ -4086,37 +4118,39 @@ function renderDemoTownBanner(work) {
 
 function renderPublicRecordsWorkflow() {
   const work = cityWork();
-  const requests = publicRecordsRequests(work);
+  const request = verifiedPublicRecordsRequest();
   return `
     <section class="page-heading">
       <p class="eyebrow">Resident/Public</p>
       <h2>Public Records Requests</h2>
-      <p>Submit a records request or check local public status without staff review drafts or internal citations.</p>
+      <p>Submit a records request or check the status of your own request.</p>
+      <p>Before you leave, choose Clear this screen. It removes your request and everything that you typed.</p>
+      <button type="button" class="secondary-action" data-public-records-clear>Clear this screen</button>
     </section>
     ${renderDemoTownBanner(work)}
     <section class="workflow-editor">
       <div class="workflow-form">
         <h3>Submit Public Records Request</h3>
         <p class="form-help">Describe the records clearly. Staff will review the request, set any statutory deadline, and work it in the Records staff queue.</p>
-        <label>Your name <input type="text" data-work-field="publicRequester" value="${escapeHtml(state.workDraft.publicRequester)}" autocomplete="name" /></label>
-        <label>Email or phone <input type="text" data-work-field="publicRequesterContact" value="${escapeHtml(state.workDraft.publicRequesterContact)}" autocomplete="email" /></label>
-        <label>Records requested <textarea data-work-field="publicRecordsSummary">${escapeHtml(state.workDraft.publicRecordsSummary)}</textarea></label>
+        <label>Your name <input type="text" data-work-field="publicRequester" value="${escapeHtml(state.workDraft.publicRequester)}" autocomplete="off" /></label>
+        <label>Email or phone <input type="text" data-work-field="publicRequesterContact" value="${escapeHtml(state.workDraft.publicRequesterContact)}" autocomplete="off" /></label>
+        <label>Records requested <textarea data-work-field="publicRecordsSummary" autocomplete="off">${escapeHtml(state.workDraft.publicRecordsSummary)}</textarea></label>
         <button type="button" class="primary-action" data-work-action="submit-public-records-request">Submit Records Request</button>
       </div>
       <div class="workflow-form">
         <h3>Check Status</h3>
         <p class="form-help">Use the request number returned after submission and the same email or phone you gave staff.</p>
-        <label>Request number <input type="text" data-work-field="publicRequestLookup" value="${escapeHtml(state.workDraft.publicRequestLookup)}" placeholder="REQ-0001" /></label>
-        <label>Submitted contact <input type="text" data-work-field="publicRequestContact" value="${escapeHtml(state.workDraft.publicRequestContact)}" autocomplete="email" /></label>
-        <label>Message to records staff <textarea data-work-field="publicRequestMessage">${escapeHtml(state.workDraft.publicRequestMessage)}</textarea></label>
+        <label>Request number <input type="text" data-work-field="publicRequestLookup" value="${escapeHtml(state.workDraft.publicRequestLookup)}" placeholder="REQ-0001" autocomplete="off" /></label>
+        <label>Submitted contact <input type="text" data-work-field="publicRequestContact" value="${escapeHtml(state.workDraft.publicRequestContact)}" autocomplete="off" /></label>
+        <label>Message to records staff <textarea data-work-field="publicRequestMessage" autocomplete="off">${escapeHtml(state.workDraft.publicRequestMessage)}</textarea></label>
         <button type="button" class="secondary-action" data-work-action="lookup-public-records-request">Check Request Status</button>
         <button type="button" class="secondary-action" data-work-action="add-public-records-message">Send Request Message</button>
-        <small>Released responses appear below after staff approval, export, and fulfillment. Pending public intake appears only after the request number and submitted contact match.</small>
+        <small>Your request appears below only after the request number and the submitted contact match. No other request appears here.</small>
       </div>
     </section>
     ${renderWorkActionResult()}
     <section class="workflow-list">
-      ${requests.length === 0 ? workflowEmpty("No released records responses or matching request number are available yet.") : requests.map((request) => `
+      ${!request ? workflowEmpty("No request is shown. Enter the request number and the contact that you gave with it.") : `
         <article class="workflow-record">
           <span class="${request.fulfilled_at_unix_seconds || request.status === "fulfilled" || request.status === "closed" ? "status-ok" : "status-warn"}">${escapeHtml(request.status)}</span>
           <h3>${escapeHtml(request.public_tracking_number || "Tracking pending")}</h3>
@@ -4127,7 +4161,7 @@ function renderPublicRecordsWorkflow() {
           ${renderRecordsMessages(request)}
           <small>${escapeHtml(request.submitted_via || "Staff intake")} - ${escapeHtml(request.deadline)} - Released exports: ${(request.exports || []).length}</small>
         </article>
-      `).join("")}
+      `}
     </section>
   `;
 }
@@ -4498,7 +4532,8 @@ function localSearchResults(query, { publicOnly = false } = {}) {
       }
     });
   }
-  const recordsRequests = publicOnly ? publicRecordsRequests(work) : work.records_requests;
+  // Public search never covers records requests; a visitor looks up one request on the Records screen.
+  const recordsRequests = publicOnly ? [] : work.records_requests;
   recordsRequests.forEach((request) => {
     const requestMessageSearchText = (request.messages || [])
       .map((message) => [message.author, message.author_role, message.body].join(" "));
@@ -4529,7 +4564,7 @@ function localSearchResults(query, { publicOnly = false } = {}) {
       .map((item) => [item.description, item.schedule_basis, formatFeeCents(item.amount_cents)].join(" "));
     const publicStatusEventSearchText = (request.public_status_events || [])
       .map((event) => [event.label, event.summary, event.status].join(" "));
-    const publicRecordFields = [
+    const recordsSearchText = [
       request.public_tracking_number,
       request.requester,
       request.submitted_via,
@@ -4538,10 +4573,7 @@ function localSearchResults(query, { publicOnly = false } = {}) {
       request.deadline,
       request.deadline_basis,
       ...publicStatusEventSearchText,
-      ...(request.citations || [])
-    ];
-    const recordsSearchText = publicOnly ? publicRecordFields : [
-      ...publicRecordFields,
+      ...(request.citations || []),
       request.requester_contact,
       request.assigned_to,
       request.fee_estimate,
@@ -4618,7 +4650,7 @@ function renderSearchWorkflow() {
     <section class="page-heading">
       <p class="eyebrow">${state.activeSurface}</p>
       <h2>Search City Knowledge</h2>
-      <p>${publicOnly ? "Search public meeting materials, released records, and published code sources." : "Search local meetings, notice workpapers, records requests, imported code sources, and accessibility reviews with citations and owning module labels."}</p>
+      <p>${publicOnly ? "Search public meeting materials and published code sources. Records requests are not part of this search." : "Search local meetings, notice workpapers, records requests, imported code sources, and accessibility reviews with citations and owning module labels."}</p>
     </section>
     ${publicOnly ? "" : `<section class="workflow-editor single">
       <div class="workflow-form">
@@ -5482,6 +5514,8 @@ function renderStateLoadError(message) {
     </section>`;
 }
 
+let publicRecordsShown = false;
+
 function render() {
   // Never retain an in-memory Planning draft across accounts or session loss.
   const access = accessState();
@@ -5497,6 +5531,11 @@ function render() {
     pileView.reset();
     planningAccount = account;
   }
+  const area = areaIsEnabled(state.activeArea) ? state.activeArea : "settings";
+  const showsPublicRecords = isPublicSurface() && area === "records" && !state.appLoadError;
+  if (publicRecordsShown && !showsPublicRecords) clearPublicRecordsVisit();
+  publicRecordsShown = showsPublicRecords;
+  if (isPublicSurface()) state.app.city_work = publicSurfaceWork(cityWork());
   if (state.appLoadError) {
     byId("app").innerHTML = renderStateLoadError(state.appLoadError);
     byId("app").querySelector("[data-action='retry-load-state']")
@@ -5635,12 +5674,24 @@ function bindEvents() {
       render();
     });
   });
+  document.querySelector("[data-public-records-clear]")?.addEventListener("click", () => {
+    clearPublicRecordsVisit();
+    render();
+    announce("The screen is cleared.");
+  });
   document.querySelectorAll("[data-surface]").forEach((button) => {
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       if (state.activeArea === 'notice' && !noticeView.canLeave()) return;
       if (state.activeArea === 'permitting' && !permittingView.canLeave()) return;
       if (state.activeArea === 'inspections' && !inspectionsView.canLeave()) return;
   if (state.activeArea === 'planning' && !planningView.canLeave()) return;
+      const change = ++surfaceChange;
+      if (isPublicSurface() && button.dataset.surface !== "Resident/Public" && hasTauriBridge()) {
+        clearPublicRecordsVisit();
+        render();
+        while (accessState().signed_in && !(await restoreStaffWork(change))) { /* read again */ }
+        if (change !== surfaceChange) return;
+      }
       state.activeSurface = button.dataset.surface;
       state.pendingWorkReviewAction = null;
       state.pendingSupervisorReviewAction = null;
@@ -7115,7 +7166,7 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
     if (expectedGeneration !== workGeneration) return finishDemo(result);
     state.workActionResult = result;
     state.app.city_work = result.state;
-    syncWorkSelectionAfterAction(action, result.state, previousWork);
+    if (!isPublicRecordsAction(action)) syncWorkSelectionAfterAction(action, result.state, previousWork);
     state.searchResults = result.search_results || [];
     if (action === "submit-public-records-request") {
       const trackingNumber = String(result.message || "").match(/\bREQ-\d+\b/)?.[0] || "";
@@ -7123,15 +7174,16 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
         state.workDraft.publicRequestLookup = trackingNumber;
         state.workDraft.publicRequestContact = state.workDraft.publicRequesterContact;
       }
-      state.publicRecordsLookup = { trackingNumber: "", requesterContact: "", found: false };
+      state.publicRecordsLookup = { trackingNumber: "", requesterContact: "", request: null };
     }
     if (action === "lookup-public-records-request" || action === "add-public-records-message") {
-      const trackingNumber = state.workDraft.publicRequestLookup.trim().toLowerCase();
-      const requesterContact = state.workDraft.publicRequestContact.trim().toLowerCase();
-      const found = Boolean((result.state.records_requests || []).some((request) => (
-        String(request.public_tracking_number || "").toLowerCase() === trackingNumber
-      )));
-      state.publicRecordsLookup = { trackingNumber, requesterContact, found };
+      const trackingNumber = payload.trackingNumber.trim().toLowerCase();
+      const requesterContact = payload.requesterContact.trim().toLowerCase();
+      // Only an accepted answer verifies the visitor. A request in the answer proves nothing.
+      const request = result.accepted === true ? (result.state.records_requests || []).find((item) => (
+        String(item.public_tracking_number || "").toLowerCase() === trackingNumber
+      )) || null : null;
+      state.publicRecordsLookup = { trackingNumber, requesterContact, request };
       if (action === "add-public-records-message" && result.accepted) {
         state.workDraft.publicRequestMessage = "";
       }

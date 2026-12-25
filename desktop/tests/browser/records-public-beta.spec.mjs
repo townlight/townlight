@@ -315,8 +315,11 @@ test("Townlight Records beta completes the fictional request-to-release journey"
   await expect(page.locator(".workflow-record").filter({ hasText: "Fictional requester" }).getByText("closed", { exact: true })).toBeVisible();
 
   await page.getByRole("tab", { name: "Resident/Public" }).click();
-  await expect(page.getByText("REQ-DEMO-0001")).toBeVisible();
-  await expect(page.getByText("Released response available")).toBeVisible();
+  // A released request is not listed for everyone. The requester looks it up.
+  await expect(page.getByText("No request is shown.")).toBeVisible();
+  await expect(page.getByText("REQ-DEMO-0001")).toHaveCount(0);
+  await expect(page.getByText("Fictional requester")).toHaveCount(0);
+  await expect(page.getByText("Released response available")).toHaveCount(0);
   await expect(page.getByLabel("Exemption reviewer")).toHaveCount(0);
 
   await page.getByRole("tab", { name: "Staff" }).click();

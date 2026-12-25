@@ -449,7 +449,7 @@ test("resident public surface hides staff workflow controls", async ({ page }) =
   await expect(page.getByLabel("Message to records staff")).toBeVisible();
   await expect(page.getByRole("button", { name: "Check Request Status" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send Request Message" })).toBeVisible();
-  await expect(page.getByText("Pending public intake appears only after the request number and submitted contact match.")).toBeVisible();
+  await expect(page.getByText("Your request appears below only after the request number and the submitted contact match. No other request appears here.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Request Intake" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Create Request" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Calculate Deadline" })).toHaveCount(0);

@@ -732,6 +732,44 @@ function finishedBase() {
 }
 console.log("PASS: xss-and-state existing checks plus Windows audit D1/D2/D5 regressions");
 
+// Walk-up privacy: read the memory of the app itself, not only the screen.
+{
+  const request = (id, number, requester) => ({ id, request_id: id, public_tracking_number: number, requester, requester_contact: "",
+    summary: `Words of ${requester}`, status: "fulfilled", fulfilled_at_unix_seconds: 2, documents: [], messages: [] });
+  const neighbor = request("n1", "REQ-0101", "NEIGHBOR"), own = request("v1", "REQ-0004", "VISITOR");
+  const staff = { records_requests: [neighbor, own], notification_events: [{ id: "m1", module_id: "townlight_records", subject: "NEIGHBOR", body: "NEIGHBOR" }],
+    audit_entries: [{ id: "a1", summary: "NEIGHBOR" }], publication_events: [{ id: "p1", source_module: "townlight_records", public_payload: "NEIGHBOR" }],
+    access: { reviews: [{ review_id: "r1", title: "NEIGHBOR" }], audit_events: [] } };
+  const shell = { ...FINISHED_STATE, domain_authority: "python-records", access: { configured: true, signed_in: true, role: "local-admin",
+    operator_email: "synthetic-admin@example.invalid" } };
+  invokeImpl = async (cmd, args) => cmd === "get_app_state" ? structuredClone(shell)
+    : cmd !== "records_public_request" ? structuredClone(staff)
+    : { accepted: args.request.payload?.requesterContact === "right", message: "Synthetic", state: structuredClone(staff),
+        records_requests: structuredClone(staff.records_requests) };
+  const memory = () => JSON.stringify(t.state);
+  t.state.activeSurface = "Staff"; t.state.activeArea = "records";
+  await t.loadAppState(); t.render();
+  if (!memory().includes("NEIGHBOR")) fail("walk-up: the staff surface must hold the staff list, or this test proves nothing");
+  t.state.activeSurface = "Resident/Public"; t.render();
+  if (memory().includes("NEIGHBOR")) fail("walk-up: staff data stayed in memory behind the public surface");
+  await t.loadAppState();
+  if (memory().includes("NEIGHBOR")) fail("walk-up: a reload on the public surface read staff data or an over-shared list");
+  const lookUp = async (contact) => {
+    Object.assign(t.state.workDraft, { publicRequestLookup: "REQ-0004", publicRequestContact: contact });
+    await t.handleCityWorkAction("lookup-public-records-request");
+  };
+  await lookUp("wrong");
+  if (memory().includes("NEIGHBOR") || memory().includes("VISITOR")) fail("walk-up: a wrong contact kept a request");
+  await lookUp("right");
+  if (memory().includes("NEIGHBOR") || !appEl.innerHTML.includes("Words of VISITOR")) fail("walk-up: a lookup must keep only the verified request");
+  t.state.activeArea = "search"; t.render();
+  for (const text of ["NEIGHBOR", "VISITOR", "REQ-0004", "right"]) {
+    if (memory().includes(`"${text}"`) || memory().includes(`Words of ${text}`)) fail(`walk-up: ${text} stayed after the visitor left the screen`);
+  }
+  t.state.activeSurface = "Staff"; t.state.activeArea = "home"; t.render();
+}
+console.log("PASS: the public surface holds no staff data and no request of another person in memory.");
+
 // D9: recorder setup and recovery are available in the actual Station catalog.
 {
   const raw = JSON.parse(readFileSync(join(root, "..", "installer", "modules.json"), "utf8"))

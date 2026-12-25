@@ -15,21 +15,31 @@ export function canonicalWork(snapshot: State) {
     publication_events:[], notification_events:[], access:{reviews:[], audit_events:[]}, ...snapshot};
 }
 
+/** The walk-up screen may hold one verified request and nothing else, whatever the server sent. */
+function publicWork(snapshot: State | undefined, verifiedNumber = "") {
+  const number = verifiedNumber.trim().toLowerCase();
+  const own = (snapshot?.records_requests ?? []).find(request =>
+    number !== "" && String(request.public_tracking_number ?? "").toLowerCase() === number);
+  return canonicalWork({demo_fixture: snapshot?.demo_fixture ?? null, records_requests: own ? [own] : []});
+}
+
 export function createRecordsController(invoke: Invoke) {
   const records = createRecordsClient(invoke);
   const access = createAccessClient(invoke);
-  const refresh = async (publicOnly: boolean, sharedStaff = false) => canonicalWork(publicOnly || sharedStaff ? await records.refresh(publicOnly) :
+  const refresh = async (publicOnly: boolean, sharedStaff = false) => publicOnly ? publicWork(await records.refresh(true)) :
+    canonicalWork(sharedStaff ? await records.refresh(false) :
     await invoke<State>("suite_domain_request", {request:{operation:"state"}}));
   return {
     refresh,
     async action(action: string, payload: Record<string, string>, current: RecordsState, sharedStaff = false) {
       let result: Result;
-      let publicOnly = false;
       if (action === "load-demo-town") {
         result = await invoke<Result>("supervisor_action", {action:"load-records-demo", serviceId:null});
       } else if (isPublicRecordsAction(action)) {
-        publicOnly = true;
         result = await records.publicAction(action, payload);
+        const accepted = result.accepted === true;
+        const number = action === "submit-public-records-request" ? /\bREQ-\d+\b/.exec(result.message ?? "")?.[0] : payload.trackingNumber;
+        result = {accepted, message: result.message, state: publicWork(result.state, accepted ? number : "")};
       } else if (isRecordsAction(action)) {
         result = await records.action(action, payload, current, sharedStaff) as Result;
         if (action === "download-records-attachment" && typeof result.path === "string") {
@@ -46,9 +56,8 @@ export function createRecordsController(invoke: Invoke) {
       } else {
         throw new Error("This operation is not integrated in the Records candidate. No legacy writer was called.");
       }
-      // Public lookup's contact-authorized thread belongs to this returned view;
-      // an anonymous refresh would incorrectly discard it.
-      const state = result.state ? canonicalWork(result.state) : await refresh(publicOnly, sharedStaff);
+      // A public answer always has its own state: only the verified request.
+      const state = result.state ? canonicalWork(result.state) : await refresh(false, sharedStaff);
       return {accepted: result.accepted ?? true, action, status: result.accepted === false ? "Needs attention" : "Saved", message: result.message ?? "Records work saved.",
         next_action: "Review the current saved work.", next_steps: result.next_steps ?? [], disclaimer: result.disclaimer ?? "",
         search_results: result.search_results ?? [], state};
