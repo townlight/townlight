@@ -149,8 +149,10 @@ WRITE_PATTERNS: tuple[str, ...] = (
     rf"/desktop/v1/requests/{UUID}/station-recordings",
     r"/desktop/v1/portal/publications/packet",
     r"/desktop/v1/portal/publications/recording",
+    r"/desktop/v1/portal/publications/captions",
     rf"/desktop/v1/portal/publications/{UUID}/packet/withdraw",
     rf"/desktop/v1/portal/publications/{UUID}/recording/withdraw",
+    rf"/desktop/v1/portal/publications/{UUID}/captions/withdraw",
 )
 
 COUNCIL_FILE_PATTERN = (
