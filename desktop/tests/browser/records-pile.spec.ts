@@ -3267,7 +3267,7 @@ test("mailbox sign-in: Microsoft 365 steps, browser open once, waiting, ready, u
   await expect(settings).toContainText("Mailbox login saved.");
   await expect(settings.getByRole("button", { name: "Sign in again" })).toBeVisible();
   await expect(settings.getByRole("button", { name: "Forget sign-in" })).toBeVisible();
-  expect(await settings.content()).not.toContain("records-token-secret");
+  expect(await settings.innerHTML()).not.toContain("records-token-secret");
 });
 
 test("mailbox sign-in: Google cancel, failed dismiss, use, sign in again, and forget", async ({ page }) => {
@@ -3299,7 +3299,7 @@ test("mailbox sign-in: Google cancel, failed dismiss, use, sign in again, and fo
     },
   ]);
   // The typed client secret is cleared after it is sent and never written back into the page.
-  expect(await settings.content()).not.toContain("synthetic-google-secret");
+  expect(await settings.innerHTML()).not.toContain("synthetic-google-secret");
   await expect(settings.getByLabel("Client secret (only if Google shows one)")).toHaveValue("");
   await settings.getByRole("button", { name: "Cancel" }).click();
   await expect.poll(async () => (await pileCalls(page, "cancel-pile-mailbox-sign-in")).length).toBe(1);
