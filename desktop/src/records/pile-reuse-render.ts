@@ -362,7 +362,7 @@ function stopForm(copy: any, view: any): string {
         : ""
     }
     ${reasonField("stop-reason", copy, "Why must this copy not be offered any more?", help, busy)}
-    <p class="pile-help" id="${escapeHtml(help)}">Write the reason. The button works after that. A request that is still open and has this copy cannot be answered with it any more.</p>
+    <p class="pile-help" id="${escapeHtml(help)}">Write the reason. The button works after that. A request that is still open and has this copy cannot be answered with it any more. If the file is on a requester's private page, Townlight takes it off that page too.</p>
     ${actions(
       button("withdrawn", copy, STOP, {
         primary: true,

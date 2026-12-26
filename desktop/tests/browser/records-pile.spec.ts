@@ -836,6 +836,12 @@ async function installMock(page: Page, options: BootOptions = {}) {
           ...(req.audience === "anyone" && copy.held_after ? { waiting: copy.held_after } : {}),
           version: copy.version + 1, needs_check: Boolean(copy.warning) || req.audience === "withdrawn",
         });
+        // The same file leaves every private page.
+        if (req.audience === "withdrawn") {
+          for (const site of Object.values(db.sites || {}) as any[]) {
+            for (const release of site.releases) if (release.copy_id === req.copy_id && release.state === "on_page") Object.assign(release, { state: "taken_back", taken_back_by: "Dana Lee", taken_back_at: "2027-09-01T11:00:00-06:00", reason: req.reason });
+          }
+        }
         return clone(copy);
       };
       const attachCopy = (req: any) => {
@@ -858,6 +864,61 @@ async function installMock(page: Page, options: BootOptions = {}) {
         });
         return { attached: true, copy_id: offer.copy_id, sha256: offer.sha256 };
       };
+      // ---- the town website: the same shape and rules as requests/website.py of the service, in small.
+      db.settings.website ||= { on: false, contact: "", version: 0 };
+      db.sites = {};
+      db.connection = {
+        connected: true, problem: "", origin: "https://town.example", last_connected_at: "2027-09-01T10:15:00-06:00", answers_now: true,
+        waiting: 0, oldest_waiting_at: null, unreadable: 0, told_open: false, told_at: "2027-09-01T10:15:00-06:00", stuck: 0,
+      };
+      const AT = "2027-09-01T11:00:00-06:00";
+      const UNTIL = "2027-10-01T11:00:00-06:00";
+      const isAnswered = (item: any) => ["done", "close"].includes(nextStep(item));
+      const siteOf = (item: any) => {
+        const saved = db.sites[item.id];
+        if (!saved) return null;
+        const can = isAnswered(item) && !saved.blocked;
+        return {
+          sent_at: saved.sent_at, can_put: can,
+          why_not: can ? null : saved.blocked || "Answer this request first. After that you can put the answer on the private page.",
+          answer_text: can ? answerOf(item.id).draft : "", copies: can ? saved.copies : [], days: 30, releases: saved.releases,
+          link_changed_at: saved.link_changed_at || null, link_changed_by: saved.link_changed_by || "",
+        };
+      };
+      const detailOf = (id: string) => {
+        const item = db.items.find((entry: any) => entry.id === id);
+        if (!item) throw { code: "not-found", message: "The request was not found." };
+        return clone({ ...item, ...(db.details[item.id] || {}), words_sha256: wordsHash(item.id), website: siteOf(item) });
+      };
+      const live = (release: any) => ["on_page", "stopped"].includes(release.state);
+      const putOnPage = (req: any) => {
+        const item = db.items.find((entry: any) => entry.id === req.id);
+        const site = db.sites[req.id];
+        const shown = siteOf(item)!;
+        if (Number(req.version) !== Number(item.version)) throw { code: "conflict", message: "Someone else changed this request. Look at it again." };
+        if (!shown.can_put) throw { code: "invalid-input", message: shown.why_not };
+        if (!req.answer && !req.copy_ids.length) throw { code: "invalid-input", message: "Tick the answer or at least one file." };
+        const base = { state: "on_page", why_stopped: "", put_by: "Dana Lee", put_at: AT, until: UNTIL, first_sent_at: null, last_sent_at: null, taken_back_by: "", taken_back_at: null, reason: "" };
+        const rows = [
+          ...(req.answer ? [{ ...base, kind: "answer", copy_id: null, file_name: "", size_bytes: 0, sha256: "" }] : []),
+          ...req.copy_ids.map((id: string) => {
+            const copy = site.copies.find((entry: any) => entry.copy_id === id);
+            return { ...base, kind: "file", copy_id: id, file_name: copy.file_name, size_bytes: copy.size_bytes, sha256: "ab".repeat(32) };
+          }),
+        ];
+        for (const row of rows) {
+          if (site.releases.some((other: any) => live(other) && other.kind === row.kind && other.copy_id === row.copy_id))
+            throw { code: "invalid-input", message: "This is already on the private page. Take it back first." };
+        }
+        for (const row of flags.putOther ? rows.slice(1) : rows) {
+          db.releaseCount = (db.releaseCount || 0) + 1;
+          site.releases.push({ id: `99999999-9999-4999-8999-${String(db.releaseCount).padStart(12, "0")}`, ...row });
+        }
+        item.version += 1;
+        return detailOf(req.id);
+      };
+      const takeBack = (release: any, reason: string) =>
+        Object.assign(release, { state: "taken_back", taken_back_by: "Dana Lee", taken_back_at: AT, reason });
       const state = { calls: [] as any[], opened: [] as any[], db: db as any, flags };
       w.__pile = state;
 
@@ -898,6 +959,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
             (mark: any) => ["not_kept", "not_kept_here"].includes(kindKey(mark.kind)),
           );
         if (view === "needs_look") return needsLook(item);
+        if (view === "answered_you") return Boolean(db.sites[item.id]?.wrote_back);
         if (view === "answered") return ["done", "close"].includes(nextStep(item));
         return true;
       };
@@ -1076,15 +1138,54 @@ async function installMock(page: Page, options: BootOptions = {}) {
             const limit = Math.min(Number(req.limit) || 50, 100);
             return {
               total: filtered.length,
+              website: {
+                on: db.settings.website.on,
+                new_since_yesterday: Number(db.newSinceYesterday) || 0,
+                answered_you: all.filter((item: any) => db.sites[item.id]?.wrote_back).length,
+              },
               counts,
               today,
               items: clone(filtered.slice(offset, offset + limit)),
             };
           }
           case "get-pile-request": {
+            return detailOf(req.id);
+          }
+          case "get-records-website-connection":
+            return clone(db.connection);
+          case "save-records-website": {
+            conflict();
+            const saved = db.settings.website;
+            if (Number(req.version) !== Number(saved.version))
+              throw { code: "conflict", message: "The settings were changed by someone else. Reload and try again." };
+            if (req.on && !req.contact.trim())
+              throw { code: "invalid-input", message: "Write first who helps people: the name of the office, a phone number or an email." };
+            db.settings = { ...db.settings, website: { on: req.on, contact: req.contact, version: saved.version + 1 } };
+            return clone(db.settings);
+          }
+          case "put-on-private-page": {
+            conflict();
+            const page = putOnPage(req);
+            if (flags.losePut) throw { code: "operation-outcome-unknown", message: "The answer did not come back.", outcome_unknown: true };
+            return page;
+          }
+          case "take-back-from-private-page": {
+            const release = db.sites[req.id].releases.find((entry: any) => entry.id === req.release_id);
+            if (!req.reason.trim()) throw { code: "invalid-input", message: "Write why you take this back." };
+            if (release.state !== "taken_back") takeBack(release, req.reason);
+            db.items.find((entry: any) => entry.id === req.id).version += 1;
+            return detailOf(req.id);
+          }
+          case "make-new-private-link": {
+            conflict();
             const item = db.items.find((entry: any) => entry.id === req.id);
-            if (!item) throw { code: "not-found", message: "The request was not found." };
-            return clone({ ...item, ...(db.details[item.id] || {}), words_sha256: wordsHash(item.id) });
+            if (Number(req.version) !== Number(item.version)) throw { code: "conflict", message: "Someone else changed this request. Look at it again." };
+            item.version += 1;
+            Object.assign(db.sites[req.id], { link_changed_at: AT, link_changed_by: "Dana Lee" });
+            if (flags.loseLink) throw { code: "operation-outcome-unknown", message: "The answer did not come back.", outcome_unknown: true };
+            db.linkCount = (db.linkCount || 0) + 1;
+            const token = `made-up-token-${db.linkCount}`.padEnd(43, "x");
+            return clone({ token, path: `/records-requests/private/${token}/`, website: siteOf(item) });
           }
           case "get-pile-request-original":
             return clone(db.original || { file_name: "original.pdf", media_type: "application/pdf", content_base64: "U3ludGhldGlj" });
@@ -6648,6 +6749,573 @@ test("boxes about released copies: names, zoom to 200 percent, no side scroll, a
     await check("11-stop", `#pile-reuse-copy-${COPY2}`);
     await page.locator("[data-pile-panel]").press("Escape");
     await check("12-filters", "[data-pile-filters]");
+    await context.close();
+  }
+});
+
+// ---- the town website -------------------------------------------------------
+
+const siteBox = (page: Page) => page.locator("[data-pile-website]");
+const townSite = (page: Page) => page.locator("[data-pile-site]");
+const openSettings = (page: Page) => page.locator('[data-pile-action="toggle-settings"]').evaluate((el) => (el as HTMLElement).click());
+const HELP_TEXT = "Records office, 555-0100, records@town.example";
+const siteCopy = (change: any = {}) => ({
+  copy_id: COPY, title: "Road plan 2026", file_name: "road-plan.pdf", size_bytes: 1536, kind: "release-ready copy", can_put: true, why_not: null, ...change,
+});
+const OTHER_COPY = siteCopy({ copy_id: COPY2, title: "Road map", file_name: "road-map.pdf", size_bytes: 2048, kind: "redacted copy" });
+/** This request came from the town website. */
+const setSite = (page: Page, id: string, copies: any[] = [], more: any = {}) =>
+  setPile(page, `
+    pile.db.details["${id}"] = { ...(pile.db.details["${id}"] || {}), source: { kind: "website" } };
+    pile.db.sites["${id}"] = ${JSON.stringify({ sent_at: "2027-08-30T21:05:00-06:00", copies, releases: [], ...more })};`);
+/** It is also answered and closed. */
+const answeredSite = async (page: Page, id: string, copies: any[] = [siteCopy(), OTHER_COPY], more: any = {}) => {
+  await setAnswered(page, id, copies.map((copy) => copyOf({ copy_id: copy.copy_id, title: copy.title, file_name: copy.file_name })));
+  await setPile(page, `pile.db.answers["${id}"].draft = "Dear requester,\\n\\nHere is the road plan.\\n\\nRecords office";`);
+  await setSite(page, id, copies, more);
+};
+const release = (n: number, change: any = {}) => ({
+  id: `99999999-9999-4999-8999-0000000009${String(n).padStart(2, "0")}`, kind: "file", copy_id: COPY, file_name: "road-plan.pdf", size_bytes: 1536, sha256: HASH,
+  state: "on_page", why_stopped: "", put_by: "Dana Lee", put_at: "2027-08-31T09:00:00-06:00", until: "2027-09-30T09:00:00-06:00",
+  first_sent_at: null, last_sent_at: null, taken_back_by: "", taken_back_at: null, reason: "", ...change,
+});
+const LETTER = release(1, { kind: "answer", copy_id: null, file_name: "", size_bytes: 0, sha256: "" });
+const putButton = (page: Page) => siteBox(page).locator('[data-site-action="put"]');
+const tickOf = (page: Page, name: string) => siteBox(page).getByRole("checkbox", { name, exact: true });
+
+test("town website: a PC without the website says so, gives the reason and offers no switch", async ({ page }) => {
+  await boot(page);
+  await setPile(page, `Object.assign(pile.db.connection, { connected: false, origin: "", problem: "The key file of the website is not set on this PC." });`);
+  await openSettings(page);
+  await expect(townSite(page).getByRole("heading", { name: "Town website" })).toBeVisible();
+  await expect(townSite(page)).toContainText("This PC is not connected to a town website. Ask your IT person. Everything else in Records works without it.");
+  await expect(townSite(page)).toContainText("For your IT person: The key file of the website is not set on this PC.");
+  await expect(townSite(page).getByRole("button", { name: /Turn/ })).toHaveCount(0);
+  await expect(page.locator("[data-pile-website-line]")).toHaveText("");
+});
+
+test("town website: turn on needs the help text, and the screen says what the website really knows", async ({ page }) => {
+  await boot(page);
+  await openSettings(page);
+  const box = townSite(page);
+  await expect(box).toContainText("The website last connected on");
+  await expect(box).toContainText("0 requests are waiting there.");
+  await box.getByRole("button", { name: "Turn on" }).click();
+  await expect(box.getByRole("alert")).toContainText("Write first who helps people");
+  await expect(box.getByLabel("What people see if they need help")).toBeFocused();
+  expect(await pileCalls(page, "save-records-website")).toHaveLength(0);
+
+  await box.getByLabel("What people see if they need help").fill(HELP_TEXT);
+  await setPile(page, `pile.flags.delayNext["save-records-website"] = [200];`);
+  await box.getByRole("button", { name: "Turn on" }).dblclick();
+  await expect(box).toContainText("On, but the website does not know it yet.");
+  expect(await pileCalls(page, "save-records-website")).toEqual([{ on: true, contact: HELP_TEXT, version: 0 }]);
+  // The pump tells the website. The screen sees it by itself.
+  await setPile(page, `pile.db.connection.told_open = true;`);
+  await expect(box).toContainText("People can send records requests on the town website.", { timeout: 12_000 });
+  const reads = (await pileCalls(page, "get-records-website-connection")).length;
+  await page.waitForTimeout(5600);
+  expect((await pileCalls(page, "get-records-website-connection")).length, "nothing left to wait for").toBe(reads);
+
+  // Turning off never publishes words that are only half written.
+  await box.getByLabel("What people see if they need help").fill("Half wri");
+  await box.getByRole("button", { name: "Turn off" }).click();
+  await expect(box).toContainText("Off, but the website does not know it yet.");
+  expect((await pileCalls(page, "save-records-website")).at(-1)).toEqual({ on: false, contact: HELP_TEXT, version: 1 });
+  await expect(box.getByLabel("What people see if they need help")).toHaveValue("Half wri");
+  await setPile(page, `pile.db.connection.told_open = false;`);
+  await box.getByRole("button", { name: "Look again" }).click();
+  await expect(box).toContainText("New requests are closed on the website. People can still open the requests they already sent.");
+});
+
+test("town website: a conflict keeps the typing, and a lost connection keeps the off switch", async ({ page }) => {
+  await boot(page, { settingsOverride: { website: { on: true, contact: "Old words", version: 4 } } });
+  await setPile(page, `pile.db.connection.told_open = true;`);
+  await openSettings(page);
+  const box = townSite(page);
+  const field = box.getByLabel("What people see if they need help");
+  await expect(field).toHaveValue("Old words");
+  await expect(box.getByRole("button", { name: "Save this text" })).toBeDisabled();
+  await field.fill("My new words");
+  await setPile(page, `pile.db.settings.website = { on: true, contact: "Words of a colleague", version: 5 };`);
+  await box.getByRole("button", { name: "Save this text" }).click();
+  await expect(box.getByRole("alert")).toContainText("changed by someone else");
+  await expect(field).toHaveValue("My new words");
+  await box.getByRole("button", { name: "Reload" }).click();
+  await expect(field).toHaveValue("My new words");
+  await box.getByRole("button", { name: "Save this text" }).click();
+  await expect(box).toContainText("Saved. The website shows this text");
+  expect((await pileCalls(page, "save-records-website")).at(-1)).toEqual({ on: true, contact: "My new words", version: 5 });
+
+  await setPile(page, `Object.assign(pile.db.connection, { answers_now: false, unreadable: 1, stuck: 2, waiting: 3, oldest_waiting_at: "2027-08-31T08:00:00-06:00" });`);
+  await box.getByRole("button", { name: "Look again" }).click();
+  await expect(box).toContainText("It does not answer now.");
+  await expect(box).toContainText("3 requests are waiting there, as far as Townlight knows.");
+  await expect(box).toContainText("1 message on the website could not be read.");
+  await expect(box).toContainText("2 messages from the website failed for more than an hour.");
+  await setPile(page, `Object.assign(pile.db.connection, { connected: false, problem: "Made-up reason." });`);
+  await box.getByRole("button", { name: "Look again" }).click();
+  await expect(box).toContainText("This PC is not connected to a town website.");
+  await box.getByRole("button", { name: "Turn off" }).click();
+  expect((await pileCalls(page, "save-records-website")).at(-1)).toMatchObject({ on: false });
+});
+
+test("the line above the list: new requests, and the ones where the person answered", async ({ page }) => {
+  await boot(page);
+  await expect(page.locator("[data-pile-website-line]")).toHaveText("");
+  await setSite(page, IDS.R2, [], { wrote_back: true });
+  await setPile(page, `pile.db.settings.website.on = true; pile.db.newSinceYesterday = 37;`);
+  await page.locator("[data-pile-stat='needs_look']").click();
+  const line = page.locator("[data-pile-website-line]");
+  await expect(line).toContainText("From the website since yesterday: 37 new.");
+  const show = line.getByRole("button", { name: "In 1 request the person answered your question." });
+  await show.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-pile-list] [data-pile-open-request]")).toHaveCount(1);
+  await expect(page.locator(`[data-pile-list] [data-pile-open-request="${IDS.R2}"]`)).toBeVisible();
+  expect((await pileCalls(page, "list-pile-requests")).at(-1)).toMatchObject({ view: "answered_you" });
+  await expect(show).toBeFocused();
+  await expect(show).toHaveAttribute("aria-pressed", "true");
+});
+
+test("one website request before its answer: the source, what the requester sees, and nothing to tick", async ({ page }) => {
+  await boot(page);
+  await setSite(page, IDS.R1);
+  await openRequest(page, IDS.R1);
+  const box = siteBox(page);
+  await expect(page.locator("[data-pile-panel]")).toContainText("Sent on the town website, Mon, Aug 30, 2027");
+  await expect(box.getByRole("heading", { name: "Requester's private page" })).toBeVisible();
+  await expect(box).toContainText("your questions and messages word for word. They do not see searches, exemption notes, names of staff or draft text.");
+  await expect(box).toContainText("Answer this request first. After that you can put the answer on the private page.");
+  await expect(box.getByRole("checkbox")).toHaveCount(0);
+  await expect(putButton(page)).toHaveCount(0);
+  // Another request has no such box.
+  await openRequest(page, IDS.R3);
+  await expect(letterBox(page)).toHaveValue(/Casey Muster/);
+  await expect(siteBox(page)).toHaveCount(0);
+});
+
+test("put on the page: every box is empty, the button names the exact number, and only the ticked things go", async ({ page }) => {
+  await boot(page);
+  await answeredSite(page, IDS.R1, [siteCopy(), OTHER_COPY, siteCopy({ copy_id: "88888888-8888-4888-8888-888888888803", title: "Big film", file_name: "film.mp4", can_put: false, why_not: "This file is over 100 MB. Give it to the requester another way." })]);
+  await openRequest(page, IDS.R1);
+  const box = siteBox(page);
+  await expect(box.getByRole("checkbox")).toHaveCount(3);
+  for (const tick of await box.getByRole("checkbox").all()) await expect(tick).not.toBeChecked();
+  await expect(box).toContainText("Here is the road plan.");
+  await expect(box).toContainText("Road map · 2 KB · redacted copy");
+  await expect(box).toContainText("This file is over 100 MB. Give it to the requester another way.");
+  await expect(putButton(page)).toHaveText("Put on the page");
+  await expect(putButton(page)).toBeDisabled();
+  await expect(box).toContainText("Townlight cannot remove what the requester already saved.");
+
+  await tickOf(page, "road-plan.pdf").check();
+  await expect(putButton(page)).toHaveText("Put 1 file on the page");
+  await tickOf(page, "The answer").check();
+  await expect(tickOf(page, "The answer")).toBeFocused();
+  await expect(putButton(page)).toHaveText("Put 1 file and the answer on the page");
+  await tickOf(page, "road-map.pdf").check();
+  await expect(putButton(page)).toHaveText("Put 2 files and the answer on the page");
+  await tickOf(page, "road-map.pdf").uncheck();
+  await box.getByLabel("People can get these files for").selectOption("60");
+  await setPile(page, `pile.flags.delayNext["put-on-private-page"] = [300];`);
+  await putButton(page).dblclick();
+  await expect(box).toContainText("1 file and the answer are on the page. The requester is not told by email. Tell them in your usual way.");
+  const calls = await pileCalls(page, "put-on-private-page");
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({ id: IDS.R1, answer: true, copy_ids: [COPY], days: 60 });
+  await expect(box).toContainText("On the page since Wed, Sep 1, 2027");
+  await expect(box).toContainText("Not opened yet.");
+  await expect(page.locator("[data-pile-live]")).toContainText("are on the page");
+  // What is on the page cannot be ticked again. The other file is still not ticked.
+  await expect(box.getByRole("checkbox")).toHaveCount(1);
+  await expect(tickOf(page, "road-map.pdf")).not.toBeChecked();
+  // Another request and back: every box is empty again.
+  await tickOf(page, "road-map.pdf").check();
+  await openRequest(page, IDS.R3);
+  await expect(letterBox(page)).toHaveValue(/Casey Muster/);
+  await openRequest(page, IDS.R1);
+  await expect(tickOf(page, "road-map.pdf")).not.toBeChecked();
+  await expect(putButton(page)).toBeDisabled();
+});
+
+test("ticks go away when the facts change, after a conflict, and when the result is not sure", async ({ page }) => {
+  await boot(page);
+  await answeredSite(page, IDS.R1);
+  await openRequest(page, IDS.R1);
+  const box = siteBox(page);
+  await tickOf(page, "road-plan.pdf").check();
+  await tickOf(page, "road-map.pdf").check();
+  // Someone else changed the request: nothing is ticked after it, and nothing went out.
+  await setPile(page, `pile.db.sites["${IDS.R1}"].copies[0].file_name = "another.pdf"; pile.db.items.find((item) => item.id === "${IDS.R1}").version += 1;`);
+  await putButton(page).click();
+  await expect(box.getByRole("alert")).toContainText("Someone else changed this request. Look at it again.");
+  await expect(putButton(page)).toBeDisabled();
+  await box.getByRole("button", { name: "Look again" }).click();
+  await expect(tickOf(page, "another.pdf")).not.toBeChecked();
+  await expect(tickOf(page, "road-map.pdf")).not.toBeChecked();
+
+  // The answer of the service is lost: Townlight does not say that it worked, and does not send it again.
+  await tickOf(page, "road-map.pdf").check();
+  await setPile(page, `pile.flags.losePut = true;`);
+  await putButton(page).click();
+  await expect(box.getByRole("alert")).toContainText("Townlight could not confirm the result.");
+  await box.getByRole("button", { name: "Look again" }).click();
+  await expect(box).toContainText("On the page since");
+  expect(await pileCalls(page, "put-on-private-page")).toHaveLength(2);
+
+  // The page holds something else than what was ticked: that is not a success.
+  await setPile(page, `pile.flags.losePut = false; pile.flags.putOther = true;`);
+  await tickOf(page, "The answer").check();
+  await putButton(page).click();
+  await expect(box.getByRole("alert")).toContainText("Townlight could not confirm the result.");
+  await expect(box).not.toContainText("The answer is on the page.");
+});
+
+test("a tick is for the file that was on the screen: another file under it needs a new tick", async ({ page }) => {
+  await boot(page);
+  await answeredSite(page, IDS.R1);
+  await openRequest(page, IDS.R1);
+  await tickOf(page, "road-plan.pdf").check();
+  await tickOf(page, "road-map.pdf").check();
+  await setPile(page, `pile.db.sites["${IDS.R1}"].copies[0].size_bytes = 9999;`);
+  // Another box reads the request again.
+  await audience(page, "Do not offer this copy any more", "Road map").click();
+  await reuseBox(page).getByLabel("Why must this copy not be offered any more?").fill("Made-up reason.");
+  await audience(page, "Do not offer this copy any more", "Road map").click();
+  await expect(siteBox(page)).toContainText("Something changed, so a tick is cleared. Look again, then tick again.");
+  await expect(tickOf(page, "road-plan.pdf")).not.toBeChecked();
+});
+
+test("take back a file: a reason, the truth about saved files, the letter that stays, and the copy for everybody", async ({ page }) => {
+  await boot(page);
+  await answeredSite(page, IDS.R1, undefined, { releases: [LETTER, release(2, { first_sent_at: "2027-08-31T12:00:00-06:00" })] });
+  await openRequest(page, IDS.R1);
+  const box = siteBox(page);
+  await expect(box).toContainText("Sent to the requester's page on Tue, Aug 31, 2027");
+  await box.getByRole("button", { name: "Take back: road-plan.pdf" }).click();
+  const reason = box.getByLabel("Why do you take this back?");
+  await expect(reason).toBeFocused();
+  await expect(box).toContainText("New downloads stop now. A copy already on the website is closed within 15 minutes. If the requester already saved the file, Townlight cannot remove it.");
+  await expect(box.getByRole("button", { name: "Take back now: road-plan.pdf" })).toBeDisabled();
+  await reason.fill("Wrong map");
+  // Another request opens: the reason is not lost, and it does not show there.
+  await openRequest(page, IDS.R3);
+  await expect(page.locator("[data-pile-view]")).toContainText("Your reason for taking back “road-plan.pdf” in REQ-2027-0001 is not saved.");
+  await openRequest(page, IDS.R1);
+  await expect(reason).toHaveValue("Wrong map");
+  await box.getByRole("button", { name: "Take back now: road-plan.pdf" }).dblclick();
+  await expect(box).toContainText("Taken back on Wed, Sep 1, 2027");
+  await expect(box).toContainText("by Dana Lee. Reason: Wrong map");
+  expect(await pileCalls(page, "take-back-from-private-page")).toEqual([{ id: IDS.R1, release_id: release(2).id, reason: "Wrong map" }]);
+  await expect(page.locator("[data-pile-view]")).not.toContainText("Not saved.");
+
+  // The letter can still name the file.
+  await expect(box).toContainText("The answer letter is still on the page. It can still name this file. Read it, and take it back too if it does.");
+  await box.getByRole("button", { name: "Take back the answer too" }).click();
+  await expect(reason).toBeFocused();
+  await expect(box).toContainText("The requester can have read or saved it already. Townlight cannot undo that.");
+  await reason.fill("It names the wrong map");
+  await box.getByRole("button", { name: "Take back now: The answer" }).click();
+  await expect(box).not.toContainText("The answer letter is still on the page.");
+
+  // Wrong for everybody: the existing form opens. Nothing happens by itself.
+  await expect(box).toContainText("Is this copy wrong for everybody?");
+  await box.getByRole("button", { name: "Do not offer this copy any more: road-plan.pdf" }).click();
+  await expect(reuseBox(page).getByLabel("Why must this copy not be offered any more?")).toBeFocused();
+  expect(await pileCalls(page, "save-copy-audience")).toHaveLength(0);
+});
+
+test("states of the page: over, stopped, and a file that another decision took away", async ({ page }) => {
+  await boot(page);
+  await answeredSite(page, IDS.R1, undefined, {
+    releases: [
+      release(1, { state: "over", file_name: "old.pdf", copy_id: "88888888-8888-4888-8888-888888888809" }),
+      release(2, { state: "stopped", why_stopped: "The file on this PC is missing.", copy_id: COPY2, file_name: "road-map.pdf" }),
+      release(3),
+    ],
+  });
+  await openRequest(page, IDS.R1);
+  const box = siteBox(page);
+  await expect(box).toContainText("The requester cannot get it there any more.");
+  await expect(box).toContainText("The file on this PC is missing.");
+  await expect(box.getByRole("button", { name: "Take back: road-map.pdf" })).toBeVisible();
+  await expect(box.getByRole("button", { name: "Take back: old.pdf" })).toHaveCount(0);
+  // Only the answer is left to tick. Both files have their place on the page.
+  await expect(box.getByRole("checkbox")).toHaveCount(1);
+  await audience(page, "Do not offer this copy any more", "Road plan 2026").click();
+  await reuseBox(page).getByLabel("Why must this copy not be offered any more?").fill("A name was not blacked out.");
+  await audience(page, "Do not offer this copy any more", "Road plan 2026").click();
+  await expect(box).toContainText("Reason: A name was not blacked out.");
+});
+
+const TOKEN_WORD = "made-up-token";
+/** The secret is nowhere: not on the screen, not in the page, not in the saved places of the browser. */
+const linkIsGone = async (page: Page) => {
+  expect(await onScreen(page, TOKEN_WORD)).toBe(false);
+  expect(
+    await page.evaluate(
+      (word) =>
+        document.documentElement.outerHTML.includes(word) || JSON.stringify({ ...localStorage }).includes(word) || JSON.stringify({ ...sessionStorage }).includes(word) || location.href.includes(word),
+      TOKEN_WORD,
+    ),
+  ).toBe(false);
+};
+
+test("a new private link is shown once: copy, print one sheet, hide", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await boot(page);
+  await setSite(page, IDS.R1);
+  await openRequest(page, IDS.R1);
+  const box = siteBox(page);
+  await expect(box).toContainText("Use this when the requester lost the link. Check first that you are talking to the requester. The old link stops working.");
+  await setPile(page, `pile.flags.delayNext["make-new-private-link"] = [200];`);
+  await box.getByRole("button", { name: "Make a new private link" }).dblclick();
+  const field = box.getByLabel("New private link", { exact: true });
+  await expect(field).toHaveValue(/^https:\/\/town\.example\/records-requests\/private\/made-up-token-1x+\/$/);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute("readonly", "");
+  expect(await pileCalls(page, "make-new-private-link")).toHaveLength(1);
+  // It is a value of the field. No box of the page holds it as text, and no message says it.
+  expect(await page.evaluate((word) => document.documentElement.outerHTML.includes(word), TOKEN_WORD)).toBe(false);
+  await expect(page.locator("[data-pile-live]")).not.toContainText(TOKEN_WORD);
+  await box.getByRole("button", { name: "Copy", exact: true }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await field.inputValue());
+  await expect(box).toContainText("The link is copied.");
+
+  // The print sheet holds the link and nothing else of the screen.
+  await page.evaluate(() => { (window as any).print = () => { (window as any).__sheet = Array.from(document.body.children).filter((el) => !el.matches(".pile-site-print")).length ? document.querySelector(".pile-site-print")!.textContent : ""; }; });
+  await box.getByRole("button", { name: "Print" }).click();
+  const sheet = await page.evaluate(() => (window as any).__sheet);
+  expect(sheet).toContain(await field.inputValue());
+  expect(sheet).toContain("REQ-2027-0001");
+  expect(sheet).not.toContain("Avery");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".pile-site-print")).toBeVisible();
+  await expect(page.locator("[data-pile-view]")).toBeHidden();
+  await page.emulateMedia({ media: null });
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await expect(page.locator(".pile-site-print")).toHaveCount(0);
+
+  await box.getByRole("button", { name: "I gave it to the requester. Hide it." }).click();
+  await expect(field).toHaveCount(0);
+  await linkIsGone(page);
+  await expect(box).toContainText("The link was last changed on Wed, Sep 1, 2027");
+  expect(JSON.stringify(await page.evaluate(() => (window as any).__pile.calls))).not.toContain(TOKEN_WORD);
+});
+
+for (const way of ["another request", "close the panel", "another tab", "another area", "Resident/Public", "Sign Out"] as const) {
+  for (const when of ["shown", "still on its way"] as const) {
+    test(`a new link that is ${when}: ${way} takes it away for good`, async ({ page }) => {
+      await boot(page);
+      page.on("dialog", (dialog) => void dialog.accept());
+      await setSite(page, IDS.R1);
+      await openRequest(page, IDS.R1);
+      const make = siteBox(page).getByRole("button", { name: "Make a new private link" });
+      if (when === "shown") {
+        await make.click();
+        await expect(siteBox(page).getByLabel("New private link", { exact: true })).toHaveValue(/made-up-token/);
+        await siteBox(page).getByRole("button", { name: "Print" }).evaluate((el) => { (window as any).print = () => {}; (el as HTMLElement).click(); });
+      } else {
+        await setPile(page, `pile.flags.delayNext["make-new-private-link"] = [700];`);
+        await make.click();
+        await expect.poll(async () => (await pileCalls(page, "make-new-private-link")).length).toBe(1);
+      }
+      const press = (target: any) => target.evaluate((el: HTMLElement) => el.click());
+      if (way === "another request") await openRequest(page, IDS.R3);
+      if (way === "close the panel") await page.locator("[data-pile-panel]").press("Escape");
+      if (way === "another tab") await press(page.getByRole("tab", { name: "Work on one request" }));
+      if (way === "another area") await press(page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /System Health/ }));
+      if (way === "Resident/Public") await press(surface(page, way));
+      if (way === "Sign Out") await press(page.getByRole("button", { name: way }));
+      await linkIsGone(page);
+      await page.waitForTimeout(when === "shown" ? 100 : 1000);
+      await linkIsGone(page);
+      if (way === "Resident/Public") await surface(page, "Staff").click();
+      if (way !== "another request" && way !== "close the panel") {
+        await openRecords(page);
+        const tab = page.getByRole("tab", { name: "Request pile" });
+        if (await tab.count()) await tab.click();
+      }
+      await linkIsGone(page);
+      if (when === "still on its way" && !["Sign Out", "Resident/Public"].includes(way)) {
+        await expect(page.locator("[data-pile-view]")).toContainText("A new private link for REQ-2027-0001 was made, but you left before it was shown.");
+      }
+      if (way === "Sign Out") await expect(page.locator("[data-pile-view]")).not.toContainText("A new private link");
+      await openRequest(page, IDS.R1);
+      await expect(siteBox(page).getByRole("button", { name: "Make a new private link" })).toBeEnabled();
+      await linkIsGone(page);
+    });
+  }
+}
+
+test("no address of the website: no new link is made, so the old one still works", async ({ page }) => {
+  await boot(page);
+  await setSite(page, IDS.R1);
+  await openRequest(page, IDS.R1);
+  const box = siteBox(page);
+  await expect(box.getByRole("button", { name: "Make a new private link" })).toBeEnabled();
+  await setPile(page, `Object.assign(pile.db.connection, { connected: false, origin: "" });`);
+  await box.getByRole("button", { name: "Make a new private link" }).click();
+  await expect(box.getByRole("alert")).toContainText("The old link still works.");
+  expect(await pileCalls(page, "make-new-private-link")).toHaveLength(0);
+  // A lost answer: the old link can be gone. The screen says so.
+  await setPile(page, `Object.assign(pile.db.connection, { connected: true, origin: "https://town.example" }); pile.flags.loseLink = true;`);
+  await openRequest(page, IDS.R3);
+  await openRequest(page, IDS.R1);
+  await openSettings(page);
+  await townSite(page).getByRole("button", { name: "Look again" }).click();
+  await expect(box.getByRole("button", { name: "Make a new private link" })).toBeEnabled();
+  await box.getByRole("button", { name: "Make a new private link" }).evaluate((el) => (el as HTMLElement).click());
+  await expect(box.getByRole("alert")).toContainText("The old link may not work any more. Look again, then make another link.");
+});
+
+test("hostile words from the website stay plain text in every website box", async ({ page }) => {
+  const evil = `"><img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script>`;
+  await boot(page, { settingsOverride: { website: { on: true, contact: evil, version: 1 } } });
+  await answeredSite(page, IDS.R1, [siteCopy({ title: evil, file_name: `${evil}.pdf` }), siteCopy({ copy_id: COPY2, can_put: false, why_not: evil, kind: evil })], {
+    releases: [release(1, { copy_id: "88888888-8888-4888-8888-888888888809", file_name: evil, state: "stopped", why_stopped: evil, put_by: evil }), release(2, { copy_id: null, file_name: evil, state: "taken_back", taken_back_by: evil, taken_back_at: "2027-08-31T09:00:00-06:00", reason: evil })],
+    link_changed_at: "2027-08-31T09:00:00-06:00", link_changed_by: evil,
+  });
+  await setPile(page, `pile.db.answers["${IDS.R1}"].draft = ${JSON.stringify(evil)};
+    pile.db.connection.problem = ${JSON.stringify(evil)}; pile.db.connection.connected = false;`);
+  await openSettings(page);
+  await expect(townSite(page)).toContainText(evil);
+  await expect(townSite(page).getByLabel("What people see if they need help")).toHaveValue(evil);
+  await openRequest(page, IDS.R1);
+  await expect(siteBox(page).locator("#pile-site-answer-text")).toHaveText(evil);
+  await expect(siteBox(page)).toContainText(`by ${evil}`);
+  for (const box of [siteBox(page), townSite(page)]) await expect(box.locator("img, script, a")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).__pwned)).toBeUndefined();
+});
+
+test("keyboard only: tick, put on the page and take back", async ({ page }) => {
+  await boot(page);
+  await answeredSite(page, IDS.R1);
+  await openRequest(page, IDS.R1);
+  await tickOf(page, "road-plan.pdf").focus();
+  await page.keyboard.press("Space");
+  await expect(tickOf(page, "road-plan.pdf")).toBeChecked();
+  await expect(tickOf(page, "road-plan.pdf")).toBeFocused();
+  for (let n = 0; n < 6 && !(await putButton(page).evaluate((el) => el === document.activeElement)); n += 1) await page.keyboard.press("Tab");
+  await expect(putButton(page)).toBeFocused();
+  // A key that stays down presses once.
+  await page.keyboard.down("Enter");
+  for (let n = 0; n < 5; n += 1) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(siteBox(page).getByRole("heading", { name: "road-plan.pdf" })).toBeFocused();
+  expect(await pileCalls(page, "put-on-private-page")).toHaveLength(1);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(siteBox(page).getByLabel("Why do you take this back?")).toBeFocused();
+  await page.keyboard.type("Wrong file");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(siteBox(page)).toContainText("Reason: Wrong file");
+  await expect(siteBox(page).getByRole("heading", { name: "road-plan.pdf" })).toBeFocused();
+});
+
+test("a slow answer about the private page never shows under another request", async ({ page }) => {
+  await boot(page);
+  await answeredSite(page, IDS.R1);
+  await openRequest(page, IDS.R1);
+  await tickOf(page, "road-plan.pdf").check();
+  await setPile(page, `pile.flags.delayNext["put-on-private-page"] = [500];`);
+  await putButton(page).click();
+  await openRequest(page, IDS.R3);
+  await expect(letterBox(page)).toHaveValue(/Casey Muster/);
+  await expect(page.locator("[data-pile-view]")).toContainText("For REQ-2027-0001: 1 file is on the page.");
+  await expect(siteBox(page)).toHaveCount(0);
+  await expect(page.locator("#pile-panel-title, [data-pile-panel] h2").first()).toContainText("REQ-2027-0003");
+});
+
+test("the clarification field says that a requester of the website reads the note", async ({ page }) => {
+  await boot(page);
+  await setWork(page);
+  await openWork(page, IDS.R1);
+  await expect(workField(page, "clarificationNote")).toHaveAccessibleDescription(/the requester will read this, word for word/);
+  await expect(page.locator("body")).not.toContainText("Staff-only notes stay in clarification");
+});
+
+test("website boxes: names, 200 percent, a narrow window, no side scroll, and pictures", async ({ browser, baseURL }) => {
+  test.setTimeout(120_000);
+  for (const [name, viewport, scale] of [
+    ["100", { width: 1400, height: 1000 }, 1],
+    ["200", { width: 700, height: 500 }, 2],
+    ["narrow", { width: 400, height: 800 }, 1],
+  ] as const) {
+    const context = await browser.newContext({ viewport, deviceScaleFactor: scale });
+    const page = await context.newPage();
+    await installMock(page);
+    await page.goto(baseURL || "http://127.0.0.1:5174");
+    await openRecords(page);
+    const check = async (shot: string, region: string) => {
+      await page.locator(region).first().evaluate((el) => el.scrollIntoView({ block: "start" }));
+      const wide = await page.locator("[data-pile-panel], [data-pile-site], [data-pile-website], [data-pile-website-line]").evaluateAll((all) =>
+        all.filter((el) => el.scrollWidth > el.clientWidth + 1).length,
+      );
+      expect(wide, `${shot} ${name}: something is wider than its place`).toBe(0);
+      const controls = page.locator("[data-pile-site], [data-pile-website]").locator("button, select, textarea, input");
+      const faults = await controls.evaluateAll((all) =>
+        all.flatMap((el: any) => {
+          const label = (el.getAttribute("aria-label") || el.labels?.[0]?.textContent || el.textContent || "").trim();
+          const missing = (el.getAttribute("aria-describedby") || "").split(" ").filter((id: string) => id && !document.getElementById(id));
+          const place = el.type === "checkbox" ? el.closest("label") : el;
+          return [label ? "" : `no name: ${el.outerHTML}`, missing.length ? `no description: ${missing}` : "", place.getBoundingClientRect().height < 24 ? `too small: ${label}` : ""].filter(Boolean);
+        }),
+      );
+      expect(faults, `${shot} ${name}`).toEqual([]);
+      const ids = await page.locator("[data-pile-view] [id], [data-pile-panel] [id]").evaluateAll((all) => Array.from(new Set(all)).map((el) => el.id));
+      expect(new Set(ids).size, `${shot} ${name}: an id is there twice`).toBe(ids.length);
+      if (process.env.PILE_SHOTS) {
+        mkdirSync(SHOTS, { recursive: true });
+        await page.screenshot({ path: `${SHOTS}/website-${shot}-${name}.png` });
+      }
+    };
+    await setPile(page, `Object.assign(pile.db.connection, { connected: false, problem: "The address of the website is not set on this PC." });`);
+    await openSettings(page);
+    await expect(townSite(page)).toContainText("not connected");
+    await check("1-settings-not-connected", "[data-pile-site]");
+    await setPile(page, `Object.assign(pile.db.connection, { connected: true });`);
+    await townSite(page).getByRole("button", { name: "Look again" }).click();
+    await expect(townSite(page).getByRole("button", { name: "Turn on" })).toBeEnabled();
+    await townSite(page).getByLabel("What people see if they need help").fill(HELP_TEXT);
+    await check("2-settings-off", "[data-pile-site]");
+    await setSite(page, IDS.R2, [], { wrote_back: true });
+    await setPile(page, `Object.assign(pile.db.connection, { told_open: true, waiting: 2, oldest_waiting_at: "2027-08-31T08:00:00-06:00", unreadable: 1 }); pile.db.newSinceYesterday = 37;`);
+    await townSite(page).getByRole("button", { name: "Turn on" }).click();
+    await expect(townSite(page)).toContainText("People can send records requests");
+    await expect(townSite(page)).toContainText("2 requests are waiting");
+    await check("3-settings-on", "[data-pile-site]");
+    await openSettings(page);
+    await expect(page.locator("[data-pile-website-line]")).toContainText("37 new");
+    await check("4-line", "[data-pile-website-line]");
+    await openRequest(page, IDS.R2);
+    await expect(siteBox(page)).toContainText("Answer this request first");
+    await check("5-source", "[data-pile-panel] :text('Sent on the town website')");
+    await check("6-not-answered", "[data-pile-website]");
+    await answeredSite(page, IDS.R1);
+    await openRequest(page, IDS.R1);
+    await expect(putButton(page)).toBeDisabled();
+    await check("7-empty", "[data-pile-website]");
+    await tickOf(page, "The answer").check();
+    await tickOf(page, "road-plan.pdf").check();
+    await tickOf(page, "road-map.pdf").check();
+    await check("8-ticked", "[data-pile-website] .pile-site-put");
+    await check("9-button", "#pile-site-days");
+    await putButton(page).click();
+    await expect(siteBox(page)).toContainText("2 files and the answer are on the page.");
+    await check("10-on-the-page", "#pile-site-list-heading");
+    await siteBox(page).getByRole("button", { name: "Take back: road-plan.pdf" }).click();
+    await siteBox(page).getByLabel("Why do you take this back?").fill("Wrong map");
+    await check("11-take-back", "[data-pile-website] h5:text('road-plan.pdf')");
+    await siteBox(page).getByRole("button", { name: "Take back now: road-plan.pdf" }).click();
+    await expect(siteBox(page)).toContainText("Is this copy wrong for everybody?");
+    await check("12-taken-back", "[data-pile-website] h5:text('road-plan.pdf')");
+    await check("13-link", "#pile-site-link-heading");
+    await siteBox(page).getByRole("button", { name: "Make a new private link" }).click();
+    await expect(siteBox(page).getByLabel("New private link", { exact: true })).toHaveValue(/made-up/);
+    await check("14-new-link", "#pile-site-link-heading");
     await context.close();
   }
 });

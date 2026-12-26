@@ -5652,6 +5652,7 @@ function render() {
     pileView.reset();
     planningAccount = account;
   }
+  if (isPublicSurface() || area !== "records" || state.recordsTab === "work" || state.appLoadError) pileView.hide();
   if (isPublicSurface()) state.app.city_work = publicSurfaceWork(cityWork());
   else if (!state.appLoadError) loadMissingStaffWork();
   // Without a choice the tab shows the newest request. It stays with that one when a newer one comes.

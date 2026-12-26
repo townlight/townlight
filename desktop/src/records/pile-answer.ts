@@ -36,10 +36,12 @@ export type AnswerHost = {
   /** The details on the screen say that the request is answered or closed. */
   isAnswered: (id: string) => boolean;
   reloadPile: () => Promise<void>;
+  /** The boxes of the town website. They share the drawing, the focus and the unsaved texts. */
+  more: () => any;
 };
 
 const TEXT_LIMIT = 20000;
-const BOXES = "[data-pile-answer], [data-pile-reuse], [data-pile-run], [data-pile-wording], [data-pile-texts], [data-pile-unsaved]";
+const BOXES = "[data-pile-answer], [data-pile-reuse], [data-pile-website], [data-pile-site], [data-pile-run], [data-pile-wording], [data-pile-texts], [data-pile-unsaved]";
 const PAGE = 50;
 const MAIN_BUTTON = '[data-answer-action="save"], [data-answer-action="finish"], [data-answer-action="read-new"]';
 /** Members of a pile that still need a press of a person. */
@@ -111,12 +113,13 @@ export function createAnswerDesk(host: AnswerHost) {
       host.listChanged();
     },
     reread: (id) => refresh(id),
+    copyStopped: (id) => host.more().copyStopped(id),
     tellAway,
   });
 
   /** The carried words that are still true. Words about a text that is gone are left out. */
   function carried(): string[] {
-    carry = carry.filter((entry) => !entry.place || unsaved.has(entry.place) || reuse.has(entry.place));
+    carry = carry.filter((entry) => !entry.place || unsaved.has(entry.place) || reuse.has(entry.place) || host.more().has(entry.place));
     return carry.map((entry) => entry.message);
   }
 
@@ -166,7 +169,11 @@ export function createAnswerDesk(host: AnswerHost) {
           ? "#pile-wording-heading"
           : active.closest("[data-pile-reuse]")
             ? "#pile-reuse-heading"
-            : "#pile-answer-heading",
+            : active.closest("[data-pile-website]")
+              ? "#pile-site-page-heading"
+              : active.closest("[data-pile-site]")
+                ? "#pile-site-heading"
+                : "#pile-answer-heading",
     };
   }
 
@@ -203,6 +210,7 @@ export function createAnswerDesk(host: AnswerHost) {
     const runBox = q("[data-pile-run]");
     if (runBox) runBox.innerHTML = renderRunBar(run && { ...run, busy: run.busy || letter?.busy });
     reuse.mount();
+    host.more().mount();
     const box = q("[data-pile-answer]");
     if (box && letter) {
       box.innerHTML = renderAnswerBox({ ...letter, approved: approved(), answered: host.isAnswered(letter.id), matches: matches(letter), other: otherApproved(), changing: letter.reopened && matches(letter), unread: unread() });
@@ -305,7 +313,7 @@ export function createAnswerDesk(host: AnswerHost) {
     const here = new Set(
       [letter && key("request", letter.id), wording && key("pile", wording.id)].filter(Boolean),
     );
-    return [...Array.from(unsaved.values()).filter((entry) => !here.has(entry.key)), ...reuse.unsaved()];
+    return [...Array.from(unsaved.values()).filter((entry) => !here.has(entry.key)), ...reuse.unsaved(), ...host.more().unsaved()];
   }
 
   /** Before the panel shows something else: keep a text that nobody saved, and say so. */
@@ -350,6 +358,7 @@ export function createAnswerDesk(host: AnswerHost) {
       }
     }
     reuse.leave(KEEPS_IT);
+    host.more().leave(KEEPS_IT);
     letter = null;
     wording = null;
   }
@@ -369,7 +378,7 @@ export function createAnswerDesk(host: AnswerHost) {
     if ((texts.items || []).some((item: any) => textOf(item) !== plain(item.body) || texts.kept[item.kind])) {
       names.push("the standard answers");
     }
-    names.push(...reuse.names());
+    names.push(...reuse.names(), ...host.more().names());
     return names;
   }
 
@@ -1291,7 +1300,7 @@ export function createAnswerDesk(host: AnswerHost) {
 
   /** Every press comes here once. A press that repeats by itself never does. */
   function onClick(event: MouseEvent): boolean {
-    if (reuse.onClick(event)) return true;
+    if (reuse.onClick(event) || host.more().onClick(event)) return true;
     const target = event.target as HTMLElement | null;
     const member = target?.closest<HTMLElement>("[data-answer-member]");
     if (member) {
@@ -1411,7 +1420,7 @@ export function createAnswerDesk(host: AnswerHost) {
         draw();
         break;
       case "unsaved-open": {
-        const entry = unsaved.get(pressed.dataset.key || "") || reuse.find(pressed.dataset.key || "");
+        const entry = unsaved.get(pressed.dataset.key || "") || reuse.find(pressed.dataset.key || "") || host.more().find(pressed.dataset.key || "");
         if (entry) {
           run = null;
           void (entry.type === "pile" ? host.openPile(entry.id) : host.openRequest(entry.id));
@@ -1421,6 +1430,7 @@ export function createAnswerDesk(host: AnswerHost) {
       case "unsaved-drop":
         unsaved.delete(pressed.dataset.key || "");
         reuse.drop(pressed.dataset.key || "");
+        host.more().drop(pressed.dataset.key || "");
         announce("The text is thrown away.");
         draw();
         break;
@@ -1453,7 +1463,7 @@ export function createAnswerDesk(host: AnswerHost) {
   }
 
   function onInput(event: Event): boolean {
-    if (reuse.onInput(event)) return true;
+    if (reuse.onInput(event) || host.more().onInput(event)) return true;
     const box = event.target as HTMLTextAreaElement;
     if (box.id === "pile-answer-text") {
       if (letter) letter.text = box.value;
@@ -1475,7 +1485,7 @@ export function createAnswerDesk(host: AnswerHost) {
   }
 
   function onChange(event: Event): boolean {
-    if (reuse.onChange(event)) return true;
+    if (reuse.onChange(event) || host.more().onChange(event)) return true;
     const field = event.target as HTMLSelectElement;
     if (field.id === "pile-answer-whole") setWhole((event.target as HTMLInputElement).checked);
     else if (field.id === "pile-answer-kind") changeKind(field.value);
@@ -1552,6 +1562,12 @@ export function createAnswerDesk(host: AnswerHost) {
     release,
     typing,
     mount,
+    draw,
+    say,
+    tellAway,
+    session: () => session,
+    canStop: reuse.canStop,
+    openStop: reuse.openStop,
     leave,
     openLetter,
     showPile: (pile: any) => {
@@ -1587,6 +1603,7 @@ export function createAnswerDesk(host: AnswerHost) {
       away = null;
       unsaved = new Map();
       reuse.reset();
+      host.more().reset();
       texts = blankTexts();
     },
   };

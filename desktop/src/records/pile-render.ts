@@ -26,6 +26,7 @@ const VIEW_LABELS: Record<string, string> = {
   not_kept: "We do not keep this",
   repeats: "Repeats",
   answered: "Answered",
+  answered_you: "Answered you",
 };
 const SERVER_VIEWS = new Set(Object.keys(VIEW_LABELS));
 
@@ -233,6 +234,7 @@ export function renderShell(): string {
         <button type="button" class="pile-btn pile-btn-quiet" data-pile-action="clear-search" hidden>Clear search</button>
       </form>
     </section>
+    <div data-pile-website-line></div>
     <section data-pile-list></section>
   </div>
   <section class="pile-inline" id="pile-add" data-pile-add hidden></section>
@@ -612,6 +614,9 @@ function renderRequestDetailBody(opts: any): string {
         : sourceKind
           ? sourceKind.charAt(0).toUpperCase() + sourceKind.slice(1)
           : "Source";
+  const sentOnWebsite = sourceKind === "website" && detail.website
+    ? `Sent on the town website, ${formatReceived(detail.website.sent_at)}.`
+    : "";
   const attachments = Array.isArray(source.attachment_names) ? source.attachment_names : [];
   const info = dueInfo(detail, today);
   const dueText = detail.due_on ? `${info.text} · ${formatDate(detail.due_on)}` : info.text;
@@ -734,7 +739,12 @@ function renderRequestDetailBody(opts: any): string {
     </section>`
       : "";
   const answerBox = `<section class="pile-section pile-reuse" data-pile-reuse aria-labelledby="pile-reuse-heading"></section>
-    <section class="pile-section pile-answer" data-pile-answer aria-labelledby="pile-answer-heading"></section>`;
+    <section class="pile-section pile-answer" data-pile-answer aria-labelledby="pile-answer-heading"></section>${
+      detail.website
+        ? `
+    <section class="pile-section pile-reuse" data-pile-website aria-labelledby="pile-site-page-heading"></section>`
+        : ""
+    }`;
 
   return `<div data-pile-panel-notice>${renderNotice(notice)}</div>
     ${opts.inRun ? `<div data-pile-run></div>` : ""}
@@ -831,7 +841,7 @@ function renderRequestDetailBody(opts: any): string {
     </section>
     <section class="pile-section" aria-labelledby="pile-source-heading">
       <h3 id="pile-source-heading">Where this came from</h3>
-      <p>${escapeHtml(sourceLabel)}${
+      <p>${escapeHtml(sentOnWebsite || sourceLabel)}${
         source.name ? ` · ${escapeHtml(source.name)}` : ""
       }${source.message_id ? ` · Message ${escapeHtml(source.message_id)}` : ""}</p>
       ${attachments.length ? `<p>Attachments: ${attachments.map((name: any) => escapeHtml(name)).join(", ")}</p>` : ""}
@@ -1323,7 +1333,7 @@ const WEEKDAYS = [
 ];
 
 /** A moment the service gives in UTC, in the time of this computer. */
-function formatMoment(value: unknown): string {
+export function formatMoment(value: unknown): string {
   const moment = new Date(String(value ?? ""));
   if (Number.isNaN(moment.getTime())) return "Not given";
   const local = new Date(moment.getTime() - moment.getTimezoneOffset() * 60000);
@@ -1542,6 +1552,7 @@ export function renderSettingsSection(opts: any): string {
       </div>
     </form>
     <section class="pile-mailbox" data-pile-texts aria-labelledby="pile-texts-heading"></section>
+    <section class="pile-mailbox pile-reuse" data-pile-site aria-labelledby="pile-site-heading"></section>
     <section class="pile-mailbox pile-ai" data-pile-ai aria-labelledby="pile-ai-heading">${renderLocalAI(
       opts.localAI || {},
     )}</section>

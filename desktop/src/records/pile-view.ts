@@ -1,5 +1,7 @@
 import { createAnswerDesk } from "./pile-answer.ts";
 import { createPileClient } from "./pile-client.ts";
+import { createWebsiteDesk } from "./pile-website.ts";
+import { renderWebsiteLine } from "./pile-website-render.ts";
 import {
   addButtonLabel,
   buildImportResultText,
@@ -77,6 +79,8 @@ function blankState() {
     listStale: false,
     list: null as any,
     counts: null as any,
+    /** The numbers of the town website from the last list. */
+    website: null as any,
     listLoading: false,
     listError: null as ErrorInfo | null,
     filter: "due",
@@ -354,6 +358,38 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     isAnswered: (id) => state.panelMode === "request" && state.detailId === id && !isOpenRequest(state.detail),
     listChanged: () => pilesChanged(),
     reloadPile: () => loadPileKeep(state.pileId),
+    more: () => site,
+  });
+
+  const site = createWebsiteDesk({
+    client,
+    q,
+    announce,
+    tell: (message, place = "") => desk.say(message, place),
+    describeError,
+    draw: () => desk.draw(),
+    session: () => desk.session(),
+    numberOf: (id) => numbers.get(id) || "",
+    detail: () => (state.panelMode === "request" ? state.detail : null),
+    adopt: (id, detail) => {
+      if (state.panelMode !== "request" || state.detailId !== id) return;
+      // A read that is still on its way has older facts.
+      detailsRead = Promise.resolve(null);
+      state.detail = detail;
+      state.detailLoading = false;
+      updateListWithItem(detail);
+      renderPanelOnly(false);
+    },
+    readDetails,
+    settings: () => state.settings,
+    settingsOpen: () => state.settingsOpen,
+    adoptSettings: (settings) => {
+      if (state.settings && settings?.website) state.settings = { ...state.settings, website: settings.website };
+    },
+    listChanged: () => pilesChanged(),
+    tellAway: (request, kind, message) => desk.tellAway(request, kind, message),
+    canStop: (copyId) => desk.canStop(copyId),
+    openStop: (copyId) => desk.openStop(copyId),
   });
 
   type SavedUi = { scrollY: number; panelScroll: number; focusSel: string | null } | null;
@@ -379,6 +415,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     if (active.dataset.pileAction) return `[data-pile-action="${attrEscape(active.dataset.pileAction)}"]`;
     if (active.dataset.pileRetry) return `[data-pile-retry="${attrEscape(active.dataset.pileRetry)}"]`;
     if (active.dataset.pileStat) return `[data-pile-stat="${attrEscape(active.dataset.pileStat)}"]`;
+    if (active.matches("[data-pile-website-view]")) return "[data-pile-website-view]";
     if (active.dataset.pileFilter) return `[data-pile-filter="${attrEscape(active.dataset.pileFilter)}"]`;
     if (active.matches("[data-pile-due-input]")) return "[data-pile-due-input]";
     if (active.matches("[data-pile-received-input]")) return "[data-pile-received-input]";
@@ -686,6 +723,13 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     }
   }
 
+  function renderWebsiteLineRegion(): void {
+    const el = q("[data-pile-website-line]");
+    if (!el) return;
+    const html = renderWebsiteLine(state.website, state.filter === "answered_you");
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
+
   function renderAddRegion(): void {
     const el = q("[data-pile-add]");
     if (!el) return;
@@ -962,6 +1006,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     renderSetupRegion();
     renderStatsRegion();
     renderFiltersRegion();
+    renderWebsiteLineRegion();
     renderListRegion();
     renderAddRegion();
     renderSettingsRegion();
@@ -1015,6 +1060,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       if (!alive("list", token)) return;
       state.list = response || { counts: {}, items: [], total: 0, today: "" };
       if (state.list.counts) state.counts = state.list.counts;
+      state.website = state.list.website || null;
       state.listError = null;
     } catch (error) {
       if (!alive("list", token)) return;
@@ -1136,6 +1182,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.bannerNotice = null;
     renderAll();
     renderPanelOnly(true);
+    site.open(id);
     const details = readDetails(id);
     desk.openLetter(id, details);
     await details;
@@ -1163,6 +1210,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.detail = response;
         state.detailError = null;
         updateListWithItem(response);
+        site.detailsShown();
         if (!/^[0-9a-f]{64}$/.test(String(response.words_sha256 || ""))) {
           problem = { kind: "error", message: "The Records service did not say which words these are." };
         }
@@ -1651,13 +1699,17 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     }
   }
 
-  async function setFilter(filter: string, focusKey: "stat" | "filter"): Promise<void> {
+  async function setFilter(filter: string, focusKey: "stat" | "filter" | "website"): Promise<void> {
     if (state.filter === filter) return;
     state.filter = filter;
     state.offset = 0;
     state.bannerNotice = null;
     state.panelRetry = null;
     await loadRequests();
+    if (focusKey === "website" && q("[data-pile-website-view]")) {
+      focusSelector("[data-pile-website-view]");
+      return;
+    }
     focusSelector(
       focusKey === "stat" ? `[data-pile-stat="${filter}"]` : `[data-pile-filter="${filter}"]`,
     );
@@ -1712,6 +1764,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       if (!state.localAIBusy) state.localAINotice = null;
       void loadLocalAI();
       void desk.openTexts();
+      site.openSettings();
       if (!state.settings && !state.settingsLoading) {
         void loadSettings().then(() => {
           if (state.settings && !state.settingsDraft) {
@@ -2914,6 +2967,10 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       void setFilter(filter.dataset.pileFilter || "due", "filter");
       return;
     }
+    if (target.closest("[data-pile-website-view]")) {
+      void setFilter(state.filter === "answered_you" ? "due" : "answered_you", "website");
+      return;
+    }
     const page = target.closest<HTMLElement>("[data-pile-page]");
     if (page) {
       void goPage(page.dataset.pilePage === "prev" ? "prev" : "next");
@@ -3012,5 +3069,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     reset,
     /** Asks before a text that nobody saved is lost. */
     canLeave: () => desk.canLeave(),
+    /** The pile is not on the screen now. A new private link must not wait in the memory. */
+    hide: () => site.hide(),
   };
 }

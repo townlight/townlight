@@ -2055,3 +2055,98 @@
   gap: 6px 8px;
   overflow-wrap: anywhere;
 }
+
+/* The town website: the line above the list, the settings, and the private page of one requester. */
+.pile-site-line {
+  font-size: 13.5px;
+  margin: 14px 0 0;
+}
+
+.pile-site-line .pile-link {
+  min-height: 24px;
+}
+
+.pile-site-list {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pile-site-list p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.pile-site-list h5 {
+  color: var(--pile-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.pile-site-list .pile-check {
+  min-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.pile-site-list .pile-check input {
+  flex: 0 0 18px;
+}
+
+.pile-site-put {
+  border: 1px solid var(--pile-rule-strong);
+  border-radius: 10px;
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.pile-site-put legend {
+  color: var(--pile-ink);
+  font-size: 14.5px;
+  font-weight: 700;
+  padding: 0 6px;
+}
+
+.pile-site-put > * {
+  margin: 0;
+  min-width: 0;
+}
+
+.pile-site-put .pile-answer-kind {
+  max-width: 12rem;
+}
+
+.pile-site-answer {
+  margin-top: 6px;
+}
+
+.pile-site-link {
+  border-left: 3px solid var(--pile-gold);
+  display: grid;
+  gap: 8px;
+  padding-left: 12px;
+}
+
+.pile-site-link > * {
+  margin: 0;
+  min-width: 0;
+}
+
+.pile-site-print {
+  display: none;
+}
+
+@media print {
+  html.is-printing-private-link body > :not(.pile-site-print) {
+    display: none !important;
+  }
+
+  html.is-printing-private-link .pile-site-print {
+    color: #000000;
+    display: block;
+    font-size: 14pt;
+    overflow-wrap: anywhere;
+  }
+}

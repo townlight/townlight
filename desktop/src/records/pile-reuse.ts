@@ -40,6 +40,8 @@ export type ReuseHost = {
   unlock: (id: string, said: string, reread?: boolean) => void;
   /** Reads the answer of an open request again, and these copies with it. */
   reread: (id: string) => Promise<void>;
+  /** A person said that a copy must not go out any more. It also leaves the private pages. */
+  copyStopped: (id: string) => void;
   /** An answer came for a request that is not on the screen. */
   tellAway: (request: { id: string; number: string }, kind: string, message: string) => void;
 };
@@ -322,6 +324,7 @@ export function createReuseDesk(host: ReuseHost) {
       );
       // One "no" also counts for the same file in another copy.
       void read(own.id);
+      if (audience === "withdrawn") host.copyStopped(own.id);
     } catch (error) {
       if (host.session() !== session) return;
       own.busy = "";
@@ -602,6 +605,18 @@ export function createReuseDesk(host: ReuseHost) {
     onClick,
     onInput,
     onChange,
+    /** Can a person say "Do not offer this copy any more" now? */
+    canStop: (copyId: string): boolean => {
+      const copy = view && !view.busy && host.isAnswered(view.id) ? findCopy(copyId) : null;
+      return Boolean(copy && !copy.reused && copy.audience !== "withdrawn");
+    },
+    openStop: (copyId: string): void => {
+      if (!view || view.busy || !findCopy(copyId)) return;
+      view.forms[copyId] = "stop";
+      delete view.notices[copyId];
+      host.draw();
+      q(escapeId(reuseId("stop-reason", copyId)))?.focus();
+    },
     /** Texts that nobody saved. The box on the screen shows its own ones. */
     unsaved: (): any[] => Array.from(texts.values()).filter((entry) => entry.id !== view?.id).map(named),
     names: (): string[] => Array.from(texts.values()).map((entry) => named(entry).label),

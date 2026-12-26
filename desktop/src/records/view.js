@@ -244,7 +244,8 @@ function renderRecordsWorkflow() {
         ${state.app.module_selection?.enabled_module_ids?.includes("townlight_zoning") ? renderZoningSources(selectedRequest?.request_id || "") : ""}
         ${state.app.module_selection?.enabled_module_ids?.includes("townlight_planning") ? renderPlanningSources(selectedRequest?.request_id || "") : ""}
         <label>Assign to <input type="text" data-work-field="assignedTo" value="${escapeHtml(state.workDraft.assignedTo)}" /></label>
-        <label>Clarification note <textarea data-work-field="clarificationNote">${escapeHtml(state.workDraft.clarificationNote)}</textarea></label>
+        <label>Clarification note <textarea data-work-field="clarificationNote" aria-describedby="records-clarification-help">${escapeHtml(state.workDraft.clarificationNote)}</textarea></label>
+        <p class="form-help" id="records-clarification-help">For a request from the town website, the requester will read this, word for word. Write no staff notes here.</p>
         <label>Search source note <textarea data-work-field="sourceNote">${escapeHtml(state.workDraft.sourceNote)}</textarea></label>
         <label>Records search query <input type="text" data-work-field="recordsSearchQuery" value="${escapeHtml(state.workDraft.recordsSearchQuery)}" placeholder="Subject, date range, requester scope" /></label>
         <label>Searched locations <textarea data-work-field="searchLocations">${escapeHtml(state.workDraft.searchLocations)}</textarea></label>
@@ -288,7 +289,7 @@ function renderRecordsWorkflow() {
       </div>
       <div class="workflow-form">
         <h3>Request Messages</h3>
-        <p class="form-help">Add requester-visible communication to the request thread. Staff-only notes stay in clarification, search, exemption, and approval fields.</p>
+        <p class="form-help">Add requester-visible communication to the request thread. Staff-only notes stay in search, exemption, and approval fields. A requester from the town website also reads each clarification note, word for word.</p>
         <label>Message to requester <textarea data-work-field="requestMessageBody">${escapeHtml(state.workDraft.requestMessageBody)}</textarea></label>
         <button type="button" class="secondary-action" data-work-action="add-records-message">Add Request Message</button>
       </div>
