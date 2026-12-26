@@ -7468,6 +7468,24 @@ test("each new message stops the close once: also a second one, and one from bef
   expect(await pileCalls(page, "finish-records-request")).toHaveLength(1);
 });
 
+test("a clerk who left during the close sees every message on the way back", async ({ page }) => {
+  await boot(page);
+  await setSite(page, IDS.R3);
+  await writes(page, IDS.R3, 1, "Message one");
+  const close = await approveSite(page, IDS.R3);
+  await writes(page, IDS.R3, 2, "Message two");
+  await writes(page, IDS.R3, 3, "Message three");
+  await setPile(page, `pile.flags.delay = { "view": 600 };`);
+  await close.click();
+  await openRequest(page, IDS.R1);
+  await expect(page.locator("body")).toContainText("The requester wrote new messages.");
+  await setPile(page, `pile.flags.delay = {};`);
+  await openRequest(page, IDS.R3);
+  await expect(close).toBeEnabled();
+  for (const words of ["Message one", "Message two", "Message three"]) await expect(answerBox(page)).toContainText(words);
+  expect(await pileCalls(page, "finish-records-request")).toHaveLength(0);
+});
+
 test("messages that cannot be read stop the close; a request without the website asks for none", async ({ page }) => {
   await boot(page);
   await setSite(page, IDS.R3);
@@ -7636,6 +7654,16 @@ test("website boxes: names, 200 percent, a narrow window, no side scroll, and pi
     await answerBox(page).getByRole("button", { name: "Mark answered and close" }).click();
     await expect(answerBox(page)).toContainText(NEW_ONE);
     await check("16-late-message", '[data-answer-action="copy-letter"]');
+    await writes(page, IDS.R3, 2, "And the map, please.");
+    await answerBox(page).getByRole("button", { name: "Mark answered and close" }).click();
+    await expect(answerBox(page)).toContainText("Earlier message of the requester");
+    await check("17-second-message", '[data-answer-action="copy-letter"]');
+    await setPile(page, `pile.flags.fail["view"] = true;`);
+    await openRequest(page, IDS.R1);
+    await openRequest(page, IDS.R3);
+    await expect(answerBox(page)).toContainText("could not read the messages");
+    await check("18-messages-unread", '[data-answer-action="copy-letter"]');
+    await setPile(page, `pile.flags.fail = {};`);
     await context.close();
   }
 });

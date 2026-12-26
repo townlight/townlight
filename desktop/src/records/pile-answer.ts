@@ -481,8 +481,9 @@ export function createAnswerDesk(host: AnswerHost) {
       const hash = await textHash(String(data.text ?? ""));
       const messages = host.more().fromWebsite(own.id) ? await readMessages(own.id).catch(() => null) : null;
       if (letter !== own || own.load !== load) return;
+      const known = own.messages?.map((item: any) => item.id);
+      own.fresh = known && messages ? messages.map((item) => item.id).filter((id) => own.fresh.includes(id) || !known.includes(id)) : [];
       own.messages = messages;
-      own.fresh = [];
       own.loading = false;
       adopt(own, data, hash, mine);
       if (notice) {

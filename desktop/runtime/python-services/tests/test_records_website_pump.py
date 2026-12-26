@@ -804,16 +804,16 @@ def test_the_person_can_get_the_file_again_later_and_another_file_is_not_given_u
     line = SlowLine(_parts(1), clock, 3)
     pump = _pump(repo, line, _records(loop, big))
     _rounds(pump, clock, 60, lambda: not line.rows)
+    # At once: the website gives the new parts new ids.
     line.seconds = 1
-    other, = _parts(1, "another")
-    line.rows[other["id"]] = [other, 0.0]
-    _rounds(pump, clock, 1)
-    assert line.acks[-1]["id"] == other["id"] and line.acks[-1]["failed"] is False
-    clock.now += pump_module.GIVEN_UP_SECONDS
     again, = _parts(1)
     line.rows[again["id"]] = [again, 0.0]
     _rounds(pump, clock, 1)
     assert line.acks[-1]["id"] == again["id"] and line.acks[-1]["failed"] is False
+    other, = _parts(1, "another")
+    line.rows[other["id"]] = [other, 0.0]
+    _rounds(pump, clock, 1)
+    assert line.acks[-1]["id"] == other["id"] and line.acks[-1]["failed"] is False
 
 
 def test_a_part_that_arrives_starts_the_count_of_its_file_again(repo, loop, big, clock):
@@ -843,6 +843,22 @@ def test_a_web_server_that_cuts_the_upload_counts_too(repo, loop, big, clock):
     _rounds(_pump(repo, line, _records(loop, big)), clock, 120, lambda: not line.rows)
     assert line.uploads == pump_module.SLOW_TRIES
     assert line.acks and all(ack["result"] == INVALID for ack in line.acks)
+
+
+def test_a_website_that_is_silent_after_a_quick_upload_is_no_slow_line(repo, loop, big, clock):
+    line = SlowLine(_parts(1), clock, 0.01)
+    known, silent = line.handler, [True] * (pump_module.SLOW_TRIES + 2)
+
+    def handler(request):
+        if request.url.path == ACK_PATH and silent:
+            silent.pop()
+            clock.now += 20
+            raise httpx.ReadTimeout("silent")
+        return known(request)
+
+    line.handler = handler
+    _rounds(_pump(repo, line, _records(loop, big)), clock, 300, lambda: not line.rows)
+    assert silent == [] and [ack["failed"] for ack in line.acks] == [False]
 
 
 @pytest.mark.parametrize("cut_after", [3, 30])
@@ -911,7 +927,7 @@ def test_a_pc_without_the_records_part_closes_the_page_at_the_start_and_each_hou
     assert len(portal.states) == 2 and status.snapshot()["told_open"] is False
 
 
-def test_closing_the_page_keeps_the_saved_help_text(repo):
+def test_closing_the_page_keeps_the_saved_help_text(repo, caplog):
     now, faults = [100.0], [OSError(SECRET)]
 
     def contact():
@@ -924,7 +940,7 @@ def test_closing_the_page_keeps_the_saved_help_text(repo):
     pump = _pump(repo, portal, ClosedWebsite(status, contact, clock=lambda: now[0]))
     pump.run_once()
     # Nobody knows the text now. It is not wiped, and Townlight tries again.
-    assert portal.states == []
+    assert portal.states == [] and SECRET not in caplog.text
     now[0] += 61
     pump.run_once()
     assert portal.states[0]["contact"] == "Records office, 555-0100"
@@ -1130,3 +1146,28 @@ def test_a_second_fault_closes_the_page(start, monkeypatch):
     monkeypatch.setattr(records_website, "website_problem", lambda _app: PART_BROKEN)
     _run_app(app, lambda: website.states)
     assert website.states[0]["open"] is False
+
+
+def test_a_part_that_did_not_load_can_load_the_second_time(monkeypatch, tmp_path, caplog):
+    monkeypatch.setenv("TESTING", "1")
+    requests = importlib.import_module("townlight_records.requests")
+    # An older Records version has no such function.
+    monkeypatch.setattr(importlib.import_module("townlight_records.database"), "bind_sources",
+                        object(), raising=False)
+    name = "townlight_records.requests.website"
+    monkeypatch.delattr(requests, "website", raising=False)
+    monkeypatch.delitem(sys.modules, name, raising=False)
+    (tmp_path / "website.py").write_text("raise OSError('busy')\n", "utf-8")
+    monkeypatch.setattr(requests, "__path__", [str(tmp_path)])
+    app = SimpleNamespace(state=SimpleNamespace(desktop_domain_enabled=True))
+    assert website_problem(app) == PART_BROKEN
+    assert "OSError" in caplog.text and "busy" not in caplog.text
+    (tmp_path / "website.py").write_text(
+        "WebsiteError = create_from_website = read_for_website = reply_from_website = None\n"
+        "file_part = intake_state = sort_new_requests = object()\n", "utf-8")
+    importlib.invalidate_caches()
+    try:
+        assert website_problem(app) == "This edition of Townlight has no connection to a town website."
+    finally:
+        sys.modules.pop(name, None)
+        vars(requests).pop("website", None)

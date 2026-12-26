@@ -406,6 +406,8 @@ function AnswerView() {
               - Another person approved a different letter: badge "New letter", one button "I read the new letter". Copy and close come after it.
               - Something is missing for the close: the list "Do this before you close the request:" with the button "Work on one request",
                 above the approve button and above "Mark answered and close". The close button is off until the list is empty.
+              - A request from the town website: "Messages of the requester" stands above "Mark answered and close".
+                A message that came after the letter was opened stands under "New message of the requester", and the press does not close.
               - Closed: no buttons and no "Send the letter yourself".
               - A long request: the first lines, then the button "Show all of the request". */}
           <label style={{ fontSize: 12, fontWeight: 600 }}>{approved ? 'Approved letter' : 'Letter'}

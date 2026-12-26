@@ -73,8 +73,9 @@ SLOW_TRIES = 3
 SLOW_SECONDS = 60
 # A web server can end a slow upload before the lease ends.
 CUT_SECONDS = 10
-# The website leases the other parts of the file for 120 seconds. They end with the same code.
-GIVEN_UP_SECONDS = 150
+# The website can still lease other parts of a file that was given up. They end with the same code.
+# Longer than a lease. When the person gets the file again, its parts have new ids.
+KNOWN_PART_SECONDS = 150
 MAX_SLOW = 100
 
 _HASH64 = re.compile(r"[0-9a-f]{64}\Z")
@@ -167,7 +168,7 @@ def _pieces(body, stop, until, sent=None):
         if time.monotonic() >= until:
             raise UploadTooSlow("resident command portal is too slow")
         yield body[start:start + SEND_BYTES]
-    sent["whole"] = True
+    sent["whole"] = time.monotonic()
 
 
 def _file_key(operation, payload):
@@ -254,7 +255,7 @@ class ResidentCommandPump:
         self._sort_owed = False
         self._slow = {}
         self._cut = []
-        self._given_up = {}
+        self._parts = {}
         self._stop = threading.Event()
 
     def _configured(self):
@@ -433,17 +434,26 @@ class ResidentCommandPump:
         if isinstance(error, UploadTooSlow):
             if until - sent["began"] >= SLOW_SECONDS:
                 self._too_slow(file)
-        elif time.monotonic() - sent["began"] >= CUT_SECONDS and (
+        # A website that is silent after a quick upload is no slow line.
+        elif sent.get("whole", time.monotonic()) - sent["began"] >= CUT_SECONDS and (
                 isinstance(error.__cause__, (httpx.HTTPError, OSError))
                 or error.status in (408, 413) or "whole" not in sent):
             # The website can also be away. The next claim tells.
             self._cut.append(file)
 
-    def _forget_given_up(self):
-        now = time.monotonic()
-        for file in [file for file, until in self._given_up.items() if until <= now]:
-            del self._given_up[file]
-            self._slow.pop(file, None)
+    def _know_parts(self, commands, claimed_at):
+        """Note which parts belong to which file. No private link is kept, only a hash."""
+        for command_id, _, _, _, operation, payload in filter(None, map(_validate_command, commands)):
+            if file := _file_key(operation, payload):
+                known = self._parts.setdefault(command_id, {"given_up": False})
+                known.update(file=file, at=claimed_at)
+        self._parts = {name: part for name, part in self._parts.items()
+                       if claimed_at - part["at"] < KNOWN_PART_SECONDS}
+
+    def _give_up(self, file):
+        self._slow.pop(file, None)
+        for part in self._parts.values():
+            part["given_up"] |= part["file"] == file
 
     def _run_records(self, client, token, commands, claimed_at, summary):
         """Each command stands alone: a fault leaves its lease and the next one runs.
@@ -455,7 +465,7 @@ class ResidentCommandPump:
         commands = sorted(commands, key=lambda raw: (
             raw["operation"] == "records_file_part",
             self._records.status.last_trouble(_valid_uuid(raw.get("id")))))
-        self._forget_given_up()
+        self._know_parts(commands, claimed_at)
         for done, raw in enumerate(commands):
             if (self._stop.is_set() or self._records_took_long()
                     or time.monotonic() - claimed_at >= START_SECONDS):
@@ -475,7 +485,10 @@ class ResidentCommandPump:
             file, sent = _file_key(operation, payload), {}
             until = claimed_at + LEASE_SECONDS
             try:
-                if self._slow.get(file, 0) >= SLOW_TRIES:
+                given_up = file is not None and (
+                    self._slow.get(file, 0) >= SLOW_TRIES
+                    or self._parts.get(command_id, {}).get("given_up", False))
+                if given_up:
                     # The page then says that the file did not arrive, and to ask the town.
                     raise RecordsRefused("invalid")
                 result = self._records.execute(self._stop, command_id, operation, payload)
@@ -497,8 +510,8 @@ class ResidentCommandPump:
                 continue
             if not body["failed"]:
                 self._slow.pop(file, None)
-            elif self._slow.get(file, 0) >= SLOW_TRIES:
-                self._given_up.setdefault(file, time.monotonic() + GIVEN_UP_SECONDS)
+            elif given_up:
+                self._give_up(file)
             self._records.status.settled(command_id)
             summary["failed" if body["failed"] else "acked"] += 1
 

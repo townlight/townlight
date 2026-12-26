@@ -482,7 +482,7 @@ To ask something, choose **Work on this request** and write the question in **Cl
 
 ### Put the answer on the private page
 
-First answer the request as always: read, approve, and close it. For a website request, the last message of the requester stands above the button. If a new message came, the press on **Mark answered and close** does not close the request, and the new message shows. Read it, then press again. Then:
+First answer the request as always: read, approve, and close it. For a website request, the messages of the requester stand above the button. If a new message came, the press on **Mark answered and close** does not close the request, and the new message shows. Read it, then press again. Then:
 
 1. Tick each thing that this requester may have: the answer, and each released copy. Nothing is ticked for you. Look at each file first. A file that cannot go on the page has the reason and no tick box. A line can also say "This is the same file as the original." It stops nothing.
 2. Choose how long the requester can get these things, the answer and the files: 7, 14, 30, 60 or 90 days.

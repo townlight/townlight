@@ -315,22 +315,25 @@ export function renderAnswerBox(letter: any): string {
     ${keptText("pile-answer-kept", letter.kept, working, !locked && Boolean(data.kind))}`;
 }
 
-/** What the requester of a website request wrote: the last message, or each one that is new. */
+/** All that the requester of a website request wrote, so nothing counts as read that is not here. */
 function messagesPart(letter: any): string {
   if (!letter.website) return "";
   if (!letter.messages) {
     return `<p class="pile-note">Townlight could not read the messages of the requester. It tries again before it closes the request.</p>`;
   }
-  if (!letter.messages.length) return "";
-  const fresh = letter.messages.filter((item: any) => letter.fresh.includes(item.id));
-  const shown = fresh.length ? fresh : letter.messages.slice(-1);
-  const title = fresh.length ? `New message${fresh.length === 1 ? "" : "s"} of the requester` : "Last message of the requester";
-  return `<div class="pile-answer-messages"><h4 id="pile-answer-messages" tabindex="-1">${title}</h4>${shown
-    .map(
-      (item: any) =>
-        `<p class="pile-help">${escapeHtml(formatMoment(new Date(item.at * 1000).toISOString()))}</p><div class="pile-fulltext">${escapeHtml(item.text)}</div>`,
-    )
-    .join("")}</div>`;
+  const isNew = (item: any) => letter.fresh.includes(item.id);
+  const part = (items: any[], title: string, id = "") =>
+    items.length
+      ? `<h4${id ? ` id="${id}" tabindex="-1"` : ""}>${title}${items.length === 1 ? "" : "s"} of the requester</h4>${items
+          .map(
+            (item: any) =>
+              `<p class="pile-help">${escapeHtml(formatMoment(new Date(item.at * 1000).toISOString()))}</p><div class="pile-fulltext">${escapeHtml(item.text)}</div>`,
+          )
+          .join("")}`
+      : "";
+  const fresh = letter.messages.filter(isNew);
+  const older = letter.messages.filter((item: any) => !isNew(item));
+  return `${part(older, fresh.length ? "Earlier message" : "Message")}${part(fresh, "New message", "pile-answer-messages")}`;
 }
 
 /** The bar above a letter while the clerk goes through a pile, one request at a time. */
