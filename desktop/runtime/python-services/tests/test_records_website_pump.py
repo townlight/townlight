@@ -92,6 +92,13 @@ class FakeRecords:
         what = self.behaviour.get(payload.get("token") if isinstance(payload, dict) else name)
         if isinstance(what, Exception):
             raise what
+        if what == "stuck":
+            until = time.monotonic() + 1
+            while time.monotonic() < until:
+                try:
+                    await asyncio.sleep(0.05)
+                except asyncio.CancelledError:
+                    pass
         if what == "hang":
             try:
                 await asyncio.sleep(3600)
@@ -361,6 +368,19 @@ def test_a_call_that_hangs_is_cancelled_at_the_limit_and_has_ended_before_the_ne
     assert fake.cancelled.is_set() and fake.open == 0 and fake.most_open == 1
     assert [ack["result"] for ack in portal.acks] == [{"done": "read"}]
     assert records_website.CALL_SECONDS == 25
+
+
+def test_nothing_starts_beside_a_cancelled_call_that_does_not_end(repo, loop, fake):
+    fake.behaviour["stuck"] = "stuck"
+    portal = RecordsPortal([_read("stuck"), _read("good")])
+    pump = _pump(repo, portal, _records(loop, fake, call_seconds=0.2, cancel_seconds=0.1))
+    pump.run_once()
+    assert fake.names().count("read") == 1 and fake.most_open == 1 and portal.acks == []
+    # When it has ended, the next round works again.
+    time.sleep(1.2)
+    portal.commands = [_read("good")]
+    pump.run_once()
+    assert [ack["result"] for ack in portal.acks] == [{"done": "read"}]
 
 
 def test_a_stop_ends_a_hanging_call_at_once_and_acknowledges_nothing(repo, loop, fake, caplog):

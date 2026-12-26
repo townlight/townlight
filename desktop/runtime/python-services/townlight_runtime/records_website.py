@@ -177,6 +177,7 @@ class RecordsWebsite:
         self._clock = clock
         self._call_seconds = call_seconds
         self._cancel_seconds = cancel_seconds
+        self._running = None
         self._told = None
         self._sort_after = None
         self._warned = set()
@@ -187,7 +188,10 @@ class RecordsWebsite:
         """Run one Records function on the event loop and wait for its end."""
         if stop.is_set():
             raise RecordsLater("Stopping")
-        ended = threading.Event()
+        if self._running is not None and not self._running.is_set():
+            # A cancelled call did not end yet. Nothing starts beside it.
+            raise RecordsLater("StillBusy")
+        ended = self._running = threading.Event()
         box = {}
 
         async def run():
@@ -217,6 +221,8 @@ class RecordsWebsite:
             box["off"] = True
             if "task" in box:
                 box["task"].cancel()
+            else:
+                ended.set()
 
         try:
             self._loop.call_soon_threadsafe(start)

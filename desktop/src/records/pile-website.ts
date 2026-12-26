@@ -405,8 +405,13 @@ export function createWebsiteDesk(host: WebsiteHost) {
     return Boolean(saved && now?.connected && now.told_open !== null && Boolean(saved.on) !== now.told_open);
   };
 
+  function stopWatch(): void {
+    if (timer) window.clearTimeout(timer);
+    timer = 0;
+  }
+
   function watch(): void {
-    window.clearTimeout(timer);
+    stopWatch();
     if (!host.settingsOpen() || !(behind() || (site.connection?.connected && !site.connection.answers_now))) return;
     timer = window.setTimeout(() => {
       if (host.settingsOpen() && q("[data-pile-site]")) void readConnection();
@@ -659,12 +664,12 @@ export function createWebsiteDesk(host: WebsiteHost) {
     hide: (): void => {
       screen = {};
       dropLink();
-      window.clearTimeout(timer);
+      stopWatch();
     },
     reset: (): void => {
       screen = {};
       dropLink();
-      window.clearTimeout(timer);
+      stopWatch();
       view = null;
       texts = new Map();
       site = blankSettings();

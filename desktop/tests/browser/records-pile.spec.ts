@@ -7104,7 +7104,7 @@ test("a new private link is shown once: copy, print one sheet, hide", async ({ p
   expect(JSON.stringify(await page.evaluate(() => (window as any).__pile.calls))).not.toContain(TOKEN_WORD);
 });
 
-for (const way of ["another request", "close the panel", "another tab", "another area", "Resident/Public", "Sign Out"] as const) {
+for (const way of ["another request", "a pile", "close the panel", "another tab", "another area", "IT/Admin", "Audit Trail", "Resident/Public", "Sign Out"] as const) {
   for (const when of ["shown", "still on its way"] as const) {
     test(`a new link that is ${when}: ${way} takes it away for good`, async ({ page }) => {
       await boot(page);
@@ -7126,13 +7126,15 @@ for (const way of ["another request", "close the panel", "another tab", "another
       if (way === "close the panel") await page.locator("[data-pile-panel]").press("Escape");
       if (way === "another tab") await press(page.getByRole("tab", { name: "Work on one request" }));
       if (way === "another area") await press(page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /System Health/ }));
-      if (way === "Resident/Public") await press(surface(page, way));
+      if (way === "a pile") await press(page.locator(`[data-pile-list] [data-pile-open-pile="${IDS.P1}"]`).first());
+      if (way === "Resident/Public" || way === "IT/Admin") await press(surface(page, way));
+      if (way === "Audit Trail") await press(page.getByRole("button", { name: way }));
       if (way === "Sign Out") await press(page.getByRole("button", { name: way }));
       await linkIsGone(page);
       await page.waitForTimeout(when === "shown" ? 100 : 1000);
       await linkIsGone(page);
-      if (way === "Resident/Public") await surface(page, "Staff").click();
-      if (way !== "another request" && way !== "close the panel") {
+      if (way === "Resident/Public" || way === "IT/Admin") await press(surface(page, "Staff"));
+      if (!["another request", "a pile", "close the panel"].includes(way)) {
         await openRecords(page);
         const tab = page.getByRole("tab", { name: "Request pile" });
         if (await tab.count()) await tab.click();
@@ -7290,6 +7292,9 @@ test("website boxes: names, 200 percent, a narrow window, no side scroll, and pi
     await openSettings(page);
     await expect(page.locator("[data-pile-website-line]")).toContainText("37 new");
     await check("4-line", "[data-pile-website-line]");
+    await page.locator("[data-pile-website-view]").click();
+    await expect(page.locator("[data-pile-list] [data-pile-open-request]")).toHaveCount(1);
+    await check("4b-answered-you", "[data-pile-website-line]");
     await openRequest(page, IDS.R2);
     await expect(siteBox(page)).toContainText("Answer this request first");
     await check("5-source", "[data-pile-panel] :text('Sent on the town website')");
