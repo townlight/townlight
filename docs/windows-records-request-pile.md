@@ -519,11 +519,11 @@ Townlight shows the link only once and saves it nowhere. It is gone when you ope
 
 Townlight does not turn the connection to the town website off when you restore an older backup. The restored backup does not know what people did after it was made:
 
-- an old private link that was replaced after the backup can open again;
+- a private link made after the backup stops opening, because the restored backup does not know it; an old private link that was replaced after the backup stays closed;
 - an answer or a file that a person took back after the backup can show on the private page again;
 - a released copy that was stopped after the backup can be offered again.
 
-After a restore, check each request that has a private page before you use the website pages again. Read the private page, take back each answer or file that came back, and make a new private link for each old link that opened again. **Turn off** in **Settings**, **Town website** closes new requests only. It does not stop the connection to the town website and does not close old links.
+After a restore, check each request that has a private page before you use the website pages again. Read the private page and take back each answer or file that came back. Make a new private link for each request whose link stopped opening. **Turn off** in **Settings**, **Town website** closes new requests only. It does not stop the connection to the town website and does not close old links.
 
 After the city PC is restored, the website administrator runs this command on the town website server, using the day of the backup or a day before it:
 
