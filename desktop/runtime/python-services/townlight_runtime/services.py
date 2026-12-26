@@ -640,12 +640,17 @@ def create_runtime_app(*, domain_enabled: bool = False):
                 os.getenv("TOWNLIGHT_PUBLISHER_PUBLISH_ORIGIN"),
                 parks=getattr(domain_app.state, "desktop_parks", None),
             )
-            from townlight_runtime.records_website import ClosedWebsite, RecordsWebsite
+            from townlight_runtime import records_website
             website = domain_app.state.desktop_records_website
+            if website.problem == records_website.PART_BROKEN:
+                # Closing the page is for the whole town. So one fault of a file is not enough.
+                website.problem = records_website.website_problem(domain_app)
             if "townlight_records" in modules and not website.problem:
-                records = RecordsWebsite(domain_app, asyncio.get_running_loop(), website)
+                records = records_website.RecordsWebsite(domain_app, asyncio.get_running_loop(), website)
             else:
-                records = ClosedWebsite(website)
+                sync_engine = getattr(domain_app.state, "desktop_service_requests_engine", None)
+                records = records_website.ClosedWebsite(
+                    website, lambda: records_website.saved_contact(sync_engine))
             pump = Thread(target=ResidentCommandPump(dispatch, records=records).run, args=(stop,),
                           name="townlight-resident-commands", daemon=True)
             pump.start()

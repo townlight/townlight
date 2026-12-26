@@ -16,6 +16,8 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import ProgrammingError
 
 _SERVICES = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_SERVICES))
@@ -33,11 +35,13 @@ from test_resident_command_pump import (
 from townlight_runtime import records_website
 from townlight_runtime import resident_commands as pump_module
 from townlight_runtime.records_website import (
+    PART_BROKEN,
     STATE_PATH,
     ClosedWebsite,
     RecordsLater,
     RecordsWebsite,
     WebsiteStatus,
+    saved_contact,
     website_problem,
 )
 from townlight_runtime.resident_commands import (
@@ -93,8 +97,6 @@ class FakeRecords:
         what = self.behaviour.get(payload.get("token") if isinstance(payload, dict) else name)
         if isinstance(what, Exception):
             raise what
-        if what == "slow":
-            await asyncio.sleep(0.3)
         if what == "stuck":
             until = time.monotonic() + 1
             while time.monotonic() < until:
@@ -609,19 +611,44 @@ def test_a_fault_inside_the_website_part_is_not_an_older_version(monkeypatch, tm
     monkeypatch.setattr(requests, "__path__", [str(tmp_path)])
     app = SimpleNamespace(state=SimpleNamespace(desktop_domain_enabled=True))
     problem = website_problem(app)
-    assert "did not start" in problem and "no website part" not in problem
+    assert "did not start" in problem and "Restart Townlight" in problem
     line = next(record for record in caplog.records if record.levelno == logging.ERROR)
     assert "a_package_that_is_not_installed" in line.getMessage()
 
 
 # ---- one round stays short, and nothing is lost
 
+class Clock:
+    """A clock that only a test moves. So a busy PC changes nothing."""
+
+    def __init__(self, monkeypatch):
+        self.now = 1000.0
+        monkeypatch.setattr(pump_module, "time", self)
+
+    def monotonic(self):
+        return self.now
+
+    def each_call_takes(self, records, seconds):
+        real = records.execute
+
+        def execute(*args):
+            try:
+                return real(*args)
+            finally:
+                self.now += seconds
+        records.execute = execute
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    return Clock(monkeypatch)
+
+
 def test_a_slow_round_starts_no_more_commands_and_leaves_the_others_as_they_are(
-        repo, loop, fake, monkeypatch):
-    monkeypatch.setattr(pump_module, "ROUND_SECONDS", 0.5)
-    fake.behaviour = {str(number): "slow" for number in range(5)}
+        repo, loop, fake, clock):
     commands = [_read(str(number)) for number in range(5)]
     records = _records(loop, fake)
+    clock.each_call_takes(records, 15)
     portal = RecordsPortal(commands)
     pump = _pump(repo, portal, records)
     summary = pump.run_once()
@@ -635,17 +662,28 @@ def test_a_slow_round_starts_no_more_commands_and_leaves_the_others_as_they_are(
     assert records_website.ROUND_SECONDS == 25
 
 
-def test_commands_that_failed_go_last_so_they_cannot_hold_up_the_others(
-        repo, loop, fake, monkeypatch):
-    monkeypatch.setattr(pump_module, "ROUND_SECONDS", 0.4)
-    fake.behaviour["bad"] = "hang"
+def test_commands_that_failed_go_last_so_they_cannot_hold_up_the_others(repo, loop, fake, clock):
+    fake.behaviour["bad"] = OSError("x")
     bad, good, other = _read("bad"), _read("good"), _read("other")
     portal = RecordsPortal([bad, good, other])
-    pump = _pump(repo, portal, _records(loop, fake, call_seconds=0.5))
+    records = _records(loop, fake)
+    clock.each_call_takes(records, 15)
+    pump = _pump(repo, portal, records)
     pump.run_once()
-    assert portal.acks == []
+    assert [ack["id"] for ack in portal.acks] == [good["id"]]
     pump.run_once()
-    assert [ack["id"] for ack in portal.acks] == [good["id"], other["id"]]
+    assert [ack["id"] for ack in portal.acks][1:] == [good["id"], other["id"]]
+
+
+def test_parts_of_files_go_after_everything_else_also_after_a_failure(repo, loop, fake):
+    part = _command("records_file_part", {"token": "file", "release_id": "r", "part": 1})
+    others = [_command(f"records_{name}", {"token": name}) for name in ("read", "reply", "create")]
+    fake.behaviour.update(dict.fromkeys(("read", "reply", "create"), OSError("x")))
+    pump = _pump(repo, RecordsPortal([part, *others]), _records(loop, fake))
+    for _ in range(2):
+        fake.calls.clear()
+        pump.run_once()
+        assert [name for name, payload in fake.calls if payload][-1] == "file_part"
 
 
 class LeasingPortal(RecordsPortal):
@@ -668,42 +706,164 @@ class LeasingPortal(RecordsPortal):
 
 
 def test_a_file_of_25_slow_parts_arrives_in_the_end_and_no_part_counts_as_failed(
-        repo, loop, fake, monkeypatch):
-    now = [1000.0]
+        repo, loop, fake, clock):
     records = _records(loop, fake)
-    portal = LeasingPortal([_command("records_file_part", {"token": "t", "part": part})
-                            for part in range(1, 26)], lambda: now[0])
-    # Each part takes 0.3 seconds, so one fits in a round.
-    monkeypatch.setattr(pump_module, "ROUND_SECONDS", 0.25)
-    fake.behaviour["t"] = "slow"
+    portal = LeasingPortal(_parts(25), clock.monotonic)
+    # Each part takes 30 seconds, so one fits in a round.
+    clock.each_call_takes(records, 30)
     pump, rounds = _pump(repo, portal, records), 0
     while portal.rows and rounds < 60:
         pump.run_once()
-        now[0] += 30
+        clock.now += 5
         rounds += 1
     assert portal.rows == {} and sorted(
         payload["part"] for name, payload in fake.calls if name == "file_part") == list(range(1, 26))
     assert all(ack["failed"] is False for ack in portal.acks) and records.status._troubled == {}
 
 
-def test_a_part_that_never_fits_in_the_lease_ends_with_a_code(repo, loop, fake, monkeypatch):
-    part = _command("records_file_part", {"token": "t", "part": 1})
-    portal = RecordsPortal([part])
-    records = _records(loop, fake)
-    pump = _pump(repo, portal, records)
-    monkeypatch.setattr(pump_module, "LEASE_SECONDS", -1)
-    for _ in range(pump_module.SLOW_TRIES):
-        pump.run_once()
-        assert portal.acks == []
-    monkeypatch.undo()
-    pump.run_once()
-    assert [(ack["result"], ack["failed"]) for ack in portal.acks] == [({"code": "invalid"}, True)]
-    assert fake.names().count("file_part") == pump_module.SLOW_TRIES
-    assert records.status._troubled == {}
+def _parts(count, release="r"):
+    return [_command("records_file_part", {"token": "t", "release_id": release, "part": part})
+            for part in range(1, count + 1)]
+
+
+class SlowLine(LeasingPortal):
+    """The line to the website. One piece of 64 KiB takes some seconds on the made-up clock."""
+
+    def __init__(self, commands, clock, seconds):
+        super().__init__(commands, clock.monotonic)
+        self.time, self.seconds = clock, seconds
+        self.cut_after = None  # a web server that ends the upload after so many seconds
+        self.away = False
+        self.uploads = 0
+
+    def factory(self, **kwargs):
+        line = self
+
+        class Transport(httpx.BaseTransport):
+            def handle_request(self, request):
+                if line.away:
+                    raise httpx.ConnectError("away")
+                began, chunks = line.time.now, []
+                large = int(request.headers.get("content-length", 0)) > 1024 * 1024
+                line.uploads += large
+                for chunk in request.stream:
+                    chunks.append(chunk)
+                    if large:
+                        line.time.now += line.seconds
+                        if line.cut_after and line.time.now - began >= line.cut_after:
+                            raise httpx.WriteError("cut")
+                return line.handler(httpx.Request(
+                    request.method, request.url, headers=request.headers, content=b"".join(chunks)))
+
+        return httpx.Client(transport=Transport(), **kwargs)
+
+    def handler(self, request):
+        answer = super().handler(request)
+        if request.url.path == ACK_PATH and self.acks[-1]["failed"]:
+            # The website drops the parts that nobody works on.
+            self.rows = {key: row for key, row in self.rows.items() if row[1] > self.clock()}
+        return answer
+
+
+@pytest.fixture
+def big(fake):
+    async def part(_session, payload, *, profile_root):
+        fake.calls.append(("file_part", payload))
+        return {"content": "x" * (40 * 64 * 1024), "root": profile_root}
+
+    fake.file_part = part
+    return fake
+
+
+def _rounds(pump, clock, count, until=lambda: False):
+    for _ in range(count):
+        if until():
+            return
+        try:
+            pump.run_once()
+        except ResidentCommandUnavailable:
+            pass
+        clock.now += 5
+
+
+INVALID = {"code": "invalid"}
+
+
+def test_a_slow_line_gives_up_the_whole_file_after_three_uploads_not_each_part(
+        repo, loop, big, clock):
+    line = SlowLine(_parts(25), clock, 3)  # 40 pieces take 120 seconds
+    began = clock.now
+    _rounds(_pump(repo, line, _records(loop, big)), clock, 60, lambda: not line.rows)
+    assert line.rows == {} and line.uploads == pump_module.SLOW_TRIES
+    assert line.acks and all(ack["failed"] and ack["result"] == INVALID for ack in line.acks)
+    assert clock.now - began < 10 * 60
+
+
+def test_the_person_can_get_the_file_again_later_and_another_file_is_not_given_up(
+        repo, loop, big, clock):
+    line = SlowLine(_parts(1), clock, 3)
+    pump = _pump(repo, line, _records(loop, big))
+    _rounds(pump, clock, 60, lambda: not line.rows)
+    line.seconds = 1
+    other, = _parts(1, "another")
+    line.rows[other["id"]] = [other, 0.0]
+    _rounds(pump, clock, 1)
+    assert line.acks[-1]["id"] == other["id"] and line.acks[-1]["failed"] is False
+    clock.now += pump_module.GIVEN_UP_SECONDS
+    again, = _parts(1)
+    line.rows[again["id"]] = [again, 0.0]
+    _rounds(pump, clock, 1)
+    assert line.acks[-1]["id"] == again["id"] and line.acks[-1]["failed"] is False
+
+
+def test_a_part_that_arrives_starts_the_count_of_its_file_again(repo, loop, big, clock):
+    line = SlowLine(_parts(2), clock, 3)
+    pump = _pump(repo, line, _records(loop, big))
+    _rounds(pump, clock, 30, lambda: line.uploads == 2)
+    line.seconds = 1
+    _rounds(pump, clock, 30, lambda: len(line.acks) == 1)
+    line.seconds = 3
+    _rounds(pump, clock, 30, lambda: line.uploads == 5)
+    line.seconds = 1
+    _rounds(pump, clock, 30, lambda: not line.rows)
+    assert [ack["failed"] for ack in line.acks] == [False, False]
+
+
+def test_an_upload_that_began_late_in_its_lease_does_not_count(repo, loop, big, clock):
+    line = SlowLine(_parts(1), clock, 3)
+    records = _records(loop, big)
+    clock.each_call_takes(records, 60)  # 50 seconds are left
+    _rounds(_pump(repo, line, records), clock, 30, lambda: line.uploads == 5)
+    assert line.uploads == 5 and line.acks == []
+
+
+def test_a_web_server_that_cuts_the_upload_counts_too(repo, loop, big, clock):
+    line = SlowLine(_parts(25), clock, 3)
+    line.cut_after = 30
+    _rounds(_pump(repo, line, _records(loop, big)), clock, 120, lambda: not line.rows)
+    assert line.uploads == pump_module.SLOW_TRIES
+    assert line.acks and all(ack["result"] == INVALID for ack in line.acks)
+
+
+@pytest.mark.parametrize("cut_after", [3, 30])
+def test_a_website_that_is_away_is_no_slow_line(repo, loop, big, clock, cut_after):
+    line = SlowLine(_parts(1), clock, 3)
+    pump = _pump(repo, line, _records(loop, big))
+    for _ in range(pump_module.SLOW_TRIES + 2):
+        line.cut_after = cut_after
+        _rounds(pump, clock, 40, lambda before=line.uploads: line.uploads > before)
+        if cut_after == 30:
+            # It is really away: the next round reaches nobody.
+            line.away = True
+            _rounds(pump, clock, 1)
+            line.away = False
+    line.cut_after, line.seconds = None, 1
+    _rounds(pump, clock, 40, lambda: not line.rows)
+    assert [ack["failed"] for ack in line.acks] == [False]
 
 
 def test_a_website_that_refuses_a_part_is_no_slow_upload(repo, loop, fake):
-    part = _command("records_file_part", {"token": "t", "part": 1})
+    part, = _parts(1)
     portal = RecordsPortal([part], fail_ack=[part["id"]])
     pump = _pump(repo, portal, _records(loop, fake))
     for _ in range(pump_module.SLOW_TRIES + 2):
@@ -711,6 +871,23 @@ def test_a_website_that_refuses_a_part_is_no_slow_upload(repo, loop, fake):
     portal.fail_ack = set()
     pump.run_once()
     assert portal.acks[0]["failed"] is False
+
+
+def test_a_stop_during_the_catalog_starts_no_claim(repo, loop, fake):
+    portal = RecordsPortal()
+    pump = _pump(repo, portal, _records(loop, fake))
+    known = portal.handler
+
+    def silent(request):
+        if request.url.path == CATALOG_PATH:
+            pump._stop.set()
+            raise httpx.ReadTimeout("silent")
+        return known(request)
+
+    portal.handler = silent
+    with pytest.raises(ResidentCommandUnavailable):
+        pump.run_once()
+    assert CLAIM_PATH not in portal.paths
 
 
 # ---- a PC without the Records part
@@ -732,6 +909,42 @@ def test_a_pc_without_the_records_part_closes_the_page_at_the_start_and_each_hou
     now[0] += 3600
     pump.run_once()
     assert len(portal.states) == 2 and status.snapshot()["told_open"] is False
+
+
+def test_closing_the_page_keeps_the_saved_help_text(repo):
+    now, faults = [100.0], [OSError(SECRET)]
+
+    def contact():
+        if faults:
+            raise faults.pop()
+        return "Records office, 555-0100"
+
+    portal = RecordsPortal()
+    status = WebsiteStatus("Made-up reason.", clock=lambda: now[0])
+    pump = _pump(repo, portal, ClosedWebsite(status, contact, clock=lambda: now[0]))
+    pump.run_once()
+    # Nobody knows the text now. It is not wiped, and Townlight tries again.
+    assert portal.states == []
+    now[0] += 61
+    pump.run_once()
+    assert portal.states[0]["contact"] == "Records office, 555-0100"
+    assert portal.states[0]["open"] is False
+
+
+def test_the_saved_help_text_comes_from_the_database_or_is_empty(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'x.sqlite3'}")
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE request_pile_settings (website_contact TEXT)"))
+    assert saved_contact(engine) == ""
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO request_pile_settings VALUES ('Records office')"))
+    assert saved_contact(engine) == "Records office"
+
+    class Old:
+        def connect(self):
+            raise ProgrammingError("x", {}, Exception("no such column"))
+
+    assert saved_contact(Old()) == "" and saved_contact(None) == ""
 
 
 # ---- faults of the website
@@ -901,3 +1114,19 @@ def test_the_real_start_without_the_records_part_tells_the_website_that_it_is_cl
     _run_app(app, lambda: website.states)
     assert website.states[0]["open"] is False and website.states[0]["closed_links"] == []
     assert website.acks == []
+
+
+def test_a_fault_at_the_first_load_is_tried_again_before_the_page_closes(start, fake, monkeypatch):
+    app, begin = start
+    website = begin([], (fake, fake.session, fake.bind), PART_BROKEN)
+    monkeypatch.setattr(records_website, "website_problem", lambda _app: "")
+    _run_app(app, lambda: website.states)
+    assert website.states[0]["open"] is True
+
+
+def test_a_second_fault_closes_the_page(start, monkeypatch):
+    app, begin = start
+    website = begin([], None, PART_BROKEN)
+    monkeypatch.setattr(records_website, "website_problem", lambda _app: PART_BROKEN)
+    _run_app(app, lambda: website.states)
+    assert website.states[0]["open"] is False

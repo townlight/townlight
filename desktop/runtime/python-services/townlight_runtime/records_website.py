@@ -19,6 +19,9 @@ import threading
 import time
 from datetime import UTC, datetime
 
+from sqlalchemy import text
+from sqlalchemy.exc import ProgrammingError
+
 from .publisher_queue import publisher_config
 
 LOG = logging.getLogger(__name__)
@@ -43,6 +46,9 @@ STATE_AGAIN_SECONDS = 60
 STUCK_SECONDS = 3600
 FORGET_SECONDS = 2 * 3600
 MAX_TROUBLED = 500
+
+PART_BROKEN = ("The website part of Townlight Records did not start. Restart Townlight. "
+               "If this stays, the log of this PC says why.")
 
 
 class RecordsLater(Exception):
@@ -106,6 +112,18 @@ def website_models():
         return ()
 
 
+def saved_contact(engine):
+    """The help text that is saved here, without the website part of Records. "" when none is."""
+    if engine is None:
+        return ""
+    try:
+        with engine.connect() as connection:
+            return connection.execute(
+                text("SELECT website_contact FROM request_pile_settings")).scalar() or ""
+    except ProgrammingError:
+        return ""  # This Records version has no such text.
+
+
 def website_problem(app):
     """Why this PC cannot take requests from the website, in plain words, or ``""``."""
     state = app.state
@@ -115,7 +133,7 @@ def website_problem(app):
         if website_functions() is None:
             return "This version of Townlight Records has no website part."
     except WebsitePartBroken:
-        return "The website part of Townlight Records did not start. The log of this PC says why."
+        return PART_BROKEN
     if (getattr(state, "desktop_service_requests", None) is None
             or getattr(state, "desktop_communications", None) is None):
         return "This edition of Townlight has no connection to a town website."
@@ -375,19 +393,21 @@ class ClosedWebsite(RecordsWebsite):
 
     The claims of 311 alone keep the page for records requests open, and nobody would fetch
     the requests. So the website hears that it is closed. Links that a person replaced stay
-    closed there: an empty list closes nothing and opens nothing again.
+    closed there: an empty list closes nothing and opens nothing again. The help text stays,
+    because each page of the website shows it.
     """
 
     takes_commands = False
 
-    def __init__(self, status, *, clock=time.monotonic):
+    def __init__(self, status, contact=lambda: "", *, clock=time.monotonic):
         super().__init__(None, None, status, functions=(None, None, None), clock=clock)
+        self._contact = contact
 
     def _state(self, _stop):
-        return {"open": False, "contact": "", "closed_links": []}
+        return {"open": False, "contact": self._contact(), "closed_links": []}
 
 
 __all__ = [
-    "RECORDS_OPERATIONS", "STATE_PATH", "ClosedWebsite", "RecordsLater", "RecordsRefused", "RecordsWebsite",
-    "WebsiteStatus", "website_functions", "website_models", "website_problem",
+    "PART_BROKEN", "RECORDS_OPERATIONS", "STATE_PATH", "ClosedWebsite", "RecordsLater",
+    "RecordsRefused", "RecordsWebsite", "WebsiteStatus", "saved_contact", "website_functions", "website_models", "website_problem",
 ]

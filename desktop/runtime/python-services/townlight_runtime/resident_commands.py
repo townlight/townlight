@@ -66,9 +66,15 @@ POLL_SECONDS = 5
 # Records answers can hold a part of a file. Short waits keep a shutdown inside its limit.
 RECORDS_TIMEOUT = httpx.Timeout(20, connect=10)
 SEND_BYTES = 64 * 1024
-# A part of a file that is too slow for the lease this many times is given up. Without an
-# end it would take almost two minutes of each round, for ever.
+# A file whose parts are too slow for the line this many times in a row is given up. Without an
+# end each upload would take almost two minutes of a round, for ever.
 SLOW_TRIES = 3
+# An upload that began late in its lease says nothing about the line.
+SLOW_SECONDS = 60
+# A web server can end a slow upload before the lease ends.
+CUT_SECONDS = 10
+# The website leases the other parts of the file for 120 seconds. They end with the same code.
+GIVEN_UP_SECONDS = 150
 MAX_SLOW = 100
 
 _HASH64 = re.compile(r"[0-9a-f]{64}\Z")
@@ -83,6 +89,8 @@ _UNAVAILABLE_ERRORS = (OSError, sqlite3.Error, SQLAlchemyError, httpx.HTTPError)
 
 class ResidentCommandUnavailable(Exception):
     """The private portal or its configuration is temporarily unavailable."""
+
+    status = None
 
 
 class UploadTooSlow(ResidentCommandUnavailable):
@@ -149,14 +157,24 @@ def _bounded_response(response):
     return b"".join(chunks)
 
 
-def _pieces(body, stop, until):
+def _pieces(body, stop, until, sent=None):
     """The body in small pieces, so a stop or the end of the lease also ends a slow upload."""
+    sent = {} if sent is None else sent
+    sent["began"] = time.monotonic()
     for start in range(0, len(body), SEND_BYTES):
         if stop.is_set():
             raise ResidentCommandUnavailable("resident command portal is unavailable")
         if time.monotonic() >= until:
             raise UploadTooSlow("resident command portal is too slow")
         yield body[start:start + SEND_BYTES]
+    sent["whole"] = True
+
+
+def _file_key(operation, payload):
+    """One file of one requester. The private link itself is not kept."""
+    if operation != "records_file_part" or not isinstance(payload, dict):
+        return None
+    return _canonical_sha256([payload.get("token"), payload.get("release_id")])
 
 
 def _post_json(client, path, token, body, *, parse=True, headers=None, **options):
@@ -169,9 +187,11 @@ def _post_json(client, path, token, body, *, parse=True, headers=None, **options
     try:
         with client.stream("POST", path, content=body, headers=headers, **options) as response:
             if response.status_code != 200:
-                raise ResidentCommandUnavailable(
+                refused = ResidentCommandUnavailable(
                     "resident command portal is unavailable"
                 )
+                refused.status = response.status_code
+                raise refused
             content = _bounded_response(response)
     except (httpx.HTTPError, OSError) as exc:
         raise ResidentCommandUnavailable(
@@ -233,6 +253,8 @@ class ResidentCommandPump:
         self._records_began = None
         self._sort_owed = False
         self._slow = {}
+        self._cut = []
+        self._given_up = {}
         self._stop = threading.Event()
 
     def _configured(self):
@@ -279,6 +301,10 @@ class ResidentCommandPump:
             )
         if self._records is not None:
             self._records.status.claimed(content)
+        # The website is there. So an upload that was cut before was cut by the line.
+        for file in self._cut:
+            self._too_slow(file)
+        self._cut.clear()
         return commands
 
     def _ack(self, client, token, body):
@@ -374,10 +400,10 @@ class ResidentCommandPump:
 
     # ---- Records
 
-    def _records_post(self, client, token, path, body, until):
+    def _records_post(self, client, token, path, body, until, sent=None):
         body = _canonical_bytes(body)
         _post_json(
-            client, path, token, _pieces(body, self._stop, until), parse=False,
+            client, path, token, _pieces(body, self._stop, until, sent), parse=False,
             headers={"Content-Length": str(len(body))}, timeout=RECORDS_TIMEOUT,
         )
 
@@ -395,15 +421,41 @@ class ResidentCommandPump:
         return (self._records_began is not None
                 and time.monotonic() - self._records_began >= ROUND_SECONDS)
 
+    def _too_slow(self, file):
+        self._slow[file] = self._slow.pop(file, 0) + 1
+        if len(self._slow) > MAX_SLOW:
+            self._slow.pop(next(iter(self._slow)))
+
+    def _upload_failed(self, file, error, sent, until):
+        """Was it the line? A stop, a fault of the website or a short try does not count."""
+        if self._stop.is_set() or "began" not in sent:
+            return
+        if isinstance(error, UploadTooSlow):
+            if until - sent["began"] >= SLOW_SECONDS:
+                self._too_slow(file)
+        elif time.monotonic() - sent["began"] >= CUT_SECONDS and (
+                isinstance(error.__cause__, (httpx.HTTPError, OSError))
+                or error.status in (408, 413) or "whole" not in sent):
+            # The website can also be away. The next claim tells.
+            self._cut.append(file)
+
+    def _forget_given_up(self):
+        now = time.monotonic()
+        for file in [file for file, until in self._given_up.items() if until <= now]:
+            del self._given_up[file]
+            self._slow.pop(file, None)
+
     def _run_records(self, client, token, commands, claimed_at, summary):
         """Each command stands alone: a fault leaves its lease and the next one runs.
 
         A command that is left behind here was not tried. It comes again after its lease.
-        Commands that failed before go last, or a slow one at the head would hold up the
-        others in each round.
+        Parts of files go after everything else, and commands that failed before go after the
+        others of their group. Or a slow one at the head would hold up the others in each round.
         """
-        commands = sorted(commands, key=lambda raw: self._records.status.last_trouble(
-            _valid_uuid(raw.get("id"))))
+        commands = sorted(commands, key=lambda raw: (
+            raw["operation"] == "records_file_part",
+            self._records.status.last_trouble(_valid_uuid(raw.get("id")))))
+        self._forget_given_up()
         for done, raw in enumerate(commands):
             if (self._stop.is_set() or self._records_took_long()
                     or time.monotonic() - claimed_at >= START_SECONDS):
@@ -420,8 +472,10 @@ class ResidentCommandPump:
                 "owner_session_digest64": owner,
                 "payload_sha256": payload_sha,
             }
+            file, sent = _file_key(operation, payload), {}
+            until = claimed_at + LEASE_SECONDS
             try:
-                if self._slow.get(command_id, 0) >= SLOW_TRIES:
+                if self._slow.get(file, 0) >= SLOW_TRIES:
                     # The page then says that the file did not arrive, and to ask the town.
                     raise RecordsRefused("invalid")
                 result = self._records.execute(self._stop, command_id, operation, payload)
@@ -434,16 +488,17 @@ class ResidentCommandPump:
                 summary["executed"] += 1
                 body.update(result=result, failed=False)
             try:
-                self._records_post(client, token, ACK_PATH, body, claimed_at + LEASE_SECONDS)
+                self._records_post(client, token, ACK_PATH, body, until, sent)
             except (ResidentCommandUnavailable, ValueError, TypeError) as error:
-                if isinstance(error, UploadTooSlow) and operation == "records_file_part":
-                    self._slow[command_id] = self._slow.pop(command_id, 0) + 1
-                    if len(self._slow) > MAX_SLOW:
-                        self._slow.pop(next(iter(self._slow)))
+                if file is not None and isinstance(error, ResidentCommandUnavailable):
+                    self._upload_failed(file, error, sent, until)
                 self._records.status.trouble(command_id)
                 summary["unavailable"] += 1
                 continue
-            self._slow.pop(command_id, None)
+            if not body["failed"]:
+                self._slow.pop(file, None)
+            elif self._slow.get(file, 0) >= SLOW_TRIES:
+                self._given_up.setdefault(file, time.monotonic() + GIVEN_UP_SECONDS)
             self._records.status.settled(command_id)
             summary["failed" if body["failed"] else "acked"] += 1
 
@@ -465,6 +520,7 @@ class ResidentCommandPump:
                 self._records.sort(self._stop)
 
     def _website_lost(self):
+        self._cut.clear()
         if self._records is not None:
             self._records.status.lost()
 
@@ -495,6 +551,9 @@ class ResidentCommandPump:
                 try:
                     _post_json(client, CATALOG_PATH, token, catalog)
                 except ResidentCommandUnavailable as error:
+                    # Another wait for a silent website would hold up the end of the program.
+                    if self._stop.is_set():
+                        raise
                     # The commands do not need the catalog. Fetch them, then raise the fault.
                     catalog_fault = error
                 commands = self._claim(client, token)
