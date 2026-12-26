@@ -33,6 +33,7 @@ from website.models import (
     ResidentCommand,
 )
 from website.records_state import digest_of
+from website.resident_inbox import enqueue
 from website.test_parks_accessibility import Fields
 
 PUBLISHER = "Z" * 43
@@ -691,6 +692,15 @@ class PrivatePageTests(RecordsCase):
                     operation="records_create").values_list("operation", "state")),
                     {("records_read", "failed"), ("records_reply", "completed")})
                 self.assertWords(self.person.get(self.path), "Request REQ-0412")
+
+    def test_a_311_result_that_is_too_large_is_still_refused(self):
+        for size in (records_store.MAX_RESULT_BYTES + 1, 15 * 1024**2 + 1):
+            command = enqueue("a session", "comment", {"body": "x"}, uuid.uuid4())
+            item = next(item for item in self.city.claim() if item["operation"] == "comment")
+            self.assertEqual(self.city.ack(item, {"body": "x" * size}).status_code, 413)
+            row = ResidentCommand.objects.get(operation="comment")
+            self.assertEqual((row.state, row.encrypted_result), ("claimed", ""), command)
+            row.delete()
 
     def test_close_on_this_computer(self):
         other_path, _ = self.person.ask("Another one")

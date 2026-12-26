@@ -41,7 +41,8 @@ class Office:
         if operation not in records_store.OPERATIONS:
             return {"done": operation}
         result, failed = self.city.do(
-            {"id": command_id, "operation": operation, "payload": payload})
+            {"id": command_id, "operation": operation, "payload": payload,
+             "payload_sha256": hashlib.sha256(repr(payload).encode()).hexdigest()})
         assert not failed
         return result
 
