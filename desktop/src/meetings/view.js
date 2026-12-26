@@ -344,6 +344,9 @@ export function createMeetingsView(invoke, navigate = () => {}, openImportDraft 
       const correct = decisionForm.elements.namedItem("supersedes_decision_id");
       let proposals = [];
       let selectedMeeting = null;
+      // Bumped by every recorded decision and every proposal read, so a slow
+      // read from before a decision cannot overwrite the newer status text.
+      let connectionRevision = 0;
       const label = row => row.proposal.title;
       const setCorrection = () => {
         const proposal = proposals.find(row => row.id === chooseProposal.value);
@@ -381,10 +384,12 @@ export function createMeetingsView(invoke, navigate = () => {}, openImportDraft 
         setOptions(findProposal, [], label, "Code proposals unavailable");
       });
       openConnection = async id => {
+        const revision = ++connectionRevision;
         try {
           await loaded;
           const result = await client.codeConnection(id);
           await workspace?.selectMeeting(result.proposal.meeting_id);
+          if (revision !== connectionRevision) return;
           if (!proposals.some(row => row.id === result.id)) proposals.push(result);
           fillProposals();
           findProposal.value = chooseProposal.value = result.id;
@@ -393,6 +398,7 @@ export function createMeetingsView(invoke, navigate = () => {}, openImportDraft 
           output.setAttribute("tabindex", "-1");
           output.focus();
         } catch (error) {
+          if (revision !== connectionRevision) return;
           output.textContent = error?.message || String(error);
         }
       };
@@ -406,6 +412,8 @@ export function createMeetingsView(invoke, navigate = () => {}, openImportDraft 
           const button = form.querySelector("button");
           if (button.disabled) return;
           button.disabled = true;
+          // A recorded decision outranks any proposal read still in flight.
+          if (form.dataset.meetingsAction === 'recordCodeDecision') connectionRevision++;
           output.textContent = "Waiting for the local service…";
           const data = Object.fromEntries(new FormData(form));
           try {
