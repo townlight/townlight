@@ -485,7 +485,7 @@ To ask something, choose **Work on this request** and write the question in **Cl
 
 First answer the request as always: read, approve, and close it. For a website request, the messages of the requester stand above the button. If a new message came, the press on **Mark answered and close** does not close the request, and the new message shows. Read it, then press again. Then:
 
-1. Tick each thing that this requester may have: the answer, and each released copy. Nothing is ticked for you. Look at each file first. A file that cannot go on the page has the reason and no tick box. A line can also say "This is the same file as the original." It stops nothing.
+1. Tick each thing that this requester may have: the answer, and each released copy. Nothing is ticked for you. Look at each file first. A file that cannot go on the page has the reason and no tick box. A line can also say that the file is the original itself. That note stops nothing.
 2. Choose how long the requester can get these things, the answer and the files: 7, 14, 30, 60 or 90 days.
 3. Choose the button. It names exactly what goes out, for example **Put 2 files and the answer on the page**.
 
@@ -595,7 +595,7 @@ The screen can show a short sentence from the Townlight Records service. Read it
 | "Something went wrong in the local AI step. Townlight tries again by itself." | Wait a few minutes. If it stays, ask the administrator. |
 | "The piles are not finished yet, because requests changed during the work. Add the same import again to finish them." | Choose **Add the same import again** under this sentence. It adds no request twice. The next import also finishes the piles. |
 | "The local AI is off. The piles are not finished yet, because requests changed during the work. ..." | Nothing is lost. The next import of requests finishes the piles. You can also turn the local AI on and off again. |
-| "A decision in this request is to black out parts, and it can be about this document. This copy is the same file as the original. ..." or "... to keep something back ..." | Attach a copy without the private parts. Or, if the whole document may go out, save a new decision on **Work on one request**: release, with the exact title of the document as the source. The sentence ends with this title. |
+| A sentence that a decision speaks against giving out an original. It ends with the title of the document. | Do what the sentence says: attach a copy without the private parts, or correct the decision on **Work on one request**. |
 | "Not every document has a release copy yet. Attach the missing copies first." | Choose **Work on this request** and attach the missing copies. |
 | "Only part of this request is about records you do not keep. Answer the other part too." | Choose **Write my own answer** or **Work on this request**. |
 | "Read the whole request. Then tick: It asks for nothing else." | Read the request above the letter. Tick the box only if the letter answers all of it. |

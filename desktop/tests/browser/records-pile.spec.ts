@@ -3045,22 +3045,19 @@ test("an import whose piles still wait says it, and a button finishes them", asy
   expect(new Set(calls.map((call: any) => call.id)).size).toBe(1);
 });
 
-const AGAINST = "A decision in this request is to keep something back, and it can be about this document. This copy is the same file as the original. Attach a copy without the private parts. If the whole document may go out, save a new decision: release, with the exact title of the document as the source. Document: ";
-
-test("the warning that a decision speaks against an original shows in the list and in a refusal", async ({ page }) => {
+test("a long sentence of the service that ends with a title shows in the list and in a refusal", async ({ page }) => {
   await boot(page);
-  // Words of a title must not change what kind of fault it is, or hide the sentence.
-  const title = "401 Main Street conflict: permission {draft} exception";
-  await setBefore(page, IDS.R3, [AGAINST + title]);
+  // The words are made up: the app shows what the service sends. Words of a title must not change the kind of fault.
+  const words = `${"This is a made-up reason of the service. ".repeat(12)}Document: 401 Main Street conflict, permission file too large`;
+  await setBefore(page, IDS.R3, [words]);
   await openRequest(page, IDS.R3);
-  await expect(answerBox(page).locator(".pile-answer-before li")).toHaveText(AGAINST + title);
+  await expect(answerBox(page).locator(".pile-answer-before li")).toHaveText(words);
   await expect(answerBox(page).getByRole("button", { name: "Work on one request" })).toBeVisible();
-  // The decision came after the box was read.
-  await setPile(page, `delete pile.db.answers["${IDS.R3}"].beforeClose; pile.flags.refuse = { "finish-records-request": ${JSON.stringify(AGAINST + title)} };`);
+  // The reason came after the box was read.
+  await setPile(page, `delete pile.db.answers["${IDS.R3}"].beforeClose; pile.flags.refuse = { "finish-records-request": ${JSON.stringify(words)} };`);
   const close = await approveSite(page, IDS.R3);
   await close.click();
-  await expect(answerBox(page).getByRole("alert").first()).toContainText(AGAINST + "401 Main Street conflict: permission draft exception");
-  await expect(answerBox(page)).not.toContainText("You do not have permission");
+  await expect(answerBox(page).getByRole("alert").first()).toContainText(words);
 });
 
 test("staff who are not administrators see the local AI state but no button", async ({ page }) => {
@@ -7298,7 +7295,7 @@ test("a slow answer about the private page never shows under another request", a
   await expect(page.locator("#pile-panel-title, [data-pile-panel] h2").first()).toContainText("REQ-2027-0003");
 });
 
-const SAME = "This is the same file as the original.";
+const SAME = "This is a made-up note about the file.";
 
 /** The names and kinds of the fields in real answers of the Records service and the pump, from a
  *  run of all parts together. No values. When the service changes, take them again. */
@@ -7342,8 +7339,8 @@ test("the note of the service stands at the tick box and belongs to it", async (
   await openRequest(page, IDS.R1);
   const box = siteBox(page);
   await expect(box.getByText(SAME, { exact: true })).toHaveCount(1);
-  await expect(tickOf(page, "road-plan.pdf")).toHaveAccessibleDescription(/1\.5 KB.*This is the same file as the original\./);
-  await expect(tickOf(page, "road-map.pdf")).not.toHaveAccessibleDescription(/same file/);
+  await expect(tickOf(page, "road-plan.pdf")).toHaveAccessibleDescription(/1\.5 KB.*This is a made-up note about the file\./);
+  await expect(tickOf(page, "road-map.pdf")).not.toHaveAccessibleDescription(/made-up note/);
   // It stops nothing.
   await tickOf(page, "road-plan.pdf").check();
   await expect(putButton(page)).toHaveText("Put 1 file on the page");

@@ -2316,29 +2316,8 @@ fn status_error(status: StatusCode, writing: bool) -> DomainError {
 
 const DEPARTMENT_STORE_ERROR_LIMIT: usize = 4096;
 
-/// One sentence of the service ends with the title of a document. A title is free text and can be
-/// long, so it has its own rules: it never hides the sentence.
-const BEFORE_TITLE: &str = " as the source. Document: ";
-const MAX_SHOWN_TITLE: usize = 200;
-
-fn shown_title(title: &str) -> String {
-    let plain: String = title
-        .chars()
-        .map(|c| {
-            if c.is_control() || matches!(c, '<' | '>' | '{' | '}' | '`' | '\\') {
-                ' '
-            } else {
-                c
-            }
-        })
-        .collect();
-    let plain = plain.split_whitespace().collect::<Vec<_>>().join(" ");
-    if plain.chars().count() <= MAX_SHOWN_TITLE {
-        return plain;
-    }
-    let start: String = plain.chars().take(MAX_SHOWN_TITLE).collect();
-    format!("{start}\u{2026}")
-}
+/// Some sentences of the service end with the title of a document.
+const MAX_SHOWN_DETAIL: usize = 1000;
 
 /// A plain error sentence from the Records service, shown to a clerk only when
 /// it is short and safe. Anything else keeps the general sentence.
@@ -2347,12 +2326,8 @@ fn safe_service_detail(body: &[u8]) -> Option<String> {
         return None;
     }
     let value: Value = serde_json::from_slice(body).ok()?;
-    let whole = value.get("detail")?.as_str()?.trim();
-    let (detail, title) = match whole.split_once(BEFORE_TITLE) {
-        Some((words, title)) => (words, Some(title)),
-        None => (whole, None),
-    };
-    if detail.is_empty() || detail.len() > 300 {
+    let detail = value.get("detail")?.as_str()?.trim();
+    if detail.is_empty() || detail.len() > MAX_SHOWN_DETAIL {
         return None;
     }
     if !detail.chars().any(|c| c.is_alphabetic()) {
@@ -2378,10 +2353,7 @@ fn safe_service_detail(body: &[u8]) -> Option<String> {
     {
         return None;
     }
-    Some(match title {
-        Some(title) => format!("{detail}{BEFORE_TITLE}{}", shown_title(title)),
-        None => detail.to_string(),
-    })
+    Some(detail.to_string())
 }
 
 fn department_store_error(body: &[u8]) -> Option<DomainError> {
@@ -3435,7 +3407,6 @@ mod tests {
             "The document of this copy belongs to one department. Townlight does not offer it to others.",
             "This is a note about a file, not the file itself. Townlight does not offer it to others.",
             "A newer copy took the place of this copy.",
-            "This copy is saved as blacked out, but it is the same file as the original. Townlight does not offer it to others.",
             "Townlight finds no valid approval for this answer. Its copies cannot be offered to others.",
             "This copy is not in the release package of this answer. Townlight does not offer it to others.",
             "The source of this document changed or is not public any more. Townlight does not offer it to others.",
@@ -3456,18 +3427,11 @@ mod tests {
             "A private page can hold 50 files. Give the other files to the requester another way.",
             "This file is over 100 MB. Give it to the requester another way.",
             "The file of a copy is missing or was changed. Townlight did not put it on the page.",
-            "This copy is the same file as an original that has blacked-out parts. Townlight does not give out the original.",
             "A person said that this file must not be given out any more.",
             "Write why you take this back.",
             "This request did not come from the town website. It has no private page.",
             "One of these copies was not found in this request.",
             "This was not found on the private page of this request.",
-            "This copy is the same file as an original that has blacked-out parts. Townlight does not offer it to others.",
-            "A decision in this request is to black out parts, and it can be about this document. This copy is the same file as the original. Townlight does not offer it to others.",
-            "A decision in this request is to keep something back, and it can be about this document. This copy is the same file as the original. Townlight does not offer it to others.",
-            "This copy is saved as blacked out, but it is the same file as the original. Townlight does not give it out.",
-            "A decision in this request is to black out parts, and it can be about this document. This copy is the same file as the original. Townlight does not give it out.",
-            "A decision in this request is to keep something back, and it can be about this document. This copy is the same file as the original. Townlight does not give it out.",
         ] {
             let body = serde_json::json!({ "detail": sentence }).to_string();
             assert_eq!(
@@ -3483,7 +3447,7 @@ mod tests {
             serde_json::json!({"detail": ""}),
             serde_json::json!({"detail": 42}),
             serde_json::json!({"other": "plain sentence"}),
-            serde_json::json!({"detail": "x".repeat(301)}),
+            serde_json::json!({"detail": "x".repeat(1001)}),
             serde_json::json!("plain string"),
         ] {
             assert!(
@@ -3496,30 +3460,11 @@ mod tests {
     }
 
     #[test]
-    fn service_error_detail_shows_a_long_sentence_that_ends_with_a_title() {
-        for what in ["black out parts", "keep something back"] {
-            let words = format!("A decision in this request is to {what}, and it can be about this document. This copy is the same file as the original. Attach a copy without the private parts. If the whole document may go out, save a new decision: release, with the exact title of the document as the source. Document: ");
-            let shown = |title: &str| {
-                let body = serde_json::json!({ "detail": format!("{words}{title}") }).to_string();
-                safe_service_detail(body.as_bytes())
-            };
-            assert_eq!(
-                shown("Road plan 2020"),
-                Some(format!("{words}Road plan 2020"))
-            );
-            // A title is free text. It never hides the sentence, and it cannot carry marks.
-            assert_eq!(
-                shown("An exception <b>\n{draft} https://x.invalid"),
-                Some(format!("{words}An exception b draft https://x.invalid"))
-            );
-            assert_eq!(
-                shown(&"\u{e9}".repeat(900)),
-                Some(format!("{words}{}\u{2026}", "\u{e9}".repeat(200)))
-            );
-        }
-        // The words before the title keep each rule.
-        let bad = serde_json::json!({"detail": "Traceback as the source. Document: x"});
-        assert!(safe_service_detail(bad.to_string().as_bytes()).is_none());
+    fn service_error_detail_shows_a_long_sentence() {
+        let long = format!("{}Document: Road plan 2020", "Made-up words. ".repeat(40));
+        assert!(long.len() > 600);
+        let body = serde_json::json!({ "detail": long }).to_string();
+        assert_eq!(safe_service_detail(body.as_bytes()), Some(long));
     }
 
     #[test]

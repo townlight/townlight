@@ -146,22 +146,10 @@ function blankState() {
 const GENERAL_ERROR = "Townlight could not complete that step. Try again.";
 const UNSAFE_ERROR_WORDS = ["traceback", "exception", "file \"", "sqlalchemy", "http://", "https://"];
 
-/** One sentence of the service ends with the title of a document. A title is free text and can be
- *  long, so it never hides the sentence and never tells what kind of fault it is. */
-const BEFORE_TITLE = " as the source. Document: ";
-
 /** Show a plain error sentence from the service only when it is short and safe. */
 export function safeServiceText(value: unknown): string {
-  const whole = String(value ?? "").trim();
-  const cut = whole.indexOf(BEFORE_TITLE);
-  if (cut >= 0) {
-    const words = safeServiceText(whole.slice(0, cut));
-    const title = whole.slice(cut + BEFORE_TITLE.length).replace(/[\u0000-\u001f\u007f<>{}`\\\s]+/g, " ").trim();
-    const letters = Array.from(title);
-    return words && `${words}${BEFORE_TITLE}${letters.length > 201 ? `${letters.slice(0, 200).join("")}…` : title}`;
-  }
-  const text = whole;
-  if (!text || text.length > 300) return "";
+  const text = String(value ?? "").trim();
+  if (!text || text.length > 1000) return "";
   if (!/[A-Za-z]/.test(text)) return "";
   if (/[\u0000-\u001f\u007f<>{}`\\]/.test(text)) return "";
   const lower = text.toLowerCase();
@@ -180,7 +168,8 @@ function describeError(error: any): ErrorInfo {
         "",
     ).trim();
     const text = safeServiceText(raw) || GENERAL_ERROR;
-    const lower = `${code} ${raw.split(BEFORE_TITLE)[0]}`.toLowerCase();
+    // A refusal can end with the title of a document. Its words do not tell what kind of fault it is.
+    const lower = (code === "invalid-input" ? code : `${code} ${raw}`).toLowerCase();
     if (
       code === "access-denied" ||
       /access.denied|permission|not allowed|unauthori[sz]ed|forbidden|\b401\b|\b403\b/.test(lower)

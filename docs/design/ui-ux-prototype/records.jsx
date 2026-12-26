@@ -531,7 +531,7 @@ function ReleasedCopiesCard() {
 
 // On a request from the town website. Every box starts empty. A named person decides each time.
 function PrivatePageCard() {
-  const things = [['answer', 'The answer', 'The whole approved letter stands here.'], ['a', 'road-plan.pdf', 'Road plan 2026 · 1.5 KB · release-ready copy. This is the same file as the original.'], ['b', 'road-map.pdf', 'Road map · 2.0 KB · redacted copy']];
+  const things = [['answer', 'The answer', 'The whole approved letter stands here.'], ['a', 'road-plan.pdf', 'Road plan 2026 · 1.5 KB · release-ready copy. (The note of the service stands here.)'], ['b', 'road-map.pdf', 'Road map · 2.0 KB · redacted copy']];
   const [ticked, setTicked] = useStateR([]); // Never filled in advance.
   const [link, setLink] = useStateR(false); // The new link is shown once and is gone when the clerk leaves.
   const files = ticked.filter(id => id !== 'answer').length;
