@@ -1,5 +1,17 @@
 # Downstream Pin Lockstep Record
 
+## December 26, 2026 — Safety D20 CJI refusal and role picker source-pin refresh
+
+The Townlight Safety (`civicsafety` 0.1.1, module `townlight_safety`, repository
+`townlight/safety`) `source_commit` pin in `installer/modules.json`,
+`config/suite-state.json` and `config/inspections-preview-sources.json` moves
+from `33699dd111226cea12127f6653a3516312da0e14` to
+`ddd525604f1a345eeb11911f142894b25efb62fd`. The new pin refuses CJI-like text in
+D20 training records and aggregate statistics before storage or audit. The
+Core requirement stays at `1.3.0.dev4`. Installed acceptance is still pending;
+the module is not in Windows 1.13.0.2. No module package version changes, and
+no module release, signing, tag or publication is performed.
+
 ## December 26, 2026 — Records paged state and search source-pin refresh
 
 The Townlight Records `source_commit` pin in `installer/modules.json` and

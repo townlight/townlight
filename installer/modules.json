@@ -1801,7 +1801,7 @@
         "disable": "profile-selection",
         "uninstall": "backup-first-profile-removal"
       },
-      "source_commit": "33699dd111226cea12127f6653a3516312da0e14",
+      "source_commit": "ddd525604f1a345eeb11911f142894b25efb62fd",
       "proof_required": [
         "installed_safety_workflow"
       ]

@@ -1472,7 +1472,7 @@
         "tier": 3,
         "role": "public safety workflow",
         "status": "windows_candidate_acceptance_pending",
-        "source_commit": "33699dd111226cea12127f6653a3516312da0e14"
+        "source_commit": "ddd525604f1a345eeb11911f142894b25efb62fd"
       }
     }
   }

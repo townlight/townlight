@@ -59,6 +59,8 @@ const requiredUiPhrases = [
   "Records staff",
   "Clerk staff",
   "Code staff",
+  "Police records clerk",
+  "Read-only auditor",
   "repair, backup, and uninstall",
   "Gemma 4 12B QAT Q4_0",
   "Checksum required",
@@ -799,6 +801,16 @@ for (const phrase of [
 ]) {
   if (!rustMain.includes(phrase) && !authRust.includes(phrase) && !supervisorRust.includes(phrase) && !firstRunRust.includes(phrase)) {
     throw new Error(`Desktop access/RBAC static guard missing phrase: ${phrase}`);
+  }
+}
+
+for (const phrase of [
+  '"police-records-clerk": "Police records clerk"',
+  '"read-only-auditor": "Read-only auditor"',
+  '["city-staff", "clerk", "records-staff", "code-staff", "police-records-clerk", "read-only-auditor"]',
+]) {
+  if (!main.includes(phrase)) {
+    throw new Error(`Desktop Local Users role picker guard missing phrase: ${phrase}`);
   }
 }
 
