@@ -12,16 +12,34 @@ Windows 1.13.0.1 is the previous published Windows beta. Its [release](https://g
 
 Windows suite releases use the annotated tag `townlight-windows-v<A.B.C.D>`. For example, `townlight-windows-v1.13.0.2`.
 
-1. Run `desktop-windows-msi.yml` manually on the release commit with `sign_for_publication=true` and `product_profile=automatic`. It builds and signs the installer. The `townlight-windows-local-msi-SIGNED` artifact holds `Townlight_<desktop version>_x64_en-US.msi`, `Townlight-signing-receipt.json`, `Townlight-msi-evidence.txt`, and `inspections-candidate-provenance.json`.
-2. Run strict `installed-community-existing-candidate.yml` checks on that signed build with `candidate_source=publication-build`, `spine_strict=true`, in modes `ule` and `ule-upgrade`.
-3. Create the annotated tag `townlight-windows-v<A.B.C.D>` on the release commit with message `Townlight Windows public beta <A.B.C.D>`, then push it.
-4. `release-windows-msi.yml` checks the signed build for the tag commit and stages a draft release titled `Townlight Windows public beta <A.B.C.D>`. It renames the MSI to `Townlight-Windows-x64-<A.B.C.D>.msi` and the signing receipt to `Townlight-Windows-<A.B.C.D>-signing-receipt.json`. It also attaches the MSI evidence file.
+The release build runs from the tip of `main` only, one main release run at a time. `desktop-windows-msi.yml` refuses publication signing unless `github.ref` is `refs/heads/main`, and its concurrency group is per workflow and ref with `cancel-in-progress: true`, so starting a second run on `main` cancels the first. Do not start another `main` run while a signed release run is in progress.
+
+1. Run `desktop-windows-msi.yml` manually on `main` at the release commit with `sign_for_publication=true` and `product_profile=automatic`. It builds and signs the installer. The `townlight-windows-local-msi-SIGNED` artifact holds `Townlight_<desktop version>_x64_en-US.msi`, `Townlight-signing-receipt.json`, `Townlight-msi-evidence.txt`, and `inspections-candidate-provenance.json`.
+2. Run strict `installed-community-existing-candidate.yml` checks on that signed build with `candidate_source=publication-build`, `spine_strict=true`, in modes `ule` and `ule-upgrade`. For the `ule-upgrade` run, set `baseline_version` to the last published Windows version so the candidate is installed over that release. The baseline choices and their published MSI SHA-256 values live in `.github/workflows/installed-community-existing-candidate.yml` and `desktop/scripts/test-installed-maintenance.ps1`. Worked example, upgrading 1.13.0.3 over 1.13.0.2:
+
+   ```powershell
+   gh workflow run installed-community-existing-candidate.yml --repo townlight/townlight --ref main `
+     -f candidate_source=publication-build -f build_run_id=<signed-build-run-id> `
+     -f source_commit=<release-commit-sha> -f msi_sha256=<signed-msi-sha256> `
+     -f exe_sha256=<signed-exe-sha256> -f mode=ule-upgrade -f baseline_version=1.13.0.2 -f spine_strict=true
+   ```
+
+   The `upgrade` mode of the `desktop-windows-msi.yml` lifecycle job calls `test-installed-maintenance.ps1` without `-BaselineVersion` and therefore upgrades from the default `1.10.0.1`. An upgrade from the last published release (for example `1.13.0.2`) is proven only by `installed-community-existing-candidate.yml` with `mode=ule-upgrade` and `baseline_version=1.13.0.2` (or the new current version on later releases).
+3. Create the annotated tag `townlight-windows-v<A.B.C.D>` on the release commit with message `Townlight Windows public beta <A.B.C.D>`, then push it. A tag push does not start `release-windows-msi.yml`.
+4. Start `release-windows-msi.yml` by hand from `main` with the tag:
+
+   ```powershell
+   gh workflow run release-windows-msi.yml --repo townlight/townlight --ref main -f tag=townlight-windows-v<A.B.C.D>
+   ```
+
+   It checks the signed build for the tag commit and stages a draft release titled `Townlight Windows public beta <A.B.C.D>`. It renames the MSI to `Townlight-Windows-x64-<A.B.C.D>.msi` and the signing receipt to `Townlight-Windows-<A.B.C.D>-signing-receipt.json`. It also attaches the MSI evidence file.
 5. The workflow never publishes and never overwrites. If a release for the tag already has those renamed asset names, it checks their digests match the signed build and stops.
 6. Add the remaining assets by hand: `SHA256SUMS-Windows-<A.B.C.D>.txt`, `ACCEPTANCE-Windows-<A.B.C.D>.md`, `HANDOFF-Windows-<A.B.C.D>.md`, and `Townlight-Windows-<A.B.C.D>-Corresponding-Source.zip`. Check each asset digest against `SHA256SUMS`.
 7. Publish the draft by hand and mark it Latest.
 8. Commit the publish to `config/suite-state.json`.
+9. Bring the release-claim docs to the new version in a follow-up commit, using the 1.13.0.2 release-claim commit `e1f7ba11` as the pattern. Update every current release claim and download link in `README.md` and `README.txt`, `STATUS.md`, `docs/current-versions.md`, and `docs/index.html` and the other current-facing pages; update `installer/modules.public-status.json` by hand (it is the source of truth, not generated), then run `python scripts/docs/render_public_status.py --write` to regenerate the module status block in `STATUS.md` and the data block in `docs/module-explorer.html`; point release tag and source links at the new tag; add the new `CHANGELOG.md` section. Then run `bash scripts/verify-docs.sh`, `python scripts/docs/check_voice.py`, `python scripts/docs/render_public_status.py --check`, `python scripts/check-suite-state.py`, and `python scripts/verify-installer-plan.py --platform windows`.
 
-The workflow stages the renamed MSI, the renamed signing receipt, and the MSI evidence file. The acceptance summary, handoff, checksums, corresponding source zip, publication, Latest flag, and `config/suite-state.json` update stay manual.
+The workflow stages the renamed MSI, the renamed signing receipt, and the MSI evidence file. The acceptance summary, handoff, checksums, corresponding source zip, publication, Latest flag, `config/suite-state.json` update, and release-claim docs pass stay manual.
 
 ## Historical release procedure records
 

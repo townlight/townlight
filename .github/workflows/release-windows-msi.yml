@@ -1,9 +1,11 @@
 name: release-windows-msi
 
-# Stages a Windows-Local MSI release draft (audit #20): on an annotated
-# release-tag push, attach the EXACT SIGNED MSI artifact built+tested by a
-# successful manual main `desktop-windows-msi` publication-signing run whose
-# head SHA equals the tag target. Routine PR/main artifacts are visibly marked
+# Stages a Windows-Local MSI release draft (audit #20): started only by hand
+# with `gh workflow run release-windows-msi.yml --ref main -f tag=<tag>` after
+# the annotated release tag exists. It attaches the EXACT SIGNED MSI artifact
+# built+tested by a successful manual main `desktop-windows-msi`
+# publication-signing run whose head SHA equals the tag target. A tag push does
+# not start this workflow. Routine PR/main artifacts are visibly marked
 # UNSIGNED and can never satisfy this workflow's artifact or signature gates.
 # `townlight-windows-v<A.B.C.D>` suite releases stage a draft titled
 # "Townlight Windows public beta <A.B.C.D>" with the MSI and signing receipt
@@ -14,19 +16,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to attach the MSI to (e.g. townlight-records-v1.1.0-beta.1)"
+        description: "Release tag to attach the MSI to (e.g. townlight-windows-v1.13.0.2)"
         required: true
-  push:
-    tags:
-      - "townlight-windows-v*"
-      - "townlight-windows-local-v*"
-      - "townlight-records-v*"
-      - "townlight-records-meetings-v*"
-      - "townlight-records-meetings-code-v*"
-      - "townlight-records-meetings-code-zoning-v*"
-      - "townlight-records-meetings-code-zoning-planning-v*"
-      - "townlight-records-meetings-code-zoning-planning-permitting-v*"
-      - "townlight-records-meetings-code-zoning-planning-permitting-inspections-v*"
 
 permissions:
   contents: write
