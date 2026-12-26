@@ -1407,6 +1407,31 @@ pub enum RecordsRequest {
         /// A new title for this request. Empty: the title of the earlier answer.
         title: String,
     },
+    /// Is this PC connected to the town website? The answer never holds the key.
+    GetRecordsWebsiteConnection {},
+    SaveRecordsWebsite {
+        on: bool,
+        contact: String,
+        /// The version of the website settings. It is not the version of the pile settings.
+        version: u64,
+    },
+    /// Puts the ticked files and the answer on the private page of one requester.
+    PutOnPrivatePage {
+        id: Uuid,
+        version: u64,
+        answer: bool,
+        copy_ids: Vec<Uuid>,
+        days: u8,
+    },
+    TakeBackFromPrivatePage {
+        id: Uuid,
+        release_id: Uuid,
+        reason: String,
+    },
+    MakeNewPrivateLink {
+        id: Uuid,
+        version: u64,
+    },
     /// Writes one released copy to a new file on this computer.
     SaveReleaseCopy {
         copy_id: Uuid,
@@ -1840,6 +1865,7 @@ impl RecordsRequest {
                         | "not_kept"
                         | "repeats"
                         | "answered"
+                        | "answered_you"
                 ) {
                     return Err(DomainError::new(
                         "invalid-input",
@@ -2042,6 +2068,66 @@ impl RecordsRequest {
                     "reason": reason,
                     "title": title,
                 })),
+            ),
+            Self::GetRecordsWebsiteConnection {} => (
+                Method::GET,
+                "/desktop/v1/request-pile/website/connection".into(),
+                None,
+            ),
+            Self::SaveRecordsWebsite {
+                on,
+                contact,
+                version,
+            } => (
+                Method::PUT,
+                "/desktop/v1/request-pile/website".into(),
+                Some(serde_json::json!({"on": on, "contact": contact, "version": version})),
+            ),
+            Self::PutOnPrivatePage {
+                id,
+                version,
+                answer,
+                copy_ids,
+                days,
+            } => {
+                let mut once = copy_ids.clone();
+                once.sort();
+                once.dedup();
+                if once.len() != copy_ids.len()
+                    || copy_ids.len() > 50
+                    || (!answer && copy_ids.is_empty())
+                    || !(1..=90).contains(&days)
+                {
+                    return Err(DomainError::new(
+                        "invalid-input",
+                        "Tick the answer or 1 to 50 files, and choose 1 to 90 days.",
+                        false,
+                    ));
+                }
+                (
+                    Method::POST,
+                    format!("/desktop/v1/requests/{id}/website/release"),
+                    Some(serde_json::json!({
+                        "version": version,
+                        "answer": answer,
+                        "copy_ids": copy_ids,
+                        "days": days,
+                    })),
+                )
+            }
+            Self::TakeBackFromPrivatePage {
+                id,
+                release_id,
+                reason,
+            } => (
+                Method::POST,
+                format!("/desktop/v1/requests/{id}/website/releases/{release_id}/withdraw"),
+                Some(serde_json::json!({"reason": reason})),
+            ),
+            Self::MakeNewPrivateLink { id, version } => (
+                Method::POST,
+                format!("/desktop/v1/requests/{id}/website/new-link"),
+                Some(serde_json::json!({"version": version})),
             ),
         })
     }
@@ -2588,6 +2674,8 @@ fn request_timeout_for(path: &str) -> u64 {
         // The service reads the whole released file before it attaches it.
         || (path.starts_with("/desktop/v1/request-pile/requests/")
             && path.contains("/released-before/"))
+        // The service reads each ticked file before it puts it on the private page.
+        || (path.starts_with("/desktop/v1/requests/") && path.ends_with("/website/release"))
     {
         300
     } else {
@@ -3327,6 +3415,22 @@ mod tests {
             "This title may also name the earlier request or the person who asked. Write another title.",
             "The title is longer than 300 characters. Make it shorter.",
             "The title has a character that Townlight cannot save.",
+            "Someone else changed this request. Look at it again.",
+            "Townlight is adding requests at this moment. Try again in a minute.",
+            "Write first who helps people: the name of the office, a phone number or an email.",
+            "Answer this request first. After that you can put the answer on the private page.",
+            "The answer, a copy or the words of the request changed after the approval. Townlight puts nothing on the private page. Answer the requester another way.",
+            "Tick the answer or at least one file.",
+            "This is already on the private page. Take it back first.",
+            "A private page can hold 50 files. Give the other files to the requester another way.",
+            "This file is over 100 MB. Give it to the requester another way.",
+            "The file of a copy is missing or was changed. Townlight did not put it on the page.",
+            "This copy is the same file as an original that has blacked-out parts. Townlight does not give out the original.",
+            "A person said that this file must not be given out any more.",
+            "Write why you take this back.",
+            "This request did not come from the town website. It has no private page.",
+            "One of these copies was not found in this request.",
+            "This was not found on the private page of this request.",
         ] {
             let body = serde_json::json!({ "detail": sentence }).to_string();
             assert_eq!(
@@ -3402,6 +3506,107 @@ mod tests {
         )
         .unwrap();
         assert!(bad_view.wire().is_err());
+    }
+
+    #[test]
+    fn town_website_operations_are_fixed_and_check_their_fields() {
+        let id = "11111111-1111-4111-8111-111111111111";
+        let row = "22222222-2222-4222-8222-222222222222";
+        let wire = |value: Value| {
+            serde_json::from_value::<RecordsRequest>(value)
+                .map_err(|error| error.to_string())
+                .and_then(|request| request.wire().map_err(|error| error.message))
+        };
+        for (request, method, path, body) in [
+            (
+                serde_json::json!({"operation": "get-records-website-connection"}),
+                Method::GET,
+                "/desktop/v1/request-pile/website/connection".to_string(),
+                None,
+            ),
+            (
+                serde_json::json!({"operation": "save-records-website", "on": true,
+                    "contact": "Records office\n555-0100", "version": 2}),
+                Method::PUT,
+                "/desktop/v1/request-pile/website".into(),
+                Some(
+                    serde_json::json!({"on": true, "contact": "Records office\n555-0100", "version": 2}),
+                ),
+            ),
+            (
+                serde_json::json!({"operation": "put-on-private-page", "id": id, "version": 7,
+                    "answer": true, "copy_ids": [row], "days": 30}),
+                Method::POST,
+                format!("/desktop/v1/requests/{id}/website/release"),
+                Some(
+                    serde_json::json!({"version": 7, "answer": true, "copy_ids": [row], "days": 30}),
+                ),
+            ),
+            (
+                serde_json::json!({"operation": "take-back-from-private-page", "id": id,
+                    "release_id": row, "reason": "Wrong map"}),
+                Method::POST,
+                format!("/desktop/v1/requests/{id}/website/releases/{row}/withdraw"),
+                Some(serde_json::json!({"reason": "Wrong map"})),
+            ),
+            (
+                serde_json::json!({"operation": "make-new-private-link", "id": id, "version": 7}),
+                Method::POST,
+                format!("/desktop/v1/requests/{id}/website/new-link"),
+                Some(serde_json::json!({"version": 7})),
+            ),
+            (
+                serde_json::json!({"operation": "list-pile-requests", "view": "answered_you"}),
+                Method::GET,
+                "/desktop/v1/request-pile/requests?view=answered_you&offset=0&limit=50".into(),
+                None,
+            ),
+        ] {
+            assert_eq!(wire(request).unwrap(), (method, path, body));
+        }
+        let put = |change: Value| {
+            let mut request = serde_json::json!({"operation": "put-on-private-page", "id": id,
+                "version": 7, "answer": true, "copy_ids": [row], "days": 30});
+            for (key, value) in change.as_object().unwrap() {
+                request[key] = value.clone();
+            }
+            request
+        };
+        assert!(wire(put(serde_json::json!({}))).is_ok());
+        for bad in [
+            put(serde_json::json!({"id": "../settings"})),
+            put(serde_json::json!({"copy_ids": ["../original"]})),
+            put(serde_json::json!({"copy_ids": row})),
+            put(serde_json::json!({"copy_ids": [row, row]})),
+            put(serde_json::json!({"copy_ids": vec![row; 51]})),
+            put(serde_json::json!({"answer": false, "copy_ids": []})),
+            put(serde_json::json!({"answer": "yes"})),
+            put(serde_json::json!({"answer": null})),
+            put(serde_json::json!({"days": 0})),
+            put(serde_json::json!({"days": 91})),
+            put(serde_json::json!({"version": null})),
+            put(serde_json::json!({"all": true})),
+            serde_json::json!({"operation": "put-on-private-page", "id": id, "version": 7, "answer": true, "copy_ids": []}),
+            serde_json::json!({"operation": "take-back-from-private-page", "id": id, "release_id": "x/../y", "reason": "r"}),
+            serde_json::json!({"operation": "take-back-from-private-page", "id": id, "release_id": row}),
+            serde_json::json!({"operation": "make-new-private-link", "id": id}),
+            serde_json::json!({"operation": "make-new-private-link", "id": id, "version": 1, "token": "x"}),
+            serde_json::json!({"operation": "save-records-website", "on": true, "version": 2}),
+            serde_json::json!({"operation": "save-records-website", "on": true, "contact": "x", "version": 2, "origin": "https://example.invalid"}),
+            serde_json::json!({"operation": "get-records-website-connection", "url": "x"}),
+        ] {
+            assert!(wire(bad.clone()).is_err(), "{bad} must be rejected");
+        }
+        let request = format!("/desktop/v1/requests/{id}");
+        assert_eq!(
+            request_timeout_for(&format!("{request}/website/release")),
+            300
+        );
+        assert_eq!(
+            request_timeout_for(&format!("{request}/website/new-link")),
+            60
+        );
+        assert_eq!(request_timeout_for(&format!("{request}/actions")), 60);
     }
 
     #[test]
