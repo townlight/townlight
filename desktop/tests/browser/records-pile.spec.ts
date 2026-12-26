@@ -1141,13 +1141,13 @@ async function installMock(page: Page, options: BootOptions = {}) {
             if (signedInKind === "google") {
               return {
                 ...clone(db.settings.mailbox),
-                message: "Townlight forgot the sign-in. Google was told to end it too. No mail was changed.",
+                message: "Sign-in forgotten on this PC. No mail was changed. Townlight also told Google to end the permission.",
               };
             }
             if (signedInKind === "microsoft") {
               return {
                 ...clone(db.settings.mailbox),
-                message: "Townlight forgot the sign-in. Ask your Microsoft 365 administrator to delete the app registration too. No mail was changed.",
+                message: "Sign-in forgotten on this PC. No mail was changed. To remove Townlight's permission at Microsoft too, ask your administrator to delete the app registration.",
               };
             }
             return clone(db.settings.mailbox);
@@ -3360,7 +3360,7 @@ test("mailbox sign-in: Google cancel, failed dismiss, use, sign in again, and fo
   );
   await settings.getByRole("button", { name: "Forget sign-in" }).click();
   await expect.poll(async () => (await pileCalls(page, "forget-pile-mailbox")).length).toBe(1);
-  await expect(settings).toContainText("Google was told to end it too");
+  await expect(settings).toContainText("Townlight also told Google to end the permission.");
   await expect(settings).toContainText("No mailbox login is saved.");
 });
 

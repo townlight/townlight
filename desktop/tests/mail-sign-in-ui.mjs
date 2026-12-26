@@ -60,7 +60,7 @@ const ms = html({ mailboxKind: "microsoft" });
 assert.ok(ms.includes("data-pile-mailbox-sign-in-form"));
 assert.ok(ms.includes("Your Microsoft 365 administrator must do 7 steps once."));
 assert.equal((ms.match(/<details class="pile-help">/g) || []).length, 1);
-assert.ok(ms.includes("entra.microsoft.com"));
+assert.ok(ms.includes("Open entra.microsoft.com and sign in as administrator."));
 assert.ok(ms.includes("Mail.Read.Shared instead"));
 assert.ok(ms.includes('name="client_id"'));
 assert.ok(ms.includes('name="tenant_id"'));
