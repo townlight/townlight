@@ -64,6 +64,7 @@ class FakeRecords:
     def __init__(self):
         self.calls = []
         self.open = 0
+        self.most_open = 0
         self.bound = 0
         self.behaviour = {}
         self.state = {"open": True, "contact": "Records office", "closed_links": []}
@@ -75,6 +76,7 @@ class FakeRecords:
         class Session:
             async def __aenter__(self):
                 fake.open += 1
+                fake.most_open = max(fake.most_open, fake.open)
                 return self
 
             async def __aexit__(self, *_):
@@ -94,6 +96,8 @@ class FakeRecords:
             try:
                 await asyncio.sleep(3600)
             except asyncio.CancelledError:
+                # The real call rolls back first. That takes a moment.
+                await asyncio.sleep(0.3)
                 self.cancelled.set()
                 raise
         return {"done": name}
@@ -354,7 +358,7 @@ def test_a_call_that_hangs_is_cancelled_at_the_limit_and_has_ended_before_the_ne
     started = time.monotonic()
     _pump(repo, portal, _records(loop, fake, call_seconds=0.5)).run_once()
     assert 0.4 < time.monotonic() - started < 4
-    assert fake.cancelled.is_set() and fake.open == 0
+    assert fake.cancelled.is_set() and fake.open == 0 and fake.most_open == 1
     assert [ack["result"] for ack in portal.acks] == [{"done": "read"}]
     assert records_website.CALL_SECONDS == 25
 
