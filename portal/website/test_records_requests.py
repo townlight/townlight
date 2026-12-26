@@ -1205,10 +1205,11 @@ class TwoAtOnceTests(TransactionTestCase):
 
     def test_a_sign_in_of_staff_keeps_the_link(self):
         path, _ = self.person.ask("First")
-        user = get_user_model().objects.create_superuser("clerk", password="made-up-word-7")
+        word = "made-up-word-7"
+        user = get_user_model().objects.create_superuser("clerk", password=word)
         page = self.person.get("/admin/login/")
         self.assertEqual(self.person.http.post("/admin/login/", {
-            "username": user.username, "password": "made-up-word-7", "next": "/admin/",
+            "username": user.username, "password": word, "next": "/admin/",
             "csrfmiddlewaretoken": hidden(page, "csrfmiddlewaretoken")}).status_code, 302)
         self.assertEqual(self.person.get(path).status_code, 200)
 
