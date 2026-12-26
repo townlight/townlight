@@ -28,6 +28,7 @@ from .publisher_queue import publisher_config
 from .records_website import (
     LEASE_SECONDS,
     RECORDS_OPERATIONS,
+    ROUND_SECONDS,
     START_SECONDS,
     STATE_PATH,
     RecordsLater,
@@ -65,6 +66,10 @@ POLL_SECONDS = 5
 # Records answers can hold a part of a file. Short waits keep a shutdown inside its limit.
 RECORDS_TIMEOUT = httpx.Timeout(20, connect=10)
 SEND_BYTES = 64 * 1024
+# A part of a file that is too slow for the lease this many times is given up. Without an
+# end it would take almost two minutes of each round, for ever.
+SLOW_TRIES = 3
+MAX_SLOW = 100
 
 _HASH64 = re.compile(r"[0-9a-f]{64}\Z")
 _DOMAIN_ERRORS = (
@@ -78,6 +83,10 @@ _UNAVAILABLE_ERRORS = (OSError, sqlite3.Error, SQLAlchemyError, httpx.HTTPError)
 
 class ResidentCommandUnavailable(Exception):
     """The private portal or its configuration is temporarily unavailable."""
+
+
+class UploadTooSlow(ResidentCommandUnavailable):
+    """The line is too slow for this answer: the lease ended while it was sent."""
 
 
 def _canonical_bytes(value):
@@ -143,8 +152,10 @@ def _bounded_response(response):
 def _pieces(body, stop, until):
     """The body in small pieces, so a stop or the end of the lease also ends a slow upload."""
     for start in range(0, len(body), SEND_BYTES):
-        if stop.is_set() or time.monotonic() >= until:
+        if stop.is_set():
             raise ResidentCommandUnavailable("resident command portal is unavailable")
+        if time.monotonic() >= until:
+            raise UploadTooSlow("resident command portal is too slow")
         yield body[start:start + SEND_BYTES]
 
 
@@ -219,6 +230,9 @@ class ResidentCommandPump:
         self._warning_active = False
         # The Records part. Without it the pump works as it did for 311 alone.
         self._records = records
+        self._records_began = None
+        self._sort_owed = False
+        self._slow = {}
         self._stop = threading.Event()
 
     def _configured(self):
@@ -368,6 +382,8 @@ class ResidentCommandPump:
         )
 
     def _tell_records_state(self, client, token):
+        if self._records_began is None:
+            self._records_began = time.monotonic()
         self._records.tell_state(
             self._stop,
             lambda body: self._records_post(
@@ -375,10 +391,23 @@ class ResidentCommandPump:
             _canonical_sha256,
         )
 
+    def _records_took_long(self):
+        return (self._records_began is not None
+                and time.monotonic() - self._records_began >= ROUND_SECONDS)
+
     def _run_records(self, client, token, commands, claimed_at, summary):
-        """Each command stands alone: a fault leaves its lease and the next one runs."""
-        for raw in commands:
-            if self._stop.is_set() or time.monotonic() - claimed_at >= START_SECONDS:
+        """Each command stands alone: a fault leaves its lease and the next one runs.
+
+        A command that is left behind here was not tried. It comes again after its lease.
+        Commands that failed before go last, or a slow one at the head would hold up the
+        others in each round.
+        """
+        commands = sorted(commands, key=lambda raw: self._records.status.last_trouble(
+            _valid_uuid(raw.get("id"))))
+        for done, raw in enumerate(commands):
+            if (self._stop.is_set() or self._records_took_long()
+                    or time.monotonic() - claimed_at >= START_SECONDS):
+                summary["skipped"] += len(commands) - done
                 return
             validated = _validate_command(raw)
             if validated is None:
@@ -392,6 +421,9 @@ class ResidentCommandPump:
                 "payload_sha256": payload_sha,
             }
             try:
+                if self._slow.get(command_id, 0) >= SLOW_TRIES:
+                    # The page then says that the file did not arrive, and to ask the town.
+                    raise RecordsRefused("invalid")
                 result = self._records.execute(self._stop, command_id, operation, payload)
             except RecordsRefused as refused:
                 body.update(result={"code": refused.code}, failed=True)
@@ -403,28 +435,45 @@ class ResidentCommandPump:
                 body.update(result=result, failed=False)
             try:
                 self._records_post(client, token, ACK_PATH, body, claimed_at + LEASE_SECONDS)
-            except (ResidentCommandUnavailable, ValueError, TypeError):
+            except (ResidentCommandUnavailable, ValueError, TypeError) as error:
+                if isinstance(error, UploadTooSlow) and operation == "records_file_part":
+                    self._slow[command_id] = self._slow.pop(command_id, 0) + 1
+                    if len(self._slow) > MAX_SLOW:
+                        self._slow.pop(next(iter(self._slow)))
                 self._records.status.trouble(command_id)
                 summary["unavailable"] += 1
                 continue
+            self._slow.pop(command_id, None)
             self._records.status.settled(command_id)
             summary["failed" if body["failed"] else "acked"] += 1
 
     def run_once(self):
         """Claim and process at most one batch, returning non-PII counts."""
-        if self._records is None:
+        if self._records is None or not self._records.takes_commands:
             return self._run_round()
+        self._records_began = None
         try:
             return self._run_round()
-        except Exception:
-            self._records.status.lost()
-            raise
         finally:
             # Also after an empty round and without the website: requests can still wait here.
-            self._records.sort(self._stop)
+            # The sorting takes a few seconds, so a long round leaves it to the next one. It is
+            # never left out twice.
+            if self._records_took_long() and not self._sort_owed:
+                self._sort_owed = True
+            else:
+                self._sort_owed = False
+                self._records.sort(self._stop)
+
+    def _website_lost(self):
+        if self._records is not None:
+            self._records.status.lost()
 
     def _run_round(self):
-        origin, token = self._configured()
+        try:
+            origin, token = self._configured()
+        except Exception:
+            self._website_lost()
+            raise
         summary = {
             "claimed": 0,
             "executed": 0,
@@ -440,10 +489,17 @@ class ResidentCommandPump:
             timeout=REQUEST_TIMEOUT_SECONDS,
             verify=ssl.create_default_context(),
         ) as client:
+            catalog_fault = None
             try:
-                _post_json(client, CATALOG_PATH, token, self._catalog_body())
+                catalog = self._catalog_body()
+                try:
+                    _post_json(client, CATALOG_PATH, token, catalog)
+                except ResidentCommandUnavailable as error:
+                    # The commands do not need the catalog. Fetch them, then raise the fault.
+                    catalog_fault = error
                 commands = self._claim(client, token)
             except Exception:
+                self._website_lost()
                 if self._records is not None:
                     self._tell_records_state(client, token)
                 raise
@@ -459,14 +515,20 @@ class ResidentCommandPump:
                 self._run_commands(client, token, commands, summary)
             finally:
                 # 311, communications and parks are done, also when one of them ended the round.
-                # Nothing below can hold them up or stop them.
-                if self._records is None:
+                # Nothing below can stop them. It does put off their next claim: no Records
+                # command starts after ROUND_SECONDS, but the last one can still take its
+                # CALL_SECONDS and an upload until the end of its lease.
+                if self._records is None or not self._records.takes_commands:
                     # Never refuse a request for good because this part does not run here.
                     summary["skipped"] += len(records)
+                    if self._records is not None:
+                        self._tell_records_state(client, token)
                 else:
                     self._tell_records_state(client, token)
                     self._run_records(client, token, records, claimed_at, summary)
 
+        if catalog_fault is not None:
+            raise catalog_fault
         return summary
 
     def run(self, stop: threading.Event):

@@ -11,8 +11,10 @@ the words, the name and the contact of the requester. Only its type is logged.
 """
 from __future__ import annotations
 
+import importlib.util
 import logging
 import os
+import sys
 import threading
 import time
 from datetime import UTC, datetime
@@ -29,11 +31,15 @@ FAILURE_CODES = frozenset({"not-found", "closed", "gone", "invalid"})
 
 CALL_SECONDS = 25
 CANCEL_SECONDS = 5
+# After this much Records work in one round no other Records command starts, so the next
+# claim of 311, communications and parks does not wait for a long row of slow commands.
+ROUND_SECONDS = 25
 # The website leases a command for 120 seconds. Start nothing that cannot be done by then.
 START_SECONDS = 90
 LEASE_SECONDS = 110
 STATE_SECONDS = 600
 SORT_AGAIN_SECONDS = 60
+STATE_AGAIN_SECONDS = 60
 STUCK_SECONDS = 3600
 FORGET_SECONDS = 2 * 3600
 MAX_TROUBLED = 500
@@ -51,24 +57,53 @@ class RecordsRefused(Exception):
         self.code = code
 
 
+class WebsitePartBroken(Exception):
+    """This Records version has the website part, but it could not be loaded."""
+
+
+def _has_module(name):
+    """Is this module part of the installed Records version? It is not loaded here."""
+    if name in sys.modules:
+        return sys.modules[name] is not None
+    try:
+        return importlib.util.find_spec(name) is not None
+    except ModuleNotFoundError as error:
+        if name.startswith(str(error.name)):
+            return False
+        raise
+
+
+def _load(name, load):
+    """``load()``, or ``None`` for an older version. A fault in the part is not an older version."""
+    try:
+        return load() if _has_module(name) else None
+    except Exception as error:  # noqa: BLE001 - the rest of Records must still start
+        LOG.error("Records website: %s is there but does not load (%s, module %s)",
+                  name, type(error).__name__, getattr(error, "name", None) or "not known")
+        raise WebsitePartBroken from None
+
+
 def website_functions():
     """The website part of Records, or ``None`` when this Records version has none."""
-    try:
-        from townlight_records.database import async_session_maker, bind_sources
+    def load():
         from townlight_records.requests import website
-    except ImportError:
-        return None
-    return website, async_session_maker, bind_sources
+        from townlight_records.database import async_session_maker, bind_sources
+        return website, async_session_maker, bind_sources
+
+    return _load("townlight_records.requests.website", load)
 
 
 def website_models():
-    """The website tables for the schema check. Empty when this Records version has none."""
-    try:
+    """The website tables for the schema check. Empty when this PC cannot use them."""
+    def load():
         from townlight_records.models import request_website as models
-    except ImportError:
+        return (models.RequestWebAccess, models.RequestWebClosedLink,
+                models.RequestWebReceipt, models.RequestWebRelease)
+
+    try:
+        return _load("townlight_records.models.request_website", load) or ()
+    except WebsitePartBroken:
         return ()
-    return (models.RequestWebAccess, models.RequestWebClosedLink,
-            models.RequestWebReceipt, models.RequestWebRelease)
 
 
 def website_problem(app):
@@ -76,8 +111,11 @@ def website_problem(app):
     state = app.state
     if not getattr(state, "desktop_domain_enabled", False):
         return "Records is not started yet on this PC."
-    if website_functions() is None:
-        return "This version of Townlight Records has no website part."
+    try:
+        if website_functions() is None:
+            return "This version of Townlight Records has no website part."
+    except WebsitePartBroken:
+        return "The website part of Townlight Records did not start. The log of this PC says why."
     if (getattr(state, "desktop_service_requests", None) is None
             or getattr(state, "desktop_communications", None) is None):
         return "This edition of Townlight has no connection to a town website."
@@ -150,6 +188,11 @@ class WebsiteStatus:
             if command_id in self._troubled or len(self._troubled) < MAX_TROUBLED:
                 self._troubled[command_id] = (first, now)
 
+    def last_trouble(self, command_id):
+        """When this command failed last, or 0 when it did not."""
+        with self._lock:
+            return self._troubled.get(command_id, (0, 0))[1]
+
     def settled(self, command_id):
         with self._lock:
             self._troubled.pop(command_id, None)
@@ -161,13 +204,15 @@ class WebsiteStatus:
         with self._lock:
             facts = dict(self._facts)
             stuck = sum(1 for first, last in self._troubled.values()
-                        if now - first >= STUCK_SECONDS and now - last < FORGET_SECONDS)
+                        if last - first >= STUCK_SECONDS and now - last < FORGET_SECONDS)
         origin = "" if problem else self._config()[0]
         return {"connected": not problem, "problem": problem, "origin": origin,
                 **facts, "stuck": stuck}
 
 
 class RecordsWebsite:
+    takes_commands = True
+
     def __init__(self, app, loop, status, *, functions=None, clock=time.monotonic,
                  call_seconds=CALL_SECONDS, cancel_seconds=CANCEL_SECONDS):
         self._app = app
@@ -179,6 +224,8 @@ class RecordsWebsite:
         self._cancel_seconds = cancel_seconds
         self._running = None
         self._told = None
+        self._state_after = None
+        self._state_failed = None
         self._sort_after = None
         self._warned = set()
 
@@ -272,23 +319,39 @@ class RecordsWebsite:
     # ---- after the commands
 
     def tell_state(self, stop, send, digest):
-        """Send open, contact and replaced links: at the start, on a change, and now and then."""
+        """Send open, contact and replaced links: at the start, on a change, and now and then.
+
+        A fault waits a minute, because an address that does not answer costs 20 seconds.
+        Another state than the one that failed goes at once.
+        """
+        waits = self._state_after is not None and self._clock() < self._state_after
+        if waits and self._state_failed is None:
+            return
+        failed = None
         try:
-            state = self._call(stop, self._website.intake_state)
+            state = self._state(stop)
             body = {name: state[name] for name in ("open", "contact", "closed_links")}
-            body["sha256"] = digest(body)
+            body["sha256"] = failed = digest(body)
             now = self._clock()
+            if waits and failed == self._state_failed:
+                return
             if (self._told is not None and self._told[0] == body["sha256"]
                     and 0 <= now - self._told[1] < STATE_SECONDS):
                 return
             send(body)
         except Exception as error:  # noqa: BLE001 - it must never stop the other parts
+            self._state_failed = failed
+            self._state_after = self._clock() + STATE_AGAIN_SECONDS
             if not stop.is_set():
                 self._warn("the message about open or closed", _reason(error))
             return
+        self._state_after = self._state_failed = None
         self._told = (body["sha256"], now)
         self._warned.discard("the message about open or closed")
         self.status.told(body["open"])
+
+    def _state(self, stop):
+        return self._call(stop, self._website.intake_state)
 
     def sort(self, stop):
         """Marks and piles for the new requests, after a round. Records allows it once a minute."""
@@ -307,7 +370,24 @@ class RecordsWebsite:
         self._warned.discard("the sorting of new requests")
 
 
+class ClosedWebsite(RecordsWebsite):
+    """Stands in when the Records part cannot run here.
+
+    The claims of 311 alone keep the page for records requests open, and nobody would fetch
+    the requests. So the website hears that it is closed. Links that a person replaced stay
+    closed there: an empty list closes nothing and opens nothing again.
+    """
+
+    takes_commands = False
+
+    def __init__(self, status, *, clock=time.monotonic):
+        super().__init__(None, None, status, functions=(None, None, None), clock=clock)
+
+    def _state(self, _stop):
+        return {"open": False, "contact": "", "closed_links": []}
+
+
 __all__ = [
-    "RECORDS_OPERATIONS", "STATE_PATH", "RecordsLater", "RecordsRefused", "RecordsWebsite",
+    "RECORDS_OPERATIONS", "STATE_PATH", "ClosedWebsite", "RecordsLater", "RecordsRefused", "RecordsWebsite",
     "WebsiteStatus", "website_functions", "website_models", "website_problem",
 ]

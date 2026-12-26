@@ -640,11 +640,12 @@ def create_runtime_app(*, domain_enabled: bool = False):
                 os.getenv("TOWNLIGHT_PUBLISHER_PUBLISH_ORIGIN"),
                 parks=getattr(domain_app.state, "desktop_parks", None),
             )
-            records = None
+            from townlight_runtime.records_website import ClosedWebsite, RecordsWebsite
             website = domain_app.state.desktop_records_website
             if "townlight_records" in modules and not website.problem:
-                from townlight_runtime.records_website import RecordsWebsite
                 records = RecordsWebsite(domain_app, asyncio.get_running_loop(), website)
+            else:
+                records = ClosedWebsite(website)
             pump = Thread(target=ResidentCommandPump(dispatch, records=records).run, args=(stop,),
                           name="townlight-resident-commands", daemon=True)
             pump.start()

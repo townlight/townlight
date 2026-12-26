@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -33,8 +34,8 @@ from townlight_runtime import records_website
 from townlight_runtime import resident_commands as pump_module
 from townlight_runtime.records_website import (
     STATE_PATH,
+    ClosedWebsite,
     RecordsLater,
-    RecordsRefused,
     RecordsWebsite,
     WebsiteStatus,
     website_problem,
@@ -92,6 +93,8 @@ class FakeRecords:
         what = self.behaviour.get(payload.get("token") if isinstance(payload, dict) else name)
         if isinstance(what, Exception):
             raise what
+        if what == "slow":
+            await asyncio.sleep(0.3)
         if what == "stuck":
             until = time.monotonic() + 1
             while time.monotonic() < until:
@@ -305,15 +308,44 @@ def test_the_state_goes_at_the_start_on_a_change_and_after_a_time(repo, loop, fa
     assert records_website.STATE_SECONDS < 3600
 
 
-def test_a_state_that_was_not_accepted_goes_again(repo, loop, fake):
-    records = _records(loop, fake)
+def test_a_state_that_was_not_accepted_goes_again_after_a_minute(repo, loop, fake):
+    now = [100.0]
+    records = _records(loop, fake, clock=lambda: now[0])
     portal = RecordsPortal(state_status=503)
     pump = _pump(repo, portal, records)
     pump.run_once()
     assert records.status.snapshot()["told_open"] is None
     portal.state_status = 200
+    # A state address that does not answer costs 20 seconds, so it is not tried each round.
+    now[0] += 59
+    pump.run_once()
+    assert len(portal.states) == 1
+    now[0] += 2
     pump.run_once()
     assert len(portal.states) == 2 and records.status.snapshot()["told_open"] is True
+
+
+def test_a_new_state_goes_at_once_also_after_a_failed_one(repo, loop, fake):
+    records = _records(loop, fake)
+    portal = RecordsPortal(state_status=503)
+    pump = _pump(repo, portal, records)
+    pump.run_once()
+    fake.state["open"] = False
+    portal.state_status = 200
+    pump.run_once()
+    assert [state["open"] for state in portal.states] == [True, False]
+
+
+def test_a_state_that_records_cannot_give_waits_a_minute(repo, loop, fake):
+    now = [100.0]
+    fake.behaviour["state"] = OSError(SECRET)
+    pump = _pump(repo, RecordsPortal(), _records(loop, fake, clock=lambda: now[0]))
+    pump.run_once()
+    pump.run_once()
+    assert fake.names().count("state") == 1
+    now[0] += 61
+    pump.run_once()
+    assert fake.names().count("state") == 2
 
 
 @pytest.mark.parametrize("broken", ["database", "website"])
@@ -497,6 +529,7 @@ def test_a_command_that_fails_for_an_hour_is_counted_until_it_works(loop, fake):
     name = str(uuid.uuid4())
     for _ in range(31):
         status.trouble(name)
+        assert status.snapshot()["stuck"] == (1 if now[0] >= 3600 else 0)
         now[0] += 120
     assert status.snapshot()["stuck"] == 1
     status.settled(name)
@@ -504,6 +537,15 @@ def test_a_command_that_fails_for_an_hour_is_counted_until_it_works(loop, fake):
     for number in range(2 * records_website.MAX_TROUBLED):
         status.trouble(str(number))
     assert len(status._troubled) == records_website.MAX_TROUBLED
+
+
+def test_one_failure_is_not_a_failure_of_an_hour():
+    now = [0.0]
+    status = WebsiteStatus(config=lambda: ("https://portal.example", KEY), clock=lambda: now[0])
+    status.trouble(str(uuid.uuid4()))
+    for _ in range(8):
+        assert status.snapshot()["stuck"] == 0
+        now[0] += 900
 
 
 def test_a_missing_key_file_is_a_reason_without_its_name():
@@ -553,5 +595,309 @@ def test_a_records_version_without_the_website_part_changes_nothing(monkeypatch)
     monkeypatch.setitem(sys.modules, "townlight_records.models.request_website", None)
     assert records_website.website_functions() is None
     assert records_website.website_models() == ()
-    with pytest.raises(RecordsRefused):
-        raise RecordsRefused("gone")
+    monkeypatch.setenv("TOWNLIGHT_SHARED_STAFF_HOST", "1")
+    app = SimpleNamespace(state=SimpleNamespace(desktop_domain_enabled=True))
+    assert website_problem(app) == "This version of Townlight Records has no website part."
+
+
+def test_a_fault_inside_the_website_part_is_not_an_older_version(monkeypatch, tmp_path, caplog):
+    monkeypatch.setenv("TESTING", "1")
+    requests = importlib.import_module("townlight_records.requests")
+    monkeypatch.delattr(requests, "website", raising=False)
+    monkeypatch.delitem(sys.modules, "townlight_records.requests.website", raising=False)
+    (tmp_path / "website.py").write_text("import a_package_that_is_not_installed\n", "utf-8")
+    monkeypatch.setattr(requests, "__path__", [str(tmp_path)])
+    app = SimpleNamespace(state=SimpleNamespace(desktop_domain_enabled=True))
+    problem = website_problem(app)
+    assert "did not start" in problem and "no website part" not in problem
+    line = next(record for record in caplog.records if record.levelno == logging.ERROR)
+    assert "a_package_that_is_not_installed" in line.getMessage()
+
+
+# ---- one round stays short, and nothing is lost
+
+def test_a_slow_round_starts_no_more_commands_and_leaves_the_others_as_they_are(
+        repo, loop, fake, monkeypatch):
+    monkeypatch.setattr(pump_module, "ROUND_SECONDS", 0.5)
+    fake.behaviour = {str(number): "slow" for number in range(5)}
+    commands = [_read(str(number)) for number in range(5)]
+    records = _records(loop, fake)
+    portal = RecordsPortal(commands)
+    pump = _pump(repo, portal, records)
+    summary = pump.run_once()
+    assert [ack["id"] for ack in portal.acks] == [one["id"] for one in commands[:2]]
+    assert (summary["failed"], summary["unavailable"], summary["skipped"]) == (0, 0, 3)
+    assert records.status._troubled == {}
+    assert "sort" not in fake.names()
+    # The sorting is not put off for ever.
+    pump.run_once()
+    assert fake.names().count("sort") == 1
+    assert records_website.ROUND_SECONDS == 25
+
+
+def test_commands_that_failed_go_last_so_they_cannot_hold_up_the_others(
+        repo, loop, fake, monkeypatch):
+    monkeypatch.setattr(pump_module, "ROUND_SECONDS", 0.4)
+    fake.behaviour["bad"] = "hang"
+    bad, good, other = _read("bad"), _read("good"), _read("other")
+    portal = RecordsPortal([bad, good, other])
+    pump = _pump(repo, portal, _records(loop, fake, call_seconds=0.5))
+    pump.run_once()
+    assert portal.acks == []
+    pump.run_once()
+    assert [ack["id"] for ack in portal.acks] == [good["id"], other["id"]]
+
+
+class LeasingPortal(RecordsPortal):
+    """Gives out three parts at a time and leases them, as the website does."""
+
+    def __init__(self, commands, clock):
+        super().__init__()
+        self.rows = {one["id"]: [one, 0.0] for one in commands}
+        self.clock = clock
+
+    def handler(self, request):
+        if request.url.path == CLAIM_PATH:
+            self.commands = [row[0] for row in self.rows.values() if row[1] <= self.clock()][:3]
+            for one in self.commands:
+                self.rows[one["id"]][1] = self.clock() + 120
+        answer = super().handler(request)
+        if request.url.path == ACK_PATH and answer.status_code == 200:
+            self.rows.pop(self.acks[-1]["id"])
+        return answer
+
+
+def test_a_file_of_25_slow_parts_arrives_in_the_end_and_no_part_counts_as_failed(
+        repo, loop, fake, monkeypatch):
+    now = [1000.0]
+    records = _records(loop, fake)
+    portal = LeasingPortal([_command("records_file_part", {"token": "t", "part": part})
+                            for part in range(1, 26)], lambda: now[0])
+    # Each part takes 0.3 seconds, so one fits in a round.
+    monkeypatch.setattr(pump_module, "ROUND_SECONDS", 0.25)
+    fake.behaviour["t"] = "slow"
+    pump, rounds = _pump(repo, portal, records), 0
+    while portal.rows and rounds < 60:
+        pump.run_once()
+        now[0] += 30
+        rounds += 1
+    assert portal.rows == {} and sorted(
+        payload["part"] for name, payload in fake.calls if name == "file_part") == list(range(1, 26))
+    assert all(ack["failed"] is False for ack in portal.acks) and records.status._troubled == {}
+
+
+def test_a_part_that_never_fits_in_the_lease_ends_with_a_code(repo, loop, fake, monkeypatch):
+    part = _command("records_file_part", {"token": "t", "part": 1})
+    portal = RecordsPortal([part])
+    records = _records(loop, fake)
+    pump = _pump(repo, portal, records)
+    monkeypatch.setattr(pump_module, "LEASE_SECONDS", -1)
+    for _ in range(pump_module.SLOW_TRIES):
+        pump.run_once()
+        assert portal.acks == []
+    monkeypatch.undo()
+    pump.run_once()
+    assert [(ack["result"], ack["failed"]) for ack in portal.acks] == [({"code": "invalid"}, True)]
+    assert fake.names().count("file_part") == pump_module.SLOW_TRIES
+    assert records.status._troubled == {}
+
+
+def test_a_website_that_refuses_a_part_is_no_slow_upload(repo, loop, fake):
+    part = _command("records_file_part", {"token": "t", "part": 1})
+    portal = RecordsPortal([part], fail_ack=[part["id"]])
+    pump = _pump(repo, portal, _records(loop, fake))
+    for _ in range(pump_module.SLOW_TRIES + 2):
+        pump.run_once()
+    portal.fail_ack = set()
+    pump.run_once()
+    assert portal.acks[0]["failed"] is False
+
+
+# ---- a PC without the Records part
+
+def test_a_pc_without_the_records_part_closes_the_page_at_the_start_and_each_hour(repo):
+    now = [100.0]
+    status = WebsiteStatus("Made-up reason.", clock=lambda: now[0])
+    bin_command, read = _command("create_request", _create_payload(_token())), _read()
+    portal = RecordsPortal([bin_command, read])
+    pump = _pump(repo, portal, ClosedWebsite(status, clock=lambda: now[0]))
+    summary = pump.run_once()
+    closed = {"open": False, "contact": "", "closed_links": []}
+    assert portal.states == [{**closed, "sha256": _sha256(closed)}]
+    # The request of a person is left where it is, for the time when Records runs again.
+    assert [ack["id"] for ack in portal.acks] == [bin_command["id"]]
+    assert summary["skipped"] == 1 and summary["failed"] == 0
+    pump.run_once()
+    assert len(portal.states) == 1
+    now[0] += 3600
+    pump.run_once()
+    assert len(portal.states) == 2 and status.snapshot()["told_open"] is False
+
+
+# ---- faults of the website
+
+def test_a_catalog_fault_still_tries_the_claim_and_is_raised_after_it(repo, loop, fake):
+    bin_command, read = _command("create_request", _create_payload(_token())), _read()
+    portal = RecordsPortal([bin_command, read])
+    known = portal.handler
+    portal.handler = lambda request: (
+        httpx.Response(503) if request.url.path == CATALOG_PATH else known(request))
+    with pytest.raises(ResidentCommandUnavailable):
+        _pump(repo, portal, _records(loop, fake)).run_once()
+    assert [ack["id"] for ack in portal.acks] == [bin_command["id"], read["id"]]
+
+
+def test_a_catalog_that_this_pc_cannot_read_claims_nothing(repo, loop, fake, monkeypatch):
+    def broken():
+        raise OSError("x")
+    monkeypatch.setattr(repo, "categories", broken)
+    portal = RecordsPortal([_read()])
+    with pytest.raises(OSError):
+        _pump(repo, portal, _records(loop, fake)).run_once()
+    assert CLAIM_PATH not in portal.paths
+
+
+def test_a_fault_in_a_311_command_does_not_say_that_the_website_is_away(
+        repo, loop, fake, monkeypatch):
+    def broken(*_):
+        raise KeyError("x")
+    monkeypatch.setattr(repo, "execute_resident_command", broken)
+    records = _records(loop, fake)
+    portal = RecordsPortal([_command("create_request", _create_payload(_token()))])
+    with pytest.raises(KeyError):
+        _pump(repo, portal, records).run_once()
+    assert records.status.snapshot()["answers_now"] is True
+    pump = _pump(repo, portal, records)
+    pump._config = lambda: (_ for _ in ()).throw(OSError("no key file"))
+    with pytest.raises(OSError):
+        pump.run_once()
+    assert records.status.snapshot()["answers_now"] is False
+
+
+# ---- the real start of the runtime
+
+class SlowWebsite(ThreadingHTTPServer):
+    """A website on this computer. It can read an answer very slowly."""
+
+    daemon_threads = True
+
+    def __init__(self, commands=()):
+        super().__init__(("127.0.0.1", 0), _SlowHandler)
+        self.commands, self.states, self.acks = list(commands), [], []
+        self.reading = threading.Event()
+
+
+class _SlowHandler(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def do_POST(self):
+        server, size, answer = self.server, int(self.headers["Content-Length"]), {}
+        if self.path == ACK_PATH and size > 1024 * 1024:
+            server.reading.set()
+            # 64 KiB each half second: 5 MB would take 40 seconds.
+            while size > 0:
+                size -= len(self.rfile.read(min(size, 64 * 1024)) or b"x" * size)
+                time.sleep(0.5)
+            return
+        body = json.loads(self.rfile.read(size))
+        if self.path == CLAIM_PATH:
+            answer = {"commands": server.commands}
+            server.commands = []
+        if self.path == STATE_PATH:
+            server.states.append(body)
+        if self.path == ACK_PATH:
+            server.acks.append(body)
+        content = json.dumps(answer).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
+
+
+@pytest.fixture
+def start(monkeypatch, tmp_path, repo):
+    """The real app and its real lifespan, with a made-up Records part and a small website."""
+    from starlette.routing import Mount
+    from townlight_runtime import services, single_instance
+
+    monkeypatch.setenv("TESTING", "1")
+    monkeypatch.setenv("TOWNLIGHT_PROFILE_ROOT", str(tmp_path))
+    monkeypatch.setenv("TOWNLIGHT_PRODUCT_PROFILE", "records-beta")
+    # Nothing here connects to it.
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://nobody@127.0.0.1:9/none")
+    monkeypatch.setattr(single_instance, "acquire", lambda **_: None)
+    monkeypatch.setattr(single_instance, "release", lambda _: None)
+    app = services.create_runtime_app()
+    inner = next(route.app for route in app.routes if isinstance(route, Mount))
+    inner.state.desktop_service_requests = SimpleNamespace(
+        categories=repo.categories, execute_resident_command=repo.execute_resident_command,
+        recovery_key=b"k")
+    inner.state.desktop_communications = object()
+    inner.state.desktop_notification_email = None
+    inner.state.desktop_parks = None
+    inner.state.desktop_domain_enabled = False
+    inner.state.desktop_profile_root = "PROFILE"
+    servers = []
+
+    def begin(commands, functions, problem=""):
+        website = SlowWebsite(commands)
+        servers.append(website)
+        threading.Thread(target=website.serve_forever, daemon=True).start()
+        origin = f"http://127.0.0.1:{website.server_port}"
+        monkeypatch.setenv("TOWNLIGHT_SHARED_STAFF_HOST", "1")
+        monkeypatch.setenv("TOWNLIGHT_PUBLISHER_PUBLISH_ORIGIN", origin)
+        monkeypatch.setitem(
+            ResidentCommandPump.__init__.__kwdefaults__, "config", lambda: (origin, KEY))
+        monkeypatch.setattr(records_website, "website_functions", lambda: functions)
+        inner.state.desktop_records_website = WebsiteStatus(problem)
+        return website
+
+    yield app, begin
+    for website in servers:
+        website.shutdown()
+        website.server_close()
+
+
+def _run_app(app, wait_for):
+    """Start the app, wait for one thing, stop it. Gives the seconds of the stop."""
+    async def visit():
+        async with app.router.lifespan_context(app):
+            until = time.monotonic() + 15
+            while not wait_for() and time.monotonic() < until:
+                await asyncio.sleep(0.02)
+            assert wait_for()
+            began = time.monotonic()
+        return time.monotonic() - began
+
+    return asyncio.run(visit())
+
+
+def test_the_real_start_gives_records_its_loop_and_stops_during_a_call(start, fake):
+    app, begin = start
+    fake.behaviour["slow"] = "hang"
+    website = begin([_read("slow")], (fake, fake.session, fake.bind))
+    seconds = _run_app(app, lambda: "read" in fake.names())
+    assert seconds < 5 and fake.cancelled.is_set() and fake.open == 0
+    assert website.states[0]["open"] is True and website.acks == []
+
+
+def test_the_real_start_stops_during_a_slow_upload(start, fake):
+    app, begin = start
+
+    async def big(_session, _payload, *, profile_root):
+        return {"content": "x" * (5 * 1024 * 1024), "root": profile_root}
+
+    fake.file_part = big
+    website = begin([_command("records_file_part", {"token": "t", "part": 1})],
+                    (fake, fake.session, fake.bind))
+    assert _run_app(app, website.reading.is_set) < 30
+    assert website.acks == [] and fake.open == 0
+
+
+def test_the_real_start_without_the_records_part_tells_the_website_that_it_is_closed(start):
+    app, begin = start
+    website = begin([_read()], None, "This version of Townlight Records has no website part.")
+    _run_app(app, lambda: website.states)
+    assert website.states[0]["open"] is False and website.states[0]["closed_links"] == []
+    assert website.acks == []
