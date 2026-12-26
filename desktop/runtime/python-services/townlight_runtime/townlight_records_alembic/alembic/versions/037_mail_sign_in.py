@@ -17,7 +17,7 @@ depends_on = None
 _SETTINGS = "request_pile_settings"
 _IMPORTS = "request_imports"
 _KIND = "ck_request_pile_settings_mailbox_kind"
-_TOKEN = "ck_request_pile_settings_mailbox_token"
+MAILBOX_TOKEN_CHECK = "ck_request_pile_settings_mailbox_token"
 
 
 def upgrade() -> None:
@@ -36,7 +36,7 @@ def upgrade() -> None:
     op.create_check_constraint(
         _KIND, _SETTINGS, "mailbox_kind IN ('imap', 'microsoft', 'google')")
     op.create_check_constraint(
-        _TOKEN, _SETTINGS, "mailbox_token IS NULL OR mailbox_kind <> 'imap'")
+        MAILBOX_TOKEN_CHECK, _SETTINGS, "mailbox_token IS NULL OR mailbox_kind <> 'imap'")
 
     op.add_column(_IMPORTS, sa.Column("mailbox_kind", sa.String(20)))
     op.add_column(_IMPORTS, sa.Column("mailbox_keys", JSONB(none_as_null=True)))
@@ -60,7 +60,7 @@ def downgrade() -> None:
     op.drop_table("request_mail_seen")
     for column in ("mailbox_next_read_from", "mailbox_keys", "mailbox_kind"):
         op.drop_column(_IMPORTS, column)
-    op.drop_constraint(_TOKEN, _SETTINGS, type_="check")
+    op.drop_constraint(MAILBOX_TOKEN_CHECK, _SETTINGS, type_="check")
     op.drop_constraint(_KIND, _SETTINGS, type_="check")
     for column in ("mailbox_read_from", "mailbox_token", "mailbox_signed_in_at",
                    "mailbox_shared", "mailbox_signed_in_as", "mailbox_address",
