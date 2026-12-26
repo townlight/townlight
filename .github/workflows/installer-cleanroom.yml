@@ -55,7 +55,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: townlight/sunshine
-          ref: e2818f922c17276b06a90232adb90217fb137565
+          ref: 19ad5c4b343bfb3c3f91231ecb831649b59cff3b
           path: modules/townlight_records
 
       - name: Check out TownlightMeetings bundle source
@@ -140,7 +140,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: townlight/sunshine
-          ref: e2818f922c17276b06a90232adb90217fb137565
+          ref: 19ad5c4b343bfb3c3f91231ecb831649b59cff3b
           path: modules/townlight_records
 
       - name: Check out TownlightMeetings bundle source

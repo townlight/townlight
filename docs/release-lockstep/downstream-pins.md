@@ -1,5 +1,17 @@
 # Downstream Pin Lockstep Record
 
+## December 26, 2026 — Records paged state and search source-pin refresh
+
+The Townlight Records `source_commit` pin in `installer/modules.json` and
+`config/suite-state.json` moves from
+`e2818f922c17276b06a90232adb90217fb137565` to
+`19ad5c4b343bfb3c3f91231ecb831649b59cff3b` (1.8.3, no version change). The new
+pin adds the bounded list and search routes for Records requests,
+notifications, publications, and audit entries. It adds no database migration.
+The Core requirement stays at `1.3.0.dev4`.
+No module package version changes. No module release, signing, tag or
+publication is performed, and no new release claim is made.
+
 ## December 26, 2026 — Records website server source-pin refresh
 
 The Townlight Records `source_commit` pin in `installer/modules.json` and

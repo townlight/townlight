@@ -22,6 +22,8 @@ On the same day it moves on to the released copies commit
 b421dd1e6c1bd654b64b1d67f17de97cac7d0266 (1.8.3, no version change).
 As of 2026-12-26 the Townlight Records pin is the website server commit
 e2818f922c17276b06a90232adb90217fb137565 (1.8.3, no version change).
+On the same day it moves on to the paged state and search commit
+19ad5c4b343bfb3c3f91231ecb831649b59cff3b (1.8.3, no version change).
 """
 from candidate_verifier import main
 

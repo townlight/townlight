@@ -320,7 +320,7 @@
         "tier": 1,
         "role": "records workflow",
         "status": "naming_candidate_acceptance_pending",
-        "source_commit": "e2818f922c17276b06a90232adb90217fb137565"
+        "source_commit": "19ad5c4b343bfb3c3f91231ecb831649b59cff3b"
       }
     },
     "meetings": {
