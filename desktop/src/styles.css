@@ -731,6 +731,13 @@ main {
   color: #7a1f1f;
 }
 
+/* The exact document name from a refusal: plain text, on its own line. */
+.action-result .action-result-document {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .first-run-action-needed.failed {
   border-left-color: #b93a3a;
 }

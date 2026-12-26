@@ -103,6 +103,7 @@ The main button says **Add N requests**. The number changes as you tick rows. Ch
 - "N already here." when some rows were already in the pile.
 - "N had a problem." when some rows had a problem.
 - "Townlight suggested N piles and N marks." when it made suggestions.
+- One or two sentences about the due dates and the piles.
 - "No message was sent."
 
 Choose **Discard preview** to drop the preview. The message says "Import discarded. Nothing was added."
@@ -125,6 +126,8 @@ Below the tiles are five filter buttons:
 - **Too vague** — requests with a **Too vague** mark.
 - **We do not keep this** — requests with a **We do not keep this** mark.
 - **Answered** — requests that were answered, closed or not. The newest answer is first. Use it to find an answered request, for example to stop a copy.
+
+When your town takes requests on its website, one more line stands above the list: "From the website since yesterday: 37 new. In 2 requests the person answered your question." Choose the second sentence to see these requests. Choose it again to go back.
 
 Next to the filters, a note says "Townlight finds many repeats, but not all. Use search to look for more."
 
@@ -452,7 +455,65 @@ You find a mistake in a copy, or the law changed:
 
 From then on Townlight does not offer the copy. An open request that has it cannot be answered with it, and its box says so. The way out: choose **Work on one request**, attach a newer release copy to the same document, come back, and approve the answer again. If there is no newer copy, start a new request.
 
-This stops only the offer inside Townlight. **It does not take a file or a recording off the city website.** If the copy is also there, remove it there too.
+If the copy is on the private page of a requester, Townlight also takes it off that page. **It does not take a file or a recording off any other page of the city website.** If the copy is also there, remove it there too.
+
+## Requests on the town website
+
+People can send records requests on the town website. They come into this same pile. Each person gets a number and a private link. **A person at the town answers each request.** Townlight puts nothing on a private page by itself.
+
+This works on the city PC that runs Townlight and is connected to the town website. The PC fetches the requests. The website cannot open the PC. When the PC is off, people can still send requests. They wait on the website until the PC is on again.
+
+### Turn it on or off
+
+1. Open **Settings** and go to **Town website**.
+2. In **What people see if they need help**, write the name of the office, a phone number and an email. Everybody can read this text.
+3. Choose **Turn on**.
+
+The box says what the website really knows. "On, but the website does not know it yet." means that Townlight did not reach the website since you saved. It tries again by itself. "Townlight does not know yet" means that it did not reach the website since this PC started, or that this PC is not connected.
+
+**Turn off** closes new requests. People can still open the requests they already sent, ask, and get their answer.
+
+The box also shows when the website last connected and how many requests wait there. If it says "This PC is not connected to a town website", ask your IT person. The line below it gives the reason. Everything else in Records works without the website.
+
+### What the requester sees
+
+A request from the website has the box **Requester's private page**. The requester sees the request number, the status, the dates, and your questions and messages **word for word**. They do not see searches, exemption notes, names of staff or draft text.
+
+To ask something, choose **Work on this request** and write the question in **Clarification note**. The requester reads this note word for word, so write no staff notes there. When the person answers, the request shows in the line above the list. You read the answer on the same tab, in **Request Messages**.
+
+### Put the answer on the private page
+
+First answer the request as always: read, approve, and close it. For a website request, the messages of the requester stand above the button. If a new message came, the press on **Mark answered and close** does not close the request, and the new message shows. Read it, then press again. Then:
+
+1. Tick each thing that this requester may have: the answer, and each released copy. Nothing is ticked for you. Look at each file first. A file that cannot go on the page has the reason and no tick box. A line can also say that the file is the original itself. That note stops nothing.
+2. Choose how long the requester can get these things, the answer and the files: 7, 14, 30, 60 or 90 days.
+3. Choose the button. It names exactly what goes out, for example **Put 2 files and the answer on the page**.
+
+Townlight sends no email. Tell the requester in your usual way. The box shows for each file if it was sent to the requester's page. For the answer it cannot show that.
+
+If something changed since you ticked it, the tick goes away. Look again, then tick again.
+
+### Take something back
+
+1. Choose **Take back** at the file or at the answer.
+2. Write the reason. Only staff see your name and the reason. The requester sees that the town took something back.
+3. Choose **Take back** again.
+
+New downloads stop now. A copy already on the website is closed within 15 minutes, if this PC is connected. **If the requester already saved the file, Townlight cannot remove it.**
+
+After you take back a file, the answer letter stays on the page. It can still name the file. The box says so. Read the letter, and choose **Take back the answer too** if it names the file.
+
+If the copy is wrong for everybody, choose **Do not offer this copy any more**. Townlight then takes the same file off every private page. If the copy came from an earlier request, the box names that request. Open it to stop the copy.
+
+### Make a new private link
+
+Use this when the requester lost the link. **Check first that you are talking to the requester.** Anyone with the link can open the request and its files.
+
+1. Choose **Make a new private link**. The old link stops working.
+2. Choose **Copy** or **Print**, and give the link to the requester.
+3. Choose **I gave it to the requester. Hide it.**
+
+Townlight shows the link only once and saves it nowhere. It is gone when you open another request, another page, or sign out. A copied link stays on the clipboard until you copy something else. If you lost it, make another one.
 
 ## Two clerks at the same time
 
@@ -472,7 +533,7 @@ Two clerks can use the pile at the same time. If someone else saved a change fir
 
 ## What it does not do
 
-- **It sends nothing.** An import creates no message and no notification. The result says "No message was sent."
+- **It sends no letter and no email.** An import creates no message and no notification. The result says "No message was sent." Only for a request from the town website, a person can put the answer on the private page of the requester.
 - **It answers nothing by itself.** It shows a letter. A person reads, approves, and sends each one.
 - **It closes nothing by itself.** A request closes only when a person chooses **Mark answered and close**.
 - **It deletes nothing.** **Discard preview** drops the preview only.
@@ -484,7 +545,7 @@ Two clerks can use the pile at the same time. If someone else saved a change fir
 - **Other states:** set the dates by hand. Choose **My state is not in this list** or **No law — set due dates by hand**.
 - **It does not know your state's rules for a letter.** Check the standard texts with your town's lawyer.
 - **It does not know who a released copy is about.** A person says who may have it. A person decides again for each new request.
-- It does not approve a group of requests, attach a group of copies, or publish a public website.
+- It does not approve a group of requests, attach a group of copies, or put anything on a private page by itself.
 
 ## If something goes wrong
 
@@ -532,6 +593,9 @@ The screen can show a short sentence from the Townlight Records service. Read it
 | "The downloaded model is not the version that we tested, so it is not used. The piles you have now stay." | Nothing is broken. Turn the local AI off, or wait for a Townlight update. |
 | "The local AI fails again and again on this computer. It may need more memory. The piles you have now stay. Townlight tries again by itself." | Close other programs, or turn the local AI off. |
 | "Something went wrong in the local AI step. Townlight tries again by itself." | Wait a few minutes. If it stays, ask the administrator. |
+| "The piles are not finished yet, because requests changed during the work. Add the same import again to finish them." | Choose **Add the same import again** under this sentence. It adds no request twice. The next import also finishes the piles. |
+| "The local AI is off. The piles are not finished yet, because requests changed during the work. ..." | Nothing is lost. The next import of requests finishes the piles. You can also turn the local AI on and off again. |
+| A sentence that a decision speaks against giving out an original. It ends with the title of the document. | Do what the sentence says: attach a copy without the private parts, or correct the decision on **Work on one request**. |
 | "Not every document has a release copy yet. Attach the missing copies first." | Choose **Work on this request** and attach the missing copies. |
 | "Only part of this request is about records you do not keep. Answer the other part too." | Choose **Write my own answer** or **Work on this request**. |
 | "Read the whole request. Then tick: It asks for nothing else." | Read the request above the letter. Tick the box only if the letter answers all of it. |
@@ -550,4 +614,17 @@ The screen can show a short sentence from the Townlight Records service. Read it
 | "This title may also name the earlier request or the person who asked. Write another title." | Write a title without the name, the address, the mail address, or the number. |
 | "Someone else changed this choice. Reload and try again." | Choose **Reload**. Look at the new choice first. |
 | "Townlight could not copy the letter. It is marked now. Press Ctrl+C." | Press Ctrl+C. |
+| "This PC is not connected to a town website. ..." | Give the line below it to your IT person. |
+| "1 message on the website could not be read. ..." | Ask your IT person to look at the key file of the website. The message can be a records request. |
+| "2 messages from the website failed for more than an hour. ..." | Ask your IT person to look at the log of the PC. The messages stay on the website and come again. |
+| For your IT person: "This version of Townlight Records has no website part." | Update Townlight. Until then this PC tells the website that requests are closed. |
+| For your IT person: "The website part of Townlight Records did not start. ..." | Restart Townlight. If this stays, look in the log of this PC for "Records website". Until it is repaired, this PC tells the website that requests are closed. |
+| "The request is not closed. The requester wrote a new message. Read it above the button." | Read the message. Change the letter if you need to, or close the request. |
+| "Townlight could not read the messages of the requester. ..." | Close the request again later. Townlight closes it only after it read the messages. |
+| "The request is not closed. Something changed after you opened it. Read “Why” above the button." | Read the text next to **Why**. Choose **Work on this request** to read the message of the requester. Then close the request. |
+| "Something changed, so a tick is cleared. Look again, then tick again." | Look at the files and the answer again. Then tick what the requester may have. |
+| "Someone else changed this request. Look at it again." | Choose **Look again**. Every tick is empty again. |
+| "Townlight could not confirm the result. Reload before trying again." on the private page | Choose **Look again**. The list shows what is on the page. |
+| "This PC has no address of the town website, so it cannot make a link. The old link still works." | Ask your IT person to connect the PC to the town website. |
+| "... The old link may not work any more. Look again, then make another link." | Choose **Look again**, then **Make a new private link**. |
 | "A person must read this." | Open the request and read the original file. Then choose **I read the file**. |

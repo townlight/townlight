@@ -1,0 +1,71 @@
+{
+ "connection": {
+  "answers_now": "boolean",
+  "connected": "boolean",
+  "last_connected_at": "string",
+  "oldest_waiting_at": "null|string",
+  "origin": "string",
+  "problem": "string",
+  "stuck": "number",
+  "told_at": "string",
+  "told_open": "boolean",
+  "unreadable": "number",
+  "waiting": "number"
+ },
+ "list website": {
+  "answered_you": "number",
+  "new_since_yesterday": "number",
+  "on": "boolean"
+ },
+ "request website": {
+  "answer_text": "string",
+  "can_put": "boolean",
+  "copies": [
+   {
+    "can_put": "boolean",
+    "copy_id": "string",
+    "file_name": "string",
+    "kind": "string",
+    "note": "string",
+    "size_bytes": "number",
+    "title": "string",
+    "why_not": "null"
+   }
+  ],
+  "days": "number",
+  "link_changed_at": "null|string",
+  "link_changed_by": "string",
+  "releases": [
+   {
+    "copy_id": "null|string",
+    "file_name": "string",
+    "first_sent_at": "null|string",
+    "id": "string",
+    "kind": "string",
+    "last_sent_at": "null|string",
+    "put_at": "string",
+    "put_by": "string",
+    "reason": "string",
+    "sha256": "string",
+    "size_bytes": "number",
+    "state": "string",
+    "taken_back_at": "null|string",
+    "taken_back_by": "string",
+    "until": "string",
+    "why_stopped": "string"
+   }
+  ],
+  "sent_at": "string",
+  "why_not": "null|string"
+ },
+ "settings website": {
+  "contact": "string",
+  "on": "boolean",
+  "version": "number"
+ },
+ "new link": {
+  "path": "string",
+  "token": "string",
+  "website": "object"
+ }
+}

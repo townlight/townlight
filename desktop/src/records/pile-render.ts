@@ -9,6 +9,17 @@ export function escapeHtml(value: unknown): string {
     .replace(/'/g, "&#39;");
 }
 
+const DIRECTION_MARKS = /[\u202A-\u202E\u2066-\u2069]/g;
+const RIGHT_TO_LEFT = /[\u0590-\u08FF\u200F\uFB1D-\uFDFF\uFE70-\uFEFC\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+
+/** Text from outside that stands in one line with other words. A mark in it that turns text
+ *  around is left out, and a right-to-left name stays in its own place. So it can never change
+ *  how the words next to it look. A text that has its own block does not need this. */
+export function outside(value: unknown): string {
+  const text = String(value ?? "").replace(DIRECTION_MARKS, "");
+  return RIGHT_TO_LEFT.test(text) ? `\u2068${text}\u2069` : text;
+}
+
 export const FILTERS = [
   { value: "due", label: "Due first" },
   { value: "repeats", label: "Repeats" },
@@ -26,6 +37,7 @@ const VIEW_LABELS: Record<string, string> = {
   not_kept: "We do not keep this",
   repeats: "Repeats",
   answered: "Answered",
+  answered_you: "Answered you",
 };
 const SERVER_VIEWS = new Set(Object.keys(VIEW_LABELS));
 
@@ -191,6 +203,14 @@ export function relationHelp(relation: unknown): string {
     : "The same records, the same thing, the same period. One search answers all of them.";
 }
 
+/** The exact name of a document that the service says the clerk must type.
+ *  The service does not clean it, so it is shown as plain text on its own line,
+ *  never through the filter for error sentences. */
+export function renderDocumentLine(documentName: unknown): string {
+  if (typeof documentName !== "string" || documentName === "") return "";
+  return `<p class="pile-notice-document" data-pile-document>${escapeHtml(documentName)}</p>`;
+}
+
 export function renderNotice(notice: any): string {
   if (!notice || !notice.message) return "";
   const kind = ["error", "conflict", "success", "info", "warn"].includes(notice.kind)
@@ -201,7 +221,7 @@ export function renderNotice(notice: any): string {
     notice.actionAttr && notice.actionLabel
       ? `<button type="button" class="pile-btn pile-btn-small" ${notice.actionAttr}>${escapeHtml(notice.actionLabel)}</button>`
       : "";
-  return `<div class="pile-notice is-${kind}" role="${role}" tabindex="-1"><p>${escapeHtml(notice.message)}</p>${action}</div>`;
+  return `<div class="pile-notice is-${kind}" role="${role}" tabindex="-1"><p>${escapeHtml(String(notice.message).replace(DIRECTION_MARKS, ""))}</p>${renderDocumentLine(notice.document)}${action}</div>`;
 }
 
 export function renderShell(): string {
@@ -233,6 +253,7 @@ export function renderShell(): string {
         <button type="button" class="pile-btn pile-btn-quiet" data-pile-action="clear-search" hidden>Clear search</button>
       </form>
     </section>
+    <div data-pile-website-line></div>
     <section data-pile-list></section>
   </div>
   <section class="pile-inline" id="pile-add" data-pile-add hidden></section>
@@ -356,7 +377,7 @@ export function renderList(opts: any): string {
   if (error && rows.length === 0) {
     return `<div class="pile-state pile-state-error" role="alert"><h2>Requests could not be loaded</h2><p>${escapeHtml(
       error.message || "The request pile did not answer.",
-    )}</p><button type="button" class="pile-btn" data-pile-retry="list">Try again</button></div>`;
+    )}</p>${renderDocumentLine(error.document)}<button type="button" class="pile-btn" data-pile-retry="list">Try again</button></div>`;
   }
   const totalCount = Math.max(0, Number(total) || 0);
   const query = String(search || "").trim();
@@ -389,7 +410,7 @@ export function renderList(opts: any): string {
     error && rows.length > 0
       ? `<div class="pile-notice is-warn" role="alert"><p>${escapeHtml(
           error.message || "The request pile did not answer.",
-        )} Showing the last loaded requests.</p><button type="button" class="pile-btn pile-btn-small" data-pile-retry="list">Try again</button></div>`
+        )} Showing the last loaded requests.</p>${renderDocumentLine(error.document)}<button type="button" class="pile-btn pile-btn-small" data-pile-retry="list">Try again</button></div>`
       : "";
   const bodyRows = rows
     .map((item: any) => {
@@ -402,12 +423,12 @@ export function renderList(opts: any): string {
         )}">${escapeHtml(item?.tracking_number || id)}</button>${
           item?.due_reviewed ? `<span class="pile-sub">Date checked</span>` : ""
         }</td>
-        <td>${escapeHtml(item?.requester || "No name")}${
+        <td>${escapeHtml(outside(item?.requester || "No name"))}${
           item?.received_guessed
             ? `<span class="pile-sub pile-warn-text">${ICON_WARN_SMALL} Received date guessed</span>`
             : ""
         }</td>
-        <td class="pile-text-cell">${escapeHtml(item?.text_start || "No text")}</td>
+        <td class="pile-text-cell">${escapeHtml(outside(item?.text_start || "No text"))}</td>
         <td>${renderPileCell(item)}</td>
         <td>${renderMarksCell(item)}</td>
       </tr>`;
@@ -465,7 +486,7 @@ export function renderRuleDetails(rule: any): string {
     <p><strong>${escapeHtml(rule.title || rule.id || "Records law")}</strong>${rule.state ? ` · ${escapeHtml(rule.state)}` : ""}</p>
     <p>${escapeHtml(formatDays(rule.days))}${rule.checked_on ? ` · Checked ${escapeHtml(formatDate(rule.checked_on))}` : ""}</p>
     <p>Law: ${ruleLink(rule)}</p>
-    ${notes.length ? `<ul>${notes.map((note: any) => `<li>${escapeHtml(note)}</li>`).join("")}</ul>` : ""}
+    ${notes.length ? `<ul>${notes.map((note: any) => `<li>${escapeHtml(outside(note))}</li>`).join("")}</ul>` : ""}
   </div>`;
 }
 
@@ -485,7 +506,7 @@ export function renderSetup(opts: any): string {
       <h2 id="pile-setup-title">Choose your state's law</h2>
       <div class="pile-notice is-error" role="alert"><p>${escapeHtml(
         error.message || "The settings could not be loaded.",
-      )}</p><button type="button" class="pile-btn pile-btn-small" data-pile-retry="settings">Try again</button></div>
+      )}</p>${renderDocumentLine(error.document)}<button type="button" class="pile-btn pile-btn-small" data-pile-retry="settings">Try again</button></div>
     </section>`;
   }
   const rules = Array.isArray(settings?.rules) ? settings.rules : [];
@@ -513,7 +534,7 @@ export function renderSetup(opts: any): string {
           </span>
         </label>
         <p class="pile-rule-law">Law: ${ruleLink(rule)}</p>
-        ${notes.length ? `<ul class="pile-rule-notes">${notes.map((note: any) => `<li>${escapeHtml(note)}</li>`).join("")}</ul>` : ""}
+        ${notes.length ? `<ul class="pile-rule-notes">${notes.map((note: any) => `<li>${escapeHtml(outside(note))}</li>`).join("")}</ul>` : ""}
       </div>`;
     })
     .join("");
@@ -552,10 +573,12 @@ export function renderOriginal(original: any): string {
     return `<p class="pile-note" role="status">Opening the original…</p>`;
   }
   if (original.error) {
-    return `<p class="pile-notice is-error" role="alert"><span>${escapeHtml(original.error)}</span></p>`;
+    return `<div class="pile-notice is-error" role="alert"><span>${escapeHtml(original.error)}</span>${renderDocumentLine(
+      original.document,
+    )}</div>`;
   }
   if (!original.url) return "";
-  const name = escapeHtml(original.fileName || "Original file");
+  const name = escapeHtml(outside(original.fileName || "Original file"));
   const saveButton = `<button type="button" class="pile-btn pile-btn-small" data-pile-action="save-original">Save the original file</button>`;
   if (original.kind === "image") {
     return `<figure class="pile-original-figure">
@@ -612,6 +635,9 @@ function renderRequestDetailBody(opts: any): string {
         : sourceKind
           ? sourceKind.charAt(0).toUpperCase() + sourceKind.slice(1)
           : "Source";
+  const sentOnWebsite = sourceKind === "website" && detail.website
+    ? `Sent on the town website, ${formatReceived(detail.website.sent_at)}.`
+    : "";
   const attachments = Array.isArray(source.attachment_names) ? source.attachment_names : [];
   const info = dueInfo(detail, today);
   const dueText = detail.due_on ? `${info.text} · ${formatDate(detail.due_on)}` : info.text;
@@ -622,7 +648,7 @@ function renderRequestDetailBody(opts: any): string {
           const confirmed = mark.state === "confirmed";
           const evidenceText = formatEvidence(mark.evidence);
           const evidence = evidenceText
-            ? `<p class="pile-evidence"><strong>Evidence:</strong> ${escapeHtml(evidenceText)}</p>`
+            ? `<p class="pile-evidence"><strong>Evidence:</strong> ${escapeHtml(outside(evidenceText))}</p>`
             : "";
           const busy = anyBusy;
           const yesLabel = markBusy === `${mark.id}:confirm` ? "Saving..." : "Yes";
@@ -664,7 +690,7 @@ function renderRequestDetailBody(opts: any): string {
                     : "Townlight suggests"
               }</span>
             </div>
-            <p class="pile-reason">${escapeHtml(mark.reason || "No reason was given.")}</p>
+            <p class="pile-reason">${escapeHtml(outside(mark.reason || "No reason was given."))}</p>
             ${evidence}
             ${actions}
           </article>`;
@@ -677,7 +703,7 @@ function renderRequestDetailBody(opts: any): string {
         .map((pile: any) => {
           const size = Number(pile.size) || 0;
           return `<button type="button" class="pile-pile-link" data-pile-open-pile="${escapeHtml(pile.id)}">
-            <strong>${escapeHtml(pile.label || relationLabel(pile.relation))}</strong>
+            <strong>${escapeHtml(outside(pile.label || relationLabel(pile.relation)))}</strong>
             <span>${escapeHtml(relationLabel(pile.relation))} · ${escapeHtml(size)} request${
               size === 1 ? "" : "s"
             }${pile.state === "confirmed" ? " · kept together" : ""}</span>
@@ -734,15 +760,20 @@ function renderRequestDetailBody(opts: any): string {
     </section>`
       : "";
   const answerBox = `<section class="pile-section pile-reuse" data-pile-reuse aria-labelledby="pile-reuse-heading"></section>
-    <section class="pile-section pile-answer" data-pile-answer aria-labelledby="pile-answer-heading"></section>`;
+    <section class="pile-section pile-answer" data-pile-answer aria-labelledby="pile-answer-heading"></section>${
+      detail.website
+        ? `
+    <section class="pile-section pile-reuse" data-pile-website aria-labelledby="pile-site-page-heading"></section>`
+        : ""
+    }`;
 
   return `<div data-pile-panel-notice>${renderNotice(notice)}</div>
     ${opts.inRun ? `<div data-pile-run></div>` : ""}
     <dl class="pile-meta">
       <div><dt>Number</dt><dd>${escapeHtml(detail.tracking_number || detail.id || "—")}</dd></div>
-      <div><dt>Requester</dt><dd>${escapeHtml(detail.requester || "No name")}</dd></div>
+      <div><dt>Requester</dt><dd>${escapeHtml(outside(detail.requester || "No name"))}</dd></div>
       <div><dt>Received</dt><dd>${escapeHtml(formatReceived(detail.received_at))}</dd></div>
-      <div><dt>Contact</dt><dd>${escapeHtml(detail.contact || "Not given")}</dd></div>
+      <div><dt>Contact</dt><dd>${escapeHtml(outside(detail.contact || "Not given"))}</dd></div>
       <div><dt>Status</dt><dd>${escapeHtml(detail.status || "Open")}</dd></div>
     </dl>
     ${receivedBox}
@@ -831,10 +862,10 @@ function renderRequestDetailBody(opts: any): string {
     </section>
     <section class="pile-section" aria-labelledby="pile-source-heading">
       <h3 id="pile-source-heading">Where this came from</h3>
-      <p>${escapeHtml(sourceLabel)}${
-        source.name ? ` · ${escapeHtml(source.name)}` : ""
-      }${source.message_id ? ` · Message ${escapeHtml(source.message_id)}` : ""}</p>
-      ${attachments.length ? `<p>Attachments: ${attachments.map((name: any) => escapeHtml(name)).join(", ")}</p>` : ""}
+      <p>${escapeHtml(sentOnWebsite || sourceLabel)}${
+        source.name ? ` · ${escapeHtml(outside(source.name))}` : ""
+      }${source.message_id ? ` · Message ${escapeHtml(outside(source.message_id))}` : ""}</p>
+      ${attachments.length ? `<p>Attachments: ${attachments.map((name: any) => escapeHtml(outside(name))).join(", ")}</p>` : ""}
       ${detail.has_original ? `<div class="pile-original-box">
         <p class="pile-note">The original file is saved with this request. A person must read it.</p>
         <button type="button" class="pile-btn pile-btn-small" data-pile-action="open-original">Open the original</button>
@@ -858,7 +889,7 @@ export function renderRequestPanel(opts: any): string {
   } else if (error) {
     body = `<div data-pile-panel-notice>${renderNotice(opts.notice)}</div><div class="pile-state pile-state-panel pile-state-error" role="alert"><h3>${
       permission || error.kind === "permission" ? "You do not have permission" : "This request could not be loaded"
-    }</h3><p>${escapeHtml(error.message || "The request did not answer.")}</p>${
+    }</h3><p>${escapeHtml(error.message || "The request did not answer.")}</p>${renderDocumentLine(error.document)}${
       permission || error.kind === "permission"
         ? ""
         : `<button type="button" class="pile-btn" data-pile-retry="detail">Try again</button>`
@@ -891,7 +922,7 @@ export function renderPilePanel(opts: any): string {
   } else if (error) {
     body = `<div data-pile-panel-notice>${renderNotice(notice)}</div><div class="pile-state pile-state-panel pile-state-error" role="alert"><h3>${
       permission || error.kind === "permission" ? "You do not have permission" : "This pile could not be loaded"
-    }</h3><p>${escapeHtml(error.message || "The pile did not answer.")}</p>${
+    }</h3><p>${escapeHtml(error.message || "The pile did not answer.")}</p>${renderDocumentLine(error.document)}${
       permission || error.kind === "permission"
         ? ""
         : `<button type="button" class="pile-btn" data-pile-retry="pile">Try again</button>`
@@ -928,14 +959,14 @@ export function renderPilePanel(opts: any): string {
       return `<li class="pile-member">
           <div class="pile-member-head">
             <strong class="pile-member-title">${escapeHtml(tracking)}</strong>
-            <span>${escapeHtml(request.requester || "No name")}</span>
+            <span>${escapeHtml(outside(request.requester || "No name"))}</span>
             <span class="pile-due${info.state === "overdue" ? " is-late" : info.state === "soon" ? " is-soon" : ""}">${escapeHtml(
               info.text,
             )}</span>
           </div>
-          <p class="pile-member-text">${escapeHtml(request.text_start || "No text")}</p>
+          <p class="pile-member-text">${escapeHtml(outside(request.text_start || "No text"))}</p>
           <p class="pile-member-reason"><strong>Why:</strong> ${escapeHtml(
-            member?.reason || "Townlight found the same words.",
+            outside(member?.reason || "Townlight found the same words."),
           )}</p>
           ${
             withCheckbox
@@ -1013,7 +1044,7 @@ export function renderPilePanel(opts: any): string {
     <div class="pile-panel-head">
       <div>
         <p class="eyebrow">Pile</p>
-        <h2 id="pile-panel-title" tabindex="-1">${escapeHtml(label)}</h2>
+        <h2 id="pile-panel-title" tabindex="-1">${escapeHtml(outside(label))}</h2>
       </div>
       <button type="button" class="pile-btn pile-btn-quiet" data-pile-action="close-panel" aria-label="Close pile details">Close</button>
     </div>
@@ -1061,6 +1092,10 @@ export function addButtonLabel(count: number): string {
   return `Add ${count} request${count === 1 ? "" : "s"}`;
 }
 
+/** The service says with `piles_wait` when the tries ran out and the clerk must
+ *  add the same import again. The words of `message` are not read for this. */
+export const pilesStillWait = (result: any): boolean => result?.piles_wait === true;
+
 export function buildImportResultText(result: any): string {
   const added = Number(result?.added) || 0;
   const leftOut = Number(result?.left_out) || 0;
@@ -1077,6 +1112,7 @@ export function buildImportResultText(result: any): string {
       marks === 1 ? "" : "s"
     }.`;
   }
+  if (result?.message) line += ` ${result.message}`;
   line += " No message was sent.";
   return line;
 }
@@ -1111,7 +1147,7 @@ function renderImportPreview(opts: any): string {
     );
   }
   const mailboxMessage = importData.message
-    ? `<p class="pile-import-message" role="status">${escapeHtml(importData.message)}</p>`
+    ? `<p class="pile-import-message" role="status">${escapeHtml(outside(importData.message))}</p>`
     : "";
   const rowHtml = rows
     .map((row: any) => {
@@ -1121,7 +1157,7 @@ function renderImportPreview(opts: any): string {
       const already = rowIsAlreadyHere(row);
       const needsReading = rowNeedsReading(row);
       const isChecked = addable && (checked.has(key) ? checked.get(key) !== false : true);
-      const sender = row.sender || row.contact || "Unknown sender";
+      const sender = outside(row.sender || row.contact || "Unknown sender");
       const stateLabel = problem ? "Problem" : already ? "Already here" : row.state === "left_out" ? "Left out" : needsReading ? "Needs reading" : "Ready";
       const stateClass = problem ? "is-problem" : already || row.state === "left_out" ? "is-already" : needsReading ? "is-reading" : "is-ready";
       const baseNote = problem
@@ -1135,7 +1171,7 @@ function renderImportPreview(opts: any): string {
       const note = rowNotice && rowNotice !== baseNote ? (baseNote ? `${baseNote} ${rowNotice}` : rowNotice) : baseNote;
       const guess = row.received_guessed ? " (guessed)" : "";
       const attachments = Array.isArray(row.attachment_names) && row.attachment_names.length
-        ? `<span class="pile-sub">Attachments: ${row.attachment_names.map((name: any) => escapeHtml(name)).join(", ")}</span>`
+        ? `<span class="pile-sub">Attachments: ${row.attachment_names.map((name: any) => escapeHtml(outside(name))).join(", ")}</span>`
         : "";
       return `<tr>
         <td><input type="checkbox" data-pile-row-check value="${escapeHtml(key)}"${
@@ -1146,8 +1182,8 @@ function renderImportPreview(opts: any): string {
         <td><span class="pile-badge pile-state-badge ${stateClass}">${escapeHtml(stateLabel)}</span></td>
         <td>${escapeHtml(sender)}</td>
         <td>${escapeHtml(row.received_at ? formatReceived(row.received_at) + guess : "Not given")}</td>
-        <td class="pile-text-cell">${escapeHtml(row.text_start || "No text")}${attachments}</td>
-        <td>${escapeHtml(note)}</td>
+        <td class="pile-text-cell">${escapeHtml(outside(row.text_start || "No text"))}${attachments}</td>
+        <td>${escapeHtml(outside(note))}</td>
       </tr>`;
     })
     .join("");
@@ -1219,7 +1255,7 @@ export function renderAddSection(opts: any): string {
       )} (${escapeHtml(mailbox.folder || "INBOX")})</p>`
     : `<p class="pile-help">No mailbox login is set up yet. Open Settings to add it.</p>`;
   const errorBox = error
-    ? `<div class="pile-notice is-error" role="alert"><p>${escapeHtml(error.message)}</p>${
+    ? `<div class="pile-notice is-error" role="alert"><p>${escapeHtml(error.message)}</p>${renderDocumentLine(error.document)}${
         permission || error.kind === "permission"
           ? ""
           : `<button type="button" class="pile-btn pile-btn-small" data-pile-action="retry-import"${
@@ -1233,9 +1269,13 @@ export function renderAddSection(opts: any): string {
       )}</p></div>`
     : "";
   const resultBox = resultText
-    ? `<div class="pile-result" role="status" tabindex="-1"><h3>Requests added</h3><p>${escapeHtml(
+    ? `<div class="pile-result" role="status" tabindex="-1"><h3>${resultText.startsWith("Added") ? "Requests added" : "Piles"}</h3><p>${escapeHtml(
         resultText,
-      )}</p></div>`
+      )}</p>${
+        opts.pilesWait
+          ? `<button type="button" class="pile-btn pile-btn-small" data-pile-action="finish-piles"${busy ? " disabled" : ""}>Add the same import again</button>`
+          : ""
+      }</div>`
     : "";
   const batch = opts.batch || null;
   const batchBox = batch
@@ -1323,7 +1363,7 @@ const WEEKDAYS = [
 ];
 
 /** A moment the service gives in UTC, in the time of this computer. */
-function formatMoment(value: unknown): string {
+export function formatMoment(value: unknown): string {
   const moment = new Date(String(value ?? ""));
   if (Number.isNaN(moment.getTime())) return "Not given";
   const local = new Date(moment.getTime() - moment.getTimezoneOffset() * 60000);
@@ -1347,6 +1387,7 @@ export function renderLocalAI(opts: any): string {
       return `${heading}${renderNotice({
         kind: "error",
         message: error.message,
+        document: error.document,
         ...(error.kind === "permission"
           ? {}
           : { actionLabel: "Try again", actionAttr: 'data-pile-action="reload-local-ai"' }),
@@ -1417,7 +1458,7 @@ export function renderSettingsSection(opts: any): string {
   if (error) {
     return `${heading}<div class="pile-notice is-error" role="alert"><p>${escapeHtml(
       error.message || "The settings could not be loaded.",
-    )}</p>${
+    )}</p>${renderDocumentLine(error.document)}${
       permission || error.kind === "permission"
         ? ""
         : `<button type="button" class="pile-btn pile-btn-small" data-pile-retry="settings">Try again</button>`
@@ -1542,6 +1583,7 @@ export function renderSettingsSection(opts: any): string {
       </div>
     </form>
     <section class="pile-mailbox" data-pile-texts aria-labelledby="pile-texts-heading"></section>
+    <section class="pile-mailbox pile-reuse" data-pile-site aria-labelledby="pile-site-heading"></section>
     <section class="pile-mailbox pile-ai" data-pile-ai aria-labelledby="pile-ai-heading">${renderLocalAI(
       opts.localAI || {},
     )}</section>

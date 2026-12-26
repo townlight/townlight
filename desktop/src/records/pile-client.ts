@@ -66,6 +66,15 @@ export type AttachCopyInput = {
   title: string;
 };
 
+export type PrivatePageInput = {
+  /** The version of the request that was on the screen. */
+  version: number;
+  answer: boolean;
+  /** Only the files that a person ticked. */
+  copy_ids: string[];
+  days: number;
+};
+
 export function createPileClient(invoke: PileInvoke) {
   const call = async (operation: string, extra: Record<string, unknown> = {}) => {
     const response = await invoke("records_domain_request", {
@@ -142,12 +151,24 @@ export function createPileClient(invoke: PileInvoke) {
       call("list-pile-answers", { id, offset, limit }),
     finishRequest: (id: string, approvedResponseSha256: string): Promise<any> =>
       call("finish-records-request", { id, approved_response_sha256: approvedResponseSha256 }),
+    /** One request as "Work on one request" shows it. It has the messages. */
+    getRequestView: (id: string): Promise<any> => call("view", { request_id: id }),
     getRequestCopies: (id: string): Promise<any> => call("get-request-copies", { id }),
     saveCopyAudience: (id: string, answer: CopyAudienceInput): Promise<any> =>
       call("save-copy-audience", { id, ...answer }),
     getReleasedBefore: (id: string): Promise<any> => call("get-released-before", { id }),
     attachReleasedCopy: (id: string, copy: AttachCopyInput): Promise<any> =>
       call("attach-released-copy", { id, ...copy }),
+    getWebsiteConnection: (): Promise<any> => call("get-records-website-connection"),
+    saveWebsite: (on: boolean, contact: string, version: number): Promise<any> =>
+      call("save-records-website", { on, contact, version }),
+    putOnPrivatePage: (id: string, choice: PrivatePageInput): Promise<any> =>
+      call("put-on-private-page", { id, ...choice }),
+    takeBackFromPrivatePage: (id: string, releaseId: string, reason: string): Promise<any> =>
+      call("take-back-from-private-page", { id, release_id: releaseId, reason }),
+    /** The answer holds a secret link. Show it once and keep it nowhere else. */
+    makeNewPrivateLink: (id: string, version: number): Promise<any> =>
+      call("make-new-private-link", { id, version }),
     /** Always the released copy that is on the screen. The app checks its hash and size. */
     saveReleaseCopy: (copy: any): Promise<any> =>
       call("save-release-copy", {

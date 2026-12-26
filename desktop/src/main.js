@@ -1942,6 +1942,7 @@ function renderWorkActionResult() {
     <div class="action-result ${result.accepted ? "saved" : "blocked"}" role="status">
       <strong>${escapeHtml(result.status)}</strong>
       <span>${escapeHtml(result.message)}</span>
+      ${result.document ? `<span class="action-result-document">${escapeHtml(result.document)}</span>` : ""}
       <small>${escapeHtml(result.next_action)}</small>
     </div>
   `;
@@ -5654,6 +5655,7 @@ function render() {
     pileView.reset();
     planningAccount = account;
   }
+  if (isPublicSurface() || area !== "records" || state.recordsTab === "work" || state.appLoadError) pileView.hide();
   if (isPublicSurface()) state.app.city_work = publicSurfaceWork(cityWork());
   else if (!state.appLoadError) loadMissingStaffWork();
   // Without a choice the tab shows the newest request. It stays with that one when a newer one comes.
@@ -5819,6 +5821,8 @@ function bindEvents() {
       // Leaving the public surface reads the staff data again, also after an error.
       if (isPublicSurface() && button.dataset.surface !== "Resident/Public") state.domainLoadError = null;
       state.activeSurface = button.dataset.surface;
+      // A new private link is for one look. Every other view takes it away.
+      pileView.hide();
       state.pendingWorkReviewAction = null;
       state.pendingSupervisorReviewAction = null;
       state.pendingSupervisorReviewServiceId = null;
@@ -5829,6 +5833,7 @@ function bindEvents() {
   });
   byId("audit-toggle")?.addEventListener("click", () => {
     state.auditOpen = !state.auditOpen;
+    pileView.hide();
     render();
   });
   document.querySelectorAll("[data-setup-field]").forEach((input) => {
@@ -7367,6 +7372,7 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
       accepted: false,
       status: "Needs attention",
       message: named(error?.message || String(error)),
+      document: typeof error?.document === "string" ? error.document : "",
       next_action: state.app.domain_authority === "python-records"
         ? "Refresh the saved state before repeating a change; a failed response can have an unknown outcome."
         : "Review the required fields and try again."

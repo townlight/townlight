@@ -17,7 +17,7 @@ import {
   TITLE_LIMIT,
 } from "./pile-reuse-render.ts";
 
-type ErrorInfo = { kind: string; message: string; again?: boolean };
+type ErrorInfo = { kind: string; message: string; again?: boolean; document?: string };
 
 export type ReuseHost = {
   client: any;
@@ -40,8 +40,10 @@ export type ReuseHost = {
   unlock: (id: string, said: string, reread?: boolean) => void;
   /** Reads the answer of an open request again, and these copies with it. */
   reread: (id: string) => Promise<void>;
+  /** A person said that a copy must not go out any more. It also leaves the private pages. */
+  copyStopped: (id: string) => void;
   /** An answer came for a request that is not on the screen. */
-  tellAway: (request: { id: string; number: string }, kind: string, message: string) => void;
+  tellAway: (request: { id: string; number: string }, kind: string, message: string, document?: string) => void;
 };
 
 const SAID: Record<string, string> = {
@@ -252,6 +254,7 @@ export function createReuseDesk(host: ReuseHost) {
       copyId,
       info.kind === "permission" ? "" : "reload",
       "Reload",
+      info.document,
     );
 
   function reasonProblem(reason: string, empty: string): string {
@@ -305,6 +308,7 @@ export function createReuseDesk(host: ReuseHost) {
       if (view !== own) {
         host.tellAway(request, "success", `The choice for “${copyTitle(copy)}” in ${request.number} is saved.`);
         void read(own.id);
+        if (audience === "withdrawn") host.copyStopped(own.id);
         return;
       }
       // The copies can be on their way again, right after the closing.
@@ -322,12 +326,15 @@ export function createReuseDesk(host: ReuseHost) {
       );
       // One "no" also counts for the same file in another copy.
       void read(own.id);
+      if (audience === "withdrawn") host.copyStopped(own.id);
     } catch (error) {
       if (host.session() !== session) return;
       own.busy = "";
       const info = describeError(error);
+      // The copy can be stopped all the same. So the private page is read again too.
+      if (audience === "withdrawn") host.copyStopped(own.id);
       if (view !== own) {
-        host.tellAway(request, "error", `Look at ${request.number} again. The choice for “${copyTitle(copy)}” is not confirmed. ${info.message}`);
+        host.tellAway(request, "error", `Look at ${request.number} again. The choice for “${copyTitle(copy)}” is not confirmed. ${info.message}`, info.document);
         return;
       }
       own.notices[id] = problem(info, id);
@@ -400,7 +407,7 @@ export function createReuseDesk(host: ReuseHost) {
       const info = describeError(error);
       host.unlock(own.id, "", !["invalid", "permission"].includes(info.kind));
       if (view?.id !== own.id) {
-        host.tellAway(request, "error", `Look at ${request.number} again. “${title}” is not confirmed as attached. ${info.message}`);
+        host.tellAway(request, "error", `Look at ${request.number} again. “${title}” is not confirmed as attached. ${info.message}`, info.document);
         return;
       }
       view.notices[id] = problem(info, id);
@@ -435,7 +442,7 @@ export function createReuseDesk(host: ReuseHost) {
       own.busy = "";
       const info = describeError(error);
       if (view !== own) {
-        host.tellAway(request, "error", `“${copyTitle(copy)}” was not saved to a file. ${info.message}`);
+        host.tellAway(request, "error", `“${copyTitle(copy)}” was not saved to a file. ${info.message}`, info.document);
         return;
       }
       own.notices[id] = problem(info, id);
@@ -602,6 +609,23 @@ export function createReuseDesk(host: ReuseHost) {
     onClick,
     onInput,
     onChange,
+    /** Can a person say "Do not offer this copy any more" now? */
+    canStop: (copyId: string): boolean => {
+      const copy = view && !view.busy && host.isAnswered(view.id) ? findCopy(copyId) : null;
+      return Boolean(copy && !copy.reused && copy.audience !== "withdrawn");
+    },
+    /** A copy from an earlier request: its number, when the copy is not stopped yet. */
+    stopAt: (copyId: string): string => {
+      const copy = view && host.isAnswered(view.id) ? findCopy(copyId) : null;
+      return copy?.reused && !copy.stopped ? String(copy.first_number || "") : "";
+    },
+    openStop: (copyId: string): void => {
+      if (!view || view.busy || !findCopy(copyId)) return;
+      view.forms[copyId] = "stop";
+      delete view.notices[copyId];
+      host.draw();
+      q(escapeId(reuseId("stop-reason", copyId)))?.focus();
+    },
     /** Texts that nobody saved. The box on the screen shows its own ones. */
     unsaved: (): any[] => Array.from(texts.values()).filter((entry) => entry.id !== view?.id).map(named),
     names: (): string[] => Array.from(texts.values()).map((entry) => named(entry).label),

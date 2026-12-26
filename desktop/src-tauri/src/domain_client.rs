@@ -1407,6 +1407,31 @@ pub enum RecordsRequest {
         /// A new title for this request. Empty: the title of the earlier answer.
         title: String,
     },
+    /// Is this PC connected to the town website? The answer never holds the key.
+    GetRecordsWebsiteConnection {},
+    SaveRecordsWebsite {
+        on: bool,
+        contact: String,
+        /// The version of the website settings. It is not the version of the pile settings.
+        version: u64,
+    },
+    /// Puts the ticked files and the answer on the private page of one requester.
+    PutOnPrivatePage {
+        id: Uuid,
+        version: u64,
+        answer: bool,
+        copy_ids: Vec<Uuid>,
+        days: u8,
+    },
+    TakeBackFromPrivatePage {
+        id: Uuid,
+        release_id: Uuid,
+        reason: String,
+    },
+    MakeNewPrivateLink {
+        id: Uuid,
+        version: u64,
+    },
     /// Writes one released copy to a new file on this computer.
     SaveReleaseCopy {
         copy_id: Uuid,
@@ -1550,6 +1575,10 @@ pub struct DomainError {
     pub current_revision: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub current_response_sha256: Option<String>,
+    /// The exact name of the document a refusal says the clerk must type as the
+    /// source of a decision. Plain text, not filtered like the sentence.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub document: Option<String>,
 }
 
 impl DomainError {
@@ -1567,6 +1596,7 @@ impl DomainError {
             outcome_unknown,
             current_revision: None,
             current_response_sha256: None,
+            document: None,
         }
     }
 
@@ -1840,6 +1870,7 @@ impl RecordsRequest {
                         | "not_kept"
                         | "repeats"
                         | "answered"
+                        | "answered_you"
                 ) {
                     return Err(DomainError::new(
                         "invalid-input",
@@ -2043,6 +2074,66 @@ impl RecordsRequest {
                     "title": title,
                 })),
             ),
+            Self::GetRecordsWebsiteConnection {} => (
+                Method::GET,
+                "/desktop/v1/request-pile/website/connection".into(),
+                None,
+            ),
+            Self::SaveRecordsWebsite {
+                on,
+                contact,
+                version,
+            } => (
+                Method::PUT,
+                "/desktop/v1/request-pile/website".into(),
+                Some(serde_json::json!({"on": on, "contact": contact, "version": version})),
+            ),
+            Self::PutOnPrivatePage {
+                id,
+                version,
+                answer,
+                copy_ids,
+                days,
+            } => {
+                let mut once = copy_ids.clone();
+                once.sort();
+                once.dedup();
+                if once.len() != copy_ids.len()
+                    || copy_ids.len() > 50
+                    || (!answer && copy_ids.is_empty())
+                    || !(1..=90).contains(&days)
+                {
+                    return Err(DomainError::new(
+                        "invalid-input",
+                        "Tick the answer or 1 to 50 files, and choose 1 to 90 days.",
+                        false,
+                    ));
+                }
+                (
+                    Method::POST,
+                    format!("/desktop/v1/requests/{id}/website/release"),
+                    Some(serde_json::json!({
+                        "version": version,
+                        "answer": answer,
+                        "copy_ids": copy_ids,
+                        "days": days,
+                    })),
+                )
+            }
+            Self::TakeBackFromPrivatePage {
+                id,
+                release_id,
+                reason,
+            } => (
+                Method::POST,
+                format!("/desktop/v1/requests/{id}/website/releases/{release_id}/withdraw"),
+                Some(serde_json::json!({"reason": reason})),
+            ),
+            Self::MakeNewPrivateLink { id, version } => (
+                Method::POST,
+                format!("/desktop/v1/requests/{id}/website/new-link"),
+                Some(serde_json::json!({"version": version})),
+            ),
         })
     }
 }
@@ -2230,6 +2321,9 @@ fn status_error(status: StatusCode, writing: bool) -> DomainError {
 
 const DEPARTMENT_STORE_ERROR_LIMIT: usize = 4096;
 
+/// Some sentences of the service end with the title of a document.
+const MAX_SHOWN_DETAIL: usize = 1000;
+
 /// A plain error sentence from the Records service, shown to a clerk only when
 /// it is short and safe. Anything else keeps the general sentence.
 fn safe_service_detail(body: &[u8]) -> Option<String> {
@@ -2238,7 +2332,7 @@ fn safe_service_detail(body: &[u8]) -> Option<String> {
     }
     let value: Value = serde_json::from_slice(body).ok()?;
     let detail = value.get("detail")?.as_str()?.trim();
-    if detail.is_empty() || detail.len() > 300 {
+    if detail.is_empty() || detail.len() > MAX_SHOWN_DETAIL {
         return None;
     }
     if !detail.chars().any(|c| c.is_alphabetic()) {
@@ -2265,6 +2359,38 @@ fn safe_service_detail(body: &[u8]) -> Option<String> {
         return None;
     }
     Some(detail.to_string())
+}
+
+/// Longer names are not shown. A document name is usually a title of at most
+/// 200 characters, or "Attached document 2", or a long id in a rare case.
+const MAX_SHOWN_DOCUMENT: usize = 1000;
+
+/// The exact document name that a refusal sends beside its sentence. The
+/// service does not clean it: it can hold `<`, a backslash, a web address or a
+/// line break. It is passed on unchanged and shown as plain text on its own
+/// line, never through the filter for error sentences.
+fn service_document(body: &[u8]) -> Option<String> {
+    if body.is_empty() || body.len() > DEPARTMENT_STORE_ERROR_LIMIT {
+        return None;
+    }
+    let value: Value = serde_json::from_slice(body).ok()?;
+    value.get("detail")?.as_str()?;
+    let document = value.get("document")?.as_str()?;
+    if document.is_empty() || document.len() > MAX_SHOWN_DOCUMENT {
+        return None;
+    }
+    Some(document.to_string())
+}
+
+/// Shows the service's own refusal sentence when it is safe, and with it the
+/// exact document name if the refusal carries one.
+fn apply_service_refusal(error: &mut DomainError, body: &[u8]) {
+    if let Some(detail) = safe_service_detail(body) {
+        error.message = detail;
+        if let Some(document) = service_document(body) {
+            error.document = Some(document);
+        }
+    }
 }
 
 fn department_store_error(body: &[u8]) -> Option<DomainError> {
@@ -2429,9 +2555,7 @@ async fn save_release_copy(
                     break;
                 }
             }
-            if let Some(detail) = safe_service_detail(&body) {
-                error.message = detail;
-            }
+            apply_service_refusal(&mut error, &body);
         }
         return Err(error);
     }
@@ -2588,6 +2712,8 @@ fn request_timeout_for(path: &str) -> u64 {
         // The service reads the whole released file before it attaches it.
         || (path.starts_with("/desktop/v1/request-pile/requests/")
             && path.contains("/released-before/"))
+        // The service reads each ticked file before it puts it on the private page.
+        || (path.starts_with("/desktop/v1/requests/") && path.ends_with("/website/release"))
     {
         300
     } else {
@@ -2696,9 +2822,7 @@ async fn send_with_header(
             }
         }
         if matches!(status.as_u16(), 400 | 404 | 409 | 413 | 422) {
-            if let Some(detail) = safe_service_detail(&body) {
-                error.message = detail;
-            }
+            apply_service_refusal(&mut error, &body);
         }
         if status.is_client_error()
             && status != StatusCode::UNAUTHORIZED
@@ -3316,7 +3440,6 @@ mod tests {
             "The document of this copy belongs to one department. Townlight does not offer it to others.",
             "This is a note about a file, not the file itself. Townlight does not offer it to others.",
             "A newer copy took the place of this copy.",
-            "This copy is saved as blacked out, but it is the same file as the original. Townlight does not offer it to others.",
             "Townlight finds no valid approval for this answer. Its copies cannot be offered to others.",
             "This copy is not in the release package of this answer. Townlight does not offer it to others.",
             "The source of this document changed or is not public any more. Townlight does not offer it to others.",
@@ -3327,6 +3450,21 @@ mod tests {
             "This title may also name the earlier request or the person who asked. Write another title.",
             "The title is longer than 300 characters. Make it shorter.",
             "The title has a character that Townlight cannot save.",
+            "Someone else changed this request. Look at it again.",
+            "Townlight is adding requests at this moment. Try again in a minute.",
+            "Write first who helps people: the name of the office, a phone number or an email.",
+            "Answer this request first. After that you can put the answer on the private page.",
+            "The answer, a copy or the words of the request changed after the approval. Townlight puts nothing on the private page. Answer the requester another way.",
+            "Tick the answer or at least one file.",
+            "This is already on the private page. Take it back first.",
+            "A private page can hold 50 files. Give the other files to the requester another way.",
+            "This file is over 100 MB. Give it to the requester another way.",
+            "The file of a copy is missing or was changed. Townlight did not put it on the page.",
+            "A person said that this file must not be given out any more.",
+            "Write why you take this back.",
+            "This request did not come from the town website. It has no private page.",
+            "One of these copies was not found in this request.",
+            "This was not found on the private page of this request.",
         ] {
             let body = serde_json::json!({ "detail": sentence }).to_string();
             assert_eq!(
@@ -3342,7 +3480,7 @@ mod tests {
             serde_json::json!({"detail": ""}),
             serde_json::json!({"detail": 42}),
             serde_json::json!({"other": "plain sentence"}),
-            serde_json::json!({"detail": "x".repeat(301)}),
+            serde_json::json!({"detail": "x".repeat(1001)}),
             serde_json::json!("plain string"),
         ] {
             assert!(
@@ -3352,6 +3490,68 @@ mod tests {
         }
         assert!(safe_service_detail(b"not json").is_none());
         assert!(safe_service_detail(b"").is_none());
+    }
+
+    #[test]
+    fn service_error_detail_shows_a_long_sentence() {
+        let long = format!("{}Document: Road plan 2020", "Made-up words. ".repeat(40));
+        assert!(long.len() > 600);
+        let body = serde_json::json!({ "detail": long }).to_string();
+        assert_eq!(safe_service_detail(body.as_bytes()), Some(long));
+    }
+
+    #[test]
+    fn service_refusal_keeps_the_document_name_plain() {
+        // Made-up refusal: the sentence is safe, the document name is not cleaned.
+        let name = "<Plan> \\ 2020\nhttps://example.invalid/plan";
+        let body = serde_json::json!({
+            "detail": "A decision to black out parts can be about one document, and a copy in this answer is the whole file. Save a new decision with exactly the name of this document as the source.",
+            "document": name,
+        })
+        .to_string();
+        let mut error = status_error(StatusCode::UNPROCESSABLE_ENTITY, false);
+        apply_service_refusal(&mut error, body.as_bytes());
+        assert_eq!(error.document.as_deref(), Some(name));
+        assert!(error
+            .message
+            .starts_with("A decision to black out parts can be about one document"));
+        let sent = serde_json::to_value(&error).unwrap();
+        assert_eq!(sent.get("document").and_then(Value::as_str), Some(name));
+        // A sentence without the field leaves document out.
+        let plain = serde_json::json!({ "detail": "This request was not found." }).to_string();
+        let mut error = status_error(StatusCode::NOT_FOUND, false);
+        apply_service_refusal(&mut error, plain.as_bytes());
+        assert_eq!(error.document, None);
+        assert_eq!(error.message, "This request was not found.");
+        assert!(serde_json::to_value(&error)
+            .unwrap()
+            .get("document")
+            .is_none());
+        // A rejected sentence keeps the general sentence and shows no name.
+        let bad = serde_json::json!({
+            "detail": "Traceback (most recent call last): <x>",
+            "document": "Plan",
+        })
+        .to_string();
+        let mut error = status_error(StatusCode::UNPROCESSABLE_ENTITY, false);
+        apply_service_refusal(&mut error, bad.as_bytes());
+        assert_eq!(error.document, None);
+        assert_eq!(
+            error.message,
+            "Records rejected the input. Review the required fields; no change was accepted."
+        );
+        // A name on its own, an empty name, a number or a very long name is not shown.
+        assert_eq!(service_document(b"{\"document\":\"Plan\"}"), None);
+        assert_eq!(
+            service_document(b"{\"detail\":\"ok\",\"document\":\"\"}"),
+            None
+        );
+        assert_eq!(
+            service_document(b"{\"detail\":\"ok\",\"document\":42}"),
+            None
+        );
+        let too_long = serde_json::json!({"document": "x".repeat(1001)}).to_string();
+        assert_eq!(service_document(too_long.as_bytes()), None);
     }
 
     #[test]
@@ -3402,6 +3602,107 @@ mod tests {
         )
         .unwrap();
         assert!(bad_view.wire().is_err());
+    }
+
+    #[test]
+    fn town_website_operations_are_fixed_and_check_their_fields() {
+        let id = "11111111-1111-4111-8111-111111111111";
+        let row = "22222222-2222-4222-8222-222222222222";
+        let wire = |value: Value| {
+            serde_json::from_value::<RecordsRequest>(value)
+                .map_err(|error| error.to_string())
+                .and_then(|request| request.wire().map_err(|error| error.message))
+        };
+        for (request, method, path, body) in [
+            (
+                serde_json::json!({"operation": "get-records-website-connection"}),
+                Method::GET,
+                "/desktop/v1/request-pile/website/connection".to_string(),
+                None,
+            ),
+            (
+                serde_json::json!({"operation": "save-records-website", "on": true,
+                    "contact": "Records office\n555-0100", "version": 2}),
+                Method::PUT,
+                "/desktop/v1/request-pile/website".into(),
+                Some(
+                    serde_json::json!({"on": true, "contact": "Records office\n555-0100", "version": 2}),
+                ),
+            ),
+            (
+                serde_json::json!({"operation": "put-on-private-page", "id": id, "version": 7,
+                    "answer": true, "copy_ids": [row], "days": 30}),
+                Method::POST,
+                format!("/desktop/v1/requests/{id}/website/release"),
+                Some(
+                    serde_json::json!({"version": 7, "answer": true, "copy_ids": [row], "days": 30}),
+                ),
+            ),
+            (
+                serde_json::json!({"operation": "take-back-from-private-page", "id": id,
+                    "release_id": row, "reason": "Wrong map"}),
+                Method::POST,
+                format!("/desktop/v1/requests/{id}/website/releases/{row}/withdraw"),
+                Some(serde_json::json!({"reason": "Wrong map"})),
+            ),
+            (
+                serde_json::json!({"operation": "make-new-private-link", "id": id, "version": 7}),
+                Method::POST,
+                format!("/desktop/v1/requests/{id}/website/new-link"),
+                Some(serde_json::json!({"version": 7})),
+            ),
+            (
+                serde_json::json!({"operation": "list-pile-requests", "view": "answered_you"}),
+                Method::GET,
+                "/desktop/v1/request-pile/requests?view=answered_you&offset=0&limit=50".into(),
+                None,
+            ),
+        ] {
+            assert_eq!(wire(request).unwrap(), (method, path, body));
+        }
+        let put = |change: Value| {
+            let mut request = serde_json::json!({"operation": "put-on-private-page", "id": id,
+                "version": 7, "answer": true, "copy_ids": [row], "days": 30});
+            for (key, value) in change.as_object().unwrap() {
+                request[key] = value.clone();
+            }
+            request
+        };
+        assert!(wire(put(serde_json::json!({}))).is_ok());
+        for bad in [
+            put(serde_json::json!({"id": "../settings"})),
+            put(serde_json::json!({"copy_ids": ["../original"]})),
+            put(serde_json::json!({"copy_ids": row})),
+            put(serde_json::json!({"copy_ids": [row, row]})),
+            put(serde_json::json!({"copy_ids": vec![row; 51]})),
+            put(serde_json::json!({"answer": false, "copy_ids": []})),
+            put(serde_json::json!({"answer": "yes"})),
+            put(serde_json::json!({"answer": null})),
+            put(serde_json::json!({"days": 0})),
+            put(serde_json::json!({"days": 91})),
+            put(serde_json::json!({"version": null})),
+            put(serde_json::json!({"all": true})),
+            serde_json::json!({"operation": "put-on-private-page", "id": id, "version": 7, "answer": true, "copy_ids": []}),
+            serde_json::json!({"operation": "take-back-from-private-page", "id": id, "release_id": "x/../y", "reason": "r"}),
+            serde_json::json!({"operation": "take-back-from-private-page", "id": id, "release_id": row}),
+            serde_json::json!({"operation": "make-new-private-link", "id": id}),
+            serde_json::json!({"operation": "make-new-private-link", "id": id, "version": 1, "token": "x"}),
+            serde_json::json!({"operation": "save-records-website", "on": true, "version": 2}),
+            serde_json::json!({"operation": "save-records-website", "on": true, "contact": "x", "version": 2, "origin": "https://example.invalid"}),
+            serde_json::json!({"operation": "get-records-website-connection", "url": "x"}),
+        ] {
+            assert!(wire(bad.clone()).is_err(), "{bad} must be rejected");
+        }
+        let request = format!("/desktop/v1/requests/{id}");
+        assert_eq!(
+            request_timeout_for(&format!("{request}/website/release")),
+            300
+        );
+        assert_eq!(
+            request_timeout_for(&format!("{request}/website/new-link")),
+            60
+        );
+        assert_eq!(request_timeout_for(&format!("{request}/actions")), 60);
     }
 
     #[test]

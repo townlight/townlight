@@ -1,8 +1,11 @@
 import { createAnswerDesk } from "./pile-answer.ts";
 import { createPileClient } from "./pile-client.ts";
+import { createWebsiteDesk } from "./pile-website.ts";
+import { renderWebsiteLine } from "./pile-website-render.ts";
 import {
   addButtonLabel,
   buildImportResultText,
+  pilesStillWait,
   computeAddCount,
   draftFromSettings,
   renderLocalAI,
@@ -42,11 +45,12 @@ type ViewOptions = {
     | void;
 };
 
-type ErrorInfo = { kind: string; message: string; again?: boolean };
+type ErrorInfo = { kind: string; message: string; again?: boolean; document?: string };
 
 type Notice = {
   kind?: string;
   message?: string;
+  document?: string;
   actionLabel?: string;
   actionAttr?: string;
 } | null;
@@ -77,6 +81,8 @@ function blankState() {
     listStale: false,
     list: null as any,
     counts: null as any,
+    /** The numbers of the town website from the last list. */
+    website: null as any,
     listLoading: false,
     listError: null as ErrorInfo | null,
     filter: "due",
@@ -131,6 +137,8 @@ function blankState() {
     importOffset: 0,
     importLimit: 50,
     resultText: "",
+    /** An import whose piles still wait. The same call again finishes them. */
+    pilesWait: "",
     bannerNotice: null as Notice,
     lastRenderedFilter: "",
   };
@@ -142,7 +150,7 @@ const UNSAFE_ERROR_WORDS = ["traceback", "exception", "file \"", "sqlalchemy", "
 /** Show a plain error sentence from the service only when it is short and safe. */
 export function safeServiceText(value: unknown): string {
   const text = String(value ?? "").trim();
-  if (!text || text.length > 300) return "";
+  if (!text || text.length > 1000) return "";
   if (!/[A-Za-z]/.test(text)) return "";
   if (/[\u0000-\u001f\u007f<>{}`\\]/.test(text)) return "";
   const lower = text.toLowerCase();
@@ -150,7 +158,19 @@ export function safeServiceText(value: unknown): string {
   return text;
 }
 
+function refusalDocument(error: any): string {
+  if (!error || typeof error !== "object") return "";
+  const value = typeof error.document === "string" ? error.document : error.error?.document;
+  return typeof value === "string" ? value : "";
+}
+
 function describeError(error: any): ErrorInfo {
+  const info = describeErrorPlain(error);
+  const document = refusalDocument(error);
+  return document ? { ...info, document } : info;
+}
+
+function describeErrorPlain(error: any): ErrorInfo {
   if (error && typeof error === "object") {
     const code = String(error.code ?? error.error?.code ?? "");
     const raw = String(
@@ -161,7 +181,8 @@ function describeError(error: any): ErrorInfo {
         "",
     ).trim();
     const text = safeServiceText(raw) || GENERAL_ERROR;
-    const lower = `${code} ${raw}`.toLowerCase();
+    // A refusal can end with the title of a document. Its words do not tell what kind of fault it is.
+    const lower = (code === "invalid-input" ? code : `${code} ${raw}`).toLowerCase();
     if (
       code === "access-denied" ||
       /access.denied|permission|not allowed|unauthori[sz]ed|forbidden|\b401\b|\b403\b/.test(lower)
@@ -354,6 +375,39 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     isAnswered: (id) => state.panelMode === "request" && state.detailId === id && !isOpenRequest(state.detail),
     listChanged: () => pilesChanged(),
     reloadPile: () => loadPileKeep(state.pileId),
+    more: () => site,
+  });
+
+  const site = createWebsiteDesk({
+    client,
+    q,
+    announce,
+    tell: (message, place = "") => desk.say(message, place),
+    describeError,
+    draw: () => desk.draw(),
+    session: () => desk.session(),
+    numberOf: (id) => numbers.get(id) || "",
+    detail: () => (state.panelMode === "request" ? state.detail : null),
+    adopt: (id, detail) => {
+      if (state.panelMode !== "request" || state.detailId !== id) return;
+      // A read that is still on its way has older facts.
+      detailsRead = Promise.resolve(null);
+      state.detail = detail;
+      state.detailLoading = false;
+      updateListWithItem(detail);
+      renderPanelOnly(false);
+    },
+    readDetails,
+    settings: () => state.settings,
+    settingsOpen: () => state.settingsOpen,
+    adoptSettings: (settings) => {
+      if (state.settings && settings?.website) state.settings = { ...state.settings, website: settings.website };
+    },
+    listChanged: () => pilesChanged(),
+    tellAway: (request, kind, message, document) => desk.tellAway(request, kind, message, document),
+    canStop: (copyId) => desk.canStop(copyId),
+    openStop: (copyId) => desk.openStop(copyId),
+    stopAt: (copyId) => desk.stopAt(copyId),
   });
 
   type SavedUi = { scrollY: number; panelScroll: number; focusSel: string | null } | null;
@@ -379,6 +433,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     if (active.dataset.pileAction) return `[data-pile-action="${attrEscape(active.dataset.pileAction)}"]`;
     if (active.dataset.pileRetry) return `[data-pile-retry="${attrEscape(active.dataset.pileRetry)}"]`;
     if (active.dataset.pileStat) return `[data-pile-stat="${attrEscape(active.dataset.pileStat)}"]`;
+    if (active.matches("[data-pile-website-view]")) return "[data-pile-website-view]";
     if (active.dataset.pileFilter) return `[data-pile-filter="${attrEscape(active.dataset.pileFilter)}"]`;
     if (active.matches("[data-pile-due-input]")) return "[data-pile-due-input]";
     if (active.matches("[data-pile-received-input]")) return "[data-pile-received-input]";
@@ -625,6 +680,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
             state.settingsError.kind === "permission"
               ? state.settingsError.message
               : "Some settings could not be loaded. The list still works, but due dates and new imports may not be correct.",
+          document: state.settingsError.kind === "permission" ? state.settingsError.document : undefined,
           actionLabel: state.settingsError.kind === "permission" ? "" : "Try again",
           actionAttr: 'data-pile-retry="settings"',
         }),
@@ -686,6 +742,13 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     }
   }
 
+  function renderWebsiteLineRegion(): void {
+    const el = q("[data-pile-website-line]");
+    if (!el) return;
+    const html = renderWebsiteLine(state.website, state.filter === "answered_you");
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
+
   function renderAddRegion(): void {
     const el = q("[data-pile-add]");
     if (!el) return;
@@ -709,6 +772,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       offset: state.importOffset,
       limit: state.importLimit,
       resultText: state.resultText,
+      pilesWait: state.pilesWait,
       batch: batchSummary(),
       skippedFiles: state.skippedFiles,
     });
@@ -859,10 +923,13 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     try {
       const response = await client.setLocalAI(enabled);
       state.localAI = response || null;
-      const message = enabled
-        ? "The local AI is on. The work starts soon."
-        : "The local AI is off. Townlight finds repeats with its fixed rules again.";
-      state.localAINotice = { kind: "success", message };
+      const said = String(response?.message || "");
+      const message =
+        said ||
+        (enabled
+          ? "The local AI is on. The work starts soon."
+          : "The local AI is off. Townlight finds repeats with its fixed rules again.");
+      state.localAINotice = { kind: said ? "warn" : "success", message };
       announce(message);
       pilesChanged();
     } catch (error) {
@@ -874,6 +941,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           info.kind === "permission"
             ? "Only a Townlight administrator can turn the local AI on or off."
             : info.message,
+        document: info.kind === "permission" ? undefined : info.document,
       };
     } finally {
       state.localAIBusy = false;
@@ -962,6 +1030,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     renderSetupRegion();
     renderStatsRegion();
     renderFiltersRegion();
+    renderWebsiteLineRegion();
     renderListRegion();
     renderAddRegion();
     renderSettingsRegion();
@@ -1015,6 +1084,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       if (!alive("list", token)) return;
       state.list = response || { counts: {}, items: [], total: 0, today: "" };
       if (state.list.counts) state.counts = state.list.counts;
+      state.website = state.list.website || null;
       state.listError = null;
     } catch (error) {
       if (!alive("list", token)) return;
@@ -1091,7 +1161,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     } catch (error) {
       if (!alive("original", token) || state.panelMode !== "request" || state.detailId !== id) return;
       const info = describeError(error);
-      state.original = { error: info.message };
+      state.original = { error: info.message, document: info.document };
       renderPanelOnly(false);
       q("[data-pile-original-host]")?.scrollIntoView({ block: "center" });
     }
@@ -1136,6 +1206,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.bannerNotice = null;
     renderAll();
     renderPanelOnly(true);
+    site.open(id);
     const details = readDetails(id);
     desk.openLetter(id, details);
     await details;
@@ -1163,6 +1234,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.detail = response;
         state.detailError = null;
         updateListWithItem(response);
+        site.detailsShown();
         if (!/^[0-9a-f]{64}$/.test(String(response.words_sha256 || ""))) {
           problem = { kind: "error", message: "The Records service did not say which words these are." };
         }
@@ -1201,6 +1273,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       ? {
           kind: "error",
           message: `The request could not be read again. ${problem.message}`,
+          document: problem.document,
           actionLabel: "Reload request",
           actionAttr: 'data-pile-action="reload-detail"',
         }
@@ -1370,6 +1443,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.detailNotice = {
           kind: "error",
           message: info.message,
+          document: info.document,
           actionLabel: "Try again",
           actionAttr: 'data-pile-action="retry-panel-action"',
         };
@@ -1449,6 +1523,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.detailNotice = {
           kind: "conflict",
           message: info.message,
+          document: info.document,
           actionLabel: "Reload request",
           actionAttr: 'data-pile-action="reload-detail"',
         };
@@ -1456,6 +1531,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.detailNotice = {
           kind: "error",
           message: info.message,
+          document: info.document,
           actionLabel: "Try again",
           actionAttr: 'data-pile-action="retry-panel-action"',
         };
@@ -1542,6 +1618,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.detailNotice = {
         kind: "error",
         message: info.message,
+        document: info.document,
         actionLabel: "Try again",
         actionAttr: 'data-pile-action="retry-panel-action"',
       };
@@ -1641,6 +1718,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.pileNotice = {
           kind: "error",
           message: info.message,
+          document: info.document,
           actionLabel: "Try again",
           actionAttr: 'data-pile-action="retry-panel-action"',
         };
@@ -1651,13 +1729,17 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     }
   }
 
-  async function setFilter(filter: string, focusKey: "stat" | "filter"): Promise<void> {
+  async function setFilter(filter: string, focusKey: "stat" | "filter" | "website"): Promise<void> {
     if (state.filter === filter) return;
     state.filter = filter;
     state.offset = 0;
     state.bannerNotice = null;
     state.panelRetry = null;
     await loadRequests();
+    if (focusKey === "website" && q("[data-pile-website-view]")) {
+      focusSelector("[data-pile-website-view]");
+      return;
+    }
     focusSelector(
       focusKey === "stat" ? `[data-pile-stat="${filter}"]` : `[data-pile-filter="${filter}"]`,
     );
@@ -1712,6 +1794,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       if (!state.localAIBusy) state.localAINotice = null;
       void loadLocalAI();
       void desk.openTexts();
+      site.openSettings();
       if (!state.settings && !state.settingsLoading) {
         void loadSettings().then(() => {
           if (state.settings && !state.settingsDraft) {
@@ -1935,6 +2018,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.settingsNotice = {
           kind: "error",
           message: info.message,
+          document: info.document,
           actionLabel: "Try again",
           actionAttr: 'data-pile-action="retry-save-settings"',
         };
@@ -1977,6 +2061,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.settingsNotice = {
           kind: "error",
           message: info.message,
+          document: info.document,
           actionLabel: "Try again",
           actionAttr: 'data-pile-action="reload-settings"',
         };
@@ -1984,6 +2069,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.lawNotice = {
           kind: "error",
           message: info.message,
+          document: info.document,
           actionLabel: "Try again",
           actionAttr: 'data-pile-action="reload-settings"',
         };
@@ -2089,6 +2175,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.lawNotice = {
           kind: "error",
           message: info.message,
+          document: info.document,
           actionLabel: "Try again",
           actionAttr: 'data-pile-action="retry-save-law"',
         };
@@ -2201,6 +2288,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           info.kind === "conflict"
             ? "The mailbox login was changed by someone else. Your typing is kept. Check the fields and try again."
             : info.message,
+        document: info.kind === "conflict" ? undefined : info.document,
         actionLabel: "Try again",
         actionAttr: 'data-pile-action="retry-save-mailbox"',
       };
@@ -2239,6 +2327,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.mailboxNotice = {
         kind: "error",
         message: info.message,
+        document: info.document,
         actionLabel: "Try again",
         actionAttr: 'data-pile-action="forget-mailbox"',
       };
@@ -2545,25 +2634,32 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     }
   }
 
-  async function addImport(): Promise<void> {
-    if (state.addLoading || !state.importData?.id) return;
+  /** With `again`, the import that is already added: it makes no new request, it finishes the piles. */
+  async function addImport(again = ""): Promise<void> {
+    const id = again || state.importData?.id;
+    if (state.addLoading || !id) return;
     const leaveOut: string[] = [];
-    for (const [key, row] of state.importRowsById.entries()) {
+    for (const [key, row] of again ? [] : state.importRowsById.entries()) {
       if (!rowAddable(row)) continue;
       if (state.importChecked.get(key) === false) leaveOut.push(key);
     }
     const token = begin("import");
     state.addLoading = true;
     state.addBusy = "add";
-    state.addLoadingText = "Adding requests to the pile…";
+    state.addLoadingText = again ? "Finishing the piles…" : "Adding requests to the pile…";
     state.addError = null;
     state.addNotice = null;
     state.addRetry = null;
     renderAll();
     try {
-      const result = await client.addImport(state.importData.id, leaveOut);
+      const result = await client.addImport(id, leaveOut);
       if (!alive("import", token)) return;
-      state.resultText = buildImportResultText(result);
+      state.pilesWait = pilesStillWait(result) ? id : "";
+      state.resultText = !again
+        ? buildImportResultText(result)
+        : state.pilesWait
+        ? String(result.message)
+        : "The piles are finished.";
       state.importData = null;
       state.importChecked = new Map();
       state.importRowsById = new Map();
@@ -2582,7 +2678,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.addLoading = false;
       state.addBusy = "";
       const info = describeError(error);
-      if (info.kind === "conflict") {
+      if (info.kind === "conflict" && !again) {
         state.addError = {
           kind: "conflict",
           message: "This import was changed by someone else. Reload the preview and try again.",
@@ -2590,7 +2686,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.addRetry = () => fetchImportPage(state.importOffset);
       } else {
         state.addError = info;
-        state.addRetry = () => addImport();
+        state.addRetry = () => addImport(again);
       }
       renderAll();
     }
@@ -2850,6 +2946,9 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         case "add-import":
           void addImport();
           return;
+        case "finish-piles":
+          void addImport(state.pilesWait);
+          return;
         case "discard-import":
           void discardImport();
           return;
@@ -2912,6 +3011,10 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     const filter = target.closest<HTMLElement>("[data-pile-filter]");
     if (filter) {
       void setFilter(filter.dataset.pileFilter || "due", "filter");
+      return;
+    }
+    if (target.closest("[data-pile-website-view]")) {
+      void setFilter(state.filter === "answered_you" ? "due" : "answered_you", "website");
       return;
     }
     const page = target.closest<HTMLElement>("[data-pile-page]");
@@ -3012,5 +3115,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     reset,
     /** Asks before a text that nobody saved is lost. */
     canLeave: () => desk.canLeave(),
+    /** The pile is not on the screen now. A new private link must not wait in the memory. */
+    hide: () => site.hide(),
   };
 }

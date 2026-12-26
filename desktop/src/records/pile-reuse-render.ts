@@ -1,6 +1,6 @@
 /** Pure HTML builders for the boxes about released copies. Every value is escaped.
  *  Nothing here is chosen beforehand, and no text says that a copy is safe. */
-import { escapeHtml, formatDate, renderNotice } from "./pile-render.ts";
+import { escapeHtml, formatDate, renderNotice, outside } from "./pile-render.ts";
 
 export const QUESTION = "May other people get this copy too?";
 export const REASON_LIMIT = 2000;
@@ -67,7 +67,7 @@ function button(action: string, copy: any, label: string, options: ButtonOptions
   const look = options.primary ? " pile-btn-primary" : options.quiet ? " pile-btn-quiet" : "";
   return `<button type="button" class="pile-btn${look}" id="${escapeHtml(reuseId(action, copy.copy_id))}" data-reuse-action="${action}" data-copy="${escapeHtml(
     copy.copy_id,
-  )}" aria-label="${escapeHtml(`${label}: ${copyTitle(copy)}`)}"${
+  )}" aria-label="${escapeHtml(`${label}: ${outside(copyTitle(copy))}`)}"${
     options.describe ? ` aria-describedby="${escapeHtml(options.describe)}"` : ""
   }${options.expanded === undefined ? "" : ` aria-expanded="${options.expanded}"`}${
     options.disabled ? " disabled" : ""
@@ -75,9 +75,10 @@ function button(action: string, copy: any, label: string, options: ButtonOptions
 }
 
 /** The notice of one copy, with a button that belongs to this copy. */
-export const copyNotice = (kind: string, message: string, copyId: string, action = "", label = ""): any => ({
+export const copyNotice = (kind: string, message: string, copyId: string, action = "", label = "", document?: string): any => ({
   kind,
   message,
+  ...(document ? { document } : {}),
   ...(action
     ? {
         actionLabel: label,
@@ -90,7 +91,7 @@ const actions = (...buttons: string[]): string =>
   `<div class="pile-answer-actions">${buttons.filter(Boolean).join("")}</div>`;
 
 function facts(copy: any): string {
-  const line = [copy.file_name, fileSize(copy.size_bytes), isRedacted(copy) ? "Parts are blacked out" : "Released as is"]
+  const line = [outside(copy.file_name), fileSize(copy.size_bytes), isRedacted(copy) ? "Parts are blacked out" : "Released as is"]
     .filter(Boolean)
     .join(" · ");
   return `<p class="pile-reuse-file">${escapeHtml(line)}</p>`;
@@ -100,7 +101,7 @@ const hashLine = (copy: any): string =>
   `<p class="pile-reuse-hash">File hash (SHA-256) <code>${escapeHtml(copy.sha256 || "")}</code></p>`;
 
 const itemHead = (copy: any): string =>
-  `<h4 id="${escapeHtml(reuseId("copy", copy.copy_id))}" tabindex="-1">${escapeHtml(copyTitle(copy))}</h4>`;
+  `<h4 id="${escapeHtml(reuseId("copy", copy.copy_id))}" tabindex="-1">${escapeHtml(outside(copyTitle(copy)))}</h4>`;
 
 /** A text field comes out empty. The view sets its text as a value, never as HTML. */
 function reasonField(what: string, copy: any, label: string, describe: string, busy: boolean, rows = 3, needed = true): string {
@@ -111,10 +112,11 @@ function reasonField(what: string, copy: any, label: string, describe: string, b
     )}" aria-describedby="${escapeHtml(describe)}"${busy ? " readonly" : ""}></textarea>`;
 }
 
-const retry = (kind: string, message: string): string =>
+const retry = (kind: string, message: string, document?: string): string =>
   renderNotice({
     kind: "error",
     message,
+    document,
     ...(kind === "permission" ? {} : { actionLabel: "Try again", actionAttr: 'data-reuse-action="reload" id="pile-reuse-reload"' }),
   });
 
@@ -129,12 +131,12 @@ function leftOver(texts: any[]): string {
     .map((entry) => {
       const id = escapeHtml(`pile-reuse-left-${entry.key}`);
       return `<div class="pile-answer-kept">
-        <label class="pile-answer-label" for="${id}">Your text for “${escapeHtml(entry.title)}” (not saved)</label>
+        <label class="pile-answer-label" for="${id}">Your text for “${escapeHtml(outside(entry.title))}” (not saved)</label>
         <textarea id="${id}" class="pile-answer-text pile-reuse-reason" rows="3" readonly data-reuse-left="${escapeHtml(entry.key)}"></textarea>
         <div class="pile-answer-actions"><button type="button" class="pile-btn pile-btn-quiet" id="pile-reuse-drop-${escapeHtml(
           entry.key,
         )}" data-reuse-action="drop" data-key="${escapeHtml(entry.key)}" aria-label="${escapeHtml(
-          `Remove this text: ${entry.title}`,
+          `Remove this text: ${outside(entry.title)}`,
         )}">Remove this text</button></div>
       </div>`;
     })
@@ -180,7 +182,7 @@ function renderOffer(offer: any, view: any): string {
   const head = `${itemHead(offer)}
     ${facts(offer)}
     <p>${escapeHtml(from)}</p>
-    ${offer.why ? `<p><strong>Why:</strong> ${escapeHtml(offer.why)}</p>` : ""}
+    ${offer.why ? `<p><strong>Why:</strong> ${escapeHtml(outside(offer.why))}</p>` : ""}
     ${hashLine(offer)}`;
   if (offer.attached) {
     return `<article class="pile-reuse-item">${head}
@@ -212,7 +214,7 @@ function renderOffer(offer: any, view: any): string {
     }
     ${
       offer.needs_title
-        ? `<div class="pile-reuse-history"><p><strong>Title then:</strong> ${escapeHtml(copyTitle(offer))}</p>
+        ? `<div class="pile-reuse-history"><p><strong>Title then:</strong> ${escapeHtml(outside(copyTitle(offer)))}</p>
           ${offer.title_note ? `<p class="pile-help">${escapeHtml(offer.title_note)}</p>` : ""}</div>`
         : actions(
             button("title-field", offer, titled ? "Keep the title" : "Use another title", { quiet: true, disabled: busy, expanded: titled }),
@@ -247,7 +249,7 @@ function stoppedCopies(copies: any[], requestId: string): string {
   const stopped = copies.filter((copy) => copy?.stopped);
   if (!stopped.length) return "";
   return `<div class="pile-notice is-warn pile-answer-before"><div>
-      <p><strong>No longer offered to others:</strong> ${escapeHtml(stopped.map(copyTitle).join(", "))}. This request cannot be answered with ${
+      <p><strong>No longer offered to others:</strong> ${escapeHtml(stopped.map((copy: any) => outside(copyTitle(copy))).join(", "))}. This request cannot be answered with ${
         stopped.length === 1 ? "this copy" : "these copies"
       }.</p>
       <p>The way out: on “Work on one request”, attach a newer release copy to the same document. Then come back, read the answer, and approve it again. If there is no newer copy, start a new request.</p></div>
@@ -273,6 +275,7 @@ function renderBefore(view: any): string {
           view.copiesError && "Townlight could not read the copies of this request.",
           failed.message,
         ].filter(Boolean).join(" "),
+        failed.document,
       )
     : "";
   const left = leftOver(view.left);
@@ -320,7 +323,7 @@ function chooser(copy: any, view: any, later: boolean): string {
   return `<div role="group" aria-labelledby="${ask}" class="pile-reuse-choice">
     <p id="${ask}"><strong>${QUESTION}</strong></p>
     <p class="pile-help">${WARN_HELP}${copy.audience ? "" : " Without an answer, Townlight does not offer it."}</p>
-    ${copy.warning ? `<div class="pile-notice is-warn"><p id="${warn}">${escapeHtml(copy.warning)}</p></div>` : ""}
+    ${copy.warning ? `<div class="pile-notice is-warn"><p id="${warn}">${escapeHtml(outside(copy.warning))}</p></div>` : ""}
     ${copy.waiting ? `<p class="pile-note">${escapeHtml(copy.waiting)}</p>` : ""}
     ${canAnyone || !copy.why_not ? "" : `<p class="pile-note" id="${why}">${escapeHtml(copy.why_not)}</p>`}
     ${
@@ -353,7 +356,7 @@ function stopForm(copy: any, view: any): string {
   const help = reuseId("stop-help", id);
   const given = Number(copy.given_to_answers) || 0;
   const busy = Boolean(view.busy);
-  return `<div role="group" class="pile-reuse-choice" aria-label="${escapeHtml(`Do not offer this copy any more: ${copyTitle(copy)}`)}">
+  return `<div role="group" class="pile-reuse-choice" aria-label="${escapeHtml(`Do not offer this copy any more: ${outside(copyTitle(copy))}`)}">
     ${
       given
         ? `<div class="pile-notice is-warn"><p>${given} answered request${given === 1 ? "" : "s"} got this copy again. Townlight cannot take ${
@@ -362,7 +365,7 @@ function stopForm(copy: any, view: any): string {
         : ""
     }
     ${reasonField("stop-reason", copy, "Why must this copy not be offered any more?", help, busy)}
-    <p class="pile-help" id="${escapeHtml(help)}">Write the reason. The button works after that. A request that is still open and has this copy cannot be answered with it any more.</p>
+    <p class="pile-help" id="${escapeHtml(help)}">Write the reason. The button works after that. A request that is still open and has this copy cannot be answered with it any more. If the file is on a requester's private page, Townlight takes it off that page too.</p>
     ${actions(
       button("withdrawn", copy, STOP, {
         primary: true,
@@ -397,13 +400,13 @@ function renderOwnCopy(copy: any, view: any): string {
   }
   let state = "";
   if (known) {
-    const who = [copy.decided_by ? ` by ${copy.decided_by}` : "", copy.decided_on ? ` on ${formatDate(copy.decided_on)}` : ""].join("");
+    const who = [copy.decided_by ? ` by ${outside(copy.decided_by)}` : "", copy.decided_on ? ` on ${formatDate(copy.decided_on)}` : ""].join("");
     state = `<p class="pile-answer-state"><span class="pile-badge${copy.audience === "anyone" ? "" : " pile-badge-warn"}">${known.badge}</span> ${
       copy.audience === "anyone" && !isOffered(copy)
         ? "A person said that anyone may have this copy, but Townlight does not offer it now."
         : known.words
     }${who ? ` Decided${escapeHtml(who)}.` : ""}</p>
-      ${copy.reason ? `<p><strong>Reason:</strong> ${escapeHtml(copy.reason)}</p>` : ""}
+      ${copy.reason ? `<p><strong>Reason:</strong> ${escapeHtml(outside(copy.reason))}</p>` : ""}
       ${
         Number(copy.given_to_answers) > 0
           ? `<p>${Number(copy.given_to_answers)} answered request${Number(copy.given_to_answers) === 1 ? "" : "s"} got this copy again.</p>`
@@ -434,7 +437,7 @@ function renderOwnCopy(copy: any, view: any): string {
 function renderOwn(view: any): string {
   const copies = view.copies;
   const left = leftOver(view.left);
-  const problem = view.copiesError ? retry(view.copiesError.kind, `The released copies could not be read. ${view.copiesError.message}`) : "";
+  const problem = view.copiesError ? retry(view.copiesError.kind, `The released copies could not be read. ${view.copiesError.message}`, view.copiesError.document) : "";
   if (copies && !copies.length && !problem && !left) return "";
   return `<h3 id="pile-reuse-heading" tabindex="-1">Released copies</h3>
     ${problem}

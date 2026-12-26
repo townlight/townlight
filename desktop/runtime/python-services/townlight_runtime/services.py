@@ -248,6 +248,9 @@ def _domain_database_status() -> dict[str, Any]:
                           DataSource, Document, RequestDocument, RequestFileEvidence, RequestReleaseCopy,
                           RequestArtifact, RequestPublication):
                 connection.execute(select(model).limit(0))
+            from townlight_runtime.records_website import website_models
+            for model in website_models():
+                connection.execute(select(model).limit(0))
             from townlight_access.access_review import (
                 accessibility_review_records,
                 audit_events,
@@ -411,6 +414,8 @@ def create_runtime_app(*, domain_enabled: bool = False):
     domain_app.include_router(notice_router)
     from townlight_runtime.records_snapshot import router as snapshot_router
     domain_app.include_router(snapshot_router)
+    from townlight_runtime.records_website_routes import router as records_website_router
+    domain_app.include_router(records_website_router)
     if _product_profile() in ("meetings-beta", "city-core", "zoning-beta", "planning-preview", "permitting-preview", "inspections-preview"):
         from townlight_runtime.meetings_bridge import router as meetings_router
         domain_app.include_router(meetings_router)
@@ -576,6 +581,8 @@ def create_runtime_app(*, domain_enabled: bool = False):
         domain_app.state.desktop_parks_payments = ParksPaymentSettingsStore(_profile_root(), lambda: key)
         from .department_workpapers import initialize_department_workpapers
         initialize_department_workpapers(domain_app, _profile_root())
+    from townlight_runtime.records_website import WebsiteStatus, website_problem
+    domain_app.state.desktop_records_website = WebsiteStatus(website_problem(domain_app))
     async def demo_marker(session):
         from sqlalchemy import select
 
@@ -633,7 +640,18 @@ def create_runtime_app(*, domain_enabled: bool = False):
                 os.getenv("TOWNLIGHT_PUBLISHER_PUBLISH_ORIGIN"),
                 parks=getattr(domain_app.state, "desktop_parks", None),
             )
-            pump = Thread(target=ResidentCommandPump(dispatch).run, args=(stop,),
+            from townlight_runtime import records_website
+            website = domain_app.state.desktop_records_website
+            if website.problem == records_website.PART_BROKEN:
+                # Closing the page is for the whole town. So one fault of a file is not enough.
+                website.problem = records_website.website_problem(domain_app)
+            if "townlight_records" in modules and not website.problem:
+                records = records_website.RecordsWebsite(domain_app, asyncio.get_running_loop(), website)
+            else:
+                sync_engine = getattr(domain_app.state, "desktop_service_requests_engine", None)
+                records = records_website.ClosedWebsite(
+                    website, lambda: records_website.saved_contact(sync_engine))
+            pump = Thread(target=ResidentCommandPump(dispatch, records=records).run, args=(stop,),
                           name="townlight-resident-commands", daemon=True)
             pump.start()
             product_threads.append(pump)

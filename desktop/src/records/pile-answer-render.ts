@@ -1,6 +1,6 @@
 /** Pure HTML builders for the answer boxes of the request pile. Every value is escaped.
  *  Letter boxes come out empty: the view sets their text as a value, never as HTML. */
-import { escapeHtml, renderNotice } from "./pile-render.ts";
+import { escapeHtml, formatMoment, outside, renderNotice } from "./pile-render.ts";
 
 const KINDS = [
   { value: "copies", label: "Released copies" },
@@ -91,8 +91,8 @@ function copyList(copies: any[]): string {
   return `<details class="pile-answer-copies"><summary>Copies in this answer (${copies.length})</summary><ul>${copies
     .map(
       (copy) =>
-        `<li><strong>${escapeHtml(copy?.title || copy?.file_name || "Copy")}</strong> <span>${escapeHtml(
-          [copy?.file_name, copy?.status].filter(Boolean).join(" · "),
+        `<li><strong>${escapeHtml(outside(copy?.title || copy?.file_name || "Copy"))}</strong> <span>${escapeHtml(
+          [outside(copy?.file_name), copy?.status].filter(Boolean).join(" · "),
         )}</span> <code>${escapeHtml(copy?.sha256 || "")}</code></li>`,
     )
     .join("")}</ul></details>`;
@@ -124,6 +124,7 @@ function problemBox(letter: any): string {
   return renderNotice({
     kind: "error",
     message: problemWords(letter.problem),
+    document: letter.problem.document,
     ...(letter.problem.kind === "permission"
       ? {}
       : { actionLabel: "Reload request", actionAttr: 'data-answer-action="reload"' }),
@@ -142,7 +143,7 @@ function wholeTick(letter: any, working: boolean): string {
   const words = (Array.isArray(letter.data.more_words) ? letter.data.more_words : []).filter(Boolean);
   const warning = words.length
     ? `<div class="pile-notice is-warn"><p id="pile-answer-more"><strong>Check this first.</strong> The request also has these words: ${escapeHtml(
-        words.join(", "),
+        words.map(outside).join(", "),
       )}.</p></div>`
     : "";
   return `${warning}<label class="pile-check"><input type="checkbox" id="pile-answer-whole" aria-describedby="${
@@ -160,6 +161,7 @@ export function renderAnswerBox(letter: any): string {
       return `${heading}${renderNotice({
         kind: "error",
         message: letter.error.message,
+        document: letter.error.document,
         ...(letter.error.kind === "permission"
           ? {}
           : { actionLabel: "Try again", actionAttr: 'data-answer-action="reload"' }),
@@ -175,7 +177,7 @@ export function renderAnswerBox(letter: any): string {
   const message = isMessageKind(data.kind);
   const whyNot = kinds.filter((item: any) => item?.can_use === false && item.why_not);
   const whyText = data.why
-    ? `<p class="pile-answer-why" id="pile-answer-why"><strong>Why:</strong> ${escapeHtml(data.why)}</p>`
+    ? `<p class="pile-answer-why" id="pile-answer-why"><strong>Why:</strong> ${escapeHtml(outside(data.why))}</p>`
     : "";
   // `why` can say what a person must read before the close. So it stands right above that button.
   const closing = letter.approved && !letter.unread && !done && !letter.sent;
@@ -262,6 +264,7 @@ export function renderAnswerBox(letter: any): string {
     const before = beforeList(letter);
     actions = `<div class="pile-answer-actions">${copying}</div>
       ${whyText}
+      ${messagesPart(letter)}
       ${before}
       <div class="pile-answer-actions">${button(
         "finish",
@@ -314,6 +317,27 @@ export function renderAnswerBox(letter: any): string {
     ${keptText("pile-answer-kept", letter.kept, working, !locked && Boolean(data.kind))}`;
 }
 
+/** All that the requester of a website request wrote, so nothing counts as read that is not here. */
+function messagesPart(letter: any): string {
+  if (!letter.website) return "";
+  if (!letter.messages) {
+    return `<p class="pile-note">Townlight could not read the messages of the requester. It tries again before it closes the request.</p>`;
+  }
+  const isNew = (item: any) => letter.fresh.includes(item.id);
+  const part = (items: any[], title: string, id = "") =>
+    items.length
+      ? `<h4${id ? ` id="${id}" tabindex="-1"` : ""}>${title}${items.length === 1 ? "" : "s"} of the requester</h4>${items
+          .map(
+            (item: any) =>
+              `<p class="pile-help">${escapeHtml(formatMoment(new Date(item.at * 1000).toISOString()))}</p><div class="pile-fulltext">${escapeHtml(item.text)}</div>`,
+          )
+          .join("")}`
+      : "";
+  const fresh = letter.messages.filter(isNew);
+  const older = letter.messages.filter((item: any) => !isNew(item));
+  return `${part(older, fresh.length ? "Earlier message" : "Message")}${part(fresh, "New message", "pile-answer-messages")}`;
+}
+
 /** The bar above a letter while the clerk goes through a pile, one request at a time. */
 export function renderRunBar(run: any): string {
   if (!run) return "";
@@ -344,6 +368,7 @@ export function renderPileAnswerBox(wording: any): string {
       return `${heading}${renderNotice({
         kind: "error",
         message: wording.error.message,
+        document: wording.error.document,
         ...(wording.error.kind === "permission"
           ? {}
           : { actionLabel: "Try again", actionAttr: 'data-answer-action="wording-reload"' }),
@@ -362,9 +387,9 @@ export function renderPileAnswerBox(wording: any): string {
         <button type="button" class="pile-link" data-answer-member="${escapeHtml(member?.request_id)}"${off(
           working,
         )}>${escapeHtml(number)}</button>
-        <span class="pile-answer-member-name">${escapeHtml(member?.name || "No name")}</span>
+        <span class="pile-answer-member-name">${escapeHtml(outside(member?.name || "No name"))}</span>
         <span class="pile-badge ${known.look}">${escapeHtml(known.label)}</span>
-        ${member?.why ? `<span class="pile-sub">${escapeHtml(member.why)}</span>` : ""}
+        ${member?.why ? `<span class="pile-sub">${escapeHtml(outside(member.why))}</span>` : ""}
       </li>`;
     })
     .join("");
@@ -436,6 +461,7 @@ export function renderAnswerTexts(texts: any): string {
       return `${heading}${intro}${renderNotice({
         kind: "error",
         message: texts.error.message,
+        document: texts.error.document,
         ...(texts.error.kind === "permission"
           ? {}
           : { actionLabel: "Try again", actionAttr: 'data-answer-action="texts-reload"' }),
@@ -496,11 +522,11 @@ export function renderUnsaved(entries: any[], away: any): string {
       } until you go to Resident/Public, sign out, or close the app.</p><ul>${entries
         .map(
           (entry) =>
-            `<li><span>${escapeHtml(entry.label)}</span> ${button("unsaved-open", "Open it", {
-              extra: ` data-key="${escapeHtml(entry.key)}" aria-label="${escapeHtml(`Open ${entry.label}`)}"`,
+            `<li><span>${escapeHtml(outside(entry.label))}</span> ${button("unsaved-open", "Open it", {
+              extra: ` data-key="${escapeHtml(entry.key)}" aria-label="${escapeHtml(`Open ${outside(entry.label)}`)}"`,
             })}${button("unsaved-drop", "Throw it away", {
               quiet: true,
-              extra: ` data-key="${escapeHtml(entry.key)}" aria-label="${escapeHtml(`Throw away ${entry.label}`)}"`,
+              extra: ` data-key="${escapeHtml(entry.key)}" aria-label="${escapeHtml(`Throw away ${outside(entry.label)}`)}"`,
             })}</li>`,
         )
         .join("")}</ul></div>`
