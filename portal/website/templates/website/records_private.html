@@ -12,7 +12,9 @@
 {% if state == "asking" %}
   <div class="notice" role="status">
     {% if away %}<p>The town's computer has not answered since {{ away }}. We cannot look up this link now. Try again later.</p>
-    {% else %}<p>We are asking the town's computer about this link. Wait a few seconds, then choose Look again.</p>{% endif %}
+    {% elif asked %}<p>We are asking the town's computer about this link. Wait a few seconds, then choose Look again.</p>
+    {% elif line_full %}<p>The line to the town's computer is full now, so we did not ask about this link. Wait a few minutes, then choose Look again.</p>
+    {% else %}<p>We cannot look up this link now. Wait a few minutes, then choose Look again.</p>{% endif %}
     <p><a class="button outline" href="{{ here }}">Look again</a></p>
   </div>
 
@@ -33,7 +35,8 @@
   {% if due_lines %}<p>{{ due_lines|join:" " }}{% if due_passed %} You can contact the town{% if contact %}: {{ contact }}{% else %}.{% endif %}{% endif %}</p>{% endif %}
   <p>As of {{ as_of }}.</p>
   <div class="screen-only">
-    {% if asked and not away %}<p>We are asking the town's computer for news. Wait a few seconds, then choose Look again.</p>{% endif %}
+    {% if asked and not away %}<p>We are asking the town's computer for news. Wait a few seconds, then choose Look again.</p>
+    {% elif line_full and not away %}<p>The line to the town's computer is full now, so we did not ask for news. Wait a few minutes, then choose Look again.</p>{% endif %}
     <p><a class="button outline" href="{{ here }}">Look again</a></p>
   </div>
 
@@ -99,6 +102,13 @@
 {% include "website/includes/records_contact.html" %}
 {% if private_link and state != "waiting" %}
   <details><summary>Show my private link</summary>{% include "website/includes/records_link.html" %}</details>
+{% endif %}
+{% if state != "unavailable" %}
+  <form method="post" action="{% url 'records-requests-close' link_id %}">
+    {% csrf_token %}
+    <p>Is this a shared computer? Save your private link, then close the request here before you leave.</p>
+    <button class="button outline" type="submit">Close this request on this computer</button>
+  </form>
 {% endif %}
 <p class="screen-only"><a href="{% url 'records-requests' %}">Public records requests</a></p>
 </div></section>

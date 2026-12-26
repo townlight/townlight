@@ -2,26 +2,32 @@
 """Records requests on the website: files, limits, fair share, cleaning and repair."""
 import json
 import os
+import re
 from datetime import timedelta
 from io import StringIO
+from pathlib import Path
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from cryptography.fernet import Fernet
+from django.conf import settings
 from django.contrib.sessions.models import Session
+from django.core.cache import cache
 from django.core.management import CommandError, call_command
 from django.db.models import QuerySet
-from django.test import Client
+from django.test import Client, SimpleTestCase
 from django.utils import timezone
 
-from website import records_store
+from website import parks_catalog, records_store
 from website.models import (
     RecordsFileJob,
     RecordsLink,
     ResidentCommand,
 )
+from website.publisher_receiver import MAX_MANIFEST
 from website.records_state import digest_of
-from website.resident_inbox import ResidentInboxRejected, enqueue
+from website.resident_forms import MAX_ATTACHMENT_BYTES
+from website.resident_inbox import MAX_RECORDS_ACK_BYTES, ResidentInboxRejected, enqueue
 from website.test_records_requests import (
     CONTACT,
     START,
@@ -30,6 +36,7 @@ from website.test_records_requests import (
     later,
     sha,
 )
+from website.townlight import max_release
 
 MIB = 1024**2
 
@@ -406,6 +413,51 @@ class KeepingTests(RecordsCase):
         person.open(self.token)
         return person.page
 
+    def test_picked_up_copies_have_a_limit(self):
+        self.city.work()
+        paths = []
+        for number in range(3):
+            person = Person()
+            paths.append((person, person.ask("Copy %d " % number + "x" * 9000)[0]))
+            self.city.work()
+        waiting = Person()
+        waiting.ask("Still waiting " + "x" * 9000)
+        texts = lambda: sorted(  # noqa: E731
+            self.read(row)["text"][:7] for row in self.rows("records_create"))
+        self.assertEqual(texts(), ["All per", "Copy 0 ", "Copy 1 ", "Copy 2 ", "Still w"])
+        with patch("website.records_store.MAX_COPY_BYTES", 30_000):
+            records_store.shrink()
+        self.assertEqual(texts(), ["Copy 1 ", "Copy 2 ", "Still w"])
+        with patch("website.records_store.MAX_COPIES", 1):
+            records_store.shrink()
+        self.assertEqual(texts(), ["Copy 2 ", "Still w"])
+        with patch("website.records_store.MAX_COPIES", 0):
+            records_store.shrink()
+        self.assertEqual(texts(), ["Still w"])
+        for _ in range(2):
+            waiting.ask("Again " + "x" * 9000)
+        self.city.work()
+        cache.clear()
+        with patch("website.records_store.MAX_COPIES", 1):
+            records_store.tidy()  # what each page and each claim does
+        self.assertEqual(self.rows("records_create").count(), 1)
+        # The page of a person does not need the copy.
+        person, path = paths[0]
+        self.assertWords(person.get(path), "Request REQ-0413")
+
+    def read(self, row):
+        return json.loads(Fernet(self.key_file.read_bytes()).decrypt(
+            row.encrypted_payload.encode()))
+
+    def test_message_lists_have_a_limit(self):
+        self.city.work()
+        with later(minutes=1):
+            self.person.get(self.path)
+            self.city.work()
+            with patch("website.records_store.MAX_COPY_BYTES", 10):
+                records_store.shrink()
+        self.assertEqual(self.rows("records_read").get().encrypted_result, "")
+
     def test_payloads_with_a_token(self):
         self.city.work()
         with later(minutes=1):
@@ -444,6 +496,10 @@ class KeepingTests(RecordsCase):
             self.city.work()
         self.assertEqual(self.rows("records_reply").get().encrypted_payload, "")
         with later(days=9, minutes=17):
+            records_store.clean()
+        # Only the time stays for an hour, to count the answers. Its text is gone.
+        self.assertEqual(self.rows("records_reply").get().encrypted_result, "")
+        with later(days=9, minutes=62):
             records_store.clean()
         self.assertEqual(self.rows("records_reply").count(), 0)
 
@@ -605,6 +661,29 @@ class StateTests(RecordsCase):
         self.assertNotIn("secret", answer.content.decode())
 
 
+class GuideTests(SimpleTestCase):
+    def test_the_nginx_samples_let_through_what_the_website_takes(self):
+        guide = (Path(settings.BASE_DIR).parent / "docs/portal/guide.md").read_text("utf-8")
+        samples = re.findall(r"```nginx\n(.*?)```", guide, re.DOTALL)
+        self.assertEqual(len(samples), 2)
+        with patch.dict(os.environ):
+            os.environ.pop("TOWNLIGHT_PORTAL_MAX_BYTES", None)
+            release = max_release() + 2 * MAX_MANIFEST
+        for sample in samples:
+            sizes = {"": re.sub(r"\n +location .*?\}", "", sample, flags=re.DOTALL)}
+            for place, body in re.findall(r"location (?:\S+ )??(\S+) \{(.*?)\}", sample, re.DOTALL):
+                sizes[place] = body
+            allowed = {}
+            for place, body in sizes.items():
+                found = re.search(r"client_max_body_size (\d+)m;", body)
+                allowed[place] = int(found.group(1)) * MIB if found else None
+            other = allowed[""] or MIB
+            self.assertGreater(other, MAX_ATTACHMENT_BYTES)
+            self.assertGreater(other, parks_catalog.MAX_REQUEST_BYTES)
+            self.assertGreaterEqual(allowed["/townlight/v1/resident/"], MAX_RECORDS_ACK_BYTES)
+            self.assertGreaterEqual(allowed["/townlight/v1/publications/"], release)
+
+
 class RepairTests(RecordsCase):
     def requeue(self, since):
         output = StringIO()
@@ -688,6 +767,35 @@ class RepairTests(RecordsCase):
             self.assertWords(self.person.get(path), "We have your request")
             self.city.work()
             self.assertWords(self.person.get(path), "Request REQ-0413")
+
+    def test_an_answer_that_was_unknown_does_not_hide_the_request(self):
+        path, token = self.person.ask()
+        self.city.work()
+        with later(minutes=1):
+            page = self.person.get(path)
+            self.person.send(path + "answer/", {"text": "Mine"}, page)
+            self.city.requests.clear()
+            self.city.receipts.clear()
+            self.assertIn("records_reply", self.city.work())
+            self.assertEqual(self.person.get(path).status_code, 404)
+            self.requeue("2020-01-01")
+            self.assertWords(self.person.get(path), "We have your request")
+            self.city.work()
+            self.assertWords(self.person.get(path), "Request REQ-0413",
+                             "did not get the answer that you sent on")
+
+    def test_a_request_that_is_refused_after_a_requeue_says_so(self):
+        path, _ = self.person.ask()
+        self.city.work()
+        with later(minutes=1):
+            self.person.get(path)
+            self.city.work()
+            self.requeue("2020-01-01")
+            for item in self.city.claim():
+                self.city.ack(item, {"code": "invalid"}, True)
+            page = self.person.get(path)
+            self.assertWords(page, "Your request did not get through")
+            self.assertNotWords(page, "REQ-0412")
 
     def test_what_it_refuses(self):
         for since in ("yesterday", "2099-01-01"):

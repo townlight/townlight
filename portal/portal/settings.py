@@ -11,6 +11,7 @@ if not DEBUG and (len(SECRET_KEY) < 50 or SECRET_KEY == "local-demo-only-change-
 ALLOWED_HOSTS = os.environ.get("TOWNLIGHT_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",")
 CSRF_TRUSTED_ORIGINS = [item for item in os.environ.get("TOWNLIGHT_CSRF_TRUSTED_ORIGINS", "").split(",") if item]
 SESSION_COOKIE_SECURE = not DEBUG
+SESSION_ENGINE = "website.session_store"
 CSRF_COOKIE_SECURE = not DEBUG
 SECURE_SSL_REDIRECT = not DEBUG
 SECURE_HSTS_SECONDS = 31536000 if not DEBUG else 0

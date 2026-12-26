@@ -10,6 +10,7 @@
   {% include "website/includes/records_contact.html" %}
 {% else %}
 {% if mode == "start" %}
+  {% if closed_here %}<div class="notice" role="status"><p>The request is closed on this computer only. The town still has it. You need your private link to open it again.</p></div>{% endif %}
   {% if problem %}
     <div class="notice problem" role="alert">
       <p><strong>{{ problem }}</strong> {{ problem_why }}{% if problem_kept %} {{ problem_kept }}{% endif %}{% if problem_help %} Try again later{% if contact %}, or send it to: {{ contact }}{% else %}, or contact the town.{% endif %}{% endif %}</p>

@@ -142,18 +142,32 @@ server {
     server_name town.example.gov;
     ssl_certificate /etc/ssl/town/fullchain.pem;
     ssl_certificate_key /etc/ssl/town/privkey.pem;
+
+    # A location that sets no header of its own takes these.
+    proxy_set_header Host town.example.gov;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For "";
+    proxy_set_header X-Forwarded-Host "";
+    proxy_set_header Forwarded "";
+
+    # Without these, nginx refuses all that is larger than 1 MB.
+    client_max_body_size 16m;
+    location /townlight/v1/publications/ {
+        client_max_body_size 8194m;
+        proxy_pass http://127.0.0.1:8000;
+    }
+    location /townlight/v1/resident/ {
+        client_max_body_size 64m;
+        proxy_pass http://127.0.0.1:8000;
+    }
+
     location /static/ { alias /srv/townlight/static/; }
     location /media/images/ { alias /srv/townlight/media/images/; }
-    location / {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host town.example.gov;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_set_header X-Forwarded-For "";
-        proxy_set_header X-Forwarded-Host "";
-        proxy_set_header Forwarded "";
-    }
+    location / { proxy_pass http://127.0.0.1:8000; }
 }
 ```
+
+The sizes in the sample fit the limits of the website. A 311 photo can have 10 MB, and the form around it needs a little more. The city's computer sends recordings to `/townlight/v1/publications/`: at most 8 GB and 2 MB around it. If you set `TOWNLIGHT_PORTAL_MAX_BYTES` to another number, change that size too. nginx keeps a large upload in its temporary directory, so that disk needs the room.
 
 Keep the release directory outside every public static or media alias. Test the deployed HTTPS origin, admin, archive, range playback and explicit withdrawal using an approved synthetic record before use.
 
@@ -223,30 +237,38 @@ server {
         proxy_pass http://127.0.0.1:8000;
     }
 
-    # The city's computer sends file parts here. The nginx limit of 1 MB is too small.
+    # Without these, nginx refuses all that is larger than 1 MB: photos in the
+    # 311 forms, file parts, and what the city's computer publishes.
+    client_max_body_size 16m;
+    location /townlight/v1/publications/ {
+        client_max_body_size 8194m;
+        proxy_pass http://127.0.0.1:8000;
+    }
     location /townlight/v1/resident/ {
-        client_max_body_size 16m;
+        client_max_body_size 64m;
         proxy_pass http://127.0.0.1:8000;
     }
     location / { proxy_pass http://127.0.0.1:8000; }
 }
 ```
 
-The rate limit counts by network address. Many people behind one address, for example in a library, share it. Raise the numbers if that is a problem.
+One link can send 20 answers in one hour and 200 in all. The rate limit of nginx counts by network address. Many people behind one address, for example in a library, share it. Raise the numbers if that is a problem.
 
-**3. Back up the key file.** Keep a copy of the key file apart from the database backup. Without the key, waiting requests, saved statuses and open sessions cannot be read. The database backup holds encrypted requests of people, so protect it too. If you must use a new key file, the website goes on. Rows that it cannot read step aside, and the city's computer is told how many there are. If the old key comes back, they are tried again within an hour.
+**3. Back up the key file.** Keep a copy of the key file apart from the database backup. Without the key, waiting requests, saved statuses and the links in open sessions cannot be read. The database backup holds encrypted requests of people, so protect it too. If you must use a new key file, the website goes on. Rows that it cannot read step aside, and the city's computer is told how many there are. If the old key comes back, they are tried again within an hour.
 
 **4. Know what stays on this server, and for how long.**
 
 | What | How long |
 | --- | --- |
-| A new request, encrypted | Until the city's computer has it, and then 30 days for repair |
+| A new request, encrypted | Until the city's computer has it, and then at most 30 days for repair. Above 20,000 copies or 2 GB, the oldest copies go first. A request that still waits is never removed for this. |
 | A question to the city's computer about one link | Until it is answered, at most 24 hours |
-| An answer from the requester | Until the city's computer has it. If that computer refuses it, its time stays 14 days and its text does not. |
-| The page with messages, answer and file list | 15 minutes |
+| An answer from the requester | Until the city's computer has it. If that computer refuses it, its time stays 14 days and its text does not. If it takes it, its time stays one hour, to count the answers. |
+| The page with messages, answer and file list | 15 minutes, and only the newest one for each link. Above 2 GB for all links together, the oldest go first. |
 | The last status: number, status word and dates | 14 days, and never after 90 days from the closing of the request |
 | The parts of a file | 15 minutes after the last part arrived |
 | A replaced link, only its SHA-256 | 60 days |
+
+On a shared computer, a person can choose **Close this request on this computer**. That browser then forgets the link. The link itself still works.
 
 The website checks the time at each reading, and removes old rows a few at a time while it runs. During a download, one file passes through an unnamed temporary file of the operating system without encryption. Use an encrypted disk.
 
@@ -256,7 +278,7 @@ The website checks the time at each reading, and removes old rows a few at a tim
 python manage.py requeue_records_requests --since 2026-12-20
 ```
 
-The day is a day on the town's clock. It counts requests that were sent, or were picked up by the city's computer, on that day or later. The command prints only counts. It reaches back 30 days. A request that the city's computer still has stays one request. If the town made a new link after the backup, make a new link for that request again: the city's computer has forgotten the new one, and the old one stays closed here.
+The day is a day on the town's clock. It counts requests that were sent, or were picked up by the city's computer, on that day or later. The command prints only counts. It reaches back 30 days, or less when there were more copies than the table above allows. A request that the city's computer still has stays one request. If the town made a new link after the backup, make a new link for that request again: the city's computer has forgotten the new one, and the old one stays closed here.
 
 **6. Limits.** At most 2,000 new requests wait for the city's computer. After that the page says that it did not get the request. A released file can be 100 MB at most (25 parts of 4 MiB). One link gets one file at a time, and this server holds at most 20 files at the same time, so keep about 4 GB free for the database.
 

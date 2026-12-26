@@ -39,6 +39,7 @@ class Migration(migrations.Migration):
             fields=[
                 ('id', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
                 ('token_sha256', models.CharField(max_length=64, unique=True)),
+                ('form_sha256', models.CharField(blank=True, max_length=64, null=True, unique=True)),
                 ('encrypted_last_status', models.TextField(blank=True, default='')),
                 ('as_of', models.DateTimeField()),
                 ('received_at', models.DateTimeField(blank=True, null=True)),

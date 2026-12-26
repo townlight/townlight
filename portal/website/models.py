@@ -227,6 +227,8 @@ class RecordsLink(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     token_sha256 = models.CharField(max_length=64, unique=True)
     # Number, status key and date only: no name, text, message or file name.
+    # The form that made this link, so that the same form sent twice is one request.
+    form_sha256 = models.CharField(max_length=64, unique=True, null=True, blank=True)
     encrypted_last_status = models.TextField(blank=True, default="")
     as_of = models.DateTimeField()
     received_at = models.DateTimeField(null=True, blank=True)

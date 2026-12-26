@@ -114,18 +114,17 @@ def _with_key(view):
     return run
 
 
-def _command_id(request, purpose, *parts):
-    """One id for the same form, sent from the same browser, with the same text.
+def _form_hash(request, purpose, *parts):
+    """The same for the same form, sent from the same browser, with the same text.
 
     The CSRF secret is in the browser before the first form is sent, so a double
     click finds the first command also when there was no session yet. Another
-    browser gets another id, so nobody can ask for someone else's command.
+    browser gets another hash, so nobody can ask for someone else's command.
     """
     get_token(request)
     secret = request.META["CSRF_COOKIE"]
-    digest = salted_hmac(
-        "records-requests", json.dumps([purpose, secret, *parts]), algorithm="sha256").digest()
-    return uuid.UUID(bytes=digest[:16], version=4)
+    return salted_hmac(
+        "records-requests", json.dumps([purpose, secret, *parts]), algorithm="sha256").hexdigest()
 
 
 def _mine_url(link_id):
@@ -140,7 +139,8 @@ def _mine_url(link_id):
 @_with_key
 def home(request):
     if request.method == "GET":
-        return _start(request, form=RecordsRequestForm())
+        return _start(
+            request, form=RecordsRequestForm(), closed_here=request.GET.get("closed") == "1")
     form = RecordsRequestForm(request.POST)
 
     def refused(status, why):
@@ -151,24 +151,26 @@ def home(request):
         return _start(request, 413 if form.too_long() else 400, form=form,
                       problem=NO_REQUEST, problem_why="Correct the marked box and send it again.")
     data = form.cleaned_data
-    command_id = _command_id(
+    sent_form = _form_hash(
         request, "request", data["command_id"], data["text"], data["name"], data["contact"])
     before = request.session.get(records_session.VAULT_KEY)
     try:
         records_session.ensure(request.session)
         link_id = records_store.create_request(
-            command_id, text=data["text"], name=data["name"], contact=data["contact"],
+            sent_form, text=data["text"], name=data["name"], contact=data["contact"],
             new_token=lambda: secrets.token_urlsafe(32),
             remember=lambda token, new: records_session.remember(request.session, token, new))
     except Exception as error:  # noqa: BLE001 - every way out must say if the request is here
         records_session.put_back(request.session, before)
         try:
-            saved = records_store.request_was_saved(command_id)
+            saved = records_store.request_was_saved(sent_form)
         except Exception:  # noqa: BLE001 - the database does not answer
             saved = True
         if saved:
+            who = _contact()
             return _start(request, 503, form=form, problem=UNSURE, problem_why=(
-                "Send it once more. The same text counts only once."), problem_kept=TEXT_KEPT)
+                "Send it once more. The same text counts only once. If you see this again, "
+                "contact the town%s" % (": " + who if who else ".")), problem_kept="")
         if isinstance(error, records_store.IntakeClosed):
             return refused(503, CLOSED)
         if isinstance(error, records_store.TooBusy):
@@ -291,8 +293,17 @@ def mine(request, link_id):
     token = _token(request, link_id)
     if token is None:
         return _not_open(request)
-    records_store.ask(token)
-    return _show(request, link_id, token)
+    line = records_store.ask(token)
+    return _show(request, link_id, token, line_full=line == "full")
+
+
+@csrf_protect
+@require_POST
+@_with_key
+def close(request, link_id):
+    """For a shared computer: this browser forgets the link."""
+    records_session.forget(request.session, link_id)
+    return _see_other(reverse("records-requests") + "?closed=1")
 
 
 @sensitive_post_parameters("text")
@@ -310,7 +321,8 @@ def answer(request, link_id):
             "problem": NO_ANSWER, "problem_why": BROKEN, "problem_kept": TEXT_KEPT,
             "contact": _contact(), "link_id": str(link_id), "here": _mine_url(link_id),
         }, 503)
-    if token is None or records_store.look(token)["state"] in ("none", "asking"):
+    page = records_store.look(token) if token else {"state": "none"}
+    if page["state"] in ("none", "asking"):
         return _not_open(request)
 
     def refused(status, why):
@@ -322,11 +334,18 @@ def answer(request, link_id):
                      problem=NO_ANSWER,
                      problem_why="Correct the marked box and send it again.")
     text = form.cleaned_data["text"]
-    command_id = _command_id(request, "answer", token, form.cleaned_data["command_id"], text)
+    # A program can leave out the form id. Then the same words are a new answer
+    # after each new message of the town.
+    name = form.cleaned_data["command_id"] or records_store.last_question(page)
+    command_id = uuid.UUID(
+        _form_hash(request, "answer", token, name, text)[:32], version=4)
     try:
         records_store.send_answer(token, text, command_id)
     except records_store.TakesNoMessages:
         return refused(409, "This request takes no messages now.")
+    except records_store.TooManyThisHour:
+        return refused(429, "You can send %d answers in one hour. Try again later."
+                       % records_store.MAX_REPLIES_IN_ONE_HOUR)
     except records_store.TooManyHere:
         return refused(429, "Other answers from you are still waiting for the town's computer.")
     except records_store.TooBusy:
@@ -352,7 +371,9 @@ def file(request, link_id, release_id):
                      problem_why=why)
 
     if page["state"] != "fresh":
-        records_store.ask(token)
+        if records_store.ask(token) == "full":
+            return refused(409, "This page was too old, and the line to the town's computer is "
+                                "full. Wait a few minutes, then choose Look again.")
         return refused(409, "This page was too old. We asked the town's computer for the files. "
                             "Choose Look again.")
     if not any(item["id"] == str(release_id) for item in page["files"]):

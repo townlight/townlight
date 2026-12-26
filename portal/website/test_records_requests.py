@@ -11,14 +11,18 @@ import threading
 import uuid
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from importlib import import_module
 from pathlib import Path
 from unittest.mock import patch
 
 from cryptography.fernet import Fernet
+from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.contrib.sessions.backends.db import SessionStore
 from django.contrib.sessions.models import Session
 from django.db import connection
 from django.test import Client, TestCase, TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from website import records_session, records_store
@@ -95,6 +99,9 @@ class FakeCity:
     def do(self, item):
         payload = item["payload"]
         owner = sha(payload["token"])
+        if self.receipts.get(item["id"], {}).get("sha256", item["payload_sha256"]) != (
+                item["payload_sha256"]):
+            return {"code": "invalid"}, True
         if item["operation"] == "records_create":
             if item["id"] not in self.receipts:
                 facts = {
@@ -104,10 +111,10 @@ class FakeCity:
                     "answer": None, "files": [], "taken_back": []}
                 self.next_number += 1
                 self.requests[owner] = facts
-                self.receipts[item["id"]] = {
+                self.receipts[item["id"]] = {"sha256": item["payload_sha256"], "result": {
                     name: facts[name]
-                    for name in ("number", "status", "received_at", "due", "due_checked")}
-            return self.receipts[item["id"]], False
+                    for name in ("number", "status", "received_at", "due", "due_checked")}}
+            return self.receipts[item["id"]]["result"], False
         facts = self.requests.get(owner)
         if facts is None:
             return {"code": "not-found"}, True
@@ -246,7 +253,7 @@ class SendingTests(RecordsCase):
         self.assertWords(
             page, "Public records requests", "What records do you want?",
             "Say what, from when, and about whom or what. One request is enough.",
-            "Your name", "Email or phone", "The town uses this only to reach you about this request.",
+            "Your name", "Email or phone", "So that the town can reach you about this request.",
             "Send request",
             "Your request and your name are not shown on this website. The town may have to release "
             "them under the state's records law.",
@@ -335,6 +342,52 @@ class SendingTests(RecordsCase):
         self.person.get(START)
         self.assertEqual(self.person.send(START, {"text": TEXT})["Location"], first["Location"])
         self.assertEqual(ResidentCommand.objects.count(), 1)
+
+    def test_the_same_text_again_after_the_copy_is_gone_is_a_new_request(self):
+        form = self.person.get(START)
+        for data in ({"text": "No form id"}, {"text": "Old tab", "command_id": hidden(form)}):
+            with self.subTest(data=data):
+                self.person.get(START)
+                first = self.person.send(START, data)["Location"]
+                self.city.work()
+                for days in (12, 24, 31):  # the city's computer remembers for 90 days
+                    with later(days=days):
+                        self.city.state()
+                        self.person.http.cookies["sessionid"]["expires"] = ""
+                        Session.objects.update(expire_date=timezone.now() + timedelta(days=14))
+                        self.person.get(first)
+                        self.city.work()
+                with later(days=32):
+                    self.city.state()
+                    Session.objects.update(expire_date=timezone.now() + timedelta(days=14))
+                    self.person.get(START)
+                    self.person.send(START, data)
+                    self.assertNotEqual(self.person.page["Location"], first)
+                    self.person.follow()
+                    self.assertWords(self.person.page, "We have your request")
+                    self.assertEqual(self.city.work(), ["records_create"])
+                    self.assertWords(
+                        self.person.get(self.person.page.context["here"]), "Request REQ-")
+        self.assertEqual(len(self.city.requests), 4)
+
+    def test_after_a_key_change_the_same_form_is_saved(self):
+        form = self.person.get(START)
+        data = {"command_id": hidden(form), "text": TEXT}
+        self.person.send(START, data, form)
+        self.key_file.write_bytes(Fernet.generate_key())
+        self.person.send(START, data, form)
+        self.person.follow()
+        self.assertWords(self.person.page, "We have your request")
+        token = token_on(self.person.page)
+        self.city.work()
+        self.assertEqual(list(self.city.requests), [sha(token)])
+
+    def test_when_it_is_not_known_the_contact_is_there(self):
+        self.person.get(START)
+        with patch("website.records_store.request_was_saved", side_effect=RuntimeError), \
+                patch("website.records_store.create_request", side_effect=RuntimeError):
+            page = self.person.send(START, {"text": TEXT})
+        self.assertWords(page, "If you see this again, contact the town: " + CONTACT)
 
     def test_a_refused_form_keeps_the_text_and_ties_the_error_to_the_box(self):
         form = self.person.get(START)
@@ -541,6 +594,119 @@ class PrivatePageTests(RecordsCase):
         self.assertNotWords(page, "saved here")
         self.assertEqual(len(self.facts["messages"]), 2)
 
+    def question(self, text, minute):
+        self.facts["messages"].append(
+            {"from": "town", "at": "2026-12-25T10:%02d:00-07:00" % minute, "text": text})
+        ResidentCommand.objects.filter(operation="records_read").delete()
+        ResidentCommand.objects.filter(operation="records_reply").update(
+            updated_at=timezone.now() - timedelta(minutes=5))
+        return self.look()
+
+    def test_the_same_answer_to_a_second_question_is_not_lost(self):
+        url = self.path + "answer/"
+        for minute, question in ((5, "From 2026?"), (6, "Also the plans?")):
+            page = self.question(question, minute)
+            with later(minutes=1):
+                for _ in range(2):  # a double press, from a program that sends no form id
+                    self.assertEqual(
+                        self.person.send(url, {"text": "Yes"}, page).status_code, 303)
+                self.city.work()
+        self.assertEqual(
+            [item["text"] for item in self.facts["messages"]],
+            ["From 2026?", "Yes", "Also the plans?", "Yes"])
+
+    def test_only_the_newest_message_list_is_kept(self):
+        self.look()
+        for number in range(5):
+            with later(minutes=2, seconds=number):
+                page = self.person.get(self.path)
+                self.person.send(self.path + "answer/", {"text": "Answer %d" % number}, page)
+                self.city.work()
+        with later(minutes=3):
+            self.assertWords(self.person.get(self.path), "Answer 0", "Answer 4")
+        full = ResidentCommand.objects.filter(
+            operation__in=("records_read", "records_reply")).exclude(encrypted_result="")
+        self.assertEqual(full.count(), 1)
+
+    def test_a_page_decrypts_one_message_list(self):
+        self.look()
+        row = ResidentCommand.objects.get(operation="records_read")
+        ResidentCommand.objects.bulk_create([ResidentCommand(
+            owner_session_digest64=row.owner_session_digest64, operation="records_reply",
+            encrypted_payload="", encrypted_result=row.encrypted_result, payload_sha256="0" * 64,
+            state="completed") for _ in range(30)])
+        real = records_store._decrypt
+        with patch("website.records_store._decrypt", side_effect=real) as decrypt, \
+                CaptureQueriesContext(connection) as queries:
+            records_store.look(self.token)
+        self.assertLessEqual(decrypt.call_count, 3)
+        for query in queries.captured_queries:
+            if 'encrypted_result" FROM' in query["sql"].replace(
+                    '", "website_residentcommand"."payload_sha256"', '" FROM'):
+                self.assertIn("LIMIT 1", query["sql"])
+        with later(minutes=1), CaptureQueriesContext(connection) as queries:
+            records_store.ask(self.token)
+        for query in queries.captured_queries:
+            if query["sql"].startswith("SELECT"):
+                self.assertNotIn('"encrypted_result",', query["sql"])
+
+    def test_not_too_many_answers(self):
+        page = self.look()
+        url = self.path + "answer/"
+        with later(minutes=2):
+            for number in range(20):
+                self.assertEqual(
+                    self.person.send(url, {"text": "Number %d" % number}, page).status_code, 303)
+                self.city.work()
+            page = self.person.send(url, {"text": "One more"}, page)
+            self.assertEqual(page.status_code, 429)
+            self.assertWords(page, "We did NOT get your answer.", "in one hour")
+            self.assertContains(page, "One more", status_code=429)
+        with later(minutes=65):
+            self.city.state()
+            self.person.get(self.path)
+            self.city.work()
+            page = self.person.get(self.path)
+            self.assertEqual(self.person.send(url, {"text": "Later"}, page).status_code, 303)
+            self.city.work()
+        self.facts["messages"] = [
+            {"from": "you", "at": "2026-12-25T10:05:00-07:00", "text": "x"}] * 200
+        with later(minutes=70):
+            self.person.get(self.path)
+            self.city.work()
+            self.assertEqual(self.person.send(url, {"text": "201"}, page).status_code, 409)
+
+    def test_a_result_that_is_too_large_or_broken_never_holds_up_the_line(self):
+        page = self.look()
+        huge = {**self.facts, "messages": [
+            {"from": "town", "at": "2026-12-25T10:05:00-07:00", "text": "é" * 90_000}] * 90}
+        for result in (huge, {"n": float("nan")}, {**self.facts, "number": "\ud800"}, None, [], 7):
+            with later(minutes=2):
+                ResidentCommand.objects.exclude(operation="records_create").delete()
+                self.person.get(self.path)
+                self.person.send(self.path + "answer/", {"text": "Mine"}, page)
+                for item in self.city.claim():
+                    self.assertEqual(self.city.ack(item, result).status_code, 200)
+                self.assertEqual(set(ResidentCommand.objects.exclude(
+                    operation="records_create").values_list("operation", "state")),
+                    {("records_read", "failed"), ("records_reply", "completed")})
+                self.assertWords(self.person.get(self.path), "Request REQ-0412")
+
+    def test_close_on_this_computer(self):
+        other_path, _ = self.person.ask("Another one")
+        other = Person()
+        elsewhere = other.open(self.token)
+        page = self.person.get(self.path)
+        self.assertWords(page, "Close this request on this computer", "shared computer")
+        self.assertEqual(self.person.http.post(self.path + "close/").status_code, 403)
+        self.person.send(self.path + "close/", page=page)
+        self.person.follow()
+        self.assertWords(self.person.page, "is closed on this computer")
+        self.assertEqual(self.person.get(self.path).status_code, 404)
+        self.assertEqual(self.person.get(other_path).status_code, 200)
+        self.assertEqual(other.get(elsewhere).status_code, 200)
+        self.assertWords(self.person.get(self.person.open(self.token)), "Request REQ-0412")
+
     def test_an_answer_that_is_refused_keeps_its_text(self):
         page = self.look()
         url = self.path + "answer/"
@@ -691,9 +857,18 @@ class PrivacyTests(RecordsCase):
             first, second = Person(), Person()
             first.open("A" * 43)
             second.open("B" * 43)
+            self.assertWords(second.page, "The line to the town's computer is full")
+            self.assertNotWords(second.page, "We are asking")
+            third = Person()
+            third.open("C" * 43)
         self.assertEqual(ResidentCommand.objects.count(), 1)
         self.assertEqual(second.page.status_code, 200)
-        self.assertEqual(words(first.page), words(second.page))
+        self.assertWords(first.page, "We are asking the town's computer")
+        self.assertEqual(words(third.page), words(second.page))
+        RecordsIntakeState.objects.all().delete()
+        never = Person()
+        never.open("D" * 43)
+        self.assertNotWords(never.page, "We are asking")
 
     def test_another_browser_and_another_link_see_nothing(self):
         path, token = self.person.ask(text="Secret question")
@@ -888,6 +1063,33 @@ class TwoAtOnceTests(TransactionTestCase):
         now = SessionStore(key)
         self.assertEqual(now["resident_311_vault"], "from the other tab")
         self.assertEqual(records_session.token_of(now, link_id), "A" * 43)
+
+    def test_a_records_link_that_another_tab_saved_stays(self):
+        self.person.ask("First")
+        key = self.person.http.cookies["sessionid"].value
+        engine = import_module(settings.SESSION_ENGINE)
+        stale = engine.SessionStore(key)
+        stale["resident_311_vault"] = "from a 311 page"  # loaded before the link
+        link_id = records_session.remember(engine.SessionStore(key), "A" * 43)
+        stale.save()
+        now = engine.SessionStore(key)
+        self.assertEqual(now["resident_311_vault"], "from a 311 page")
+        self.assertEqual(records_session.token_of(now, link_id), "A" * 43)
+        # A tab that was open before must not bring a closed link back either.
+        stale = engine.SessionStore(key)
+        stale["resident_311_vault"] = "again"
+        records_session.forget(engine.SessionStore(key), link_id)
+        stale.save()
+        self.assertIsNone(records_session.token_of(engine.SessionStore(key), link_id))
+
+    def test_a_sign_in_of_staff_keeps_the_link(self):
+        path, _ = self.person.ask("First")
+        user = get_user_model().objects.create_superuser("clerk", password="made-up-word-7")
+        page = self.person.get("/admin/login/")
+        self.assertEqual(self.person.http.post("/admin/login/", {
+            "username": user.username, "password": "made-up-word-7", "next": "/admin/",
+            "csrfmiddlewaretoken": hidden(page, "csrfmiddlewaretoken")}).status_code, 302)
+        self.assertEqual(self.person.get(path).status_code, 200)
 
     def test_two_browsers_cannot_prepare_two_files(self):
         path, token = self.person.ask()

@@ -29,6 +29,7 @@ from .publisher_receiver import service_allowed
 MAX_PAYLOAD_BYTES = 14 * 1024**2
 MAX_RESULT_BYTES = 14 * 1024**2
 MAX_REQUEST_BYTES = 15 * 1024**2
+MAX_RECORDS_ACK_BYTES = 64 * 1024**2
 LEASE_SECONDS = 120
 CLAIM_LIMIT = 10
 RATE_WINDOW = timedelta(hours=1)
@@ -274,18 +275,26 @@ def claim_commands(session_key, limit=CLAIM_LIMIT):
 
 
 def _acknowledge_owner(owner, command_id, lease_id, payload_sha256,
-                       result, failed=False):
+                       result, failed=False, too_large=False):
     command_id = _command_uuid(command_id)
     lease_id = _command_uuid(lease_id)
     if not isinstance(payload_sha256, str) or not SHA256.fullmatch(payload_sha256):
         raise ResidentInboxRejected("Invalid payload fingerprint")
-    body = _canonical(result, MAX_RESULT_BYTES)
+    problem = None
+    try:
+        body = _canonical(result, MAX_RESULT_BYTES)
+        if too_large:
+            raise ResidentInboxTooLarge
+    except ResidentInboxRejected as error:
+        problem = error
     cipher = _fernet()
     state = "failed" if failed else "completed"
     changes = {}
     now = timezone.now()
     with transaction.atomic():
         row = ResidentCommand.objects.select_for_update().filter(pk=command_id).first()
+        if problem and (row is None or row.operation not in RECORDS_OPERATIONS):
+            raise problem
         if row is None or not _same(row.owner_session_digest64, owner):
             raise ResidentInboxNotFound
         if (row.state != "claimed" or row.lease_id != lease_id
@@ -296,6 +305,8 @@ def _acknowledge_owner(owner, command_id, lease_id, payload_sha256,
         if row.operation in RECORDS_OPERATIONS:
             from . import records_store
 
+            # An unusable result is acknowledged as "unavailable". Refusing it
+            # would bring the same result again and hold up the commands behind it.
             state, kept = records_store.accept(row, result, failed, now)
             body = _canonical(kept, MAX_RESULT_BYTES)
             if row.operation != "records_create":
@@ -354,8 +365,8 @@ def _private_denied(request):
     return None
 
 
-def _json_body(request, maximum):
-    raw = request.body
+def _json_body(request, maximum, raw=None):
+    raw = request.body if raw is None else raw
     if len(raw) > maximum:
         raise ResidentInboxTooLarge
     try:
@@ -414,7 +425,9 @@ def acknowledge(request):
     if guard is not None:
         return guard
     try:
-        data = _json_body(request, MAX_REQUEST_BYTES)
+        # Which command it is, and so which limit holds, is known only after reading.
+        raw = request.read(MAX_RECORDS_ACK_BYTES + 1)
+        data = _json_body(request, MAX_RECORDS_ACK_BYTES, raw)
         if "result" not in data:
             raise ResidentInboxRejected("Result required")
         failed = data.get("failed", False)
@@ -428,6 +441,7 @@ def acknowledge(request):
             data.get("payload_sha256"),
             data["result"],
             failed,
+            too_large=len(raw) > MAX_REQUEST_BYTES,
         )
     except Exception as exc:  # noqa: BLE001 - generic 503 must hide internals
         return _error(exc)

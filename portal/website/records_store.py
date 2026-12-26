@@ -19,13 +19,16 @@ import uuid
 from datetime import date, timedelta
 
 from django.contrib.sessions.models import Session
+from django.core.cache import cache
 from django.db import connection, transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, F, Func, IntegerField, OuterRef, Q, Sum, Window
+from django.db.models.functions import RowNumber
 from django.utils import timezone
 
 from . import local_time
 from .models import RecordsFileJob, RecordsIntakeState, RecordsLink, ResidentCommand
 from .resident_inbox import (
+    MAX_RESULT_BYTES,
     ResidentInboxRejected,
     ResidentInboxUnavailable,
     _canonical,
@@ -42,7 +45,14 @@ OPERATIONS = (CREATE, READ, REPLY, PART)
 MAX_COMMAND_BYTES = 96 * 1024
 MAX_WAITING = 2000  # for each of: new requests, reads, answers
 MAX_UNKNOWN_READS = 50
-MAX_REPLIES_FOR_ONE_LINK = 10
+MAX_REPLIES_FOR_ONE_LINK = 10  # waiting
+MAX_REPLIES_IN_ONE_HOUR = 20
+MAX_REPLIES = 200  # the city's computer takes no more for one request
+# Copies of picked-up requests, for repair. The oldest go first above these. In
+# two hours the city's computer can pick up at most 14,400 requests, so the copy
+# of a request that somebody has just sent is never among them.
+MAX_COPIES = 20_000
+MAX_COPY_BYTES = 2 * 1024**3
 MAX_JOBS = 20  # files on this server, on their way or ready: at most 2 GB
 PART_BYTES = 4 * 1024**2
 MAX_PARTS = 25
@@ -55,6 +65,7 @@ AWAY_AFTER = timedelta(minutes=10)
 KEEP_REQUEST = timedelta(days=30)
 KEEP_WAITING_TOKEN = timedelta(hours=24)
 KEEP_RESULT = timedelta(minutes=15)
+KEEP_ANSWER_TIME = timedelta(hours=1)  # only when it came, to count the answers
 KEEP_STATUS = timedelta(days=14)
 KEEP_STATUS_AFTER_CLOSE = timedelta(days=90)
 KEEP_REFUSED_ANSWER = timedelta(days=14)
@@ -62,6 +73,8 @@ KEEP_REFUSED_ANSWER = timedelta(days=14)
 KEEP_CLOSED_LINK = timedelta(days=60)
 ASK_AGAIN = timedelta(seconds=45)
 CLEAN_ROWS = 100
+SHRINK_ROWS = 1000
+SHRINK_EVERY = 300  # seconds
 
 STATUSES = ("received", "question", "searching", "checking", "finished", "ready")
 FAILURES = ("not-found", "closed", "gone", "invalid")
@@ -86,6 +99,10 @@ class TooBusy(RecordsRefused):
 
 class TooManyHere(RecordsRefused):
     """This browser or this link sent too many."""
+
+
+class TooManyThisHour(TooManyHere):
+    """This link sent too many answers in one hour."""
 
 
 class TakesNoMessages(RecordsRefused):
@@ -190,53 +207,78 @@ def _seal(value):
 
 # Sending
 
-def create_request(command_id, *, text, name, contact, new_token, remember):
+def create_request(form, *, text, name, contact, new_token, remember):
     """Save one request and its link, or raise and save nothing.
 
-    ``command_id`` names this form in this browser with this text, so the same
-    form sent twice finds its own row and gets the same link. ``remember`` puts
-    the token into the browser's session inside the same transaction.
+    ``form`` is a hash of this form in this browser with this text, so the same
+    form sent twice finds the first request and gets the same link. The command
+    has its own random id: the city's computer remembers ids for longer than
+    this server keeps the request. ``remember`` puts the token into the browser's
+    session inside the same transaction.
     """
     cipher = _fernet()
     with transaction.atomic():
         # The lock makes the count below exact.
         state = RecordsIntakeState.objects.select_for_update().filter(pk=1).first()
         now = timezone.now()
-        earlier = ResidentCommand.objects.filter(pk=command_id, operation=CREATE).first()
-        if earlier is not None:
-            return remember(_decrypt(cipher, earlier.encrypted_payload)["token"], False)
+        link = RecordsLink.objects.filter(form_sha256=form, closed=False).first()
+        if link is not None:
+            earlier = _rows(link.token_sha256, CREATE).first()
+            try:
+                if earlier is not None:
+                    return remember(_decrypt(cipher, earlier.encrypted_payload)["token"], False)
+            except ResidentInboxUnavailable:
+                # The city has a new key file. Nobody can read the first one.
+                pass
         if not is_open(state, now):
             raise IntakeClosed
         if ResidentCommand.objects.filter(_WAITS, operation=CREATE).count() >= MAX_WAITING:
             raise TooBusy
         token = new_token()
         owner = token_hash(token)
+        RecordsLink.objects.filter(form_sha256=form).update(form_sha256=None)
         _put(owner, CREATE, {
             "text": text, "name": name, "contact": contact,
             "received_at": now.isoformat(), "token": token,
-        }, command_id).save(force_insert=True)
+        }, uuid.uuid4()).save(force_insert=True)
         RecordsLink.objects.create(
-            token_sha256=owner, as_of=now, received_at=now, expires_at=now + KEEP_STATUS)
+            token_sha256=owner, form_sha256=form, as_of=now, received_at=now, expires_at=now + KEEP_STATUS)
         return remember(token, True)
 
 
-def request_was_saved(command_id):
-    return ResidentCommand.objects.filter(pk=command_id, operation=CREATE).exists()
+def request_was_saved(form):
+    return RecordsLink.objects.filter(form_sha256=form).exists()
+
+
+def last_question(page):
+    """What the person answers now: it changes with each message of the town."""
+    if page["state"] != "fresh":
+        return ["not shown", page["as_of"].isoformat() if page["as_of"] else ""]
+    times = [item["at"] for item in page["messages"] if item["from"] == "town"]
+    return [len(times), times[-1] if times else ""]
 
 
 def send_answer(token, text, command_id):
     """Queue one answer from the requester. The same form twice is one answer."""
     owner = token_hash(token)
+    if _rows(owner, REPLY).filter(pk=command_id).exists():
+        return
+    # Before the lock: this can read a long list of messages.
+    page = look(token)
+    sent = sum(item["from"] == "you" for item in page["messages"])
     with transaction.atomic():
         _lock()
         now = timezone.now()
-        if ResidentCommand.objects.filter(pk=command_id, owner_session_digest64=owner).exists():
+        mine = _rows(owner, REPLY)
+        if mine.filter(pk=command_id).exists():
             return
-        page = look(token, now)
-        if not page["can_reply"]:
+        waiting = mine.filter(_WAITS).count()
+        if not page["can_reply"] or sent + waiting >= MAX_REPLIES:
             raise TakesNoMessages
-        if _rows(owner, REPLY).filter(_WAITS).count() >= MAX_REPLIES_FOR_ONE_LINK:
+        if waiting >= MAX_REPLIES_FOR_ONE_LINK:
             raise TooManyHere
+        if mine.filter(created_at__gt=now - timedelta(hours=1)).count() >= MAX_REPLIES_IN_ONE_HOUR:
+            raise TooManyThisHour
         if ResidentCommand.objects.filter(_WAITS, operation=REPLY).count() >= MAX_WAITING:
             raise TooBusy
         _put(owner, REPLY, {"token": token, "text": text}, command_id).save(force_insert=True)
@@ -255,55 +297,79 @@ def ask(token):
     A link that this server does not know is asked too: after a restore of this
     server, or for a new link, only the city's computer knows it. Those reads
     have their own small limit, so made-up links cannot fill the line.
+
+    Returns "asked" when a read waits, "full" when the line has no room, and ""
+    when there is nothing to ask now.
     """
     owner = token_hash(token)
     with transaction.atomic():
         _lock()
         now = timezone.now()
         if intake() is None or _pending_create(owner) or _create_failure(owner):
-            return
+            return ""
         reads = _rows(owner, READ)
         if reads.filter(_WAITS, created_at__gt=now - KEEP_WAITING_TOKEN).exists():
-            return
-        newest = _newest(owner, now)
-        if newest is not None and (
-                newest[1].get("code") == "not-found" or now - newest[0] < ASK_AGAIN):
-            return
+            return "asked"
+        # Only the time of a full answer: it can be large, and others wait for this lock.
+        newest = _results(owner, now).defer("encrypted_result").first()
+        if newest is not None and (now - newest.updated_at < ASK_AGAIN or (
+                newest.state == "failed" and _failure_code(newest) == "not-found")):
+            return ""
         waiting = ResidentCommand.objects.filter(
             _WAITS, operation=READ, created_at__gt=now - KEEP_WAITING_TOKEN)
-        if _link(owner, now) is None and _good(owner, now) is None:
+        if _link(owner, now) is None:
             if waiting.exclude(_known_link(now)).count() >= MAX_UNKNOWN_READS:
-                return
+                return "full"
         elif waiting.filter(_known_link(now)).count() >= MAX_WAITING:
-            return
+            return "full"
         _put(owner, READ, {"token": token}, uuid.uuid4()).save(force_insert=True)
+        return "asked"
 
 
 def _results(owner, now):
+    return _rows(owner, READ, REPLY).filter(
+        _DONE, updated_at__gt=now - KEEP_RESULT,
+    ).exclude(encrypted_result="").order_by("-updated_at", "id")
+
+
+def _answers(owner, now):
+    """The newest answer, and the newest usable one, each with its time.
+
+    One answer can be several megabytes, so only one row is loaded at a time,
+    and nothing after the first usable one.
+    """
     cipher = _fernet()
-    rows = _rows(owner, READ, REPLY).filter(
-        _DONE, updated_at__gt=now - KEEP_RESULT).exclude(encrypted_result="")
-    for row in rows.order_by("-updated_at", "id"):
+    newest = None
+    rows = _results(owner, now)
+    for name in list(rows.values_list("pk", flat=True)):
+        row = rows.filter(pk=name).first()
+        if row is None:
+            continue
         try:
-            yield row, _decrypt(cipher, row.encrypted_result)
+            value = _decrypt(cipher, row.encrypted_result)
         except ResidentInboxUnavailable:
             continue
-
-
-def _newest(owner, now):
-    for row, value in _results(owner, now):
-        return row.updated_at, value
-    return None
-
-
-def _good(owner, now):
-    """The newest usable answer of the city's computer for this link."""
-    for row, value in _results(owner, now):
-        if value.get("code") == "not-found":
-            return None
+        found = row.updated_at, value
+        newest = newest or found
         if "code" not in value:
-            return row.updated_at, value
-    return None
+            return newest, found
+        if value["code"] == "not-found":
+            break
+    return newest or (None, {}), None
+
+
+def _failure_code(row):
+    try:
+        return _decrypt(_fernet(), row.encrypted_result).get("code")
+    except ResidentInboxUnavailable:
+        return None
+
+
+def _drop_results(owner, keep=None):
+    """Forget older answers: each one is a full copy of the messages."""
+    _rows(owner, READ).filter(_DONE).exclude(pk=keep).delete()
+    _rows(owner, REPLY).filter(_DONE).exclude(pk=keep).exclude(
+        encrypted_result="").update(encrypted_result="")
 
 
 def _create_failure(owner):
@@ -329,16 +395,15 @@ def look(token, now=None):
     """
     now = now or timezone.now()
     owner = token_hash(token)
-    newest = _newest(owner, now)
+    newest, good = _answers(owner, now)
     waits = _rows(owner, READ).filter(
         _WAITS, created_at__gt=now - KEEP_WAITING_TOKEN).exists()
     page = {"state": "asking", "asked": waits, "status": None, "as_of": None,
             "received_at": None, "messages": [], "answer": None, "files": [],
             "taken_back": [], "can_reply": False, "job": None}
-    if newest is not None and newest[1].get("code") == "not-found":
+    if newest[1].get("code") == "not-found":
         return {**page, "state": "none"}
     link = _link(owner, now)
-    good = _good(owner, now)
     saved = _saved_status(link)
     if good is not None:
         as_of, result = good
@@ -492,6 +557,16 @@ def _checked(check, value):
         return None
 
 
+def _usable(check, value):
+    """The checked facts, or None when they are wrong or too large to keep."""
+    clean = _checked(check, value)
+    try:
+        _canonical(clean, MAX_RESULT_BYTES)
+    except ResidentInboxRejected:
+        return None
+    return clean
+
+
 def _code(result):
     if isinstance(result, dict):
         result = result.get("code")
@@ -511,13 +586,18 @@ def accept(row, result, failed, now):
         return _accept_part(row, result, failure, now)
     link = RecordsLink.objects.select_for_update().filter(token_sha256=owner).first()
     if row.operation == CREATE:
-        clean = None if failed else _checked(_status_part, result)
+        clean = None if failed else _usable(_status_part, result)
         if link is not None and not link.closed and not failed:
             saved = _saved_status(link)
             # After a requeue the receipt repeats the first answer. It is older
             # than what a read has brought since.
             if clean is not None and (saved is None or saved["number"] != clean["number"]):
                 _save_status(link, clean, None, now)
+        if failed and link is not None and not link.closed:
+            # Also after a requeue: an older status is not true any more.
+            link.encrypted_last_status = ""
+            link.save(update_fields=("encrypted_last_status",))
+            _drop_results(owner)
         return ("failed", failure) if failed else ("completed", clean or {"code": UNAVAILABLE})
     if link is not None and link.closed:
         failure = {"code": "not-found"}
@@ -527,11 +607,12 @@ def accept(row, result, failed, now):
             if link is not None and not link.closed and not _pending_create(owner):
                 link.delete()
         return "failed", failure
-    clean = _checked(_read_result, result)
+    clean = _usable(_read_result, result)
     if clean is None:
         # The city's computer did its work, also when its answer is unusable here.
         # An answer from the requester has arrived, so it is not "failed".
         return "completed" if row.operation == REPLY else "failed", {"code": UNAVAILABLE}
+    _drop_results(owner, row.pk)
     _save_status(link or RecordsLink(token_sha256=owner), clean, clean["closed_at"], now)
     job = RecordsFileJob.objects.filter(token_sha256=owner).first()
     if job is not None and not job.problem:
@@ -601,10 +682,10 @@ def start_file(token, release_id):
     """Queue all parts of one released file that the last answer has listed."""
     owner = token_hash(token)
     release_id = str(release_id)
+    good = _answers(owner, timezone.now())[1]
     with transaction.atomic():
         _lock()
         now = timezone.now()
-        good = _good(owner, now)
         wanted = next((item for item in (good[1]["files"] if good else [])
                        if item["id"] == release_id and _still(item["until"], now)), None)
         if wanted is None:
@@ -818,6 +899,17 @@ def _delete(rows, limit=CLEAN_ROWS):
     return rows.model.objects.filter(pk__in=names).delete()[0] if names else 0
 
 
+def _above_limits(rows, column):
+    """The oldest rows above MAX_COPIES or MAX_COPY_BYTES. It does not read the texts."""
+    newest_first = F("updated_at").desc(), F("id").asc()
+    size = Func(F(column), function="OCTET_LENGTH", output_field=IntegerField())
+    return list(rows.annotate(
+        place=Window(RowNumber(), order_by=newest_first),
+        total=Window(Sum(size), order_by=newest_first),
+    ).filter(Q(place__gt=MAX_COPIES) | Q(total__gt=MAX_COPY_BYTES)).order_by(
+        "updated_at").values_list("pk", flat=True)[:SHRINK_ROWS])
+
+
 def clean(now=None):
     """Remove what is past its time, up to 100 rows of each kind."""
     now = now or timezone.now()
@@ -830,7 +922,10 @@ def clean(now=None):
         _delete(commands.filter(
             _DONE, operation=READ, updated_at__lte=now - KEEP_RESULT))
         _delete(commands.filter(
-            operation=REPLY, state="completed", updated_at__lte=now - KEEP_RESULT))
+            operation=REPLY, state="completed", updated_at__lte=now - KEEP_ANSWER_TIME))
+        commands.filter(
+            operation=REPLY, state="completed", updated_at__lte=now - KEEP_RESULT,
+        ).exclude(encrypted_result="").update(encrypted_result="")
         _delete(commands.filter(
             operation=REPLY, state="failed", updated_at__lte=now - KEEP_REFUSED_ANSWER))
         for job in RecordsFileJob.objects.filter(
@@ -848,10 +943,25 @@ def clean(now=None):
         _delete(Session.objects.filter(expire_date__lte=now))
 
 
+def shrink():
+    """Keep the picked-up copies and the message lists below their limits."""
+    commands = ResidentCommand.objects
+    with transaction.atomic():
+        # Checked again here: a repair can have offered one of them again.
+        _delete(commands.filter(_DONE, pk__in=_above_limits(
+            commands.filter(_DONE, operation=CREATE), "encrypted_payload")), SHRINK_ROWS)
+        commands.filter(_DONE, pk__in=_above_limits(
+            commands.filter(_DONE, operation__in=(READ, REPLY)), "encrypted_result",
+        )).update(encrypted_result="")
+
+
 def tidy():
     """Clean, and never let a problem with it stop a page or the city's computer."""
     try:
         clean()
+        # It counts all copies, so not at each page and each claim.
+        if cache.add("records-shrink", 1, SHRINK_EVERY):
+            shrink()
     except Exception:  # noqa: BLE001 - the next page or claim tries again
         return
 
@@ -885,7 +995,9 @@ def requeue(since, now=None):
                     "as_of": row.created_at, "received_at": row.created_at,
                     "expires_at": now + KEEP_STATUS})
             # "Not found" was true for the restored computer. It is not true now.
-            _rows(row.owner_session_digest64, READ).filter(
-                state="failed").delete()
+            # The same for an answer of the requester; it stays "failed".
+            _rows(row.owner_session_digest64, READ).filter(state="failed").delete()
+            _rows(row.owner_session_digest64, REPLY).filter(
+                state="failed").update(encrypted_result="")
         offered += 1
     return offered, unreadable

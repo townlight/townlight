@@ -17,8 +17,8 @@ from django.utils import timezone
 
 from .records_store import TooManyHere
 from .resident_inbox import ResidentInboxUnavailable, _decrypt, _fernet, _hour_limit
+from .session_store import RECORDS_VAULT as VAULT_KEY
 
-VAULT_KEY = "records_requests_vault"
 LINK_LIMIT = 50
 
 
@@ -47,18 +47,9 @@ def ensure(session):
 def remember(session, token, sent=False):
     """Put one link into the session, save it now, and return its page id.
 
-    Two tabs can do this at the same time, so the stored session is read again
-    under a lock. The caller has called ``ensure``.
+    The caller has called ``ensure``.
     """
-    with transaction.atomic():
-        row = Session.objects.select_for_update().filter(pk=session.session_key).first()
-        stored = row.get_decoded() if row else {}
-        if row is not None and not session.modified:
-            # Saving writes the whole session, so take what another tab has
-            # saved since, for example a 311 token.
-            session.update(stored)
-            session.modified = False
-        vault = _read(stored.get(VAULT_KEY))
+    def add(vault):
         if sent:
             now = timezone.now()
             hour_ago = (now - timedelta(hours=1)).timestamp()
@@ -73,18 +64,48 @@ def remember(session, token, sent=False):
             vault["links"][link_id] = token
             for stale in list(vault["links"])[:-LINK_LIMIT]:
                 del vault["links"][stale]
+        return link_id
+
+    return _change(session, add)
+
+
+def forget(session, link_id):
+    """Take one link out of this browser. The link itself still works."""
+    if session.session_key:
+        _change(session, lambda vault: vault["links"].pop(str(link_id), None))
+
+
+def _change(session, change):
+    """Change the vault and save it now.
+
+    Two tabs can do this at the same time, so the stored session is read again
+    under a lock.
+    """
+    with transaction.atomic():
+        row = Session.objects.select_for_update().filter(pk=session.session_key).first()
+        stored = row.get_decoded() if row else {}
+        if row is not None and not session.modified:
+            # Saving writes the whole session, so take what another tab has
+            # saved since, for example a 311 token.
+            session.update(stored)
+            session.modified = False
+        vault = _read(stored.get(VAULT_KEY))
+        result = change(vault)
         body = json.dumps(vault, separators=(",", ":")).encode("ascii")
         before = session.get(VAULT_KEY), session.modified
         session[VAULT_KEY] = _fernet().encrypt(body).decode("ascii")
+        session.changes_records = True
         try:
             session.save()
         except Exception:
             session[VAULT_KEY], session.modified = before
             raise
+        finally:
+            session.changes_records = False
         # Saved here. A second save at the end of the request could undo what
         # another tab saves in between. A new session still sends its cookie.
         session.modified = before[1]
-    return link_id
+    return result
 
 
 def token_of(session, link_id):

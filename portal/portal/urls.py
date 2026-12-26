@@ -44,6 +44,7 @@ urlpatterns.insert(0, path("records-requests/open/", records_views.open_request,
 # Everything below private/ is the same view, also a damaged link: it only redirects.
 urlpatterns.insert(0, re_path(r"^records-requests/private(?:/(?P<rest>[\s\S]*))?\Z", records_views.private, name="records-requests-private"))
 urlpatterns.insert(0, path("records-requests/mine/<uuid:link_id>/", records_views.mine, name="records-requests-mine"))
+urlpatterns.insert(0, path("records-requests/mine/<uuid:link_id>/close/", records_views.close, name="records-requests-close"))
 urlpatterns.insert(0, path("records-requests/mine/<uuid:link_id>/answer/", records_views.answer, name="records-requests-answer"))
 urlpatterns.insert(0, path("records-requests/mine/<uuid:link_id>/files/<uuid:release_id>/", records_views.file, name="records-requests-file"))
 urlpatterns.insert(0, path("townlight/v1/resident/records-state/", records_state.receive_state, name="townlight-records-state"))

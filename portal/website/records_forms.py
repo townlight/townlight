@@ -74,7 +74,7 @@ class RecordsRequestForm(_SentForm):
     contact = PlainText(
         max_length=500, required=False, label="Email or phone (optional)",
         widget=forms.TextInput(attrs={"autocomplete": "email"}),
-        help_text="The town uses this only to reach you about this request.")
+        help_text="So that the town can reach you about this request.")
 
 
 class RecordsAnswerForm(_SentForm):
