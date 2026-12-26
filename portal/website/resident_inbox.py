@@ -397,6 +397,8 @@ def claim(request):
             owner = None
         from . import records_store
 
+        if owner is None:
+            records_store.contact()
         # An older city computer reads only "commands".
         answer = {"commands": _claim_owner(owner, CLAIM_LIMIT), **records_store.claim_facts()}
         records_store.tidy()

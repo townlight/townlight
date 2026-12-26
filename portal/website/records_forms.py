@@ -55,7 +55,8 @@ class _SentForm(PlainForm):
         try:
             return str(uuid.UUID(self.cleaned_data["command_id"][:64]))
         except ValueError:
-            return str(uuid.uuid4())
+            # Without an id, the same text from the same browser counts once.
+            return ""
 
     def too_long(self):
         return any(error.code == "max_length"

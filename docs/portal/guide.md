@@ -219,15 +219,15 @@ The rate limit counts by network address. Many people behind one address, for ex
 
 The website checks the time at each reading, and removes old rows a few at a time while it runs. During a download, one file passes through an unnamed temporary file of the operating system without encryption. Use an encrypted disk.
 
-**5. After the city's computer was restored from a backup,** offer it the requests of the days since the backup again:
+**5. After the city's computer was restored from a backup,** offer it the requests again that it got after the backup. Use the day of the backup, or a day before it:
 
 ```text
 python manage.py requeue_records_requests --since 2026-12-20
 ```
 
-The day is a day on the town's clock. The command prints only counts. It reaches back 30 days. A request that the city's computer still has stays one request. If the town made a new link after the backup, make a new link for that request again: the city's computer has forgotten the new one, and the old one stays closed here.
+The day is a day on the town's clock. It counts requests that were sent, or were picked up by the city's computer, on that day or later. The command prints only counts. It reaches back 30 days. A request that the city's computer still has stays one request. If the town made a new link after the backup, make a new link for that request again: the city's computer has forgotten the new one, and the old one stays closed here.
 
-**6. Limits.** At most 2,000 new requests wait for the city's computer. After that the page says that it did not get the request. A released file can be 100 MB at most (25 parts of 4 MiB). One link gets one file at a time, and at most 20 files are on their way at the same time.
+**6. Limits.** At most 2,000 new requests wait for the city's computer. After that the page says that it did not get the request. A released file can be 100 MB at most (25 parts of 4 MiB). One link gets one file at a time, and this server holds at most 20 files at the same time, so keep about 4 GB free for the database.
 
 ## Architecture and API
 

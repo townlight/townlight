@@ -5,10 +5,12 @@ import os
 from datetime import timedelta
 from io import StringIO
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from cryptography.fernet import Fernet
 from django.contrib.sessions.models import Session
 from django.core.management import CommandError, call_command
+from django.db.models import QuerySet
 from django.test import Client
 from django.utils import timezone
 
@@ -30,6 +32,12 @@ from website.test_records_requests import (
 )
 
 MIB = 1024**2
+
+
+def town_day(days=0):
+    """A day on the town's clock, which is not always the day in UTC."""
+    moment = timezone.now() + timedelta(days=days)
+    return moment.astimezone(ZoneInfo("America/Denver")).date().isoformat()
 
 
 class FileTests(RecordsCase):
@@ -229,6 +237,16 @@ class FileTests(RecordsCase):
             self.assertWords(answer, "This page was too old.")
             self.assertEqual(self.city.work(), ["records_read"])
 
+    def test_a_part_that_the_city_refuses_is_not_called_damaged(self):
+        release = self.city.release(self.token, "a.pdf", b"a")
+        self.list_files()
+        self.person.send(self.url(release))
+        self.city.requests[sha(self.token)]["files"].clear()
+        self.city.work()
+        page = self.person.get(self.path)
+        self.assertWords(page, "The town's computer did not send this file.")
+        self.assertNotWords(page, "did not arrive as the town sent it")
+
     def test_not_too_many_files_at_once(self):
         now = timezone.now()
         for number in range(20):
@@ -405,6 +423,15 @@ class KeepingTests(RecordsCase):
             self.assertEqual(records_store.clean(), None)
         self.assertEqual(self.rows("records_read").count(), 0)
 
+    def test_a_refused_request_says_so_for_as_long_as_it_is_here(self):
+        with later(days=16):
+            self.city.state()
+            item, = self.city.claim()
+            self.city.ack(item, {"code": "invalid"}, failed=True)
+            self.assertWords(self.open_again(), "Your request did not get through")
+        with later(days=45):
+            self.assertWords(self.open_again(), "Your request did not get through")
+
     def test_an_answer_of_the_requester(self):
         self.city.work()
         with later(minutes=1):
@@ -547,6 +574,23 @@ class StateTests(RecordsCase):
             "records-state/", self.body(contact="é" * 500, closed_links=["%064x" % n for n in range(1000)]),
         ).status_code, 200)
 
+    def test_a_link_that_appears_while_its_closing_arrives_is_closed(self):
+        create = QuerySet.bulk_create
+
+        def slow(rows, objects, **options):
+            # Another transaction saves the row just before this one does.
+            if rows.model is RecordsLink:
+                RecordsLink(
+                    token_sha256="b" * 64, as_of=timezone.now(), expires_at=timezone.now(),
+                    encrypted_last_status="x").save(force_insert=True)
+            return create(rows, objects, **options)
+
+        with patch.object(QuerySet, "bulk_create", slow):
+            self.assertEqual(self.city.state(closed=["b" * 64]).status_code, 200)
+        row = RecordsLink.objects.get(token_sha256="b" * 64)
+        self.assertTrue(row.closed)
+        self.assertEqual(row.encrypted_last_status, "")
+
     def test_only_the_city_computer(self):
         path = "/townlight/v1/resident/records-state/"
         send = Client().post
@@ -579,10 +623,9 @@ class RepairTests(RecordsCase):
         with later(minutes=1):
             self.person.get(path)
             self.city.work()
-            today = timezone.localdate().isoformat()
-            said = self.requeue((timezone.now() - timedelta(days=2)).date().isoformat())
+            said = self.requeue(town_day(-2))
             self.assertEqual(said, "Requests offered again: 2\n")
-            self.assertNotIn(token, said + today)
+            self.assertNotIn(token, said)
             self.assertEqual(sorted(self.city.work()), ["records_create", "records_create"])
             self.assertEqual(len(self.city.requests), 2)
             self.assertEqual(self.city.requests[sha(other_token)]["number"], "REQ-0414")
@@ -616,13 +659,35 @@ class RepairTests(RecordsCase):
     def test_only_from_that_day_and_only_the_last_30_days(self):
         self.person.ask()
         self.city.work()
-        self.assertEqual(self.requeue(timezone.now().date().isoformat())[:-2],
+        self.assertEqual(self.requeue(town_day())[:-2],
                          "Requests offered again: ")
         self.city.work()
         with later(days=5):
-            self.assertIn(": 0", self.requeue((timezone.now() - timedelta(days=2)).date().isoformat()))
+            self.assertIn(": 0", self.requeue(town_day(-2)))
         with later(days=31):
             self.assertIn(": 0", self.requeue("2020-01-01"))
+
+    def test_a_request_that_waited_before_the_backup_and_was_picked_up_after_it(self):
+        self.person.ask()
+        with later(days=3):
+            self.city.work()
+            day = town_day(-1)
+        with later(days=4):
+            self.assertIn("again: 1", self.requeue(day))
+
+    def test_a_link_that_was_unknown_just_before_opens_again_at_once(self):
+        path, _ = self.person.ask()
+        self.city.work()
+        self.city.requests.clear()
+        self.city.receipts.clear()
+        with later(minutes=1):
+            self.person.get(path)
+            self.city.work()
+            self.assertEqual(self.person.get(path).status_code, 404)
+            self.requeue("2020-01-01")
+            self.assertWords(self.person.get(path), "We have your request")
+            self.city.work()
+            self.assertWords(self.person.get(path), "Request REQ-0413")
 
     def test_what_it_refuses(self):
         for since in ("yesterday", "2099-01-01"):

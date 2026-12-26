@@ -15,12 +15,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 from cryptography.fernet import Fernet
+from django.contrib.sessions.backends.db import SessionStore
 from django.contrib.sessions.models import Session
 from django.db import connection
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
-from website import records_store
+from website import records_session, records_store
 from website.models import (
     RecordsFileJob,
     RecordsIntakeState,
@@ -329,7 +330,11 @@ class SendingTests(RecordsCase):
 
     def test_an_agent_without_the_hidden_id_can_send(self):
         self.person.get(START)
-        self.assertEqual(self.person.send(START, {"text": TEXT}).status_code, 303)
+        first = self.person.send(START, {"text": TEXT})
+        self.assertEqual(first.status_code, 303)
+        self.person.get(START)
+        self.assertEqual(self.person.send(START, {"text": TEXT})["Location"], first["Location"])
+        self.assertEqual(ResidentCommand.objects.count(), 1)
 
     def test_a_refused_form_keeps_the_text_and_ties_the_error_to_the_box(self):
         form = self.person.get(START)
@@ -381,6 +386,16 @@ class SendingTests(RecordsCase):
             self.assertWords(self.person.get(START), "Send request")
         with later(days=14, minutes=1):
             self.assertNotWords(self.person.get(START), "Send request")
+
+    def test_a_claim_is_contact_too(self):
+        self.person.ask()
+        with later(days=15):
+            # The city's computer may send its state only when it changes.
+            self.assertEqual(self.city.work(), ["records_create"])
+            self.assertWords(self.person.get(START), "Send request")
+        RecordsIntakeState.objects.all().delete()
+        self.city.claim()
+        self.assertFalse(RecordsIntakeState.objects.exists())
 
     def test_before_the_first_contact_nothing_is_taken_or_asked(self):
         RecordsIntakeState.objects.all().delete()
@@ -553,6 +568,13 @@ class PrivatePageTests(RecordsCase):
             self.assertWords(self.person.get(self.path),
                              "The town did not get the answer that you sent on")
         self.assertNotIn("Here it is", self.stored_text())
+
+    def test_an_answer_that_arrived_is_not_called_lost(self):
+        page = self.look()
+        self.person.send(self.path + "answer/", {"text": "Here it is"}, page)
+        self.facts["number"] = ""  # a result that this server cannot use
+        self.assertIn("records_reply", self.city.work())
+        self.assertNotWords(self.person.get(self.path), "did not get the answer")
 
     def stored_text(self):
         cipher = Fernet(self.key_file.read_bytes())
@@ -853,6 +875,19 @@ class TwoAtOnceTests(TransactionTestCase):
         for tab in tabs:
             self.assertIn("We have your request", words(tab.follow()))
         self.assertEqual(ResidentCommand.objects.count(), 5)
+
+    def test_a_311_token_that_another_tab_saved_stays(self):
+        self.person.ask("First")
+        key = self.person.http.cookies["sessionid"].value
+        stale = SessionStore(key)
+        stale.get("x")  # loaded before the other tab saves
+        other = SessionStore(key)
+        other["resident_311_vault"] = "from the other tab"
+        other.save()
+        link_id = records_session.remember(stale, "A" * 43, True)
+        now = SessionStore(key)
+        self.assertEqual(now["resident_311_vault"], "from the other tab")
+        self.assertEqual(records_session.token_of(now, link_id), "A" * 43)
 
     def test_two_browsers_cannot_prepare_two_files(self):
         path, token = self.person.ask()

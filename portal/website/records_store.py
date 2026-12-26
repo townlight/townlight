@@ -43,7 +43,7 @@ MAX_COMMAND_BYTES = 96 * 1024
 MAX_WAITING = 2000  # for each of: new requests, reads, answers
 MAX_UNKNOWN_READS = 50
 MAX_REPLIES_FOR_ONE_LINK = 10
-MAX_JOBS = 20
+MAX_JOBS = 20  # files on this server, on their way or ready: at most 2 GB
 PART_BYTES = 4 * 1024**2
 MAX_PARTS = 25
 MAX_FILE_BYTES = PART_BYTES * MAX_PARTS
@@ -353,7 +353,12 @@ def look(token, now=None):
             page["answer"] = result["answer"]
         page["job"] = _job_view(owner, now)
     elif link is None:
-        return page
+        # The status row ends before the row of the refused request.
+        refused = _rows(owner, CREATE).filter(state="failed").first()
+        if refused is None or RecordsLink.objects.filter(
+                token_sha256=owner, closed=True).exists():
+            return page
+        page.update(state="refused", received_at=refused.created_at)
     elif saved is not None:
         page.update(state="saved", as_of=link.as_of, status=saved, received_at=link.received_at,
                     can_reply=saved["status"] not in ("finished", "ready"))
@@ -524,7 +529,9 @@ def accept(row, result, failed, now):
         return "failed", failure
     clean = _checked(_read_result, result)
     if clean is None:
-        return "failed", {"code": UNAVAILABLE}
+        # The city's computer did its work, also when its answer is unusable here.
+        # An answer from the requester has arrived, so it is not "failed".
+        return "completed" if row.operation == REPLY else "failed", {"code": UNAVAILABLE}
     _save_status(link or RecordsLink(token_sha256=owner), clean, clean["closed_at"], now)
     job = RecordsFileJob.objects.filter(token_sha256=owner).first()
     if job is not None and not job.problem:
@@ -740,17 +747,26 @@ def save_state(is_on, contact, closed_links, digest, now):
         row.save()
 
 
+def contact(now=None):
+    """A claim shows that the city's computer is on, also when its state is the same."""
+    now = now or timezone.now()
+    RecordsIntakeState.objects.filter(
+        pk=1, updated_at__lt=now - timedelta(minutes=1)).update(updated_at=now)
+
+
 def _close_links(hashes, now):
     hashes = set(hashes)
     known = set(RecordsLink.objects.filter(token_sha256__in=hashes, closed=True)
                 .values_list("token_sha256", flat=True))
     fresh = hashes - known
+    # First add, then change: the insert waits for another transaction that adds
+    # the same link now, and the update after it sees that row.
+    RecordsLink.objects.bulk_create([
+        RecordsLink(token_sha256=value, closed=True, as_of=now, expires_at=now + KEEP_CLOSED_LINK)
+        for value in sorted(fresh)], ignore_conflicts=True)
     RecordsLink.objects.filter(token_sha256__in=fresh).update(
         closed=True, encrypted_last_status="", received_at=None, as_of=now,
         expires_at=now + KEEP_CLOSED_LINK)
-    RecordsLink.objects.bulk_create([
-        RecordsLink(token_sha256=value, closed=True, as_of=now, expires_at=now + KEEP_CLOSED_LINK)
-        for value in fresh], ignore_conflicts=True)
     ResidentCommand.objects.filter(
         owner_session_digest64__in=fresh, operation__in=(READ, PART),
     ).exclude(_leased(now)).delete()
@@ -846,7 +862,9 @@ def requeue(since, now=None):
     cipher = _fernet()
     offered = unreadable = 0
     names = list(ResidentCommand.objects.filter(
-        _DONE, operation=CREATE, created_at__gte=since, updated_at__gt=now - KEEP_REQUEST,
+        # A request can wait here before a backup and be picked up after it.
+        Q(created_at__gte=since) | Q(updated_at__gte=since),
+        _DONE, operation=CREATE, updated_at__gt=now - KEEP_REQUEST,
     ).order_by("created_at", "id").values_list("pk", flat=True))
     for name in names:
         with transaction.atomic():
@@ -866,5 +884,8 @@ def requeue(since, now=None):
                 token_sha256=row.owner_session_digest64, defaults={
                     "as_of": row.created_at, "received_at": row.created_at,
                     "expires_at": now + KEEP_STATUS})
+            # "Not found" was true for the restored computer. It is not true now.
+            _rows(row.owner_session_digest64, READ).filter(
+                state="failed").delete()
         offered += 1
     return offered, unreadable

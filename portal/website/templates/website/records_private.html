@@ -59,7 +59,8 @@
                 <p role="status">Getting your file: {{ item.job.arrived }} of {{ item.job.parts }} parts. Choose Look again.</p>
                 <p><a class="button outline" href="{{ here }}#files">Look again<span class="sr-only"> for {{ item.name }}</span></a></p>
               {% elif not away %}
-                {% if item.job %}<p>The file did not arrive as the town sent it. Get it again. If this happens again, contact the town.</p>{% endif %}
+                {% if item.job.problem == "invalid" %}<p>The file did not arrive as the town sent it. Get it again. If this happens again, contact the town.</p>
+                {% elif item.job %}<p>The town's computer did not send this file. Wait a minute, then choose Look again to see if the town still offers it.</p>{% endif %}
                 <form method="post" action="{% url 'records-requests-file' link_id item.id %}">
                   {% csrf_token %}
                   <button class="button" type="submit">Get this file<span class="sr-only"> {{ item.name }}</span></button>

@@ -366,7 +366,7 @@ def file(request, link_id, release_id):
     except records_store.CityAway:
         return refused(409, AWAY_FILE)
     except records_store.TooBusy:
-        return refused(429, "Too many files are on their way at the same time. Try again later.")
+        return refused(429, "Too many people get files now. Try again later.")
     return _see_other(_mine_url(link_id) + "#files")
 
 

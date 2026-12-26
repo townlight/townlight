@@ -2,8 +2,9 @@
 """The private links that one browser has open, encrypted in its server session.
 
 A page address holds a random id that means something only in this session. So
-an address in a log or in the browser's history opens nothing for anyone else,
-and it looks the same for a link that exists and for one that does not.
+an address in a log or in a message opens nothing in another browser,
+and it looks the same for a link that exists and for one that does not. In the same
+browser it opens the request until the session ends, as for the 311 pages.
 """
 import hmac
 import json
@@ -51,7 +52,13 @@ def remember(session, token, sent=False):
     """
     with transaction.atomic():
         row = Session.objects.select_for_update().filter(pk=session.session_key).first()
-        vault = _read(row.get_decoded().get(VAULT_KEY) if row else None)
+        stored = row.get_decoded() if row else {}
+        if row is not None and not session.modified:
+            # Saving writes the whole session, so take what another tab has
+            # saved since, for example a 311 token.
+            session.update(stored)
+            session.modified = False
+        vault = _read(stored.get(VAULT_KEY))
         if sent:
             now = timezone.now()
             hour_ago = (now - timedelta(hours=1)).timestamp()
