@@ -1162,6 +1162,8 @@ async function installMock(page: Page, options: BootOptions = {}) {
               message: flags.signInMessage || "",
               ends_at: "2027-08-21 08:10",
               kind: req.kind,
+              client_id: req.client_id || "",
+              tenant_id: req.tenant_id || "",
             };
             return {
               id,
@@ -1200,8 +1202,10 @@ async function installMock(page: Page, options: BootOptions = {}) {
               kind: db.mailSignIn.kind,
               address: "records@example.invalid",
               shared: false,
-              client_id: "22222222-2222-4222-8222-222222222222",
-              tenant_id: db.mailSignIn.kind === "microsoft" ? "11111111-1111-4111-8111-111111111111" : "",
+              client_id: db.mailSignIn.client_id || "22222222-2222-4222-8222-222222222222",
+              tenant_id: db.mailSignIn.kind === "microsoft"
+                ? db.mailSignIn.tenant_id || "11111111-1111-4111-8111-111111111111"
+                : "",
               signed_in_as: db.mailSignIn.signed_in_as || "records@example.invalid",
               signed_in_at: "2027-08-21 08:01",
               read_from: null,
