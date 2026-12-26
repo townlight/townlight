@@ -497,6 +497,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
         delay: {},
         delayNext: {},
         failSuiteState: false,
+        missingPaged: false,
       };
       if (options.failListOnce) flags.failOnce["list-pile-requests"] = true;
       if (options.failLocalAIOnce) flags.failOnce["get-pile-local-ai"] = true;
@@ -1008,6 +1009,53 @@ async function installMock(page: Page, options: BootOptions = {}) {
         };
       };
 
+      const countNames: Record<string, string> = {
+        documents: "document_count",
+        messages: "message_count",
+        timeline: "timeline_count",
+        search_sessions: "search_session_count",
+        exemption_decisions: "exemption_decision_count",
+        fee_line_items: "fee_line_item_count",
+        release_packages: "release_package_count",
+        public_status_events: "public_status_event_count",
+        clarification_notes: "clarification_note_count",
+        search_notes: "search_note_count",
+      };
+      const requestSummary = (request: any) => {
+        const summary: any = { ...request };
+        for (const key of Object.keys(countNames)) {
+          summary[countNames[key]] = Array.isArray(request[key]) ? request[key].length : 0;
+          delete summary[key];
+        }
+        for (const key of ["citations", "exemption_reviews", "exports", "approval_notes"]) delete summary[key];
+        return summary;
+      };
+      const newestFirst = (items: any[]) => [...items].sort((a, b) => {
+        const time = (Number(b?.created_at_unix_seconds) || 0) - (Number(a?.created_at_unix_seconds) || 0);
+        return time || String(b?.id || "").localeCompare(String(a?.id || ""));
+      });
+      const pageOf = (all: any[], req: any, project: (item: any) => any = (item) => item, filter = true) => {
+        const limit = Math.min(100, Math.max(1, Number(req.limit) || 50));
+        const q = String(req.q || "").trim().toLowerCase();
+        const matched = filter && q ? all.filter((item) => JSON.stringify(item).toLowerCase().includes(q)) : all;
+        const start = req.cursor ? Number(String(req.cursor).replace(/^offset_/, "")) || 0 : 0;
+        const slice = matched.slice(start, start + limit);
+        return {
+          items: clone(slice.map(project)),
+          next_cursor: start + limit < matched.length ? `offset_${start + limit}` : null,
+          total: matched.length,
+        };
+      };
+      const requestHaystack = (request: any) => [
+        request.requester, request.summary, request.public_tracking_number, request.status, request.assigned_to,
+        request.requester_contact, request.submitted_via, request.deadline_basis,
+        ...(request.messages || []).map((message: any) => [message.author, message.author_role, message.body].join(" ")),
+        ...(request.documents || []).map((document: any) => [document.title, document.citation, document.status].join(" ")),
+        ...(request.search_sessions || []).map((session: any) => [session.query, session.locations, session.reviewer].join(" ")),
+        ...(request.exemption_decisions || []).map((decision: any) => [decision.source, decision.finding, decision.kind].join(" ")),
+        ...(request.timeline || []).map((entry: any) => [entry.action, entry.actor, entry.note].join(" ")),
+      ].join(" ").toLowerCase();
+
       const finish = async (req: any) => {
         const op = req.operation;
         const failOnceNow = Boolean(flags.failOnce[op]);
@@ -1344,6 +1392,53 @@ async function installMock(page: Page, options: BootOptions = {}) {
               : { body: req.body, built_in: false, version: text.version + 1 });
             return clone({ texts: db.answerTexts, fields: FIELDS });
           }
+          case "requests-page":
+            return pageOf(newestFirst(db.work.records_requests || []), req, requestSummary);
+          case "request-view": {
+            const found = (db.work.records_requests || []).find((item: any) => (
+              item.id === req.request_id || item.request_id === req.request_id
+            ));
+            if (!found) throw { code: "not-found", message: "The Records request or operation was not found. Refresh before continuing." };
+            return clone(found);
+          }
+          case "notifications-page":
+            return pageOf(newestFirst(db.work.notification_events || []), req);
+          case "publications-page":
+            return pageOf(newestFirst(db.work.publication_events || []), req);
+          case "audit-page":
+            return pageOf([...(db.work.audit_entries || [])].sort((a, b) => String(b?.id || "").localeCompare(String(a?.id || ""))), req);
+          case "search-records": {
+            const q = String(req.q || "").trim();
+            if (!q) throw { code: "invalid-input", message: "Enter words to search for." };
+            const needle = q.toLowerCase();
+            const rank: Record<string, number> = { request: 0, notification: 1, publication: 2, audit: 3 };
+            const found: any[] = [];
+            for (const request of newestFirst(db.work.records_requests || [])) {
+              if (!requestHaystack(request).includes(needle)) continue;
+              found.push({ module_id: "townlight_records", kind: "request", id: request.id, request_id: request.request_id,
+                title: `Records request: ${request.requester}`, snippet: request.summary,
+                citation: (request.citations || [])[0] || request.public_tracking_number || "Local records request", status: request.status });
+            }
+            for (const event of newestFirst((db.work.notification_events || []).filter((entry: any) => entry.module_id === "townlight_records"))) {
+              if (![event.subject, event.body, event.audience, event.channel, event.status].join(" ").toLowerCase().includes(needle)) continue;
+              found.push({ module_id: "townlight_core", kind: "notification", id: event.id, title: `Notification: ${event.subject}`,
+                snippet: event.body, citation: event.channel, status: event.status });
+            }
+            for (const event of newestFirst(db.work.publication_events || [])) {
+              if (![event.source_module, event.record_type, event.source_record_id, event.public_payload, event.payload_hash].join(" ").toLowerCase().includes(needle)) continue;
+              found.push({ module_id: event.source_module, kind: "publication", id: event.id, title: `${event.record_type}: ${event.source_record_id}`,
+                snippet: String(event.public_payload || "").slice(0, 1000), citation: String(event.payload_hash || "").slice(0, 12), status: "published" });
+            }
+            for (const entry of [...(db.work.audit_entries || [])].sort((a, b) => String(b?.id || "").localeCompare(String(a?.id || "")))) {
+              if (![entry.module_id, entry.action, entry.summary, entry.entry_hash].join(" ").toLowerCase().includes(needle)) continue;
+              found.push({ module_id: entry.module_id, kind: "audit", id: entry.id, title: entry.action, snippet: entry.summary,
+                citation: String(entry.entry_hash || "").slice(0, 12), status: "recorded" });
+            }
+            found.sort((a, b) => (rank[a.kind] - rank[b.kind])
+              || (Number(b.created_at_unix_seconds) || 0) - (Number(a.created_at_unix_seconds) || 0)
+              || String(b.id || "").localeCompare(String(a.id || "")));
+            return pageOf(found, { limit: req.limit, cursor: req.cursor }, (item) => item, false);
+          }
           case "view":
             return clone({ request_id: req.request_id, messages: db.messages?.[req.request_id] || [] });
           case "get-request-answer":
@@ -1406,10 +1501,17 @@ async function installMock(page: Page, options: BootOptions = {}) {
             if (flags.failSuiteState) throw new Error("The service is offline for this test.");
             return clone(db.work);
           }
+          if (cmd === "access_domain_request") return { reviews: [], drafts: [], audit_events: [] };
           if (cmd === "records_domain_request") {
             const request = args?.request || {};
             state.calls.push({ command: cmd, operation: request.operation, request: clone(request) });
             if (request.operation === "state") return clone(db.work);
+            if (flags.failSuiteState) throw new Error("The service is offline for this test.");
+            if (flags.missingPaged && [
+              "requests-page", "request-view", "notifications-page", "publications-page", "audit-page", "search-records",
+            ].includes(request.operation)) {
+              throw { code: "not-found", message: "The Records request or operation was not found. Refresh before continuing." };
+            }
             return finish(request);
           }
           if (cmd === "choose_file_path") {
@@ -2083,10 +2185,14 @@ test("no page overflow at 860 and 1400, and shared staff PCs use records_domain_
     Array.from(new Set((window as any).__pile.calls.map((call: any) => call.command))),
   );
   expect(commands).toEqual(["records_domain_request"]);
+  const pageCalls = await shared.evaluate(() =>
+    (window as any).__pile.calls.filter((call: any) => call.operation === "requests-page").length,
+  );
+  expect(pageCalls).toBeGreaterThan(0);
   const stateCalls = await shared.evaluate(() =>
     (window as any).__pile.calls.filter((call: any) => call.operation === "state").length,
   );
-  expect(stateCalls).toBeGreaterThan(0);
+  expect(stateCalls).toBe(0);
   await sharedContext.close();
 });
 
@@ -7813,4 +7919,275 @@ test("website boxes: names, 200 percent, a narrow window, no side scroll, and pi
     await setPile(page, `pile.flags.fail = {};`);
     await context.close();
   }
+});
+
+// ---- Paged Records routes: lists, on-demand detail, search, audit, fallback ----
+
+test("the Records app reads the paged routes and never asks for the full Records state", async ({ page }) => {
+  await boot(page);
+  await expect(page.getByRole("button", { name: "REQ-2027-0001" })).toBeVisible();
+  const calls = await page.evaluate(() =>
+    (window as any).__pile.calls.map((call: any) => ({ command: call.command, operation: call.operation })),
+  );
+  const operations = calls.map((call: any) => call.operation);
+  expect(operations).toContain("requests-page");
+  expect(operations).toContain("notifications-page");
+  expect(operations).toContain("publications-page");
+  expect(operations).toContain("audit-page");
+  expect(operations).toContain("request-view");
+  expect(operations).not.toContain("state");
+  expect(Array.from(new Set(calls.map((call: any) => call.command)))).toEqual(["records_domain_request"]);
+});
+
+test("the Work on one request list loads requests 50 at a time and shows older ones on request", async ({ page }) => {
+  await boot(page);
+  await expect(page.getByRole("button", { name: "REQ-2027-0001" })).toBeVisible();
+  await page.evaluate(() => {
+    const pile = (window as any).__pile;
+    const base = pile.db.work.records_requests[0];
+    pile.db.work.records_requests = Array.from({ length: 60 }, (_, index) => {
+      const number = String(index + 1).padStart(2, "0");
+      return {
+        ...base,
+        id: `66666666-6666-4666-8666-${String(index + 1).padStart(12, "0")}`,
+        request_id: `66666666-6666-4666-8666-${String(index + 1).padStart(12, "0")}`,
+        requester: `Requester ${number}`,
+        created_at_unix_seconds: 100 + index,
+        updated_at_unix_seconds: 100 + index,
+      };
+    });
+  });
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Home/ }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Records Requests/ }).click();
+  await page.getByRole("tab", { name: "Work on one request" }).click();
+  const list = page.locator("#records-panel-work section.workflow-list:not([aria-label])");
+  await expect(list.locator(".workflow-record")).toHaveCount(50);
+  await expect(list).toContainText("Showing 50 of 60 requests.");
+  const older = list.getByRole("button", { name: "Show older requests" });
+  await expect(older).toBeVisible();
+  await older.click();
+  await expect(list.locator(".workflow-record")).toHaveCount(60);
+  await expect(list).toContainText("Showing 60 of 60 requests.");
+  await expect(list.getByRole("button", { name: "Show older requests" })).toHaveCount(0);
+  const pages = await pileCalls(page, "requests-page");
+  expect(pages[pages.length - 1]).toEqual({ limit: 50, cursor: "offset_50" });
+});
+
+test("request summaries open their full detail only when needed", async ({ page }) => {
+  await boot(page);
+  await expect(page.getByRole("button", { name: "REQ-2027-0001" })).toBeVisible();
+  await page.evaluate((ids) => {
+    const pile = (window as any).__pile;
+    const base = pile.db.work.records_requests[0];
+    const doc = (id: string, title: string) => ({
+      id,
+      attachment_id: `att-${id}`,
+      title,
+      citation: "Resolution 2027-10",
+      status: "released",
+      sha256: "a".repeat(64),
+    });
+    const first = {
+      ...base,
+      id: ids.R1,
+      request_id: ids.R1,
+      requester: "First Request",
+      created_at_unix_seconds: 1,
+      documents: [doc("doc-1", "Road map"), doc("doc-2", "Road plan")],
+    };
+    const second = {
+      ...base,
+      id: "77777777-7777-4777-8777-777777777703",
+      request_id: "77777777-7777-4777-8777-777777777703",
+      requester: "Second Request",
+      created_at_unix_seconds: 999,
+      documents: [doc("doc-3", "Budget memo")],
+    };
+    pile.db.work.records_requests = [first, second];
+  }, IDS);
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Home/ }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Records Requests/ }).click();
+  await page.getByRole("tab", { name: "Work on one request" }).click();
+  const list = page.locator("#records-panel-work section.workflow-list:not([aria-label])");
+  const newer = list.locator(".workflow-record").filter({ hasText: "Second Request" });
+  const older = list.locator(".workflow-record").filter({ hasText: "First Request" });
+  await expect(newer).toContainText("Request Documents");
+  await expect(newer).toContainText("Budget memo");
+  await expect(older).toContainText("2 documents -");
+  await expect(older).not.toContainText("Request Documents");
+  const viewsBefore = (await pileCalls(page, "request-view")).filter((entry: any) => entry.request_id === IDS.R1).length;
+  await older.getByRole("button", { name: "Work On This" }).click();
+  await expect(older).toContainText("Request Documents");
+  await expect(older).toContainText("Road map");
+  await expect(older).toContainText("Selected for actions");
+  await expect(page.getByLabel("Release document")).toHaveValue("doc-1");
+  await expect
+    .poll(async () => (await pileCalls(page, "request-view")).filter((entry: any) => entry.request_id === IDS.R1).length)
+    .toBe(viewsBefore + 1);
+});
+
+test("the notification outbox loads 50 at a time and shows older notifications on request", async ({ page }) => {
+  await boot(page);
+  await expect(page.getByRole("button", { name: "REQ-2027-0001" })).toBeVisible();
+  await page.evaluate(() => {
+    const pile = (window as any).__pile;
+    pile.db.work.notification_events = Array.from({ length: 55 }, (_, index) => {
+      const number = String(index + 1).padStart(2, "0");
+      return {
+        id: `notif-${number}`,
+        notification_id: `notif-${number}`,
+        module_id: "townlight_records",
+        record_id: "REQ-2027-0001",
+        subject: `Notice ${number}`,
+        body: `Body of notice ${number}.`,
+        audience: "Requester",
+        channel: "email",
+        status: "queued",
+        created_at_unix_seconds: 100 + index,
+        sent_at_unix_seconds: null,
+      };
+    });
+  });
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Home/ }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Records Requests/ }).click();
+  await page.getByRole("tab", { name: "Work on one request" }).click();
+  const outbox = page.locator('#records-panel-work section[aria-label="Records notification outbox"]');
+  await expect(outbox.locator(".workflow-record")).toHaveCount(50);
+  await expect(outbox).toContainText("Showing 50 of 55 notifications.");
+  const older = outbox.getByRole("button", { name: "Show older notifications" });
+  await expect(older).toBeVisible();
+  await older.click();
+  await expect(outbox.locator(".workflow-record")).toHaveCount(55);
+  await expect(outbox).toContainText("Showing 55 of 55 notifications.");
+  await expect(outbox.getByRole("button", { name: "Show older notifications" })).toHaveCount(0);
+  const pages = await pileCalls(page, "notifications-page");
+  expect(pages[pages.length - 1]).toEqual({ limit: 50, cursor: "offset_50" });
+});
+
+test("the audit drawer loads 50 publications and 50 workflow actions at a time", async ({ page }) => {
+  await boot(page);
+  await expect(page.getByRole("button", { name: "REQ-2027-0001" })).toBeVisible();
+  await page.evaluate(() => {
+    const pile = (window as any).__pile;
+    pile.db.work.publication_events = Array.from({ length: 52 }, (_, index) => {
+      const number = String(index + 1).padStart(2, "0");
+      return {
+        id: `pub-${number}`,
+        source_module: "townlight_records",
+        record_type: "records_request",
+        source_record_id: `REQ-${number}`,
+        payload_hash: number.repeat(16),
+        published_at_unix_seconds: 100 + index,
+        retracted_at_unix_seconds: null,
+        created_at_unix_seconds: 100 + index,
+      };
+    });
+    pile.db.work.audit_entries = Array.from({ length: 55 }, (_, index) => {
+      const number = String(index + 1).padStart(2, "0");
+      return {
+        id: `aud-${number}`,
+        module_id: "townlight_records",
+        action: `Action ${number}`,
+        summary: `Summary ${number}`,
+        created_at_unix_seconds: 100 + index,
+        entry_hash: number.repeat(16),
+        previous_hash: "0".repeat(16),
+      };
+    });
+  });
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Home/ }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Records Requests/ }).click();
+  await expect(page.getByRole("button", { name: "REQ-2027-0001" })).toBeVisible();
+  await page.locator("#audit-toggle").click();
+  const drawer = page.locator(".audit-drawer");
+  await expect(drawer).toContainText("Showing 50 of 52 publications.");
+  await expect(drawer).toContainText("Showing 50 of 55 workflow actions.");
+  await drawer.getByRole("button", { name: "Show older publications" }).click();
+  await expect(drawer).toContainText("Showing 52 of 52 publications.");
+  await expect(drawer.getByRole("button", { name: "Show older publications" })).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Show older workflow actions" }).click();
+  await expect(drawer).toContainText("Showing 55 of 55 workflow actions.");
+  await expect(drawer.getByRole("button", { name: "Show older workflow actions" })).toHaveCount(0);
+  const pubPages = await pileCalls(page, "publications-page");
+  expect(pubPages[pubPages.length - 1]).toEqual({ limit: 50, cursor: "offset_50" });
+  const auditPages = await pileCalls(page, "audit-page");
+  expect(auditPages[auditPages.length - 1]).toEqual({ limit: 50, cursor: "offset_50" });
+});
+
+test("search loads 25 results at a time from the Records search route and shows more on request", async ({ page }) => {
+  await boot(page);
+  await expect(page.getByRole("button", { name: "REQ-2027-0001" })).toBeVisible();
+  await page.evaluate(() => {
+    const pile = (window as any).__pile;
+    const base = pile.db.work.records_requests[0];
+    pile.db.work.records_requests = Array.from({ length: 30 }, (_, index) => {
+      const number = String(index + 1).padStart(2, "0");
+      return {
+        ...base,
+        id: `88888888-8888-4888-8888-${String(index + 1).padStart(12, "0")}`,
+        request_id: `88888888-8888-4888-8888-${String(index + 1).padStart(12, "0")}`,
+        requester: `Searcher ${number}`,
+        summary: `Trail maintenance plan number ${number}.`,
+        created_at_unix_seconds: 100 + index,
+        updated_at_unix_seconds: 100 + index,
+      };
+    });
+  });
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Home/ }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Records Requests/ }).click();
+  await expect(page.getByRole("button", { name: "REQ-2027-0001" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Search City Knowledge/ }).click();
+  await page.locator('input[data-work-field="searchQuery"]').fill("trail");
+  await page.getByRole("button", { name: "Search Local Data" }).click();
+  const results = page.locator("section.workflow-list .workflow-record");
+  await expect(results).toHaveCount(25);
+  await expect(page.locator("main")).toContainText("Showing 25 of 30 matching records.");
+  const more = page.getByRole("button", { name: "Show more search results" });
+  await expect(more).toBeVisible();
+  await more.click();
+  await expect(results).toHaveCount(30);
+  await expect(page.locator("main")).toContainText("Showing 30 of 30 matching records.");
+  await expect(page.getByRole("button", { name: "Show more search results" })).toHaveCount(0);
+  expect(await pileCalls(page, "search-records")).toEqual([
+    { q: "trail", limit: 25 },
+    { q: "trail", limit: 25, cursor: "offset_25" },
+  ]);
+});
+
+test("a Records answer too large to load says the service may still be running", async ({ page }) => {
+  await boot(page);
+  await expect(page.getByRole("button", { name: "REQ-2027-0001" })).toBeVisible();
+  await page.evaluate(() => {
+    const pile = (window as any).__pile;
+    pile.flags.failOnce["requests-page"] = true;
+    pile.flags.failMessage = "Records returned more data than this client can safely load. No partial state was applied.";
+  });
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Home/ }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Records Requests/ }).click();
+  const alert = page.locator("section.section-band[role='alert']");
+  await expect(alert.getByRole("heading", { name: "Records service is unavailable" })).toBeVisible();
+  await expect(alert).toContainText("The Records service may still be running.");
+  await expect(alert).toContainText("update Townlight");
+  await expect(alert).not.toContainText("Use System Health to start or repair");
+  await page.evaluate(() => {
+    delete (window as any).__pile.flags.failMessage;
+  });
+  await alert.getByRole("button", { name: "Retry Records" }).click();
+  await expect(page.getByRole("button", { name: "REQ-2027-0001" })).toBeVisible();
+});
+
+test("a city host without paged Records routes falls back to the legacy Records state", async ({ page }) => {
+  await boot(page);
+  await expect(page.getByRole("button", { name: "REQ-2027-0001" })).toBeVisible();
+  await page.evaluate(() => {
+    (window as any).__pile.flags.missingPaged = true;
+  });
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Home/ }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Records Requests/ }).click();
+  await expect(page.getByRole("button", { name: "REQ-2027-0001" })).toBeVisible();
+  await page.getByRole("tab", { name: "Work on one request" }).click();
+  const list = page.locator("#records-panel-work section.workflow-list:not([aria-label])");
+  await expect(list.locator(".workflow-record").filter({ hasText: "Avery Example" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Records service is unavailable" })).toHaveCount(0);
+  expect((await pileCalls(page, "requests-page")).length).toBeGreaterThan(0);
 });

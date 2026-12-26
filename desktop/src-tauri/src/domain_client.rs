@@ -1235,6 +1235,48 @@ pub enum RecordsRequest {
     View {
         request_id: Uuid,
     },
+    RequestsPage {
+        #[serde(default = "default_records_page_limit")]
+        limit: u32,
+        #[serde(default)]
+        cursor: Option<String>,
+        #[serde(default)]
+        q: Option<String>,
+    },
+    RequestView {
+        request_id: Uuid,
+    },
+    NotificationsPage {
+        #[serde(default = "default_records_page_limit")]
+        limit: u32,
+        #[serde(default)]
+        cursor: Option<String>,
+        #[serde(default)]
+        q: Option<String>,
+    },
+    PublicationsPage {
+        #[serde(default = "default_records_page_limit")]
+        limit: u32,
+        #[serde(default)]
+        cursor: Option<String>,
+        #[serde(default)]
+        q: Option<String>,
+    },
+    AuditPage {
+        #[serde(default = "default_records_page_limit")]
+        limit: u32,
+        #[serde(default)]
+        cursor: Option<String>,
+        #[serde(default)]
+        q: Option<String>,
+    },
+    SearchRecords {
+        q: String,
+        #[serde(default = "default_records_page_limit")]
+        limit: u32,
+        #[serde(default)]
+        cursor: Option<String>,
+    },
     Apply {
         request_id: Uuid,
         action: RecordsAction,
@@ -1516,6 +1558,10 @@ fn default_pile_limit() -> u32 {
     50
 }
 
+fn default_records_page_limit() -> u32 {
+    50
+}
+
 fn default_pile_view() -> String {
     "due".into()
 }
@@ -1611,6 +1657,55 @@ impl DomainError {
     fn transport(writing: bool) -> Self {
         Self::new("service-unavailable", "Records could not confirm the result. Restore service availability and refresh before repeating a change.", writing)
     }
+}
+
+/// Builds one bounded page or search query for the paged Records reads.
+/// The cursor is an opaque urlsafe base64 token and search words keep their
+/// spaces and punctuation, percent-encoded by the URL builder.
+fn records_page_path(
+    base: &str,
+    limit: u32,
+    cursor: Option<String>,
+    q: Option<String>,
+) -> Result<String, DomainError> {
+    if !(1..=100).contains(&limit) {
+        return Err(DomainError::new(
+            "invalid-input",
+            "The Records page size is not valid.",
+            false,
+        ));
+    }
+    let mut url =
+        reqwest::Url::parse("http://localhost").map_err(|_| DomainError::transport(false))?;
+    {
+        let mut pairs = url.query_pairs_mut();
+        pairs.append_pair("limit", &limit.to_string());
+        if let Some(cursor) = cursor.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+            if cursor.len() > 1000
+                || !cursor
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+            {
+                return Err(DomainError::new(
+                    "invalid-input",
+                    "The Records page cursor is not valid.",
+                    false,
+                ));
+            }
+            pairs.append_pair("cursor", cursor);
+        }
+        if let Some(q) = q.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+            if q.chars().count() > 200 {
+                return Err(DomainError::new(
+                    "invalid-input",
+                    "The Records search words can be at most 200 characters.",
+                    false,
+                ));
+            }
+            pairs.append_pair("q", q);
+        }
+    }
+    Ok(format!("{base}?{}", url.query().unwrap_or_default()))
 }
 
 impl RecordsRequest {
@@ -1741,6 +1836,51 @@ impl RecordsRequest {
                 format!("/desktop/v1/requests/{request_id}/view"),
                 None,
             ),
+            Self::RequestsPage { limit, cursor, q } => (
+                Method::GET,
+                records_page_path("/desktop/v1/records-requests", limit, cursor, q)?,
+                None,
+            ),
+            Self::RequestView { request_id } => (
+                Method::GET,
+                format!("/desktop/v1/records-requests/{request_id}/view"),
+                None,
+            ),
+            Self::NotificationsPage { limit, cursor, q } => (
+                Method::GET,
+                records_page_path("/desktop/v1/records-notifications", limit, cursor, q)?,
+                None,
+            ),
+            Self::PublicationsPage { limit, cursor, q } => (
+                Method::GET,
+                records_page_path("/desktop/v1/records-publications", limit, cursor, q)?,
+                None,
+            ),
+            Self::AuditPage { limit, cursor, q } => (
+                Method::GET,
+                records_page_path("/desktop/v1/records-audit", limit, cursor, q)?,
+                None,
+            ),
+            Self::SearchRecords { q, limit, cursor } => {
+                let q = q.trim();
+                if q.is_empty() {
+                    return Err(DomainError::new(
+                        "invalid-input",
+                        "Enter words to search for.",
+                        false,
+                    ));
+                }
+                (
+                    Method::GET,
+                    records_page_path(
+                        "/desktop/v1/records-search",
+                        limit,
+                        cursor,
+                        Some(q.to_string()),
+                    )?,
+                    None,
+                )
+            }
             Self::AttachStationRecording {
                 request_id,
                 recording_id,
@@ -2956,6 +3096,69 @@ mod tests {
         ] {
             assert!(serde_json::from_value::<RecordsRequest>(bad).is_err());
         }
+    }
+
+    #[test]
+    fn paged_records_routes_are_fixed_and_queries_are_bounded() {
+        for (wire, expected) in [
+            (
+                serde_json::json!({"operation": "requests-page"}),
+                "/desktop/v1/records-requests?limit=50",
+            ),
+            (
+                serde_json::json!({"operation": "notifications-page", "limit": 25, "cursor": "abc_DEF-123"}),
+                "/desktop/v1/records-notifications?limit=25&cursor=abc_DEF-123",
+            ),
+            (
+                serde_json::json!({"operation": "publications-page", "q": "  trail & park  "}),
+                "/desktop/v1/records-publications?limit=50&q=trail+%26+park",
+            ),
+            (
+                serde_json::json!({"operation": "audit-page", "limit": 100}),
+                "/desktop/v1/records-audit?limit=100",
+            ),
+            (
+                serde_json::json!({"operation": "search-records", "q": "trail & park"}),
+                "/desktop/v1/records-search?limit=50&q=trail+%26+park",
+            ),
+            (
+                serde_json::json!({"operation": "request-view", "request_id": "a7abf8da-7c0b-47a5-b4ab-4fc1b33aab78"}),
+                "/desktop/v1/records-requests/a7abf8da-7c0b-47a5-b4ab-4fc1b33aab78/view",
+            ),
+        ] {
+            let request: RecordsRequest = serde_json::from_value(wire).unwrap();
+            let (method, path, body) = request.wire().unwrap();
+            assert_eq!(method, Method::GET);
+            assert_eq!(path, expected);
+            assert!(body.is_none());
+        }
+        let long_q = "a".repeat(201);
+        let long_cursor = "a".repeat(1001);
+        for bad in [
+            serde_json::json!({"operation": "requests-page", "limit": 0}),
+            serde_json::json!({"operation": "requests-page", "limit": 101}),
+            serde_json::json!({"operation": "requests-page", "cursor": "../admin"}),
+            serde_json::json!({"operation": "requests-page", "cursor": long_cursor}),
+            serde_json::json!({"operation": "requests-page", "q": long_q}),
+            serde_json::json!({"operation": "requests-page", "extra": true}),
+            serde_json::json!({"operation": "search-records", "q": "   "}),
+            serde_json::json!({"operation": "search-records", "q": long_q}),
+            serde_json::json!({"operation": "request-view", "request_id": "../admin"}),
+        ] {
+            let refused = match serde_json::from_value::<RecordsRequest>(bad.clone()) {
+                Ok(request) => request.wire().is_err(),
+                Err(_) => true,
+            };
+            assert!(refused, "expected refusal for {bad}");
+        }
+        let blank_list: RecordsRequest = serde_json::from_value(
+            serde_json::json!({"operation": "requests-page", "cursor": " ", "q": ""}),
+        )
+        .unwrap();
+        assert_eq!(
+            blank_list.wire().unwrap().1,
+            "/desktop/v1/records-requests?limit=50"
+        );
     }
 
     #[test]

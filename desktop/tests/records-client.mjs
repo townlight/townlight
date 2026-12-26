@@ -40,10 +40,18 @@ const documentsHtml = createRecordsRenderer({escapeHtml:String}).renderRecordsDo
 const encodedButtonPayload = documentsHtml.match(/data-action-payload='([^']+)'/)[1];
 const buttonPayload = JSON.parse(encodedButtonPayload.replace(/&(?:amp|#39);/g, entity => entity === "&amp;" ? "&" : "'"));
 const nativeCalls = [];
+const nativePage = (items) => ({items, next_cursor: null, total: items.length});
+const requestSummary = {id:"legacy-1", request_id:"a7abf8da-7c0b-47a5-b4ab-4fc1b33aab78", requester:"Synthetic", status:"received", document_count:1};
 const downloadController = createRecordsController(async (command, args) => {
   nativeCalls.push({command, ...args});
   if (command === "download_records_attachment") return {path:"C:/Records/station.ts", size_bytes:2174280536, sha256:"d".repeat(64)};
-  if (command === "records_domain_request") return {records_requests:[requestWithFile]};
+  if (command === "access_domain_request") return {reviews:[], drafts:[], audit_events:[]};
+  if (command === "records_domain_request") {
+    const op = args.request.operation;
+    if (op === "requests-page") return nativePage([requestSummary]);
+    if (op === "request-view") return requestWithFile;
+    if (op === "notifications-page" || op === "publications-page" || op === "audit-page") return nativePage([]);
+  }
   throw new Error(`Unexpected command ${command}`);
 });
 const downloaded = await downloadController.action("download-records-attachment", buttonPayload, {records_requests:[requestWithFile]}, true);
@@ -75,16 +83,62 @@ assert.throws(() => access.action("townlight_access-records-export", {reviewId:"
 console.log("PASS: Access client strips actor/AI injection, translates existing fields, and rejects unsupported actions.");
 const controllerCalls = [];
 const canonical = {records_requests:current.records_requests, authority:"python-records"};
+const controllerPage = (items) => ({items, next_cursor: null, total: items.length});
+const controllerSummary = {id:"legacy-1", request_id:"a7abf8da-7c0b-47a5-b4ab-4fc1b33aab78", requester:"Synthetic", status:"received", document_count:1};
 const controller = createRecordsController(async (command, args) => {
   controllerCalls.push({command, ...args});
-  return command === "suite_domain_request" ? canonical : {message:"Saved"};
+  if (command === "access_domain_request") return {reviews:[], drafts:[], audit_events:[]};
+  if (command === "records_domain_request") {
+    const op = args.request.operation;
+    if (op === "apply") return {action:"draft-records-response", message:"Saved", request:requestWithFile};
+    if (op === "requests-page") return controllerPage([controllerSummary]);
+    if (op === "request-view") return requestWithFile;
+    if (op === "notifications-page" || op === "publications-page" || op === "audit-page") return controllerPage([]);
+    if (op === "search-records") return {items:[{module_id:"townlight_records", kind:"request", id:"legacy-1", request_id:requestWithFile.request_id, title:"Records request: Synthetic", snippet:"Trail", citation:"REQ-1", status:"received"}], next_cursor:null, total:1};
+  }
+  throw new Error(`Unexpected command ${command} ${JSON.stringify(args)}`);
 });
 const result = await controller.action("draft-records-response", {recordsRequestId:"legacy-1", responseDraft:"New text"}, current);
-assert.deepEqual(controllerCalls.map(c => c.command), ["records_domain_request", "suite_domain_request"]);
-assert.equal(result.state.records_requests, canonical.records_requests);
+assert.deepEqual(controllerCalls.map(c => `${c.command}:${c.request?.operation ?? ""}`), [
+  "records_domain_request:apply",
+  "records_domain_request:requests-page",
+  "records_domain_request:notifications-page",
+  "records_domain_request:publications-page",
+  "records_domain_request:audit-page",
+  "access_domain_request:state",
+  "records_domain_request:request-view"
+]);
+assert.equal(result.state.records_requests.length, 1);
+assert.equal(result.state.records_requests[0].id, "legacy-1");
+assert.deepEqual(result.state.records_requests[0].documents, requestWithFile.documents);
+assert.deepEqual(result.state.records_paging, {
+  requests:{next_cursor:null, total:1}, notifications:{next_cursor:null, total:0},
+  publications:{next_cursor:null, total:0}, audit:{next_cursor:null, total:0}
+});
 assert.deepEqual(result.state.meetings, []);
+const searchResult = await controller.action("search-city-knowledge", {query:"Trail"}, current);
+assert.equal(searchResult.state, undefined);
+assert.equal(searchResult.search_page.q, "Trail");
+assert.equal(searchResult.search_results.length, 1);
+assert.equal(searchResult.search_results[0].kind, "request");
 await assert.rejects(controller.action("create-meeting", {}, current));
-assert.equal(controllerCalls.length, 2); // Explicitly unavailable; never legacy fallback.
+assert.equal(controllerCalls.length, 8); // Explicitly unavailable; never legacy fallback.
+// A server without the paged routes answers 404: the controller falls back to the legacy reads once.
+const fallbackCalls = [];
+const fallback = createRecordsController(async (command, args) => {
+  fallbackCalls.push({command, ...args});
+  if (command === "suite_domain_request") return canonical;
+  if (command === "access_domain_request") return {reviews:[], drafts:[], audit_events:[]};
+  if (command === "records_domain_request") {
+    if (args.request.operation === "apply") return {message:"Saved", request:requestWithFile};
+    throw {code:"not-found", message:"The Records request or operation was not found. Refresh before continuing."};
+  }
+  throw new Error(`Unexpected command ${command}`);
+});
+const fallbackResult = await fallback.action("draft-records-response", {recordsRequestId:"legacy-1", responseDraft:"New text"}, current);
+assert.equal(fallbackCalls.at(-1).command, "suite_domain_request");
+assert.equal(fallbackCalls.at(-1).request.operation, "state");
+assert.equal(fallbackResult.state.records_requests, canonical.records_requests);
 // An older server can send every fulfilled request. The controller keeps only the verified one.
 const own = {id:"own", request_id:"own", public_tracking_number:"REQ-0004", documents:[]};
 const neighbor = {id:"other", request_id:"other", public_tracking_number:"REQ-0101", documents:[]};

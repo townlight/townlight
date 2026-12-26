@@ -75,6 +75,8 @@ class QueryPolicy(str, Enum):
     PARKS_SESSION_LIST = "parks-session-list"
     # Parks reconciliation list filters.
     PARKS_RECONCILIATION = "parks-reconciliation"
+    # Paged Records reads and search: nothing, or limit/cursor/q bounds.
+    RECORDS_PAGE = "records-page"
 
 
 @dataclass(frozen=True)
@@ -125,6 +127,12 @@ class WorkstationRouteRegistry:
 
 READ_PATTERNS: tuple[str, ...] = (
     r"/desktop/v1/records-state",
+    r"/desktop/v1/records-requests",
+    rf"/desktop/v1/records-requests/{UUID}/view",
+    r"/desktop/v1/records-notifications",
+    r"/desktop/v1/records-publications",
+    r"/desktop/v1/records-audit",
+    r"/desktop/v1/records-search",
     rf"/desktop/v1/requests/{UUID}",
     rf"/desktop/v1/requests/{UUID}/view",
     rf"/desktop/v1/meetings/meetings/{UUID}",
@@ -380,12 +388,24 @@ def build_default_registry() -> WorkstationRouteRegistry:
     # carries the module that owns it.
     registry = WorkstationRouteRegistry()
     for pattern in READ_PATTERNS:
-        if pattern.startswith(("/desktop/v1/records-state", "/desktop/v1/requests")):
+        if pattern.startswith(
+            ("/desktop/v1/records-state", "/desktop/v1/requests", "/desktop/v1/records-")
+        ):
             module = RECORDS
         else:
             module = MEETINGS
-        policy = (QueryPolicy.PORTAL_SELECTION if pattern.endswith("/selections")
-                  else QueryPolicy.NONE)
+        if pattern.endswith("/selections"):
+            policy = QueryPolicy.PORTAL_SELECTION
+        elif pattern in (
+            r"/desktop/v1/records-requests",
+            r"/desktop/v1/records-notifications",
+            r"/desktop/v1/records-publications",
+            r"/desktop/v1/records-audit",
+            r"/desktop/v1/records-search",
+        ):
+            policy = QueryPolicy.RECORDS_PAGE
+        else:
+            policy = QueryPolicy.NONE
         registry.register(WorkstationRoute("GET", pattern, module, Access.READ, policy))
 
     for pattern in WRITE_PATTERNS:
@@ -604,6 +624,19 @@ def query_allowed(route: WorkstationRoute, query: str, pairs: list[tuple[str, st
         if "limit" in values and not _bounded_int(values["limit"], 1, 100):
             return False
         return not ("offset" in values and not _bounded_int(values["offset"], 0))
+    if policy is QueryPolicy.RECORDS_PAGE:
+        values = _proxy_values(pairs, frozenset({"limit", "cursor", "q"}))
+        if values is None:
+            return False
+        if "limit" in values and not _bounded_int(values["limit"], 1, 100):
+            return False
+        if "cursor" in values and re.fullmatch(r"[A-Za-z0-9_-]{1,1000}", values["cursor"]) is None:
+            return False
+        if "q" in values and len(values["q"]) > 200:
+            return False
+        if route.pattern == r"/desktop/v1/records-search" and not values.get("q", "").strip():
+            return False
+        return True
     raise ValueError(f"Unknown query policy: {policy}")
 
 

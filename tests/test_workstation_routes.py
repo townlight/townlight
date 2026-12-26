@@ -30,6 +30,18 @@ COUNCIL_QUERY = f"manifest_sha256={'c' * 64}&offset=0&approved=false"
 ALLOWED = [
     # READ constant (GET).
     ("GET", "/desktop/v1/records-state", "", RECORDS, Access.READ),
+    ("GET", "/desktop/v1/records-requests", "", RECORDS, Access.READ),
+    ("GET", "/desktop/v1/records-requests", "limit=50&cursor=abc_DEF-123&q=trail+park",
+     RECORDS, Access.READ),
+    ("GET", f"/desktop/v1/records-requests/{U}/view", "", RECORDS, Access.READ),
+    ("GET", "/desktop/v1/records-notifications", "", RECORDS, Access.READ),
+    ("GET", "/desktop/v1/records-notifications", "limit=25", RECORDS, Access.READ),
+    ("GET", "/desktop/v1/records-publications", "q=notice", RECORDS, Access.READ),
+    ("GET", "/desktop/v1/records-audit", "limit=100&cursor=abc", RECORDS, Access.READ),
+    ("GET", "/desktop/v1/records-search", "q=trail+%26+park&limit=10",
+     RECORDS, Access.READ),
+    ("GET", "/desktop/v1/records-search", "q=notice&cursor=abc_DEF-123",
+     RECORDS, Access.READ),
     ("GET", f"/desktop/v1/requests/{U}", "", RECORDS, Access.READ),
     ("GET", f"/desktop/v1/requests/{U}/view", "", RECORDS, Access.READ),
     ("GET", f"/desktop/v1/meetings/meetings/{U}", "", MEETINGS, Access.READ),
@@ -144,6 +156,22 @@ DENIED = [
     ("GET", f"/desktop/v1/communications/articles/{U}/attachments/{V}", "revision=0"),
     ("POST", f"/desktop/v1/requests/{U}/documents", "x=1"),
     ("GET", "/desktop/v1/records-state?x=1", ""),
+    # Paged Records reads stay bounded to limit, cursor and q.
+    ("GET", "/desktop/v1/records-requests", "limit=0"),
+    ("GET", "/desktop/v1/records-requests", "limit=101"),
+    ("GET", "/desktop/v1/records-requests", "limit=abc"),
+    ("GET", "/desktop/v1/records-requests", "cursor=../admin"),
+    ("GET", "/desktop/v1/records-requests", "cursor="),
+    ("GET", "/desktop/v1/records-requests", "cursor=" + "a" * 1001),
+    ("GET", "/desktop/v1/records-requests", "q=" + "a" * 201),
+    ("GET", "/desktop/v1/records-requests", "q=one&q=two"),
+    ("GET", "/desktop/v1/records-requests", "limit=10&extra=1"),
+    ("GET", "/desktop/v1/records-search", ""),
+    ("GET", "/desktop/v1/records-search", "q="),
+    ("GET", "/desktop/v1/records-search", "q=++"),
+    ("GET", "/desktop/v1/records-search", "q=" + "a" * 201),
+    ("GET", f"/desktop/v1/records-requests/{U}/view", "limit=10"),
+    ("POST", "/desktop/v1/records-requests", ""),
 ]
 
 

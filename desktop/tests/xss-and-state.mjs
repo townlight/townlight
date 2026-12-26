@@ -742,10 +742,28 @@ console.log("PASS: xss-and-state existing checks plus Windows audit D1/D2/D5 reg
     access: { reviews: [{ review_id: "r1", title: "NEIGHBOR" }], audit_events: [] } };
   const shell = { ...FINISHED_STATE, domain_authority: "python-records", access: { configured: true, signed_in: true, role: "local-admin",
     operator_email: "synthetic-admin@example.invalid" } };
-  invokeImpl = async (cmd, args) => cmd === "get_app_state" ? structuredClone(shell)
-    : cmd !== "records_public_request" ? structuredClone(staff)
-    : { accepted: args.request.payload?.requesterContact === "right", message: "Synthetic", state: structuredClone(staff),
+  const page = (items) => ({ items: structuredClone(items), next_cursor: null, total: items.length });
+  invokeImpl = async (cmd, args) => {
+    if (cmd === "get_app_state") return structuredClone(shell);
+    if (cmd === "records_public_request") {
+      return { accepted: args.request.payload?.requesterContact === "right", message: "Synthetic", state: structuredClone(staff),
         records_requests: structuredClone(staff.records_requests) };
+    }
+    if (cmd === "access_domain_request") return structuredClone(staff.access);
+    if (cmd === "records_domain_request") {
+      const op = args?.request?.operation;
+      if (op === "requests-page") return page(staff.records_requests);
+      if (op === "notifications-page") return page(staff.notification_events);
+      if (op === "publications-page") return page(staff.publication_events);
+      if (op === "audit-page") return page(staff.audit_entries);
+      if (op === "request-view") {
+        const found = staff.records_requests.find((item) => item.id === args.request.request_id || item.request_id === args.request.request_id);
+        if (found) return structuredClone(found);
+        throw { code: "not-found", message: "The Records request or operation was not found. Refresh before continuing." };
+      }
+    }
+    throw new Error(`Unexpected command ${cmd}`);
+  };
   const memory = () => JSON.stringify(t.state);
   t.state.activeSurface = "Staff"; t.state.activeArea = "records";
   await t.loadAppState(); t.render();
@@ -773,11 +791,11 @@ console.log("PASS: xss-and-state existing checks plus Windows audit D1/D2/D5 reg
   await settle();
   if (!memory().includes("NEIGHBOR")) fail("walk-up: staff must get their data again");
   const answer = invokeImpl;
-  const holdRead = (held) => {
+  const holdRead = (held, heldOperation = "state") => {
     let release; const gate = new Promise((resolve) => { release = resolve; });
     invokeImpl = async (cmd, args) => {
       const operation = args?.request?.operation;
-      if (operation === "state" && cmd === held) await gate;
+      if (operation === heldOperation && cmd === held) await gate;
       return answer(cmd, args);
     };
     return release;
@@ -790,14 +808,14 @@ console.log("PASS: xss-and-state existing checks plus Windows audit D1/D2/D5 reg
   release(); await load; t.render(); await settle();
   if (!memory().includes("NEIGHBOR")) fail("walk-up: a late public read emptied the staff list");
 
-  release = holdRead("suite_domain_request");
+  release = holdRead("records_domain_request", "requests-page");
   load = t.loadAppState(); await settle();
   t.state.activeSurface = "Resident/Public"; t.render();
   release(); await load; await settle();
   if (memory().includes("NEIGHBOR")) fail("walk-up: a late staff read put staff data behind the public surface");
 
   t.state.activeSurface = "Staff"; t.render(); await settle();
-  release = holdRead("suite_domain_request");
+  release = holdRead("records_domain_request", "requests-page");
   load = t.loadAppState(); await settle();
   t.state.app.access = { configured: true, signed_in: false, role: null, operator_email: null }; t.render();
   release(); await load; await settle();

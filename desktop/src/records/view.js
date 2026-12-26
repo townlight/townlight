@@ -8,6 +8,7 @@ function renderRecordsNotificationOutbox(work) {
   const selectedNotification = currentNotification(work);
   const notifications = (work.notification_events || [])
     .filter((event) => event.module_id === "townlight_records");
+  const paging = work.records_paging?.notifications;
   return `
     <section class="workflow-list" aria-label="Records notification outbox">
       <div class="section-title">
@@ -28,6 +29,8 @@ function renderRecordsNotificationOutbox(work) {
           <small>${escapeHtml(event.record_id)} - ${new Date(event.created_at_unix_seconds * 1000).toLocaleString()}</small>
         </article>
       `).join("")}
+      ${paging ? `<p class="form-help">Showing ${notifications.length} of ${Number(paging.total ?? notifications.length)} notifications.</p>` : ""}
+      ${paging?.next_cursor ? `<div class="record-actions"><button type="button" class="secondary-action" data-records-page="notifications">Show older notifications</button></div>` : ""}
     </section>
   `;
 }
@@ -181,6 +184,7 @@ function renderRecordsWorkflow() {
   if (isPublicSurface()) return renderPublicRecordsWorkflow();
   const sharedStaff = state.app.shared_staff === true;
   const work = cityWork();
+  const requestsPaging = work.records_paging?.requests;
   const selectedRequest = currentRecordsRequest(work);
   const selectedReleaseDocumentId = selectedRequest?.documents?.some((document) => document.id === state.workDraft.releaseDocumentId)
     ? state.workDraft.releaseDocumentId
@@ -353,7 +357,7 @@ function renderRecordsWorkflow() {
           ${request.deadline_basis ? `<p><strong>Deadline basis:</strong> ${escapeHtml(request.deadline_basis)}</p>` : ""}
           ${request.assigned_to ? `<p><strong>Assigned:</strong> ${escapeHtml(request.assigned_to)}</p>` : ""}
           ${request.fee_estimate ? `<p><strong>Fee estimate:</strong> ${escapeHtml(request.fee_estimate)}</p>` : ""}
-          ${(request.fee_line_items || []).length > 0 ? `<p><strong>Fee lines:</strong> ${(request.fee_line_items || []).map((item) => `${escapeHtml(item.description)} ${escapeHtml(formatFeeCents(item.amount_cents))}${item.schedule_basis ? ` (${escapeHtml(item.schedule_basis)})` : ""}`).join("; ")}</p>` : ""}
+          ${Array.isArray(request.fee_line_items) ? ((request.fee_line_items || []).length > 0 ? `<p><strong>Fee lines:</strong> ${(request.fee_line_items || []).map((item) => `${escapeHtml(item.description)} ${escapeHtml(formatFeeCents(item.amount_cents))}${item.schedule_basis ? ` (${escapeHtml(item.schedule_basis)})` : ""}`).join("; ")}</p>` : "") : (Number(request.fee_line_item_count ?? 0) > 0 ? `<p><strong>Fee lines:</strong> ${Number(request.fee_line_item_count)} recorded</p>` : "")}
           ${request.fee_waiver_reason ? `<p><strong>Fee waiver:</strong> ${escapeHtml(request.fee_waiver_reason)}</p>` : ""}
           ${request.approved_at_unix_seconds ? "<p><strong>Approval:</strong> human-approved</p>" : ""}
           ${request.fulfilled_at_unix_seconds ? "<p><strong>Fulfillment:</strong> released to requester</p>" : ""}
@@ -367,9 +371,11 @@ function renderRecordsWorkflow() {
           <div class="record-actions">
             ${selectedRequest?.id === request.id ? `<span class="status-ok">Selected for actions</span>` : `<button type="button" class="secondary-action" data-select-work-record="recordsRequest" data-record-id="${escapeHtml(request.id)}">Work On This</button>`}
           </div>
-          <small>Due ${escapeHtml(request.deadline)} - ${(request.citations || []).length} citations - ${(request.exemption_reviews || []).length} exemption notes - ${(request.release_packages || []).length} release packages - ${(request.exports || []).length} exports</small>
+          ${Array.isArray(request.documents) || Array.isArray(request.citations) || Array.isArray(request.release_packages) ? `<small>Due ${escapeHtml(request.deadline)} - ${(request.citations || []).length} citations - ${(request.exemption_reviews || []).length} exemption notes - ${(request.release_packages || []).length} release packages - ${(request.exports || []).length} exports</small>` : `<small>Due ${escapeHtml(request.deadline)} - ${Number(request.document_count ?? 0)} documents - ${Number(request.message_count ?? 0)} messages - ${Number(request.exemption_decision_count ?? 0)} exemption notes - ${Number(request.release_package_count ?? 0)} release packages</small>`}
         </article>
       `).join("")}
+      ${requestsPaging ? `<p class="form-help">Showing ${work.records_requests.length} of ${Number(requestsPaging.total ?? work.records_requests.length)} requests.</p>` : ""}
+      ${requestsPaging?.next_cursor ? `<div class="record-actions"><button type="button" class="secondary-action" data-records-page="requests">Show older requests</button></div>` : ""}
     </section>
   `;
 }
