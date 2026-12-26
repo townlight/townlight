@@ -789,11 +789,22 @@ class PrivatePageTests(RecordsCase):
         path = page["Location"]
         self.person.follow()
         self.person.send(path + "close/")
-        self.assertEqual(self.person.send(START, data, form).status_code, 403)
+        old = self.person.send(START, data, form)
+        self.assertEqual(old.status_code, 403)
+        self.assertWords(old, "This form is out of date", "We did NOT get it.")
         self.assertEqual(self.person.get(path).status_code, 404)
         # A form that is loaded now works, and it is a new request.
         self.person.ask("The same words")
         self.assertEqual(RecordsLink.objects.count(), 3)
+
+    def test_an_old_close_form_gets_a_readable_page(self):
+        page = self.person.get(self.path)
+        self.person.send(self.path + "close/", page=page)
+        self.person.follow()
+        old = self.person.send(self.path + "close/", page=page)
+        self.assertEqual(old.status_code, 403)
+        self.assertWords(old, "This form is out of date", "Go to public records requests")
+        self.assertEqual(self.person.get(self.path).status_code, 404)
 
     def test_closing_with_an_expired_session_copies_nothing(self):
         page = self.person.get(self.path)

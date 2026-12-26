@@ -17,6 +17,7 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
+from django.views.csrf import csrf_failure as django_csrf_failure
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -98,6 +99,20 @@ def _unavailable(request):
         "mode": "unavailable", "title": "Public records requests",
         "contact": _contact(), "problem_why": BROKEN,
     }, 503)
+
+
+def csrf_failure(request, reason=""):
+    """An old or forged form on the records pages gets a readable 403 page.
+
+    A form loaded before **Close this request on this computer** carries the
+    old CSRF secret, and Django refuses it. Every other address keeps Django's
+    own answer.
+    """
+    if request.path.startswith("/records-requests/"):
+        return _page(request, "website/records_stale.html", {
+            "title": "This form is out of date",
+        }, 403)
+    return django_csrf_failure(request, reason=reason)
 
 
 def _with_key(view):

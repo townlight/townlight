@@ -10,6 +10,7 @@ if not DEBUG and (len(SECRET_KEY) < 50 or SECRET_KEY == "local-demo-only-change-
     raise ImproperlyConfigured("Set a unique TOWNLIGHT_SECRET_KEY of at least 50 characters for deployment")
 ALLOWED_HOSTS = os.environ.get("TOWNLIGHT_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",")
 CSRF_TRUSTED_ORIGINS = [item for item in os.environ.get("TOWNLIGHT_CSRF_TRUSTED_ORIGINS", "").split(",") if item]
+CSRF_FAILURE_VIEW = "website.records_views.csrf_failure"
 SESSION_COOKIE_SECURE = not DEBUG
 SESSION_ENGINE = "website.session_store"
 CSRF_COOKIE_SECURE = not DEBUG

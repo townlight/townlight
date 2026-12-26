@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% comment %}SPDX-License-Identifier: Apache-2.0{% endcomment %}
+{% block title %}This form is out of date{% endblock %}
+{% block description %}A public records request form could not be sent because its page was out of date.{% endblock %}
+{% block content %}
+<section class="section"><div class="container records">
+<h1>This form is out of date</h1>
+<div class="notice problem" role="alert"><p><strong>We did NOT get it.</strong> This page was closed on this computer or loaded too long ago, so the form could not be sent. Nothing was saved.</p></div>
+<p><a href="{% url 'records-requests' %}">Go to public records requests</a> and open the page again.</p>
+</div></section>
+{% endblock %}
