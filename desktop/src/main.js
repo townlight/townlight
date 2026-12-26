@@ -37,10 +37,22 @@ const budgetView = createBudgetView(invoke);
 const grantsView = createGrantsView(invoke);
 export async function openModuleRecords(id) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error("Invalid records request id.");
-  const cityWork = await recordsController.refresh(false, state.app.shared_staff);
+  const cityWork = await recordsController.refresh(false, state.app.shared_staff, id);
   const requests = Array.isArray(cityWork?.records_requests) ? cityWork.records_requests : [];
-  const match = requests.find((request) => String(request?.id ?? "") === id);
-  if (!match) throw new Error("Records request is unavailable.");
+  const index = requests.findIndex((request) => String(request?.id ?? "") === id || String(request?.request_id ?? "") === id);
+  if (index < 0) throw new Error("Records request is unavailable.");
+  let match = requests[index];
+  if (!Array.isArray(match.documents)) {
+    // The list page carries counts only; the open request needs its full detail.
+    try {
+      const view = await recordsController.loadRequest(match.request_id || id);
+      if (!view || typeof view !== "object") throw new Error("Records request is unavailable.");
+      match = { ...match, ...view };
+      requests[index] = match;
+    } catch {
+      throw new Error("Records request is unavailable.");
+    }
+  }
   state.app.city_work = cityWork;
   selectRecordsRequest(match);
   state.activeArea = "records";
@@ -123,7 +135,7 @@ async function openPileRequestForWork(id) {
   const token = ++pileWorkOpenToken;
   let cityWork = null;
   try {
-    cityWork = await recordsController.refresh(false, state.app?.shared_staff);
+    cityWork = await recordsController.refresh(false, state.app?.shared_staff, id);
   } catch {
     if (token === pileWorkOpenToken) {
       return { ok: false, message: "This request could not be opened. Try again." };
@@ -132,9 +144,25 @@ async function openPileRequestForWork(id) {
   }
   if (token !== pileWorkOpenToken) return { ok: true };
   const requests = Array.isArray(cityWork?.records_requests) ? cityWork.records_requests : [];
-  const match = requests.find((item) => String(item?.id ?? "") === id || String(item?.request_id ?? "") === id);
-  if (!match?.id) {
+  const index = requests.findIndex((item) => String(item?.id ?? "") === id || String(item?.request_id ?? "") === id);
+  if (index < 0 || !requests[index]?.id) {
     return { ok: false, message: "This request could not be opened. Try again." };
+  }
+  let match = requests[index];
+  if (!Array.isArray(match.documents)) {
+    // Open the full request on demand; a failure keeps the pile and the open request as they were.
+    try {
+      const view = await recordsController.loadRequest(match.request_id || match.id);
+      if (token !== pileWorkOpenToken) return { ok: true };
+      if (!view || typeof view !== "object") throw new Error("This request could not be opened. Try again.");
+      match = { ...match, ...view };
+      requests[index] = match;
+    } catch {
+      if (token === pileWorkOpenToken) {
+        return { ok: false, message: "This request could not be opened. Try again." };
+      }
+      return { ok: true };
+    }
   }
   state.app.city_work = cityWork;
   selectRecordsRequest(match);
@@ -792,6 +820,7 @@ const state = {
   accessReviewsShowAll: false,
   authActionResult: null,
   searchResults: [],
+  recordsSearchPage: null,
   // The one request that a walk-up visitor proved is theirs.
   publicRecordsLookup: { trackingNumber: "", requesterContact: "", request: null },
   pendingSupervisorReviewAction: null,
@@ -1067,6 +1096,7 @@ function clearAccountWork() {
   state.workDraft = structuredClone(initialWorkDraft);
   state.workSelection = structuredClone(initialWorkSelection);
   state.searchResults = [];
+  state.recordsSearchPage = null;
   state.pendingWorkReviewAction = null;
   state.workActionInFlightTags.clear();
   state.publicRecordsLookup = { trackingNumber: "", requesterContact: "", request: null };
@@ -1121,6 +1151,7 @@ function clearPublicRecordsVisit() {
   PUBLIC_RECORDS_FIELDS.forEach((field) => { state.workDraft[field] = initialWorkDraft[field]; });
   state.publicRecordsLookup = { trackingNumber: "", requesterContact: "", request: null };
   state.workActionResult = null;
+  state.recordsSearchPage = null;
   state.workActionInFlightTags.clear();
 }
 
@@ -1135,7 +1166,8 @@ function publicSurfaceWork(work) {
     notification_events: [],
     audit_entries: [],
     publication_events: (work.publication_events || []).filter((event) => event.source_module !== "townlight_records"),
-    access: { reviews: [], audit_events: [] }
+    access: { reviews: [], audit_events: [] },
+    records_paging: {}
   };
   return emptiedWork;
 }
@@ -4439,7 +4471,7 @@ function renderCodeWorkflow() {
   `;
 }
 
-function localSearchResults(query, { publicOnly = false } = {}) {
+function localSearchResults(query, { publicOnly = false, includeRecords = true } = {}) {
   const normalized = query.trim().toLowerCase();
   const work = cityWork();
   if (!normalized) return [];
@@ -4639,7 +4671,7 @@ function localSearchResults(query, { publicOnly = false } = {}) {
     });
   }
   // Public search never covers records requests; a visitor looks up one request on the Records screen.
-  const recordsRequests = publicOnly ? [] : work.records_requests;
+  const recordsRequests = publicOnly || !includeRecords ? [] : work.records_requests;
   recordsRequests.forEach((request) => {
     const requestMessageSearchText = (request.messages || [])
       .map((message) => [message.author, message.author_role, message.body].join(" "));
@@ -4698,7 +4730,7 @@ function localSearchResults(query, { publicOnly = false } = {}) {
       ...(request.timeline || []).map((entry) => [entry.action, entry.actor, entry.note].join(" "))
     ];
     if (recordsSearchText.some((value) => String(value || "").toLowerCase().includes(normalized))) {
-      results.push({ module_id: "townlight_records", title: `Records request: ${request.requester}`, snippet: request.summary, citation: request.citations[0] || "Local records request", status: request.status });
+      results.push({ module_id: "townlight_records", title: `Records request: ${request.requester}`, snippet: request.summary, citation: (request.citations || [])[0] || "Local records request", status: request.status });
     }
   });
   const codeSources = publicOnly ? publicCodeSources(work) : work.code_sources;
@@ -4708,7 +4740,7 @@ function localSearchResults(query, { publicOnly = false } = {}) {
       results.push({ module_id: "townlight_code", title: source.title, snippet: source.body, citation: source.citation, status: source.status });
     }
   });
-  if (!publicOnly) {
+  if (!publicOnly && includeRecords) {
     (work.notification_events || []).forEach((event) => {
       const notificationSearchText = [
         event.module_id,
@@ -4751,7 +4783,9 @@ function localSearchResults(query, { publicOnly = false } = {}) {
 
 function renderSearchWorkflow() {
   const publicOnly = isPublicSurface();
-  const results = state.searchResults.length > 0 && !publicOnly ? state.searchResults : localSearchResults(state.workDraft.searchQuery, { publicOnly });
+  const results = (state.searchResults.length > 0 || Boolean(state.recordsSearchPage)) && !publicOnly
+    ? state.searchResults
+    : localSearchResults(state.workDraft.searchQuery, { publicOnly });
   return `
     <section class="page-heading">
       <p class="eyebrow">${state.activeSurface}</p>
@@ -4782,6 +4816,8 @@ function renderSearchWorkflow() {
         </article>
       `).join("")}
     </section>
+    ${state.recordsSearchPage?.next_cursor && !publicOnly ? `<div class="record-actions"><button type="button" class="secondary-action" data-records-search-more>Show more search results</button></div>` : ""}
+    ${state.recordsSearchPage && !publicOnly ? `<p class="form-help">Showing ${Number(state.recordsSearchPage.loaded ?? state.searchResults.length)} of ${Number(state.recordsSearchPage.total ?? state.searchResults.length)} matching records.</p>` : ""}
   `;
 }
 
@@ -5461,8 +5497,11 @@ function renderActiveArea() {
   if (state.domainLoadError && (["home", "records", "access", "search"].includes(state.activeArea)
     || (staffWorkMissing() && showsStaffWork(state.activeArea)))) {
     const setupResult = state.activeArea === "records" && recordsSetupUnfinished() ? renderSupervisorActionResult() : "";
+    const tooLarge = /records returned more data than this client can safely load|response-too-large/i.test(String(state.domainLoadError || ""));
     return `${setupResult}<section class="section-band" role="alert"><h2>Records service is unavailable</h2>
-      <p>Saved Records could not be refreshed. No legacy copy was loaded. Use System Health to start or repair the local services, then retry.</p>
+      <p>${tooLarge
+        ? "The Records service may still be running. Townlight could not load an answer this large and did not change what is on screen. Retry. If this repeats, update Townlight; use System Health only if its check shows a service problem."
+        : "Saved Records could not be refreshed. No legacy copy was loaded. Use System Health to start or repair the local services, then retry."}</p>
       <pre>${escapeHtml(state.domainLoadError)}</pre>
       <button type="button" data-action="retry-domain-state">Retry Records</button></section>`;
   }
@@ -5572,8 +5611,13 @@ function renderActiveArea() {
 }
 
 function renderAuditDrawer() {
-  const entries = cityWork().audit_entries || [];
-  const publications = cityWork().publication_events || [];
+  const work = cityWork();
+  const entries = work.audit_entries || [];
+  const publications = work.publication_events || [];
+  const publicationsPaging = work.records_paging?.publications;
+  const auditPaging = work.records_paging?.audit;
+  const visiblePublications = publicationsPaging ? publications : publications.slice(0, 8);
+  const visibleEntries = auditPaging ? entries : entries.slice(0, 12);
   const missing = !staffWorkMissing() ? "" : state.domainLoadError ? "Not available" : "Loading";
   const missingText = state.domainLoadError ? "The saved entries could not be read." : "Townlight reads the saved entries.";
   return `
@@ -5588,7 +5632,7 @@ function renderAuditDrawer() {
           <span class="status-muted">${missing || "No publications"}</span>
           <p>${missing ? missingText : "No human-approved public records have been published yet."}</p>
         </div>
-      ` : publications.slice(0, 8).map((event) => `
+      ` : visiblePublications.map((event) => `
         <div class="audit-entry">
           <span class="${event.retracted_at_unix_seconds ? "status-warn" : "status-ok"}">${escapeHtml(event.source_module)}</span>
           <p><strong>${escapeHtml(event.record_type)}</strong></p>
@@ -5597,13 +5641,15 @@ function renderAuditDrawer() {
           <small>${new Date(event.published_at_unix_seconds * 1000).toLocaleString()}</small>
         </div>
       `).join("")}
+      ${publicationsPaging?.next_cursor ? `<button type="button" class="secondary-action" data-records-page="publications">Show older publications</button>` : ""}
+      ${publicationsPaging ? `<p class="form-help">Showing ${publications.length} of ${Number(publicationsPaging.total ?? publications.length)} publications.</p>` : ""}
       <h3>Workflow Actions</h3>
       ${entries.length === 0 ? `
         <div class="audit-entry">
           <span class="status-muted">${missing || "No entries"}</span>
           <p>${missing ? missingText : "No local workflow actions have been recorded yet."}</p>
         </div>
-      ` : entries.slice(0, 12).map((entry) => `
+      ` : visibleEntries.map((entry) => `
         <div class="audit-entry">
           <span class="status-ok">${escapeHtml(entry.module_id)}</span>
           <p><strong>${escapeHtml(entry.action)}</strong></p>
@@ -5612,6 +5658,8 @@ function renderAuditDrawer() {
           ${entry.entry_hash ? `<small>Audit hash ${entry.entry_hash.slice(0, 12)}${entry.previous_hash ? `; previous ${entry.previous_hash.slice(0, 12)}` : ""}</small>` : ""}
         </div>
       `).join("")}
+      ${auditPaging?.next_cursor ? `<button type="button" class="secondary-action" data-records-page="audit">Show older workflow actions</button>` : ""}
+      ${auditPaging ? `<p class="form-help">Showing ${entries.length} of ${Number(auditPaging.total ?? entries.length)} workflow actions.</p>` : ""}
     </aside>
   `;
 }
@@ -5654,8 +5702,10 @@ function render() {
     planningAccount = account;
   }
   if (isPublicSurface() || area !== "records" || state.recordsTab === "work" || state.appLoadError) pileView.hide();
-  if (isPublicSurface()) state.app.city_work = publicSurfaceWork(cityWork());
-  else if (!state.appLoadError) loadMissingStaffWork();
+  if (isPublicSurface()) {
+    state.recordsSearchPage = null;
+    state.app.city_work = publicSurfaceWork(cityWork());
+  } else if (!state.appLoadError) loadMissingStaffWork();
   // Without a choice the tab shows the newest request. It stays with that one when a newer one comes.
   if (!isPublicSurface() && area === "records" && state.recordsTab === "work" && !state.workSelection.recordsRequestId) {
     state.workSelection.recordsRequestId = currentRecordsRequest()?.id || "";
@@ -5980,21 +6030,66 @@ function bindEvents() {
       state.workDraft[input.dataset.workField] = input.type === "checkbox" ? input.checked : input.value;
       if (["searchQuery", "codeQuestion"].includes(input.dataset.workField)) {
         state.searchResults = [];
+        state.recordsSearchPage = null;
       }
     };
     input.addEventListener("input", syncWorkField);
     input.addEventListener("change", syncWorkField);
   });
   document.querySelectorAll("[data-select-work-record]").forEach((button) => {
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       const key = `${button.dataset.selectWorkRecord}Id`;
-      if (key === "recordsRequestId") selectRecordsRequest(recordById(cityWork().records_requests, button.dataset.recordId));
-      else state.workSelection[key] = button.dataset.recordId;
+      const selectToken = ++recordsSelectToken;
+      const generation = workGeneration;
+      if (key === "recordsRequestId") {
+        const request = recordById(cityWork().records_requests, button.dataset.recordId);
+        if (!request) return;
+        let detail = request;
+        if (!Array.isArray(request.documents)) {
+          // The list carries counts only; open the full request before its form and actions.
+          try {
+            const view = await recordsController.loadRequest(request.request_id || request.id);
+            if (selectToken !== recordsSelectToken || generation !== workGeneration) return;
+            if (!view || typeof view !== "object") throw new Error("This request could not be opened. Try again.");
+            detail = { ...request, ...view };
+            const work = cityWork();
+            work.records_requests = (work.records_requests || []).map((item) => (
+              String(item?.id ?? "") === String(request.id ?? "") ? detail : item
+            ));
+            if (!recordById(detail.documents || [], state.workDraft.releaseDocumentId)) {
+              state.workDraft.releaseDocumentId = detail.documents?.[0]?.id || "";
+            }
+          } catch (error) {
+            if (selectToken !== recordsSelectToken || generation !== workGeneration) return;
+            state.workActionResult = {
+              accepted: false,
+              status: "Needs attention",
+              message: error?.message || String(error),
+              next_action: "Refresh the saved state before repeating a change; a failed response can have an unknown outcome."
+            };
+            render();
+            return;
+          }
+        }
+        if (detail.id !== state.workSelection.recordsRequestId) selectRecordsRequest(detail);
+      } else {
+        state.workSelection[key] = button.dataset.recordId;
+      }
       if (button.dataset.parentMeetingId) {
         state.workSelection.meetingId = button.dataset.parentMeetingId;
       }
       state.pendingWorkReviewAction = null;
       render();
+    });
+  });
+  document.querySelectorAll("[data-records-page]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      await loadMoreRecordsPage(button.dataset.recordsPage);
+    });
+  });
+  document.querySelectorAll("[data-records-search-more]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      await loadMoreSearchResults();
     });
   });
   document.querySelectorAll("[data-work-action]").forEach((button) => {
@@ -7246,6 +7341,120 @@ async function finishedPublicRequest(payload) {
   }
 }
 
+let recordsSelectToken = 0;
+let recordsDetailToken = 0;
+let recordsPageInFlight = false;
+let recordsSearchMoreInFlight = false;
+
+const RECORDS_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// The list pages hold summaries; the request open in the Records form keeps its full detail.
+async function ensureSelectedRequestDetail() {
+  if (isPublicSurface() || state.app?.domain_authority !== "python-records") return;
+  const generation = workGeneration;
+  const request = state.workSelection.recordsRequestId
+    ? recordById(cityWork().records_requests, state.workSelection.recordsRequestId)
+    : currentRecordsRequest();
+  if (!request || Array.isArray(request.documents)) return;
+  const requestId = request.request_id || (RECORDS_UUID_PATTERN.test(String(request.id ?? "")) ? request.id : "");
+  if (!requestId) return;
+  const token = ++recordsDetailToken;
+  try {
+    const view = await recordsController.loadRequest(requestId);
+    if (token !== recordsDetailToken || generation !== workGeneration || isPublicSurface()) return;
+    if (!view || typeof view !== "object") return;
+    const work = cityWork();
+    const current = recordById(work.records_requests, request.id);
+    if (!current) return;
+    const merged = { ...current, ...view };
+    work.records_requests = (work.records_requests || []).map((item) => (
+      item === current || item.id === current.id ? merged : item
+    ));
+    if (!recordById(merged.documents || [], state.workDraft.releaseDocumentId)) {
+      state.workDraft.releaseDocumentId = merged.documents?.[0]?.id || "";
+    }
+  } catch {
+    // The list stays usable; a later selection or refresh tries the detail again.
+  }
+}
+
+async function loadMoreRecordsPage(kind) {
+  if (isPublicSurface() || !["requests", "notifications", "publications", "audit"].includes(kind) || recordsPageInFlight) return;
+  const work = cityWork();
+  const paging = (work.records_paging || {})[kind];
+  if (!paging?.next_cursor) return;
+  const generation = workGeneration;
+  recordsPageInFlight = true;
+  try {
+    const page = await recordsController.page(kind, { cursor: paging.next_cursor });
+    if (generation !== workGeneration || isPublicSurface()) return;
+    if (!page || typeof page !== "object" || !Array.isArray(page.items)) {
+      throw new Error("Records returned an unreadable page. Refresh before repeating a change.");
+    }
+    const key = kind === "requests" ? "records_requests" : kind === "notifications" ? "notification_events" :
+      kind === "publications" ? "publication_events" : "audit_entries";
+    const current = cityWork();
+    const existing = Array.isArray(current[key]) ? current[key] : [];
+    const existingIds = new Set(existing.map((item) => String(item?.id ?? "")));
+    current[key] = [...existing, ...page.items.filter((item) => !existingIds.has(String(item?.id ?? "")))];
+    current.records_paging = {
+      ...(current.records_paging || {}),
+      [kind]: {
+        next_cursor: typeof page.next_cursor === "string" && page.next_cursor ? page.next_cursor : null,
+        total: Number.isFinite(Number(page.total)) ? Number(page.total) : paging.total
+      }
+    };
+    state.app.city_work = current;
+  } catch (error) {
+    if (generation !== workGeneration) return;
+    state.workActionResult = {
+      accepted: false,
+      status: "Needs attention",
+      message: error?.message || String(error),
+      next_action: "Refresh the saved state before repeating a change; a failed response can have an unknown outcome."
+    };
+  } finally {
+    recordsPageInFlight = false;
+  }
+  render();
+}
+
+async function loadMoreSearchResults() {
+  const page = state.recordsSearchPage;
+  if (isPublicSurface() || !page?.next_cursor || !page.q || recordsSearchMoreInFlight) return;
+  recordsSearchMoreInFlight = true;
+  const generation = workGeneration;
+  const startedBy = currentStaffGeneration();
+  try {
+    const next = await recordsController.search(page.q, { cursor: page.next_cursor });
+    if (state.recordsSearchPage !== page || generation !== workGeneration
+      || startedBy !== currentStaffGeneration() || isPublicSurface()) return;
+    if (!next || typeof next !== "object" || !Array.isArray(next.items)) {
+      throw new Error("Records returned an unreadable search page. Refresh before repeating a change.");
+    }
+    const searchKey = (item) => item?.kind
+      ? `${item.kind}:${String(item.id ?? "")}`
+      : `${String(item.module_id ?? "")}:${String(item.title ?? "")}:${String(item.citation ?? "")}`;
+    const seen = new Set(state.searchResults.map(searchKey));
+    const fresh = next.items.filter((item) => !seen.has(searchKey(item)));
+    state.searchResults = [...state.searchResults, ...fresh];
+    page.next_cursor = typeof next.next_cursor === "string" && next.next_cursor ? next.next_cursor : null;
+    page.total = Number.isFinite(Number(next.total)) ? Number(next.total) : page.total;
+    page.loaded = Number(page.loaded ?? 0) + next.items.length;
+  } catch (error) {
+    if (state.recordsSearchPage !== page || generation !== workGeneration) return;
+    state.workActionResult = {
+      accepted: false,
+      status: "Needs attention",
+      message: error?.message || String(error),
+      next_action: "Refresh the saved state before repeating a change; a failed response can have an unknown outcome."
+    };
+  } finally {
+    recordsSearchMoreInFlight = false;
+  }
+  render();
+}
+
 async function handleCityWorkAction(action, { confirmed = false, overridePayload = null } = {}) {
   const expectedGeneration = workGeneration;
   if (requiresGuidedWorkReview(action) && !confirmed) {
@@ -7257,6 +7466,7 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
   }
   state.pendingWorkReviewAction = null;
   if (action === "search-city-knowledge" && !hasTauriBridge()) {
+    state.recordsSearchPage = null;
     state.searchResults = localSearchResults(state.workDraft.searchQuery);
     state.workActionResult = {
       accepted: true,
@@ -7327,8 +7537,8 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
       ? await recordsController.action(action, payload, previousWork, state.app.shared_staff)
       : await invoke("city_work_action", { action, payload });
     if (expectedGeneration !== workGeneration) return finishDemo(result);
-    state.app.city_work = result.state;
-    if (!isPublicRecordsAction(action)) {
+    if (result.state) state.app.city_work = result.state;
+    if (result.state && !isPublicRecordsAction(action)) {
       const sameRequest = forRequest === state.workSelection.recordsRequestId;
       // The file is attached. What somebody typed after the press stays.
       if (sameRequest && result.accepted !== false) {
@@ -7341,7 +7551,27 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
       else syncWorkSelectionAfterAction(action, result.state, previousWork);
     }
     state.workActionResult = { ...result, message: named(result.message) };
-    state.searchResults = result.search_results || [];
+    if (action === "search-city-knowledge") {
+      if (result.search_page) {
+        const query = String(result.search_page.q || payload.query || state.workDraft.searchQuery || "").trim();
+        const serverItems = Array.isArray(result.search_results) ? result.search_results : [];
+        state.recordsSearchPage = {
+          q: query,
+          next_cursor: result.search_page.next_cursor || null,
+          total: Number.isFinite(Number(result.search_page.total)) ? Number(result.search_page.total) : serverItems.length,
+          loaded: serverItems.length
+        };
+        state.searchResults = [...serverItems, ...localSearchResults(query, { includeRecords: false })];
+      } else {
+        state.recordsSearchPage = null;
+        state.searchResults = result.search_results || [];
+      }
+    } else {
+      state.searchResults = result.search_results || [];
+    }
+    if (result.state && !isPublicRecordsAction(action) && action !== "search-city-knowledge") {
+      await ensureSelectedRequestDetail();
+    }
     if (action === "submit-public-records-request") {
       const trackingNumber = String(result.message || "").match(/\bREQ-\d+\b/)?.[0] || "";
       if (trackingNumber) {

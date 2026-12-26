@@ -1033,6 +1033,7 @@ main {
   bottom: 0;
   box-shadow: -6px 0 18px rgba(20, 31, 40, 0.08);
   max-width: 360px;
+  overflow-y: auto;
   padding: 20px;
   position: fixed;
   right: 0;

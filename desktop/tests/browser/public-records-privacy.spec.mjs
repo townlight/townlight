@@ -72,6 +72,22 @@ async function open(page, { signedIn = false, shared = false } = {}) {
           Object.assign(appState.access, { signed_in: false, role: null, operator_email: null });
           return { accepted: true, status: "Signed out", message: "Signed out.", next_action: "Sign in." };
         }
+        if (command === "access_domain_request") {
+          return { reviews: [{ review_id: "r1", title: "Neighbor review", body: "Neighbor words 1", status: "passes", findings: [], language: "en", has_alt_text: true }], drafts: [], audit_events: [] };
+        }
+        if (command === "records_domain_request" && ["requests-page", "notifications-page", "publications-page", "audit-page", "request-view"].includes(operation)) {
+          if (window.__staffHold) await window.__staffHold;
+          if (window.__staffOutage) throw new Error("Synthetic staff outage");
+          const all = [...neighbors, own("fulfilled")];
+          const page = (items) => ({ items: structuredClone(items), next_cursor: null, total: items.length });
+          if (operation === "requests-page") return page(all);
+          if (operation === "notifications-page") return page(work(all).notification_events);
+          if (operation === "publications-page") return page(work(all).publication_events);
+          if (operation === "audit-page") return page(work(all).audit_entries);
+          const found = all.find((item) => item.id === args.request.request_id || item.request_id === args.request.request_id);
+          if (!found) throw { code: "not-found", message: "The Records request or operation was not found. Refresh before continuing." };
+          return structuredClone(found);
+        }
         if ((command === "suite_domain_request" || command === "records_domain_request") && operation === "state") {
           if (window.__staffHold) await window.__staffHold;
           if (window.__staffOutage) throw new Error("Synthetic staff outage");
@@ -282,7 +298,7 @@ const release = (page, name) => page.evaluate(async (key) => {
   window[key] = null;
   await new Promise((resolve) => setTimeout(resolve, 50));
 }, name);
-const staffReads = (page) => page.evaluate(() => window.__calls.filter((call) => call === "suite_domain_request:state").length);
+const staffReads = (page) => page.evaluate(() => window.__calls.filter((call) => call === "records_domain_request:requests-page").length);
 const loading = (page) => page.getByRole("heading", { name: "Loading saved records" });
 
 test("the staff view opens at once and reads its data one time", async ({ page }) => {

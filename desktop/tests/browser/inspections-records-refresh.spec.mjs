@@ -16,6 +16,14 @@ test('Inspections return to Records refreshes the canonical attached copy',async
     access:{configured:true,signed_in:true,role:'local-admin',operator_email:'inspector@example.invalid'},health:[]
    };
    if(cmd==='suite_domain_request'&&args.request.operation==='state')return work();
+   if(cmd==='access_domain_request')return {reviews:[],drafts:[],audit_events:[]};
+   if(cmd==='records_domain_request'){
+    const op=args.request.operation;
+    const page=(items)=>({items:structuredClone(items),next_cursor:null,total:items.length});
+    if(op==='requests-page')return page(work().records_requests);
+    if(op==='request-view')return structuredClone(record);
+    if(op==='notifications-page'||op==='publications-page'||op==='audit-page')return page([]);
+   }
    if(cmd==='inspections_domain_request'&&args.request.operation==='cases')return {items:[],next_offset:null};
    if(cmd==='inspections_domain_request'&&args.request.operation==='attach-records'){
     window.__attachCalls++;

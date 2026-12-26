@@ -3,8 +3,26 @@ export type Invoke = <T>(command: string, args: Record<string, unknown>) => Prom
 export interface Attachment { id: string; attachment_id: string }
 export interface RecordView { id: string; request_id: string; documents: Attachment[]; [field: string]: unknown }
 export interface RecordsState { records_requests: RecordView[]; notification_events?: {id:string; notification_id:string}[]; [field: string]: unknown }
+export interface RecordsPage<T = Record<string, unknown>> { items: T[]; next_cursor: string | null; total: number }
+export type RecordsPageKind = "requests" | "notifications" | "publications" | "audit";
 export interface OperationResult { action: string; message: string; request: RecordView }
 export interface PublicResult { accepted: boolean; message: string; state: RecordsState }
+
+const pageOperations: Record<RecordsPageKind, string> = {
+  requests: "requests-page",
+  notifications: "notifications-page",
+  publications: "publications-page",
+  audit: "audit-page",
+};
+
+function pageRequest(limit: number, cursor = "", q = ""): Record<string, unknown> {
+  const request: Record<string, unknown> = {
+    limit: Math.max(1, Math.min(100, Math.trunc(limit) || 50)),
+  };
+  if (cursor) request.cursor = cursor;
+  if (q.trim()) request.q = q.trim();
+  return request;
+}
 
 const fields = {
   "assign-records-request": ["assignedTo"],
@@ -46,6 +64,26 @@ export function createRecordsClient(invoke: Invoke) {
   return {
     refresh(publicOnly = false): Promise<RecordsState> {
       return invoke(publicOnly ? "records_public_request" : "records_domain_request", {request: {operation: "state"}});
+    },
+    page(kind: RecordsPageKind, options: {limit?: number; cursor?: string; q?: string} = {}): Promise<RecordsPage> {
+      return invoke("records_domain_request", {request: {
+        operation: pageOperations[kind],
+        ...pageRequest(options.limit ?? 50, options.cursor ?? "", options.q ?? ""),
+      }});
+    },
+    requestView(requestId: string): Promise<RecordView> {
+      return invoke("records_domain_request", {request: {operation: "request-view", request_id: requestId}});
+    },
+    search(q: string, options: {limit?: number; cursor?: string} = {}): Promise<RecordsPage> {
+      const words = q.trim();
+      if (!words) return Promise.reject(new Error("Enter words to search for."));
+      const request: Record<string, unknown> = {
+        operation: "search-records",
+        q: words,
+        limit: Math.max(1, Math.min(100, Math.trunc(options.limit ?? 25) || 25)),
+      };
+      if (options.cursor) request.cursor = options.cursor;
+      return invoke("records_domain_request", {request});
     },
     async publicAction(action: PublicAction, payload: Record<string, string>): Promise<PublicResult> {
       const operation = action === "submit-public-records-request" ? "submit" : action === "lookup-public-records-request" ? "lookup" : "message";
