@@ -97,9 +97,10 @@ pub(crate) fn open_mail_sign_in_url(url: &str) -> Result<(), String> {
     if !cfg!(target_os = "windows") {
         return Err("Mailbox sign-in can only be opened from the Windows desktop app.".to_string());
     }
-    Command::new(explorer_path()).arg(url).spawn().map_err(|_| {
-        "Townlight could not open the web browser. Try again.".to_string()
-    })?;
+    Command::new(explorer_path())
+        .arg(url)
+        .spawn()
+        .map_err(|_| "Townlight could not open the web browser. Try again.".to_string())?;
     Ok(())
 }
 
