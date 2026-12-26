@@ -15,6 +15,7 @@ import re
 import sqlite3
 import ssl
 import threading
+import time
 import uuid
 from urllib.parse import urlsplit
 
@@ -24,6 +25,14 @@ from townlight_311.commands import _RESIDENT_OPERATIONS as RESIDENT_OPERATIONS
 from townlight_311.store import Conflict, InvalidInput, NotFound, Unauthorized
 
 from .publisher_queue import publisher_config
+from .records_website import (
+    LEASE_SECONDS,
+    RECORDS_OPERATIONS,
+    START_SECONDS,
+    STATE_PATH,
+    RecordsLater,
+    RecordsRefused,
+)
 
 LOG = logging.getLogger(__name__)
 
@@ -53,6 +62,9 @@ MAX_RESPONSE_BYTES = 150 * 1024**2
 MAX_COMMANDS = 10
 REQUEST_TIMEOUT_SECONDS = 30
 POLL_SECONDS = 5
+# Records answers can hold a part of a file. Short waits keep a shutdown inside its limit.
+RECORDS_TIMEOUT = httpx.Timeout(20, connect=10)
+SEND_BYTES = 64 * 1024
 
 _HASH64 = re.compile(r"[0-9a-f]{64}\Z")
 _DOMAIN_ERRORS = (
@@ -128,14 +140,23 @@ def _bounded_response(response):
     return b"".join(chunks)
 
 
-def _post_json(client, path, token, body, *, parse=True):
+def _pieces(body, stop, until):
+    """The body in small pieces, so a stop or the end of the lease also ends a slow upload."""
+    for start in range(0, len(body), SEND_BYTES):
+        if stop.is_set() or time.monotonic() >= until:
+            raise ResidentCommandUnavailable("resident command portal is unavailable")
+        yield body[start:start + SEND_BYTES]
+
+
+def _post_json(client, path, token, body, *, parse=True, headers=None, **options):
     """POST one fixed path using only the existing publisher credential."""
     headers = {
         "Authorization": "Bearer " + token,
         "Content-Type": "application/json",
+        **(headers or {}),
     }
     try:
-        with client.stream("POST", path, content=body, headers=headers) as response:
+        with client.stream("POST", path, content=body, headers=headers, **options) as response:
             if response.status_code != 200:
                 raise ResidentCommandUnavailable(
                     "resident command portal is unavailable"
@@ -190,11 +211,15 @@ class ResidentCommandPump:
         *,
         config=publisher_config,
         client_factory=httpx.Client,
+        records=None,
     ):
         self.repository = repository
         self._config = config
         self._client_factory = client_factory
         self._warning_active = False
+        # The Records part. Without it the pump works as it did for 311 alone.
+        self._records = records
+        self._stop = threading.Event()
 
     def _configured(self):
         origin, token = self._config()
@@ -238,6 +263,8 @@ class ResidentCommandPump:
             raise ResidentCommandUnavailable(
                 "resident command portal returned too many commands"
             )
+        if self._records is not None:
+            self._records.status.claimed(content)
         return commands
 
     def _ack(self, client, token, body):
@@ -264,8 +291,139 @@ class ResidentCommandPump:
             },
         )
 
+    def _run_commands(self, client, token, commands, summary):
+        for raw in commands:
+            validated = _validate_command(raw)
+            if validated is None:
+                summary["skipped"] += 1
+                continue
+            command_id, lease_id, owner, payload_sha, operation, payload = validated
+
+            if (
+                not isinstance(operation, str)
+                or operation not in RESIDENT_OPERATIONS
+                or not isinstance(payload, dict)
+            ):
+                if self._ack_domain_error(
+                    client, token, command_id, lease_id, owner, payload_sha, 422
+                ):
+                    summary["failed"] += 1
+                else:
+                    summary["unavailable"] += 1
+                    break
+                continue
+
+            try:
+                result = self.repository.execute_resident_command(
+                    command_id, operation, payload
+                )
+            except InvalidInput:
+                status = 422
+            except Unauthorized:
+                status = 403
+            except NotFound:
+                status = 404
+            except Conflict:
+                status = 409
+            except _UNAVAILABLE_ERRORS:
+                # Unexpected database or OS failure: leave this lease for
+                # the portal to expire and retry.  Never acknowledge it.
+                summary["unavailable"] += 1
+                break
+            else:
+                summary["executed"] += 1
+                if self._ack(
+                    client,
+                    token,
+                    {
+                        "id": command_id,
+                        "lease_id": lease_id,
+                        "owner_session_digest64": owner,
+                        "payload_sha256": payload_sha,
+                        "result": result,
+                        "failed": False,
+                    },
+                ):
+                    summary["acked"] += 1
+                else:
+                    summary["unavailable"] += 1
+                    break
+                continue
+
+            if self._ack_domain_error(
+                client, token, command_id, lease_id, owner, payload_sha, status
+            ):
+                summary["failed"] += 1
+            else:
+                summary["unavailable"] += 1
+                break
+
+    # ---- Records
+
+    def _records_post(self, client, token, path, body, until):
+        body = _canonical_bytes(body)
+        _post_json(
+            client, path, token, _pieces(body, self._stop, until), parse=False,
+            headers={"Content-Length": str(len(body))}, timeout=RECORDS_TIMEOUT,
+        )
+
+    def _tell_records_state(self, client, token):
+        self._records.tell_state(
+            self._stop,
+            lambda body: self._records_post(
+                client, token, STATE_PATH, body, time.monotonic() + RECORDS_TIMEOUT.read),
+            _canonical_sha256,
+        )
+
+    def _run_records(self, client, token, commands, claimed_at, summary):
+        """Each command stands alone: a fault leaves its lease and the next one runs."""
+        for raw in commands:
+            if self._stop.is_set() or time.monotonic() - claimed_at >= START_SECONDS:
+                return
+            validated = _validate_command(raw)
+            if validated is None:
+                summary["skipped"] += 1
+                continue
+            command_id, lease_id, owner, payload_sha, operation, payload = validated
+            body = {
+                "id": command_id,
+                "lease_id": lease_id,
+                "owner_session_digest64": owner,
+                "payload_sha256": payload_sha,
+            }
+            try:
+                result = self._records.execute(self._stop, command_id, operation, payload)
+            except RecordsRefused as refused:
+                body.update(result={"code": refused.code}, failed=True)
+            except RecordsLater:
+                summary["unavailable"] += 1
+                continue
+            else:
+                summary["executed"] += 1
+                body.update(result=result, failed=False)
+            try:
+                self._records_post(client, token, ACK_PATH, body, claimed_at + LEASE_SECONDS)
+            except (ResidentCommandUnavailable, ValueError, TypeError):
+                self._records.status.trouble(command_id)
+                summary["unavailable"] += 1
+                continue
+            self._records.status.settled(command_id)
+            summary["failed" if body["failed"] else "acked"] += 1
+
     def run_once(self):
         """Claim and process at most one batch, returning non-PII counts."""
+        if self._records is None:
+            return self._run_round()
+        try:
+            return self._run_round()
+        except Exception:
+            self._records.status.lost()
+            raise
+        finally:
+            # Also after an empty round and without the website: requests can still wait here.
+            self._records.sort(self._stop)
+
+    def _run_round(self):
         origin, token = self._configured()
         summary = {
             "claimed": 0,
@@ -282,80 +440,38 @@ class ResidentCommandPump:
             timeout=REQUEST_TIMEOUT_SECONDS,
             verify=ssl.create_default_context(),
         ) as client:
-            _post_json(client, CATALOG_PATH, token, self._catalog_body())
-            commands = self._claim(client, token)
+            try:
+                _post_json(client, CATALOG_PATH, token, self._catalog_body())
+                commands = self._claim(client, token)
+            except Exception:
+                if self._records is not None:
+                    self._tell_records_state(client, token)
+                raise
+            claimed_at = time.monotonic()
             summary["claimed"] = len(commands)
+            records = [raw for raw in commands
+                       if isinstance(raw, dict) and isinstance(raw.get("operation"), str)
+                       and raw["operation"] in RECORDS_OPERATIONS]
+            if records:
+                commands = [raw for raw in commands if not any(raw is one for one in records)]
 
-            for raw in commands:
-                validated = _validate_command(raw)
-                if validated is None:
-                    summary["skipped"] += 1
-                    continue
-                command_id, lease_id, owner, payload_sha, operation, payload = validated
-
-                if (
-                    not isinstance(operation, str)
-                    or operation not in RESIDENT_OPERATIONS
-                    or not isinstance(payload, dict)
-                ):
-                    if self._ack_domain_error(
-                        client, token, command_id, lease_id, owner, payload_sha, 422
-                    ):
-                        summary["failed"] += 1
-                    else:
-                        summary["unavailable"] += 1
-                        break
-                    continue
-
-                try:
-                    result = self.repository.execute_resident_command(
-                        command_id, operation, payload
-                    )
-                except InvalidInput:
-                    status = 422
-                except Unauthorized:
-                    status = 403
-                except NotFound:
-                    status = 404
-                except Conflict:
-                    status = 409
-                except _UNAVAILABLE_ERRORS:
-                    # Unexpected database or OS failure: leave this lease for
-                    # the portal to expire and retry.  Never acknowledge it.
-                    summary["unavailable"] += 1
-                    break
+            try:
+                self._run_commands(client, token, commands, summary)
+            finally:
+                # 311, communications and parks are done, also when one of them ended the round.
+                # Nothing below can hold them up or stop them.
+                if self._records is None:
+                    # Never refuse a request for good because this part does not run here.
+                    summary["skipped"] += len(records)
                 else:
-                    summary["executed"] += 1
-                    if self._ack(
-                        client,
-                        token,
-                        {
-                            "id": command_id,
-                            "lease_id": lease_id,
-                            "owner_session_digest64": owner,
-                            "payload_sha256": payload_sha,
-                            "result": result,
-                            "failed": False,
-                        },
-                    ):
-                        summary["acked"] += 1
-                    else:
-                        summary["unavailable"] += 1
-                        break
-                    continue
-
-                if self._ack_domain_error(
-                    client, token, command_id, lease_id, owner, payload_sha, status
-                ):
-                    summary["failed"] += 1
-                else:
-                    summary["unavailable"] += 1
-                    break
+                    self._tell_records_state(client, token)
+                    self._run_records(client, token, records, claimed_at, summary)
 
         return summary
 
     def run(self, stop: threading.Event):
         """Product worker loop: one bounded batch, then wait five seconds."""
+        self._stop = stop
         while not stop.is_set():
             try:
                 self.run_once()
