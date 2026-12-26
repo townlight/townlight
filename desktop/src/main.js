@@ -4935,6 +4935,8 @@ function localRoleLabel(role) {
   const labels = {
     "local-admin": "Townlight admin",
     "city-staff": "City staff",
+    "police-records-clerk": "Police records clerk",
+    "read-only-auditor": "Read-only auditor",
     "clerk": "Clerk staff",
     "records-staff": "Records staff",
     "code-staff": "Code staff"
@@ -4990,7 +4992,7 @@ function renderLocalUsersCard() {
       <label>Staff email <input type="email" data-user-field="userEmail" value="${escapeHtml(state.accessDraft.userEmail)}" autocomplete="email" /></label>
       <label>Role
         <select data-user-field="userRole">
-          ${["city-staff", "clerk", "records-staff", "code-staff"].map((role) => `
+          ${["city-staff", "clerk", "records-staff", "code-staff", "police-records-clerk", "read-only-auditor"].map((role) => `
             <option value="${role}" ${state.accessDraft.userRole === role ? "selected" : ""}>${localRoleLabel(role)}</option>
           `).join("")}
         </select>

@@ -207,6 +207,90 @@ def test_training_record_and_aggregate_statistics_keep_private_fields_out_of_pub
     assert "internal_notes" not in stats_public
 
 
+def test_cji_like_training_and_statistics_are_refused_without_audit_rows(safety):
+    refused_payloads = [
+        {
+            "kind": "training_record",
+            "staff_id": "STAFF-FICTIONAL-1",
+            "topics": ["Fictional criminal-history note"],
+        },
+        {
+            "kind": "training_record",
+            "staff_id": "STAFF-FICTIONAL-1",
+            "topics": ["Fictional case identifier ABC-123"],
+        },
+        {
+            "kind": "aggregate_statistics",
+            "statistics": [{"label": "Fictional criminal-history checks", "count": 2}],
+        },
+        {
+            "kind": "aggregate_statistics",
+            "statistics": [{"label": "Case 2026-0142 arrests", "count": 2}],
+        },
+    ]
+    for payload in refused_payloads:
+        response = _create(safety, payload)
+        assert response.status_code == 422
+        assert response.json()["detail"].startswith("CJI is excluded:")
+        assert "criminal-justice-information-like" in response.json()["detail"]
+    assert safety.client.get("/desktop/v1/safety/items").json() == []
+    assert safety.recorded == []
+
+    training = _create(
+        safety,
+        {
+            "kind": "training_record",
+            "staff_id": "STAFF-FICTIONAL-1",
+            "topics": ["Fictional de-escalation training"],
+            "internal_notes": PRIVATE_NOTE,
+        },
+    )
+    assert training.status_code == 200
+    training_id = training.json()["id"]
+    stats = _create(
+        safety,
+        {
+            "kind": "aggregate_statistics",
+            "statistics": STATISTICS,
+            "internal_notes": PRIVATE_NOTE,
+        },
+    )
+    assert stats.status_code == 200
+    stats_id = stats.json()["id"]
+    assert len(safety.recorded) == 2
+
+    refused_topic_edit = safety.client.post(
+        f"/desktop/v1/safety/items/{training_id}/revisions",
+        json={"expected_revision": 1, "topics": ["Fictional criminal-history note"]},
+    )
+    assert refused_topic_edit.status_code == 422
+    assert refused_topic_edit.json()["detail"].startswith("CJI is excluded:")
+    assert "training record topic 1" in refused_topic_edit.json()["detail"]
+
+    refused_label_edit = safety.client.post(
+        f"/desktop/v1/safety/items/{stats_id}/revisions",
+        json={
+            "expected_revision": 1,
+            "statistics": [{"label": "Fictional case identifier ABC-123", "count": 3}],
+        },
+    )
+    assert refused_label_edit.status_code == 422
+    assert refused_label_edit.json()["detail"].startswith("CJI is excluded:")
+    assert "aggregate statistic label 1" in refused_label_edit.json()["detail"]
+
+    assert safety.client.get(
+        f"/desktop/v1/safety/items/{training_id}"
+    ).json()["revision"] == 1
+    assert safety.client.get(
+        f"/desktop/v1/safety/items/{stats_id}"
+    ).json()["revision"] == 1
+    assert len(safety.recorded) == 2
+    assert [row["action"] for row in safety.recorded] == [
+        "save-safety-item",
+        "save-safety-item",
+    ]
+
+
 def test_self_approval_is_refused_and_a_different_approver_can_approve(safety):
     author_id = str(uuid4())
     _set_actor(safety, author_id, "Fictional Author Clerk", "police-records-clerk")
