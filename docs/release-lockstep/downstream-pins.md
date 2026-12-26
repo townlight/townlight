@@ -1,5 +1,18 @@
 # Downstream Pin Lockstep Record
 
+## December 26, 2026 — Records website server source-pin refresh
+
+The Townlight Records `source_commit` pin in `installer/modules.json` and
+`config/suite-state.json` moves from
+`b421dd1e6c1bd654b64b1d67f17de97cac7d0266` to
+`e2818f922c17276b06a90232adb90217fb137565` (1.8.3, no version change). The new
+pin adds the server for public records requests from the town website, with
+database migration `036_records_website`, the fix that keeps a held-back
+original out of release packages, and the `piles_wait` compatibility field. The
+Core requirement stays at `1.3.0.dev4`.
+No module package version changes. No module release, signing, tag or
+publication is performed, and no new release claim is made.
+
 ## December 25, 2026 — Records released copies source-pin refresh
 
 The Townlight Records `source_commit` pin in `installer/modules.json` and

@@ -20,6 +20,8 @@ As of 2026-12-25 the Townlight Records pin is the draft answers commit
 c4d50226048fe9fa690328f87c2c735ad7d5b538 (1.8.3, no version change).
 On the same day it moves on to the released copies commit
 b421dd1e6c1bd654b64b1d67f17de97cac7d0266 (1.8.3, no version change).
+As of 2026-12-26 the Townlight Records pin is the website server commit
+e2818f922c17276b06a90232adb90217fb137565 (1.8.3, no version change).
 """
 from candidate_verifier import main
 
