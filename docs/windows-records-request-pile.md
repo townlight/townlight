@@ -56,19 +56,41 @@ While Townlight reads, it says "Reading file 1 of N…" and then "Reading reques
 
 The **Read the mailbox** box says: "Townlight reads new messages only. It never moves, marks, answers, or deletes mail."
 
-If a mailbox login is saved, the box shows it: "Mailbox: <username> on <host> (<folder>)". If none is saved, it says "No mailbox login is set up yet. Open Settings to add it."
+If a mailbox login is saved, the box shows it: "Mailbox: <username> on <host> (<folder>)" for another mail server, or "Mailbox: <address> with Microsoft 365 (<folder>)" or "Mailbox: <address> with Google (<folder>)" for a sign-in. If none is saved, it says "No mailbox login is set up yet. Open Settings to add it."
 
 Choose **Read the mailbox**. Townlight reads new messages only.
 
 To set up the mailbox, open **Settings** and find **Mailbox login**.
 
-- Fill in **Mail server host**, **Port**, **Username**, **Folder**, and **Password**. The default port is 993. The default folder is INBOX.
-- Choose **Save mailbox login**.
-- Microsoft 365 does not allow a password login for this. Google needs an app password. You can also save the emails as `.eml` files and add them here.
-- If you change the mail server, port, or username, enter the password again before you save.
-- Leave the password blank to keep the saved password. This works only when the mail server, port, and username are the same.
-- Townlight never shows the saved password.
-- Choose **Forget login** to forget the login only. The message says "Mailbox login forgotten. No mail was changed."
+Choose the mail service:
+
+- **Microsoft 365** — sign in through your web browser for a Microsoft 365 mailbox. Read [Microsoft 365 sign-in steps](records-mail-sign-in-microsoft-365.md) for the steps your administrator does.
+- **Google** — sign in through your web browser for a Google Workspace mailbox. Read [Google Workspace sign-in steps](records-mail-sign-in-google-workspace.md) for the steps your administrator does.
+- **Other mail server** — fill in **Mail server host**, **Port**, **Username**, **Folder**, and **Password**. The default port is 993. The default folder is INBOX.
+  - Choose **Save mailbox login**.
+  - Microsoft 365 does not allow a password login here. Google needs an app password. You can also save the emails as `.eml` files and add them here.
+  - If you change the mail server, port, or username, enter the password again before you save.
+  - Leave the password blank to keep the saved password. This works only when the mail server, port, and username are the same.
+  - Townlight never shows the saved password.
+  - Choose **Forget login** to forget the login only. The message says "Mailbox login forgotten. No mail was changed."
+
+#### Sign in with Microsoft 365 or Google
+
+Townlight reads new messages only. It never moves, marks, answers, or deletes mail. Microsoft and Google will also not let it: the permission is for reading only (`Mail.Read` for Microsoft 365, `gmail.readonly` for Google).
+
+- **Microsoft 365**: enter **Application (client) ID**, **Directory (tenant) ID**, and **Mailbox address**. The folder starts as `Inbox`. You can choose the date **Read mail that arrived on or after**. Choose **Sign in with Microsoft**.
+  - Tick **This is a shared mailbox that I open with my own account** only for a shared mailbox you open with your own account. Then Microsoft lets this sign-in read every mailbox you can open. Townlight reads only the one above. Safer: use an account that is only for records requests.
+- **Google**: enter **Client ID**, **Client secret (only if Google shows one)**, and **Mailbox address**. The folder starts as `Inbox`. You can choose the date **Read mail that arrived on or after**. Choose **Sign in with Google**.
+  - Leave the client secret empty to keep the saved one when the client ID is the same.
+- Your web browser opens the official Microsoft or Google sign-in page. Townlight only opens `https://login.microsoftonline.com/` or `https://accounts.google.com/`.
+- The screen says "Your web browser is open. Sign in there, then come back here. This stops after 10 minutes." Choose **Cancel** to stop.
+- The browser page says "You can close this page and go back to Townlight." when the sign-in is done. The screen then shows who signed in and **Use this mailbox**.
+- Choose **Use this mailbox** to save the sign-in. The screen says "Mailbox login saved. Townlight reads new messages only."
+- The status line shows "Signed in with Microsoft as <address> since <date>." or "Signed in with Google as <address> since <date>.", the last read time, and the last problem.
+- If a sign-in ends or has a problem, the status line shows the reason with **Sign in again**. Choose **Sign in again** to sign in once more with the saved details.
+- Choose **Forget sign-in** to forget the sign-in on this PC. For Google, Townlight also tells Google to end the permission. For Microsoft 365, ask your administrator to delete the app registration.
+
+On a shared staff PC, the screen says "Do the mailbox sign-in on the city host PC." and shows no sign-in button. Do the sign-in on the city host PC.
 
 The status line shows the saved login, the last read time, and the last problem. It says "Mailbox login is saved." or "No mailbox login is saved." When it has not read yet, it says "Not read yet."
 
@@ -594,6 +616,26 @@ The screen can show a short sentence from the Townlight Records service. Read it
 | "No mailbox login is set up yet. Open Settings to add it." | Open **Settings** and add the mailbox login. |
 | "Enter the mail server host." / "Enter a port number from 1 to 65535." / "Enter the mailbox username." / "Enter the mailbox password." | Fill in the named field. |
 | "Enter the password again because the mail server, port, or username changed." | Type the password again, then choose **Save mailbox login**. |
+| "Enter the Application (client) ID." / "Enter the Directory (tenant) ID." / "Enter the mailbox address." | Fill in the named field, then choose **Sign in with Microsoft** or **Sign in with Google**. |
+| "Do the mailbox sign-in on the city host PC." | Do the mailbox sign-in on the city host PC. A shared staff PC cannot open the sign-in page. |
+| "Townlight can only open Microsoft or Google sign-in pages." | Sign in again from Townlight. If it stays, ask a Townlight administrator to check that the Records service is running. |
+| "Townlight did not receive the browser sign-in address. Try again." | Choose the sign-in button again. |
+| "This sign-in is not open any more. Sign in again." | Choose the sign-in button again. |
+| "The sign-in was not finished. Nothing was changed." | Choose the sign-in button again. |
+| "The settings were changed by someone else. Reload and try again." | Choose **Reload settings**, check the fields, then choose **Use this mailbox** again. |
+| "Microsoft needs your administrator's approval. Ask them to do step 6, then sign in again." | Ask your Microsoft 365 administrator to grant admin consent, then choose **Sign in again**. |
+| "Your Google administrator does not allow this app yet. Give them the step 'Trust internal apps'." | Ask your Google Workspace administrator to trust internal apps, then choose **Sign in again**. |
+| "This app can do more than read mail, so Townlight did not use it. Ask your administrator to leave only Mail.Read." (or "Mail.Read.Shared" or "the permission to read mail") | Ask your administrator to keep only the reading permission, then choose **Sign in again**. |
+| "Microsoft did not give Townlight the permission to read mail. Sign in again and allow it." (or "Google ...") | Choose **Sign in again** and allow the reading permission. |
+| "Microsoft did not accept the app registration." (or "Google ...") | Ask your administrator to check the app registration, then choose **Sign in again**. |
+| "The sign-in has ended. This happens after a password change or a long break. Choose Sign in again. No request was lost." | Choose **Sign in again**. |
+| "This account cannot open <address>. Ask your administrator for access to it." | Ask your administrator for access to the mailbox, then choose **Sign in again**. |
+| "You signed in as <account>, but the mailbox is <address>. Sign in with that account." (Microsoft adds ", or tick the shared mailbox box.") | Sign in with the mailbox account, or tick the shared mailbox box for a Microsoft shared mailbox. |
+| "Townlight could not reach Microsoft. Try again later." (or "Google ...") | Check the internet connection and try again later. |
+| "Townlight did not find the folder <name> in this mailbox. Check its name." | Check the folder name, then choose **Sign in again**. |
+| "There is too much mail since that date. Choose a later date." | Choose a later **Read mail that arrived on or after** date, then choose **Sign in again**. |
+| "Townlight did not understand the answer from Microsoft. Try again later." (or "Google ...") | Try again later. |
+| A message that starts "Sign-in forgotten on this PC. No mail was changed." | For Google, read whether Townlight also told Google to end the permission. For Microsoft 365, ask your administrator to delete the app registration. |
 | "This request could not be opened. Try again." | Choose **Work on this request** again. |
 | "This request could not be loaded" or "The request did not answer." / "This pile could not be loaded" or "The pile did not answer." | Choose **Try again**. |
 | "This request was changed by someone else. Your date is kept. Reload the request to see the new version, then try again." | Choose **Reload request**, then try again. |

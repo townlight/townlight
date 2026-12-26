@@ -8,7 +8,7 @@
     "dev": "vite --host 127.0.0.1 --port 5174",
     "build": "vite build",
     "prepare-runtime-payload": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-runtime-payload.ps1",
-    "test": "node tests/static-smoke.mjs && node tests/xss-and-state.mjs && node tests/records-client.mjs",
+    "test": "node tests/static-smoke.mjs && node tests/xss-and-state.mjs && node tests/records-client.mjs && node tests/mail-sign-in-ui.mjs",
     "test:browser": "playwright test",
     "tauri": "tauri"
   },

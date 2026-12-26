@@ -33,10 +33,11 @@ import {
 
 type PileInvoke = (
   command: string,
-  args: { request: Record<string, unknown> },
+  args: Record<string, unknown>,
 ) => Promise<unknown>;
 
 type ViewOptions = {
+  isSharedStaff?: () => boolean;
   onWorkRequest?: (
     id: string,
   ) =>
@@ -73,6 +74,16 @@ function blankState() {
     mailboxNotice: null as Notice,
     mailboxBusy: "" as "" | "save" | "forget",
     mailboxPassword: "",
+    mailboxKind: "imap" as "imap" | "microsoft" | "google",
+    signIn: null as null | {
+      id: string;
+      state: "waiting" | "ready" | "failed";
+      signed_in_as?: string;
+      message?: string;
+      ends_at?: string;
+    },
+    signInBusy: "" as "" | "start" | "poll" | "use" | "cancel",
+    signInNotice: null as Notice,
     localAI: null as any,
     localAILoading: false,
     localAIError: null as ErrorInfo | null,
@@ -313,6 +324,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   let state = blankState();
   let root: HTMLElement | null = null;
   let searchTimer: number | null = null;
+  let signInTimer: number | null = null;
   let localAITimer = 0;
   const revisions: Record<string, number> = {};
 
@@ -799,6 +811,11 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       mailboxNotice: state.mailboxNotice,
       mailboxBusy: state.mailboxBusy,
       mailboxPassword: state.mailboxPassword,
+      mailboxKind: state.mailboxKind,
+      signIn: state.signIn,
+      signInBusy: state.signInBusy,
+      signInNotice: state.signInNotice,
+      isSharedStaff: Boolean(options.isSharedStaff?.()),
       localAI: localAIOptions(),
       saving: state.settingsSaving,
       busy: state.settingsSaving,
@@ -1789,8 +1806,14 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       if (state.settings) rememberSettingsBase(state.settings);
       state.settingsNotice = null;
       state.mailboxNotice = null;
+      state.signInNotice = null;
       state.mailboxDraft = null;
       state.mailboxPassword = "";
+      const savedKind = String(state.settings?.mailbox?.kind || "imap");
+      state.mailboxKind = savedKind === "microsoft" || savedKind === "google" ? savedKind : "imap";
+      if (state.signIn?.state === "waiting" && signInTimer === null) {
+        scheduleSignInPoll(state.signIn.id, begin("signin"));
+      }
       if (!state.localAIBusy) state.localAINotice = null;
       void loadLocalAI();
       void desk.openTexts();
@@ -1808,8 +1831,11 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       begin("settings");
       begin("mailbox");
       begin("law");
+      begin("signin");
+      stopSignInPolling();
       state.settingsSaving = false;
       state.mailboxBusy = "";
+      state.signInBusy = "";
       state.lawSaving = false;
       state.mailboxPassword = "";
     }
@@ -2190,12 +2216,246 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     if (!form) return state.mailboxDraft || {};
     const value = (name: string): string =>
       (form.querySelector(`[name="${name}"]`) as HTMLInputElement | null)?.value ?? "";
+    if (form.matches("[data-pile-mailbox-sign-in-form]")) {
+      const sharedInput = form.querySelector<HTMLInputElement>('[name="shared"]');
+      return {
+        ...(state.mailboxDraft || {}),
+        kind: state.mailboxKind,
+        client_id: value("client_id"),
+        tenant_id: form.querySelector('[name="tenant_id"]') ? value("tenant_id") : null,
+        client_secret: value("client_secret"),
+        address: value("address"),
+        shared: sharedInput ? sharedInput.checked : false,
+        folder: value("folder") || "Inbox",
+        read_from: value("read_from"),
+      };
+    }
     return {
+      ...(state.mailboxDraft || {}),
       host: value("host"),
       port: value("port"),
       username: value("username"),
       folder: value("folder"),
     };
+  }
+
+  function stopSignInPolling(): void {
+    if (signInTimer !== null) window.clearTimeout(signInTimer);
+    signInTimer = null;
+  }
+
+  function scheduleSignInPoll(id: string, token: number): void {
+    stopSignInPolling();
+    signInTimer = window.setTimeout(() => {
+      signInTimer = null;
+      void pollMailboxSignIn(id, token);
+    }, 1000);
+  }
+
+  async function pollMailboxSignIn(id: string, token: number): Promise<void> {
+    if (!alive("signin", token) || !state.signIn || state.signIn.id !== id) return;
+    try {
+      const answer = await client.getMailboxSignIn(id);
+      if (!alive("signin", token) || !state.signIn || state.signIn.id !== id) return;
+      const nextState = String(answer?.state || "");
+      if (nextState !== "waiting" && nextState !== "ready" && nextState !== "failed") {
+        throw new Error("Townlight did not understand the answer from the sign-in service.");
+      }
+      const changed =
+        nextState !== state.signIn.state ||
+        String(answer?.signed_in_as || "") !== String(state.signIn.signed_in_as || "") ||
+        String(answer?.message || "") !== String(state.signIn.message || "") ||
+        String(answer?.ends_at || "") !== String(state.signIn.ends_at || "");
+      state.signIn = {
+        ...state.signIn,
+        state: nextState,
+        signed_in_as: String(answer?.signed_in_as || ""),
+        message: String(answer?.message || ""),
+        ends_at: String(answer?.ends_at || ""),
+      };
+      if (changed && state.settingsOpen && state.settings) renderSettingsRegion();
+      if (nextState === "waiting") {
+        if (state.settingsOpen) scheduleSignInPoll(id, token);
+        return;
+      }
+      stopSignInPolling();
+      if (nextState === "ready") announce("The mailbox sign-in is ready.");
+    } catch (error: any) {
+      if (!alive("signin", token) || !state.signIn || state.signIn.id !== id) return;
+      stopSignInPolling();
+      const info = describeError(error);
+      state.signIn = null;
+      state.signInBusy = "";
+      state.signInNotice = { kind: "error", message: info.message || "This sign-in is not open any more. Sign in again." };
+      if (state.settingsOpen && state.settings) renderSettingsRegion();
+    }
+  }
+
+  async function startMailboxSignIn(prefill?: any): Promise<void> {
+    if (state.mailboxBusy || state.signInBusy || state.settingsSaving) return;
+    if (options.isSharedStaff?.()) {
+      state.signInNotice = { kind: "error", message: "Do the mailbox sign-in on the city host PC." };
+      if (state.settingsOpen && state.settings) renderSettingsRegion();
+      return;
+    }
+    captureDrafts();
+    const draft = prefill || readMailboxDraft();
+    state.mailboxDraft = draft;
+    const kind = draft.kind === "google" ? "google" : draft.kind === "microsoft" ? "microsoft" : "";
+    if (!kind) return;
+    // A new try replaces a finished (failed) one; a waiting or ready one is never dropped here.
+    if (state.signIn && state.signIn.state === "failed") state.signIn = null;
+    const clientId = String(draft.client_id || "").trim();
+    const tenantId = String(draft.tenant_id || "").trim();
+    const address = String(draft.address || "").trim();
+    const folder = String(draft.folder || "").trim() || "Inbox";
+    const readFrom = String(draft.read_from || "").trim();
+    const clientSecret = String(draft.client_secret || "");
+    const missing = !clientId
+      ? "Enter the Application (client) ID."
+      : kind === "microsoft" && !tenantId
+      ? "Enter the Directory (tenant) ID."
+      : !address
+      ? "Enter the mailbox address."
+      : "";
+    if (missing) {
+      state.signInNotice = { kind: "error", message: missing };
+      if (state.settingsOpen && state.settings) renderSettingsRegion();
+      return;
+    }
+    const token = begin("signin");
+    state.signInBusy = "start";
+    state.signInNotice = null;
+    if (state.settingsOpen && state.settings) renderSettingsRegion();
+    let started: any = null;
+    try {
+      started = await client.startMailboxSignIn({
+        kind,
+        client_id: clientId,
+        tenant_id: kind === "microsoft" ? tenantId : null,
+        client_secret: kind === "google" && clientSecret ? clientSecret : null,
+        address,
+        shared: kind === "microsoft" ? Boolean(draft.shared) : false,
+        folder,
+        read_from: readFrom || null,
+      });
+      if (!alive("signin", token)) return;
+      const id = String(started?.id || "");
+      const openUrl = String(started?.open_url || "");
+      if (!id || !openUrl) throw new Error("Townlight did not receive the browser sign-in address. Try again.");
+      state.signInBusy = "";
+      state.signIn = { id, state: "waiting", ends_at: String(started?.ends_at || "") };
+      // Keep the browser address only for the one call; it carries state and nonce.
+      if (state.mailboxDraft && "client_secret" in state.mailboxDraft) {
+        state.mailboxDraft = { ...state.mailboxDraft, client_secret: "" };
+      }
+      if (state.settingsOpen && state.settings) renderSettingsRegion();
+      try {
+        await client.openMailSignInBrowser(openUrl);
+      } catch (openError: any) {
+        if (!alive("signin", token)) return;
+        stopSignInPolling();
+        try {
+          await client.cancelMailboxSignIn(id);
+        } catch {
+          // The sign-in ends by itself when the program closes or after 10 minutes.
+        }
+        if (!alive("signin", token)) return;
+        state.signIn = null;
+        state.signInNotice = {
+          kind: "error",
+          message: describeError(openError).message || "Townlight could not open the web browser. Try again.",
+        };
+        if (state.settingsOpen && state.settings) renderSettingsRegion();
+        return;
+      }
+      if (state.settingsOpen && state.settings) scheduleSignInPoll(id, token);
+      announce("Your web browser is open.");
+    } catch (error: any) {
+      if (!alive("signin", token)) return;
+      state.signInBusy = "";
+      const info = describeError(error);
+      state.signInNotice = { kind: info.kind === "conflict" ? "conflict" : "error", message: info.message };
+      if (state.settingsOpen && state.settings) renderSettingsRegion();
+    }
+  }
+
+  async function signInAgain(): Promise<void> {
+    if (state.mailboxBusy || state.signInBusy || state.settingsSaving) return;
+    const saved = state.settings?.mailbox || {};
+    const kind = saved.kind === "google" ? "google" : "microsoft";
+    state.mailboxKind = kind;
+    await startMailboxSignIn({
+      kind,
+      client_id: String(saved.client_id || ""),
+      tenant_id: String(saved.tenant_id || ""),
+      client_secret: "",
+      address: String(saved.address || ""),
+      shared: Boolean(saved.shared),
+      folder: String(saved.folder || "Inbox"),
+      read_from: "",
+    });
+  }
+
+  async function useMailboxSignIn(): Promise<void> {
+    if (!state.signIn || state.signIn.state !== "ready" || state.signInBusy || state.mailboxBusy) return;
+    const token = begin("signin");
+    const id = state.signIn.id;
+    state.signInBusy = "use";
+    state.signInNotice = null;
+    if (state.settingsOpen && state.settings) renderSettingsRegion();
+    try {
+      const response = await client.useMailboxSignIn(id, Number(state.settings?.version) || 0);
+      if (!alive("signin", token)) return;
+      stopSignInPolling();
+      state.settings = { ...state.settings, mailbox: response };
+      state.signIn = null;
+      state.signInBusy = "";
+      state.mailboxDraft = null;
+      state.mailboxNotice = { kind: "success", message: "Mailbox login saved. Townlight reads new messages only." };
+      announce("Mailbox login saved.");
+      renderAll();
+      if (state.settingsOpen) renderSettingsRegion();
+    } catch (error: any) {
+      if (!alive("signin", token)) return;
+      state.signInBusy = "";
+      const info = describeError(error);
+      if (info.kind === "conflict") {
+        state.signInNotice = {
+          kind: "conflict",
+          message: "The settings were changed by someone else. Reload and try again.",
+        };
+      } else {
+        state.signIn = null;
+        state.signInNotice = { kind: "error", message: info.message };
+      }
+      if (state.settingsOpen && state.settings) renderSettingsRegion();
+    }
+  }
+
+  async function cancelMailboxSignIn(): Promise<void> {
+    if (state.signInBusy === "use" || state.mailboxBusy || state.settingsSaving) return;
+    const id = state.signIn?.id;
+    const wasFailed = state.signIn?.state === "failed";
+    const token = begin("signin");
+    stopSignInPolling();
+    state.signInBusy = "cancel";
+    if (state.settingsOpen && state.settings) renderSettingsRegion();
+    try {
+      if (id) await client.cancelMailboxSignIn(id);
+    } catch {
+      // Not open any more is the same as cancelled for the screen.
+    }
+    if (!alive("signin", token)) return;
+    state.signIn = null;
+    state.signInBusy = "";
+    if (wasFailed) {
+      state.signInNotice = null;
+    } else {
+      state.signInNotice = { kind: "info", message: "The sign-in was not finished. Nothing was changed." };
+      announce("The sign-in was not finished.");
+    }
+    if (state.settingsOpen && state.settings) renderSettingsRegion();
   }
 
   async function saveMailboxFromForm(): Promise<void> {
@@ -2268,6 +2528,10 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.mailboxDraft = null;
       state.mailboxPassword = "";
       state.mailboxBusy = "";
+      state.mailboxKind = "imap";
+      stopSignInPolling();
+      state.signIn = null;
+      state.signInBusy = "";
       state.mailboxNotice = {
         kind: "success",
         message: password
@@ -2306,16 +2570,24 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     try {
       const response = await client.forgetMailbox();
       if (!alive("mailbox", token)) return;
-      state.settings = {
-        ...state.settings,
-        mailbox: response && typeof response === "object" ? response : { ...state.settings?.mailbox, configured: false },
-      };
+      const rawMailbox = response && typeof response === "object" ? (response as any) : null;
+      const serverMessage = rawMailbox && typeof rawMailbox.message === "string" ? rawMailbox.message.trim() : "";
+      if (rawMailbox) {
+        const view = { ...rawMailbox };
+        delete view.message;
+        state.settings = { ...state.settings, mailbox: view };
+      } else {
+        state.settings = { ...state.settings, mailbox: { ...state.settings?.mailbox, configured: false } };
+      }
       state.mailboxDraft = null;
       state.mailboxPassword = "";
       state.mailboxBusy = "";
+      stopSignInPolling();
+      state.signIn = null;
+      state.signInBusy = "";
       state.mailboxNotice = {
         kind: "success",
-        message: "Mailbox login forgotten. No mail was changed.",
+        message: serverMessage || "Mailbox login forgotten. No mail was changed.",
       };
       announce("Mailbox login forgotten.");
       renderAll();
@@ -2766,6 +3038,22 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   function onChange(event: Event): void {
     const target = event.target as HTMLInputElement | HTMLSelectElement | null;
     if (!target || desk.onChange(event)) return;
+    if (target.matches("[data-pile-mailbox-kind]")) {
+      captureDrafts();
+      const kind = String((target as HTMLInputElement).value || "imap");
+      state.mailboxKind = kind === "microsoft" || kind === "google" ? kind : "imap";
+      state.mailboxNotice = null;
+      state.signInNotice = null;
+      if (state.signIn?.state === "failed") state.signIn = null;
+      renderSettingsRegion();
+      return;
+    }
+    if (target.matches("[data-pile-mailbox-form] [name='shared']")) {
+      const note = q<HTMLElement>("[data-pile-shared-note]");
+      if (note) note.hidden = !(target as HTMLInputElement).checked;
+      state.mailboxDraft = readMailboxDraft();
+      return;
+    }
     if (target.matches("[data-pile-files]")) {
       const files = Array.from((target as HTMLInputElement).files || []);
       (target as HTMLInputElement).value = "";
@@ -2843,7 +3131,8 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     }
     if (form.matches("[data-pile-mailbox-form]")) {
       event.preventDefault();
-      void saveMailboxFromForm();
+      if (form.matches("[data-pile-mailbox-sign-in-form]")) void startMailboxSignIn();
+      else void saveMailboxFromForm();
       return;
     }
   }
@@ -2895,9 +3184,12 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           begin("settings");
           begin("mailbox");
           begin("law");
+          begin("signin");
+          stopSignInPolling();
           state.settingsOpen = false;
           state.settingsSaving = false;
           state.mailboxBusy = "";
+          state.signInBusy = "";
           state.mailboxPassword = "";
           renderAll();
           refreshStaleList();
@@ -2987,6 +3279,18 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           return;
         case "forget-mailbox":
           void forgetMailbox();
+          return;
+        case "start-mailbox-sign-in":
+          void startMailboxSignIn();
+          return;
+        case "use-mailbox-sign-in":
+          void useMailboxSignIn();
+          return;
+        case "cancel-mailbox-sign-in":
+          void cancelMailboxSignIn();
+          return;
+        case "sign-in-again":
+          void signInAgain();
           return;
         case "reload-detail":
           state.detailNotice = null;
@@ -3104,6 +3408,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     numbers.clear();
     if (searchTimer !== null) window.clearTimeout(searchTimer);
     searchTimer = null;
+    stopSignInPolling();
     for (const key of Object.keys(revisions)) revisions[key] += 1;
     state = blankState();
     root = null;

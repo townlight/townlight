@@ -13,6 +13,8 @@ from townlight_runtime.services import _domain_database_status, _sync_database_u
     ('townlight_notice', 'workflow_events'),
     ('townlight_notice', 'workflow_proofs'),
     ('townlight_notice', 'workflow_archives'),
+    ('public', 'request_pile_settings'),
+    ('public', 'request_mail_seen'),
 ])
 def test_missing_support_table_blocks_domain_readiness(monkeypatch, schema, table):
     url = os.environ.get('TOWNLIGHT_TEST_READINESS_DATABASE_URL')

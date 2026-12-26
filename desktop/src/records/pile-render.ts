@@ -1249,10 +1249,17 @@ export function renderAddSection(opts: any): string {
   const busy = Boolean(loading || busyKind);
   const mailbox = settings?.mailbox;
   const mailboxConfigured = Boolean(mailbox?.configured);
+  const mailboxKind = String(mailbox?.kind || "imap");
   const mailboxLine = mailboxConfigured
-    ? `<p class="pile-mailbox-line">Mailbox: ${escapeHtml(mailbox.username || "")} on ${escapeHtml(
-        mailbox.host || "",
-      )} (${escapeHtml(mailbox.folder || "INBOX")})</p>`
+    ? mailboxKind === "imap"
+      ? `<p class="pile-mailbox-line">Mailbox: ${escapeHtml(mailbox.username || "")} on ${escapeHtml(
+          mailbox.host || "",
+        )} (${escapeHtml(mailbox.folder || "INBOX")})</p>`
+      : `<p class="pile-mailbox-line">Mailbox: ${escapeHtml(
+          mailbox.signed_in_as || mailbox.address || "",
+        )} with ${mailboxKind === "microsoft" ? "Microsoft 365" : "Google"} (${escapeHtml(
+          mailbox.folder || "Inbox",
+        )})</p>`
     : `<p class="pile-help">No mailbox login is set up yet. Open Settings to add it.</p>`;
   const errorBox = error
     ? `<div class="pile-notice is-error" role="alert"><p>${escapeHtml(error.message)}</p>${renderDocumentLine(error.document)}${
@@ -1493,25 +1500,225 @@ export function renderSettingsSection(opts: any): string {
     } /> ${day.label}</label>`,
   ).join("");
   const savedMailbox = settings.mailbox || {};
+  const savedKind = ["microsoft", "google"].includes(String(savedMailbox.kind || ""))
+    ? String(savedMailbox.kind)
+    : "imap";
+  const mailboxKind = ["imap", "microsoft", "google"].includes(String(opts.mailboxKind || ""))
+    ? String(opts.mailboxKind)
+    : savedKind;
   const mailbox = opts.mailboxDraft || savedMailbox || {};
   const mailboxConfigured = Boolean(settings.mailbox?.configured);
+  const isSharedStaff = Boolean(opts.isSharedStaff);
+  const signIn = opts.signIn || null;
+  const signInBusy = String(opts.signInBusy || "");
+  const mailboxBusyNow = Boolean(mailboxBusy || signInBusy);
+  const signInLive = Boolean(signIn && signIn.state !== "failed");
   const changedConnection =
     mailboxConfigured &&
     (String(mailbox.host ?? "") !== String(savedMailbox.host ?? "") ||
       String(mailbox.port ?? 993) !== String(savedMailbox.port ?? 993) ||
       String(mailbox.username ?? "") !== String(savedMailbox.username ?? ""));
   const needsPasswordNote = changedConnection && !mailboxPassword;
-  const mailboxStatus = mailboxConfigured
-    ? `<p class="pile-mailbox-status"><strong>Mailbox login is saved.</strong> ${escapeHtml(
-        savedMailbox.username || "",
-      )} on ${escapeHtml(savedMailbox.host || "")}, port ${escapeHtml(
-        savedMailbox.port ?? "",
-      )}, folder ${escapeHtml(savedMailbox.folder || "INBOX")}.${
-        savedMailbox.last_read_at
-          ? ` Last read ${escapeHtml(formatReceived(savedMailbox.last_read_at))}.`
-          : " Not read yet."
-      }${savedMailbox.last_problem ? ` Last problem: ${escapeHtml(savedMailbox.last_problem)}` : ""}</p>`
-    : `<p class="pile-mailbox-status">No mailbox login is saved.</p>`;
+  const formatSignedDay = (value: unknown): string => {
+    const text = String(value ?? "").trim();
+    if (!text) return "";
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+    if (!match) return "";
+    const when = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    if (Number.isNaN(when.getTime())) return "";
+    return when.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+  };
+  const savedProvider = savedKind === "microsoft" ? "Microsoft" : savedKind === "google" ? "Google" : "";
+  const signedInName = String(savedMailbox.signed_in_as || savedMailbox.address || "");
+  const signedSince = formatSignedDay(savedMailbox.signed_in_at);
+  const signInAgainButton =
+    mailboxConfigured && savedKind !== "imap" && !isSharedStaff
+      ? `<button type="button" class="pile-btn pile-btn-small" data-pile-action="sign-in-again"${
+          anyBusy || signInBusy ? " disabled" : ""
+        }>Sign in again</button>`
+      : "";
+  const forgetSignedInButton =
+    mailboxConfigured && savedKind !== "imap"
+      ? `<button type="button" class="pile-btn pile-btn-danger pile-btn-small" data-pile-action="forget-mailbox" ${
+          anyBusy || signInBusy ? "disabled" : ""
+        }>${mailboxBusy === "forget" ? "Forgetting..." : "Forget sign-in"}</button>`
+      : "";
+  const mailboxStatus =
+    mailboxConfigured && savedKind !== "imap"
+      ? `<p class="pile-mailbox-status"><strong>Signed in with ${savedProvider} as ${escapeHtml(
+          signedInName,
+        )}${signedSince ? ` since ${escapeHtml(signedSince)}` : ""}.</strong>${
+          savedMailbox.last_read_at
+            ? ` Last read: ${escapeHtml(formatReceived(savedMailbox.last_read_at))}.`
+            : " Not read yet."
+        }</p>${
+          savedMailbox.last_problem
+            ? `<p class="pile-mailbox-status pile-mailbox-problem is-error" role="alert"><strong>${escapeHtml(
+                savedMailbox.last_problem,
+              )}</strong> ${signInAgainButton}</p>`
+            : ""
+        }<div class="pile-form-actions">${signInAgainButton}${forgetSignedInButton}</div>`
+      : mailboxConfigured
+      ? `<p class="pile-mailbox-status"><strong>Mailbox login is saved.</strong> ${escapeHtml(
+          savedMailbox.username || "",
+        )} on ${escapeHtml(savedMailbox.host || "")}, port ${escapeHtml(
+          savedMailbox.port ?? "",
+        )}, folder ${escapeHtml(savedMailbox.folder || "INBOX")}.${
+          savedMailbox.last_read_at
+            ? ` Last read ${escapeHtml(formatReceived(savedMailbox.last_read_at))}.`
+            : " Not read yet."
+        }${savedMailbox.last_problem ? ` Last problem: ${escapeHtml(savedMailbox.last_problem)}` : ""}</p>`
+      : `<p class="pile-mailbox-status">No mailbox login is saved.</p>`;
+  const draftMatchesKind = mailbox.kind === mailboxKind || (mailboxKind === "imap" && !mailbox.kind);
+  const draftFolder =
+    mailboxKind === "imap"
+      ? String(mailbox.folder || "INBOX")
+      : draftMatchesKind && mailbox.folder
+      ? String(mailbox.folder)
+      : "Inbox";
+  const draftReadFrom = mailboxKind !== "imap" && draftMatchesKind ? String(mailbox.read_from ?? "") : "";
+  const draftShared = mailboxKind === "microsoft" && draftMatchesKind && Boolean(mailbox.shared);
+  const choiceButton = (kind: string, label: string): string =>
+    `<label class="pile-check"><input type="radio" name="pile-mailbox-kind" data-pile-mailbox-kind value="${kind}" ${
+      mailboxKind === kind ? "checked" : ""
+    }${anyBusy || signInBusy || signInLive ? " disabled" : ""} /> ${label}</label>`;
+  const choices = `<fieldset class="pile-fieldset"><legend>Mail service</legend>
+      <div class="pile-weekdays" role="radiogroup" aria-label="Mail service">
+        ${choiceButton("microsoft", "Microsoft 365")}
+        ${choiceButton("google", "Google")}
+        ${choiceButton("imap", "Other mail server")}
+      </div>
+    </fieldset>`;
+  const signInPanel = signIn
+    ? signIn.state === "waiting"
+      ? `<div class="pile-notice is-info" role="status"><p>Your web browser is open. Sign in there, then come back here. This stops after 10 minutes.</p><button type="button" class="pile-btn pile-btn-small" data-pile-action="cancel-mailbox-sign-in">Cancel</button></div>`
+      : signIn.state === "ready"
+      ? `<div class="pile-notice is-success" role="status"><p>${escapeHtml(
+          String(signIn.message || "You signed in. Check the account, then choose Use this mailbox."),
+        )}</p><div class="pile-form-actions"><button type="button" class="pile-btn pile-btn-primary" data-pile-action="use-mailbox-sign-in"${
+          signInBusy ? " disabled" : ""
+        }>${signInBusy === "use" ? "Saving..." : "Use this mailbox"}</button><button type="button" class="pile-btn" data-pile-action="cancel-mailbox-sign-in"${
+          signInBusy ? " disabled" : ""
+        }>Cancel</button></div></div>`
+      : `<div class="pile-notice is-error" role="alert"><p>${escapeHtml(
+          String(signIn.message || "The sign-in was not finished. Nothing was changed."),
+        )}</p><button type="button" class="pile-btn pile-btn-small" data-pile-action="cancel-mailbox-sign-in"${
+          signInBusy ? " disabled" : ""
+        }>Dismiss</button></div>`
+    : "";
+  const serverOnlyNote = isSharedStaff
+    ? `<p class="pile-help">Do the mailbox sign-in on the city host PC.</p>`
+    : "";
+  const startLabel =
+    mailboxKind === "microsoft" ? "Sign in with Microsoft" : "Sign in with Google";
+  const startButton = isSharedStaff
+    ? serverOnlyNote
+    : `<button type="button" class="pile-btn pile-btn-primary" data-pile-action="start-mailbox-sign-in"${
+        anyBusy || signInBusy ? " disabled" : ""
+      }>${signInBusy === "start" ? "Opening..." : startLabel}</button>`;
+  const savedSecretNote =
+    mailboxKind === "google" && savedKind === "google" && mailboxConfigured
+      ? "Leave empty to keep the saved one."
+      : "";
+  const providerForm =
+    mailboxKind === "microsoft"
+      ? `<form class="pile-mailbox-form" data-pile-mailbox-form data-pile-mailbox-sign-in-form novalidate autocomplete="off">
+        <p class="pile-help">Townlight reads new messages only. It never moves, marks, answers, or deletes mail. Microsoft will also not let it: the permission is for reading only.</p>
+        <p class="pile-help">Your Microsoft 365 administrator must do 7 steps once.</p>
+        <details class="pile-help"><summary>Show the steps</summary><ol>
+          <li>Open entra.microsoft.com and sign in as administrator.</li>
+          <li>Entra ID &gt; App registrations &gt; New registration.</li>
+          <li>Name: "Townlight request mailbox". Account type: single tenant only.</li>
+          <li>Redirect: the type for mobile and desktop apps, http://localhost/townlight-mail. Register.</li>
+          <li>API permissions &gt; Add &gt; Microsoft Graph &gt; Delegated &gt; Mail.Read. For a shared mailbox choose Mail.Read.Shared instead.</li>
+          <li>Grant admin consent.</li>
+          <li>Copy the Application (client) ID and the Directory (tenant) ID into Townlight.</li>
+        </ol></details>
+        <div class="pile-field-grid">
+          <label>Application (client) ID<input type="text" name="client_id" value="${escapeHtml(
+            mailbox.client_id || "",
+          )}" autocomplete="off"${anyBusy || signInBusy ? " disabled" : ""} /></label>
+          <label>Directory (tenant) ID<input type="text" name="tenant_id" value="${escapeHtml(
+            mailbox.tenant_id || "",
+          )}" autocomplete="off"${anyBusy || signInBusy ? " disabled" : ""} /></label>
+          <label>Mailbox address<input type="email" name="address" value="${escapeHtml(
+            mailbox.address || "",
+          )}" autocomplete="off"${anyBusy || signInBusy ? " disabled" : ""} /></label>
+          <label>Folder<input type="text" name="folder" value="${escapeHtml(
+            draftFolder,
+          )}" autocomplete="off"${anyBusy || signInBusy ? " disabled" : ""} /></label>
+          <label class="pile-wide">Read mail that arrived on or after<input type="date" name="read_from" value="${escapeHtml(
+            draftReadFrom,
+          )}"${anyBusy || signInBusy ? " disabled" : ""} /></label>
+          <label class="pile-check pile-wide"><input type="checkbox" name="shared" ${
+            draftShared ? "checked" : ""
+          }${anyBusy || signInBusy ? " disabled" : ""} /> This is a shared mailbox that I open with my own account</label>
+        </div>
+        <p class="pile-help" data-pile-shared-note${draftShared ? "" : " hidden"}>Then Microsoft lets this sign-in read every mailbox you can open. Townlight reads only the one above. Safer: use an account that is only for records requests.</p>
+        <div class="pile-form-actions">${startButton}</div>
+      </form>`
+      : mailboxKind === "google"
+      ? `<form class="pile-mailbox-form" data-pile-mailbox-form data-pile-mailbox-sign-in-form novalidate autocomplete="off">
+        <p class="pile-help">Townlight reads new messages only. It never moves, marks, answers, or deletes mail. Google will also not let it: the permission is for reading only.</p>
+        <p class="pile-help">Your Google Workspace administrator must do 6 steps once.</p>
+        <details class="pile-help"><summary>Show the steps</summary><ol>
+          <li>Open console.cloud.google.com with an account of the town.</li>
+          <li>Make a project "Townlight request mailbox".</li>
+          <li>Turn on the Gmail API.</li>
+          <li>Google Auth platform: app name, support email, audience Internal.</li>
+          <li>Clients &gt; Create client &gt; Desktop app.</li>
+          <li>Copy the client ID, and the client secret if one is shown, into Townlight.</li>
+        </ol><p>If Google says the administrator blocks it: Admin console &gt; Security &gt; Access and data control &gt; API controls &gt; Trust internal apps.</p></details>
+        <div class="pile-field-grid">
+          <label>Client ID<input type="text" name="client_id" value="${escapeHtml(
+            mailbox.client_id || "",
+          )}" autocomplete="off"${anyBusy || signInBusy ? " disabled" : ""} /></label>
+          <label>Client secret (only if Google shows one)<input type="password" name="client_secret" value="" autocomplete="new-password" placeholder="${escapeHtml(
+            savedSecretNote,
+          )}"${anyBusy || signInBusy ? " disabled" : ""} /></label>
+          <label>Mailbox address<input type="email" name="address" value="${escapeHtml(
+            mailbox.address || "",
+          )}" autocomplete="off"${anyBusy || signInBusy ? " disabled" : ""} /></label>
+          <label>Folder<input type="text" name="folder" value="${escapeHtml(
+            draftFolder,
+          )}" autocomplete="off"${anyBusy || signInBusy ? " disabled" : ""} /></label>
+          <label class="pile-wide">Read mail that arrived on or after<input type="date" name="read_from" value="${escapeHtml(
+            draftReadFrom,
+          )}"${anyBusy || signInBusy ? " disabled" : ""} /></label>
+        </div>
+        <div class="pile-form-actions">${startButton}</div>
+      </form>`
+      : `<form class="pile-mailbox-form" data-pile-mailbox-form novalidate autocomplete="off">
+        <div class="pile-field-grid">
+          <label>Mail server host<input type="text" name="host" value="${escapeHtml(
+            mailbox.host || "",
+          )}" autocomplete="off"${mailboxBusy ? " disabled" : ""} /></label>
+          <label>Port<input type="number" name="port" min="1" max="65535" step="1" value="${escapeHtml(
+            mailbox.port ?? 993,
+          )}"${mailboxBusy ? " disabled" : ""} /></label>
+          <label>Username<input type="text" name="username" value="${escapeHtml(
+            mailbox.username || "",
+          )}" autocomplete="off"${mailboxBusy ? " disabled" : ""} /></label>
+          <label>Folder<input type="text" name="folder" value="${escapeHtml(
+            mailbox.folder || "INBOX",
+          )}" autocomplete="off"${mailboxBusy ? " disabled" : ""} /></label>
+          <label class="pile-wide">Password<input type="password" name="password" value="" autocomplete="new-password" placeholder="${
+            mailboxConfigured ? "Leave blank to keep the saved password" : "Mailbox password"
+          }"${mailboxBusy ? " disabled" : ""} /></label>
+        </div>
+        <p class="pile-help">If you change the mail server, port, or username, enter the password again before you save.</p>
+        <p class="pile-help pile-mailbox-repassword" data-pile-mailbox-repassword${
+          needsPasswordNote ? "" : " hidden"
+        }>Changing the mail server, port, or username needs the password again. Enter the password before you save.</p>
+        <div class="pile-form-actions">
+          <button type="submit" class="pile-btn pile-btn-primary"${
+            anyBusy ? " disabled" : ""
+          }>${mailboxBusy === "save" ? "Saving..." : "Save mailbox login"}</button>
+          <button type="button" class="pile-btn pile-btn-danger" data-pile-action="forget-mailbox" ${
+            savedKind === "imap" && mailboxConfigured && !anyBusy ? "" : "disabled"
+          }>${mailboxBusy === "forget" ? "Forgetting..." : "Forget login"}</button>
+        </div>
+      </form>`;
   return `${heading}
     ${renderNotice(notice)}
     <form class="pile-settings-form" data-pile-settings-form novalidate>
@@ -1590,39 +1797,12 @@ export function renderSettingsSection(opts: any): string {
     <section class="pile-mailbox" aria-labelledby="pile-mailbox-heading">
       <h3 id="pile-mailbox-heading">Mailbox login</h3>
       <p class="pile-help">Townlight reads new messages only. It never moves, marks, answers, or deletes mail.</p>
-      <p class="pile-help">Microsoft 365 does not allow a password login for this. Google needs an app password. You can also save the emails as .eml files and add them here.</p>
+      <p class="pile-help">Choose the mail service. Microsoft 365 and Google sign in through your web browser. Other mail servers use a password login; Google needs an app password there. You can also save the emails as .eml files and add them here.</p>
       ${renderNotice(mailboxNotice)}
       ${mailboxStatus}
-      <form class="pile-mailbox-form" data-pile-mailbox-form novalidate autocomplete="off">
-        <div class="pile-field-grid">
-          <label>Mail server host<input type="text" name="host" value="${escapeHtml(
-            mailbox.host || "",
-          )}" autocomplete="off"${mailboxBusy ? " disabled" : ""} /></label>
-          <label>Port<input type="number" name="port" min="1" max="65535" step="1" value="${escapeHtml(
-            mailbox.port ?? 993,
-          )}"${mailboxBusy ? " disabled" : ""} /></label>
-          <label>Username<input type="text" name="username" value="${escapeHtml(
-            mailbox.username || "",
-          )}" autocomplete="off"${mailboxBusy ? " disabled" : ""} /></label>
-          <label>Folder<input type="text" name="folder" value="${escapeHtml(
-            mailbox.folder || "INBOX",
-          )}" autocomplete="off"${mailboxBusy ? " disabled" : ""} /></label>
-          <label class="pile-wide">Password<input type="password" name="password" value="" autocomplete="new-password" placeholder="${
-            mailboxConfigured ? "Leave blank to keep the saved password" : "Mailbox password"
-          }"${mailboxBusy ? " disabled" : ""} /></label>
-        </div>
-        <p class="pile-help">If you change the mail server, port, or username, enter the password again before you save.</p>
-        <p class="pile-help pile-mailbox-repassword" data-pile-mailbox-repassword${
-          needsPasswordNote ? "" : " hidden"
-        }>Changing the mail server, port, or username needs the password again. Enter the password before you save.</p>
-        <div class="pile-form-actions">
-          <button type="submit" class="pile-btn pile-btn-primary"${
-            anyBusy ? " disabled" : ""
-          }>${mailboxBusy === "save" ? "Saving..." : "Save mailbox login"}</button>
-          <button type="button" class="pile-btn pile-btn-danger" data-pile-action="forget-mailbox" ${
-            mailboxConfigured && !anyBusy ? "" : "disabled"
-          }>${mailboxBusy === "forget" ? "Forgetting..." : "Forget login"}</button>
-        </div>
-      </form>
+      ${choices}
+      ${renderNotice(opts.signInNotice)}
+      ${signInPanel}
+      ${providerForm}
     </section>`;
 }

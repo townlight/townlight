@@ -77,6 +77,7 @@
         "Lib/site-packages/townlight_records/desktop_bridge/router.py",
         "Lib/site-packages/townlight_records/requests/artifacts.py",
         "Lib/site-packages/townlight_runtime/townlight_records_alembic/alembic/versions/027_import_artifact_order.py",
+        "Lib/site-packages/townlight_runtime/townlight_records_alembic/alembic/versions/037_mail_sign_in.py",
         "Lib/site-packages/townlight_runtime/townlight_records_alembic/alembic.ini",
         "Lib/site-packages/townlight_runtime/townlight_records_alembic/alembic/env.py"
       ],

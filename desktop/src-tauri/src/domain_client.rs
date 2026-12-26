@@ -1312,6 +1312,31 @@ pub enum RecordsRequest {
         mapping: Option<Value>,
     },
     CreatePileMailboxImport {},
+    StartPileMailboxSignIn {
+        kind: String,
+        client_id: String,
+        #[serde(default)]
+        tenant_id: Option<String>,
+        #[serde(default)]
+        client_secret: Option<String>,
+        address: String,
+        #[serde(default)]
+        shared: bool,
+        #[serde(default = "default_mail_folder")]
+        folder: String,
+        #[serde(default)]
+        read_from: Option<String>,
+    },
+    GetPileMailboxSignIn {
+        id: Uuid,
+    },
+    UsePileMailboxSignIn {
+        id: Uuid,
+        version: u64,
+    },
+    CancelPileMailboxSignIn {
+        id: Uuid,
+    },
     GetPileImport {
         id: Uuid,
         #[serde(default)]
@@ -1552,6 +1577,10 @@ impl AnswerKind {
 pub enum PileDecision {
     Confirm,
     Dismiss,
+}
+
+fn default_mail_folder() -> String {
+    "Inbox".to_string()
 }
 
 fn default_pile_limit() -> u32 {
@@ -1973,6 +2002,44 @@ impl RecordsRequest {
                 Method::POST,
                 "/desktop/v1/request-pile/imports/mailbox".into(),
                 Some(serde_json::json!({})),
+            ),
+            Self::StartPileMailboxSignIn {
+                kind,
+                client_id,
+                tenant_id,
+                client_secret,
+                address,
+                shared,
+                folder,
+                read_from,
+            } => (
+                Method::POST,
+                "/desktop/v1/request-pile/mailbox/sign-in".into(),
+                Some(serde_json::json!({
+                    "kind": kind,
+                    "client_id": client_id,
+                    "tenant_id": tenant_id,
+                    "client_secret": client_secret,
+                    "address": address,
+                    "shared": shared,
+                    "folder": folder,
+                    "read_from": read_from,
+                })),
+            ),
+            Self::GetPileMailboxSignIn { id } => (
+                Method::GET,
+                format!("/desktop/v1/request-pile/mailbox/sign-in/{id}"),
+                None,
+            ),
+            Self::UsePileMailboxSignIn { id, version } => (
+                Method::POST,
+                format!("/desktop/v1/request-pile/mailbox/sign-in/{id}/use"),
+                Some(serde_json::json!({"version": version})),
+            ),
+            Self::CancelPileMailboxSignIn { id } => (
+                Method::DELETE,
+                format!("/desktop/v1/request-pile/mailbox/sign-in/{id}"),
+                None,
             ),
             Self::GetPileImport { id, offset, limit } => (
                 Method::GET,
@@ -2588,7 +2655,26 @@ fn records_upload(source: &str) -> Result<Value, DomainError> {
     )
 }
 
+/// The browser comes back to the listener on the PC where the sign-in starts, so a staff
+/// workstation must not start or drive one on the city host.
+pub(crate) fn mail_sign_in_needs_city_host(request: &RecordsRequest) -> bool {
+    matches!(
+        request,
+        RecordsRequest::StartPileMailboxSignIn { .. }
+            | RecordsRequest::GetPileMailboxSignIn { .. }
+            | RecordsRequest::UsePileMailboxSignIn { .. }
+            | RecordsRequest::CancelPileMailboxSignIn { .. }
+    )
+}
+
 pub async fn execute(request: RecordsRequest, proof: String) -> Result<Value, DomainError> {
+    if crate::shared_staff::configured() && mail_sign_in_needs_city_host(&request) {
+        return Err(DomainError::new(
+            "host-only",
+            "Do the mailbox sign-in on the city host PC.",
+            false,
+        ));
+    }
     if crate::shared_staff::configured()
         && matches!(
             request,
@@ -3325,6 +3411,49 @@ mod tests {
                 Method::POST,
                 "/desktop/v1/request-pile/imports/mailbox".into(),
                 Some(serde_json::json!({})),
+            ),
+            (
+                serde_json::json!({
+                    "operation": "start-pile-mailbox-sign-in",
+                    "kind": "microsoft",
+                    "client_id": "11111111-2222-3333-4444-555555555555",
+                    "tenant_id": "town.example.invalid",
+                    "client_secret": null,
+                    "address": "records@town.example.invalid",
+                    "shared": false,
+                    "folder": "Inbox",
+                    "read_from": "2026-11-25"
+                }),
+                Method::POST,
+                "/desktop/v1/request-pile/mailbox/sign-in".into(),
+                Some(serde_json::json!({
+                    "kind": "microsoft",
+                    "client_id": "11111111-2222-3333-4444-555555555555",
+                    "tenant_id": "town.example.invalid",
+                    "client_secret": null,
+                    "address": "records@town.example.invalid",
+                    "shared": false,
+                    "folder": "Inbox",
+                    "read_from": "2026-11-25"
+                })),
+            ),
+            (
+                serde_json::json!({"operation": "get-pile-mailbox-sign-in", "id": id}),
+                Method::GET,
+                format!("/desktop/v1/request-pile/mailbox/sign-in/{id}"),
+                None,
+            ),
+            (
+                serde_json::json!({"operation": "use-pile-mailbox-sign-in", "id": id, "version": 4}),
+                Method::POST,
+                format!("/desktop/v1/request-pile/mailbox/sign-in/{id}/use"),
+                Some(serde_json::json!({"version": 4})),
+            ),
+            (
+                serde_json::json!({"operation": "cancel-pile-mailbox-sign-in", "id": id}),
+                Method::DELETE,
+                format!("/desktop/v1/request-pile/mailbox/sign-in/{id}"),
+                None,
             ),
             (
                 serde_json::json!({"operation": "get-pile-import", "id": id, "offset": 50, "limit": 50}),
@@ -4364,5 +4493,34 @@ mod tests {
         assert!(FinishGuard::take(Uuid::new_v4()).is_ok());
         drop(first);
         assert!(FinishGuard::take(id).is_ok());
+    }
+
+    #[test]
+    fn mailbox_sign_in_asks_for_the_city_host() {
+        let parsed: RecordsRequest = serde_json::from_value(serde_json::json!({
+            "operation": "start-pile-mailbox-sign-in",
+            "kind": "google",
+            "client_id": "example.apps.googleusercontent.com",
+            "client_secret": "made-up-secret",
+            "address": "records@town.example.invalid",
+            "folder": "Inbox"
+        }))
+        .unwrap();
+        assert!(mail_sign_in_needs_city_host(&parsed));
+        let (method, path, body) = parsed.wire().unwrap();
+        assert_eq!(method, Method::POST);
+        assert_eq!(path, "/desktop/v1/request-pile/mailbox/sign-in");
+        let body = body.unwrap();
+        assert_eq!(body["kind"], "google");
+        assert_eq!(body["shared"], false);
+        assert_eq!(body["folder"], "Inbox");
+        assert!(body["tenant_id"].is_null());
+        assert!(body["read_from"].is_null());
+
+        let read: RecordsRequest = serde_json::from_value(serde_json::json!({
+            "operation": "create-pile-mailbox-import"
+        }))
+        .unwrap();
+        assert!(!mail_sign_in_needs_city_host(&read));
     }
 }

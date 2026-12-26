@@ -61,6 +61,48 @@ pub(crate) fn open_windows_uninstall_settings() -> Result<(), String> {
     Ok(())
 }
 
+pub(crate) fn allowed_mail_sign_in_url(url: &str) -> bool {
+    if url.is_empty() || url.len() > 4096 {
+        return false;
+    }
+    if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return false;
+    }
+    let Ok(parsed) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    if parsed.scheme() != "https"
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.port().is_some()
+        || parsed.fragment().is_some()
+    {
+        return false;
+    }
+    matches!(
+        parsed.host_str(),
+        Some("login.microsoftonline.com" | "accounts.google.com")
+    )
+}
+
+/// Opens the sign-in page in the normal browser. Only the two official sign-in hosts are accepted.
+/// The caller must never log the address: it carries the sign-in state and nonce.
+pub(crate) fn open_mail_sign_in_url(url: &str) -> Result<(), String> {
+    if !allowed_mail_sign_in_url(url) {
+        return Err("Townlight can only open Microsoft or Google sign-in pages.".to_string());
+    }
+    if cfg!(test) || env::var("TOWNLIGHT_SUPPRESS_OPEN_FOLDER").ok().as_deref() == Some("1") {
+        return Ok(());
+    }
+    if !cfg!(target_os = "windows") {
+        return Err("Mailbox sign-in can only be opened from the Windows desktop app.".to_string());
+    }
+    Command::new(explorer_path()).arg(url).spawn().map_err(|_| {
+        "Townlight could not open the web browser. Try again.".to_string()
+    })?;
+    Ok(())
+}
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
@@ -73,5 +115,35 @@ mod tests {
         assert!(path.is_absolute());
         assert!(path.starts_with("C:\\Windows"));
         assert!(path.ends_with("explorer.exe"));
+    }
+
+    #[test]
+    fn mail_sign_in_browser_accepts_only_the_two_official_hosts() {
+        assert!(allowed_mail_sign_in_url(
+            "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=made-up&state=x"
+        ));
+        assert!(allowed_mail_sign_in_url(
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id=made-up&state=x"
+        ));
+        for bad in [
+            "http://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+            "https://login.microsoftonline.com.evil.example/authorize",
+            "https://evil.example/login.microsoftonline.com/authorize",
+            "https://login.microsoftonline.com@evil.example/authorize",
+            "https://accounts.google.com:8443/o/oauth2/v2/auth",
+            "https://accounts.google.com.evil.example/o/oauth2/v2/auth",
+            "https://login.microsoftonline.com/authorize#fragment",
+            "https://login.microsoftonline.com/authorize with space",
+            "javascript:alert(1)",
+            "file:///C:/Windows/win.ini",
+            "",
+        ] {
+            assert!(!allowed_mail_sign_in_url(bad), "must refuse {bad}");
+        }
+        assert_eq!(
+            open_mail_sign_in_url("https://evil.example/").unwrap_err(),
+            "Townlight can only open Microsoft or Google sign-in pages."
+        );
+        assert!(open_mail_sign_in_url("https://accounts.google.com/o/oauth2/v2/auth").is_ok());
     }
 }

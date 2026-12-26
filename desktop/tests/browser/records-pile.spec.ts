@@ -1127,6 +1127,100 @@ async function installMock(page: Page, options: BootOptions = {}) {
             };
             return clone(db.settings.mailbox);
           }
+          case "forget-pile-mailbox": {
+            const signedInKind = db.settings.mailbox.kind;
+            db.settings.mailbox = {
+              configured: false,
+              host: "",
+              port: 993,
+              username: "",
+              folder: "INBOX",
+              last_read_at: null,
+              last_problem: null,
+            };
+            if (signedInKind === "google") {
+              return {
+                ...clone(db.settings.mailbox),
+                message: "Townlight forgot the sign-in. Google was told to end it too. No mail was changed.",
+              };
+            }
+            if (signedInKind === "microsoft") {
+              return {
+                ...clone(db.settings.mailbox),
+                message: "Townlight forgot the sign-in. Ask your Microsoft 365 administrator to delete the app registration too. No mail was changed.",
+              };
+            }
+            return clone(db.settings.mailbox);
+          }
+          case "start-pile-mailbox-sign-in": {
+            conflict();
+            const id = "11111111-1111-4111-8111-111111111777";
+            db.mailSignIn = {
+              id,
+              state: flags.signInState || "waiting",
+              signed_in_as: flags.signInAs || "",
+              message: flags.signInMessage || "",
+              ends_at: "2027-08-21 08:10",
+              kind: req.kind,
+            };
+            return {
+              id,
+              open_url:
+                req.kind === "microsoft"
+                  ? "https://login.microsoftonline.com/11111111-1111-4111-8111-111111111111/oauth2/v2.0/authorize?state=made-up-state"
+                  : "https://accounts.google.com/o/oauth2/v2/auth?state=made-up-state",
+              ends_at: "2027-08-21 08:10",
+            };
+          }
+          case "get-pile-mailbox-sign-in": {
+            if (!db.mailSignIn || db.mailSignIn.id !== req.id) {
+              throw { code: "not-found", message: "The sign-in is not open any more. Sign in again." };
+            }
+            if (flags.signInNext) {
+              db.mailSignIn = { ...db.mailSignIn, ...flags.signInNext };
+              flags.signInNext = null;
+            }
+            return clone({
+              id: db.mailSignIn.id,
+              state: db.mailSignIn.state,
+              signed_in_as: db.mailSignIn.signed_in_as,
+              message: db.mailSignIn.message,
+              ends_at: db.mailSignIn.ends_at,
+            });
+          }
+          case "use-pile-mailbox-sign-in": {
+            conflict();
+            if (!db.mailSignIn || db.mailSignIn.state !== "ready") {
+              throw { code: "invalid", message: "The sign-in is not finished yet." };
+            }
+            if (Number(req.version) !== Number(db.settings.version)) {
+              throw { code: "conflict", message: "Records reported a conflict." };
+            }
+            db.settings.mailbox = {
+              kind: db.mailSignIn.kind,
+              address: "records@example.invalid",
+              shared: false,
+              client_id: "22222222-2222-4222-8222-222222222222",
+              tenant_id: db.mailSignIn.kind === "microsoft" ? "11111111-1111-4111-8111-111111111111" : "",
+              signed_in_as: db.mailSignIn.signed_in_as || "records@example.invalid",
+              signed_in_at: "2027-08-21 08:01",
+              read_from: null,
+              configured: true,
+              host: "",
+              port: 993,
+              username: "",
+              folder: "Inbox",
+              last_read_at: null,
+              last_problem: null,
+            };
+            db.settings.version = Number(db.settings.version) + 1;
+            db.mailSignIn = null;
+            return clone(db.settings.mailbox);
+          }
+          case "cancel-pile-mailbox-sign-in": {
+            db.mailSignIn = null;
+            return {};
+          }
           case "get-pile-local-ai":
             return clone(db.localAI);
           case "set-pile-local-ai":
@@ -1520,6 +1614,10 @@ async function installMock(page: Page, options: BootOptions = {}) {
           }
           if (cmd === "open_domain_exports") {
             state.opened.push(clone(args));
+            return {};
+          }
+          if (cmd === "open_mail_sign_in") {
+            state.opened.push({ command: cmd, ...clone(args) });
             return {};
           }
           if (cmd === "auth_action" && args?.action === "sign-out") {
@@ -2259,7 +2357,7 @@ test("save review screenshots at 1400 and 860", async ({ browser, baseURL }) => 
     });
     await shot("settings", width, async (page) => {
       await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
-      await expect(page.locator("#pile-settings")).toContainText("Microsoft 365 does not allow a password login");
+      await expect(page.locator("#pile-settings")).toContainText("Choose the mail service");
     });
     await shot("settings-repassword", width, async (page) => {
       await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
@@ -3091,7 +3189,7 @@ test("settings shows mailbox sign-in help and the Repeats note", async ({ page }
   const settings = page.locator("#pile-settings");
   await expect(
     settings.getByText(
-      "Microsoft 365 does not allow a password login for this. Google needs an app password. You can also save the emails as .eml files and add them here.",
+      "Choose the mail service. Microsoft 365 and Google sign in through your web browser. Other mail servers use a password login; Google needs an app password there. You can also save the emails as .eml files and add them here.",
     ),
   ).toBeVisible();
   await expect(
@@ -3099,6 +3197,184 @@ test("settings shows mailbox sign-in help and the Repeats note", async ({ page }
       "If you change the mail server, port, or username, enter the password again before you save.",
     ),
   ).toBeVisible();
+});
+
+test("mailbox sign-in: Microsoft 365 steps, browser open once, waiting, ready, use mailbox", async ({ page }) => {
+  await boot(page);
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.locator("#pile-settings");
+  await expect(settings.locator('[data-pile-mailbox-kind][value="imap"]')).toBeChecked();
+  await settings.getByRole("radio", { name: "Microsoft 365" }).check();
+  await expect(settings.getByLabel("Application (client) ID")).toBeVisible();
+  await expect(settings.getByText("Your Microsoft 365 administrator must do 7 steps once.")).toBeVisible();
+  await expect(settings.locator("details.pile-help ol li")).toHaveCount(7);
+  await settings.locator("details.pile-help summary").click();
+  await expect(settings.locator("details.pile-help li").first()).toContainText("entra.microsoft.com");
+
+  // Local checks before any call goes out.
+  await settings.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await expect(settings.locator(".pile-notice").filter({ hasText: "Enter the Application (client) ID." })).toBeVisible();
+  await expect.poll(async () => (await pileCalls(page, "start-pile-mailbox-sign-in")).length).toBe(0);
+  await settings.getByLabel("Application (client) ID").fill("22222222-2222-4222-8222-222222222222");
+  await settings.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await expect(settings.locator(".pile-notice").filter({ hasText: "Enter the Directory (tenant) ID." })).toBeVisible();
+  await expect.poll(async () => (await pileCalls(page, "start-pile-mailbox-sign-in")).length).toBe(0);
+
+  await settings.getByLabel("Directory (tenant) ID").fill("11111111-1111-4111-8111-111111111111");
+  await settings.getByLabel("Mailbox address").fill("records@example.invalid");
+  await settings.getByLabel("This is a shared mailbox that I open with my own account").check();
+  await expect(settings.locator("[data-pile-shared-note]")).toBeVisible();
+  await settings.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await expect.poll(async () => (await pileCalls(page, "start-pile-mailbox-sign-in")).length).toBe(1);
+  expect((await pileCalls(page, "start-pile-mailbox-sign-in"))[0]).toEqual({
+    kind: "microsoft",
+    client_id: "22222222-2222-4222-8222-222222222222",
+    tenant_id: "11111111-1111-4111-8111-111111111111",
+    client_secret: null,
+    address: "records@example.invalid",
+    shared: true,
+    folder: "Inbox",
+    read_from: null,
+  });
+  expect(await page.evaluate(() => (window as any).__pile.opened)).toEqual([
+    {
+      command: "open_mail_sign_in",
+      url: "https://login.microsoftonline.com/11111111-1111-4111-8111-111111111111/oauth2/v2.0/authorize?state=made-up-state",
+    },
+  ]);
+  await expect(
+    settings.getByText("Your web browser is open. Sign in there, then come back here. This stops after 10 minutes."),
+  ).toBeVisible();
+  // The browser address carries the request state; it is never shown or logged in the page.
+  expect(await page.content()).not.toContain("made-up-state");
+  await expect(settings.locator('[data-pile-mailbox-kind][value="microsoft"]')).toBeDisabled();
+
+  await page.evaluate(() => {
+    (window as any).__pile.flags.signInNext = {
+      state: "ready",
+      signed_in_as: "records@example.invalid",
+      message: "You signed in as records@example.invalid.",
+    };
+  });
+  await expect(settings.getByText("You signed in as records@example.invalid.")).toBeVisible({ timeout: 10_000 });
+  await settings.getByRole("button", { name: "Use this mailbox" }).click();
+  await expect.poll(async () => (await pileCalls(page, "use-pile-mailbox-sign-in")).length).toBe(1);
+  expect((await pileCalls(page, "use-pile-mailbox-sign-in"))[0]).toEqual({
+    id: "11111111-1111-4111-8111-111111111777",
+    version: 1,
+  });
+  await expect(settings).toContainText("Signed in with Microsoft as records@example.invalid");
+  await expect(settings).toContainText("Mailbox login saved.");
+  await expect(settings.getByRole("button", { name: "Sign in again" })).toBeVisible();
+  await expect(settings.getByRole("button", { name: "Forget sign-in" })).toBeVisible();
+  expect(await settings.content()).not.toContain("records-token-secret");
+});
+
+test("mailbox sign-in: Google cancel, failed dismiss, use, sign in again, and forget", async ({ page }) => {
+  await boot(page);
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.locator("#pile-settings");
+  await settings.getByRole("radio", { name: "Google" }).check();
+  await expect(settings.getByText("Your Google Workspace administrator must do 6 steps once.")).toBeVisible();
+  await expect(settings.locator("details.pile-help ol li")).toHaveCount(6);
+  await settings.getByLabel("Client ID").fill("333333333333-made-up.apps.googleusercontent.com");
+  await settings.getByLabel("Client secret (only if Google shows one)").fill("synthetic-google-secret");
+  await settings.getByLabel("Mailbox address").fill("records@example.invalid");
+  await settings.getByRole("button", { name: "Sign in with Google" }).click();
+  await expect.poll(async () => (await pileCalls(page, "start-pile-mailbox-sign-in")).length).toBe(1);
+  expect((await pileCalls(page, "start-pile-mailbox-sign-in"))[0]).toEqual({
+    kind: "google",
+    client_id: "333333333333-made-up.apps.googleusercontent.com",
+    tenant_id: null,
+    client_secret: "synthetic-google-secret",
+    address: "records@example.invalid",
+    shared: false,
+    folder: "Inbox",
+    read_from: null,
+  });
+  expect(await page.evaluate(() => (window as any).__pile.opened)).toEqual([
+    {
+      command: "open_mail_sign_in",
+      url: "https://accounts.google.com/o/oauth2/v2/auth?state=made-up-state",
+    },
+  ]);
+  // The typed client secret is cleared after it is sent and never written back into the page.
+  expect(await settings.content()).not.toContain("synthetic-google-secret");
+  await expect(settings.getByLabel("Client secret (only if Google shows one)")).toHaveValue("");
+  await settings.getByRole("button", { name: "Cancel" }).click();
+  await expect.poll(async () => (await pileCalls(page, "cancel-pile-mailbox-sign-in")).length).toBe(1);
+  await expect(settings).toContainText("The sign-in was not finished. Nothing was changed.");
+
+  // Second try sends no secret; the server keeps the saved one for the same client ID.
+  await settings.getByRole("button", { name: "Sign in with Google" }).click();
+  await expect.poll(async () => (await pileCalls(page, "start-pile-mailbox-sign-in")).length).toBe(2);
+  expect((await pileCalls(page, "start-pile-mailbox-sign-in"))[1]).toMatchObject({
+    kind: "google",
+    client_id: "333333333333-made-up.apps.googleusercontent.com",
+    client_secret: null,
+  });
+  await page.evaluate(() => {
+    (window as any).__pile.flags.signInNext = {
+      state: "failed",
+      message: "The sign-in was not finished. Nothing was changed.",
+    };
+  });
+  await expect(settings.getByRole("button", { name: "Dismiss" })).toBeVisible({ timeout: 10_000 });
+  await settings.getByRole("button", { name: "Dismiss" }).click();
+  await expect.poll(async () => (await pileCalls(page, "cancel-pile-mailbox-sign-in")).length).toBe(2);
+  await expect(settings.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
+
+  // Third try succeeds and the mailbox is saved.
+  await settings.getByRole("button", { name: "Sign in with Google" }).click();
+  await expect.poll(async () => (await pileCalls(page, "start-pile-mailbox-sign-in")).length).toBe(3);
+  await page.evaluate(() => {
+    (window as any).__pile.flags.signInNext = {
+      state: "ready",
+      signed_in_as: "records@example.invalid",
+      message: "You signed in as records@example.invalid.",
+    };
+  });
+  await expect(settings.getByRole("button", { name: "Use this mailbox" })).toBeVisible({ timeout: 10_000 });
+  await settings.getByRole("button", { name: "Use this mailbox" }).click();
+  await expect.poll(async () => (await pileCalls(page, "use-pile-mailbox-sign-in")).length).toBe(1);
+  await expect(settings).toContainText("Signed in with Google as records@example.invalid");
+
+  // Sign in again uses the saved mailbox details and no secret.
+  await settings.getByRole("button", { name: "Sign in again" }).click();
+  await expect.poll(async () => (await pileCalls(page, "start-pile-mailbox-sign-in")).length).toBe(4);
+  expect((await pileCalls(page, "start-pile-mailbox-sign-in"))[3]).toEqual({
+    kind: "google",
+    client_id: "333333333333-made-up.apps.googleusercontent.com",
+    tenant_id: null,
+    client_secret: null,
+    address: "records@example.invalid",
+    shared: false,
+    folder: "Inbox",
+    read_from: null,
+  });
+  await settings.getByRole("button", { name: "Cancel" }).click();
+  await expect.poll(async () => (await pileCalls(page, "cancel-pile-mailbox-sign-in")).length).toBe(3);
+  await expect(settings.getByLabel("Client secret (only if Google shows one)")).toHaveAttribute(
+    "placeholder",
+    "Leave empty to keep the saved one.",
+  );
+  await settings.getByRole("button", { name: "Forget sign-in" }).click();
+  await expect.poll(async () => (await pileCalls(page, "forget-pile-mailbox")).length).toBe(1);
+  await expect(settings).toContainText("Google was told to end it too");
+  await expect(settings).toContainText("No mailbox login is saved.");
+});
+
+test("mailbox sign-in: shared staff PC shows the city host sentence and no sign-in button", async ({ page }) => {
+  await boot(page, { sharedStaff: true });
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.locator("#pile-settings");
+  await settings.getByRole("radio", { name: "Microsoft 365" }).check();
+  await expect(settings.getByText("Do the mailbox sign-in on the city host PC.")).toBeVisible();
+  await expect(settings.getByRole("button", { name: "Sign in with Microsoft" })).toHaveCount(0);
+  await settings.getByRole("radio", { name: "Google" }).check();
+  await expect(settings.getByText("Do the mailbox sign-in on the city host PC.")).toBeVisible();
+  await expect(settings.getByRole("button", { name: "Sign in with Google" })).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).__pile.opened)).toEqual([]);
 });
 
 async function openLocalAI(page: Page, localAI: Record<string, any> = {}) {

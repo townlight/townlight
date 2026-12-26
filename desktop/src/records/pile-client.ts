@@ -1,7 +1,7 @@
 /** Request pile native adapter. Every call goes through records_domain_request. */
 export type PileInvoke = (
   command: string,
-  args: { request: Record<string, unknown> },
+  args: Record<string, unknown>,
 ) => Promise<unknown>;
 
 export type PileFileInput = {
@@ -26,6 +26,17 @@ export type PileMailboxInput = {
   username: string;
   folder: string;
   password: string | null;
+};
+
+export type PileMailboxSignInInput = {
+  kind: "microsoft" | "google";
+  client_id: string;
+  tenant_id: string | null;
+  client_secret: string | null;
+  address: string;
+  shared: boolean;
+  folder: string;
+  read_from: string | null;
 };
 
 export type RequestAnswerInput = {
@@ -98,6 +109,15 @@ export function createPileClient(invoke: PileInvoke) {
     saveMailbox: (payload: PileMailboxInput): Promise<any> =>
       call("save-pile-mailbox", { ...payload }),
     forgetMailbox: (): Promise<any> => call("forget-pile-mailbox"),
+    startMailboxSignIn: (payload: PileMailboxSignInInput): Promise<any> =>
+      call("start-pile-mailbox-sign-in", { ...payload }),
+    getMailboxSignIn: (id: string): Promise<any> => call("get-pile-mailbox-sign-in", { id }),
+    useMailboxSignIn: (id: string, version: number): Promise<any> =>
+      call("use-pile-mailbox-sign-in", { id, version }),
+    cancelMailboxSignIn: (id: string): Promise<any> => call("cancel-pile-mailbox-sign-in", { id }),
+    /** Opens only Microsoft or Google sign-in pages in the normal browser. Never log the address. */
+    openMailSignInBrowser: (url: string): Promise<any> =>
+      invoke("open_mail_sign_in", { url }),
     getLocalAI: (): Promise<any> => call("get-pile-local-ai"),
     setLocalAI: (enabled: boolean): Promise<any> => call("set-pile-local-ai", { enabled }),
     createImport: (files: PileFileInput[], mapping: unknown = null): Promise<any> =>

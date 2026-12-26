@@ -127,6 +127,7 @@ function openMunicipalLink(area, id) {
 
 const recordsController = createRecordsController(invoke);
 const pileView = createPileView(invoke, {
+  isSharedStaff: () => Boolean(state.app?.shared_staff),
   onWorkRequest: (id) => openPileRequestForWork(id)
 });
 let pileWorkOpenToken = 0;

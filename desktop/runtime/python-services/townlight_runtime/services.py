@@ -232,6 +232,10 @@ def _domain_database_status() -> dict[str, Any]:
         RequestReleaseCopy,
     )
     from townlight_records.models.request import RecordsRequest, RequestDocument
+    from townlight_records.models.request_pile import (
+        RequestMailSeen,
+        RequestPileSettings,
+    )
     from townlight_records.models.request_workflow import (
         RequestMessage,
         RequestPublicStatus,
@@ -246,7 +250,7 @@ def _domain_database_status() -> dict[str, Any]:
                           RequestEvidenceNote, RequestExemptionDecision, SearchSession, SearchQuery,
                           SearchResult, FeeLineItem, FeeWaiver, NotificationLog, AuditLog,
                           DataSource, Document, RequestDocument, RequestFileEvidence, RequestReleaseCopy,
-                          RequestArtifact, RequestPublication):
+                          RequestArtifact, RequestPublication, RequestPileSettings, RequestMailSeen):
                 connection.execute(select(model).limit(0))
             from townlight_runtime.records_website import website_models
             for model in website_models():
@@ -729,6 +733,9 @@ def create_runtime_app(*, domain_enabled: bool = False):
                 if pile_ai is not None:
                     from townlight_records.request_pile.ai.runner import stop_pile_ai
                     await stop_pile_ai(pile_ai)
+                if "townlight_records" in modules:
+                    from townlight_records.request_pile.mail_sign_in import stop_mail_sign_in
+                    await stop_mail_sign_in()
                 for thread in product_threads:
                     await asyncio.to_thread(thread.join, 35)
                 if any(thread.is_alive() for thread in product_threads):

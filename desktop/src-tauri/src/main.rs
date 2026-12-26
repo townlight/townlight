@@ -1279,6 +1279,14 @@ async fn code_domain_request(
 }
 
 #[tauri::command]
+fn open_mail_sign_in(url: String) -> Result<(), String> {
+    if shared_staff::configured() {
+        return Err("Do the mailbox sign-in on the city host PC.".into());
+    }
+    local_shell::open_mail_sign_in_url(&url)
+}
+
+#[tauri::command]
 async fn open_domain_exports(request: domain_files::OpenExports) -> Result<Value, String> {
     if shared_staff::configured() {
         let access = shared_staff::access_state().await;
@@ -1870,6 +1878,7 @@ pub fn run() {
         permitting_pick_bundle,
         planning_public_request,
         planning_pick_bundle,
+        open_mail_sign_in,
         open_domain_exports,
         city_work_action
     ];
@@ -1914,6 +1923,7 @@ pub fn run() {
                         | "elections_request"
                         | "safety_request"
                         | "parks_request"
+                        | "open_mail_sign_in"
                         | "open_domain_exports"
                 )
             {

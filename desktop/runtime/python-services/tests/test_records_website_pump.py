@@ -1148,6 +1148,23 @@ def test_a_second_fault_closes_the_page(start, monkeypatch):
     assert website.states[0]["open"] is False
 
 
+def test_the_real_stop_ends_any_open_mail_sign_in(start, monkeypatch):
+    """The runtime's end calls the Records sign-in stop, and it is safe when nothing is open."""
+    stopped = []
+
+    async def stop_mail_sign_in():
+        stopped.append("stopped")
+
+    monkeypatch.setitem(
+        sys.modules,
+        "townlight_records.request_pile.mail_sign_in",
+        SimpleNamespace(stop_mail_sign_in=stop_mail_sign_in),
+    )
+    app, _ = start
+    _run_app(app, lambda: True)
+    assert stopped == ["stopped"]
+
+
 def test_a_part_that_did_not_load_can_load_the_second_time(monkeypatch, tmp_path, caplog):
     monkeypatch.setenv("TESTING", "1")
     requests = importlib.import_module("townlight_records.requests")
