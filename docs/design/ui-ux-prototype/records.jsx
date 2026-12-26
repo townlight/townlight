@@ -157,6 +157,7 @@ function RecordsDetail({ setPage, openAudit }) {
           { id: 'sources',  lbl: 'Sources', count: 4 },
           { id: 'corresp',  lbl: 'Correspondence', count: 6 },
           { id: 'release',  lbl: 'Release package' },
+          { id: 'answer',   lbl: 'Answer' },
         ].map(t => (
           <button key={t.id} onClick={() => setTab(t.id)} className="btn ghost"
                   style={{ borderRadius: 0, borderBottom: tab === t.id ? '2px solid var(--navy)' : '2px solid transparent', color: tab === t.id ? 'var(--navy)' : 'var(--ink-3)', fontWeight: tab === t.id ? 500 : 400, padding: '10px 12px' }}>
@@ -169,6 +170,7 @@ function RecordsDetail({ setPage, openAudit }) {
       {tab === 'sources' && <SourcesView />}
       {tab === 'corresp' && <CorrespondenceView />}
       {tab === 'release' && <ReleasePackageView />}
+      {tab === 'answer' && <AnswerView />}
     </>
   );
 }
@@ -199,7 +201,6 @@ function ReviewWorkspace() {
             <div className="ttl">Flagged segments <small>{flags.length} of {r.flagged} shown · suggested by review service</small></div>
             <div className="right">
               <button className="btn sm ghost"><Icon name="filter" size={12} /></button>
-              <button className="btn sm primary"><Icon name="check" size={12} /> Approve all decisions</button>
             </div>
           </div>
           <div className="card-b flush">
@@ -348,6 +349,92 @@ function ReleasePackageView() {
             <div className="body">Approve all exemption decisions, then build the release package. The package is checksummed and posts to the requestor's portal page.</div>
             <button className="btn primary"><Icon name="pkg" size={13} /> Build release package</button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// One letter for one request. One press approves one request. Nothing is sent.
+function AnswerView() {
+  const r = window.CIVIC.FOCUSED_REQUEST;
+  const [approved, setApproved] = useStateR(false);
+  const [whole, setWhole] = useStateR(false); // Never ticked in advance.
+  const [letter, setLetter] = useStateR(
+    `Dear ${r.requestor},\n\nThis is about your records request ${r.id}, received ${r.received}.\n\nThe town does not keep police body camera video.\n\nPolice Records Unit keeps it.\n\nIf you think this is wrong, or you want other records, please answer this letter.\n\nRecords office`
+  );
+  return (
+    <div className="body">
+      {/* On every open request. The badge, the sentence and "The date is right" only when Townlight guessed the date.
+          After the check: badge "Checked by <name>". A closed request has no control here. */}
+      <div className="card" style={{ maxWidth: 560, marginBottom: 16 }}>
+        <div className="card-h"><div className="ttl">Received date</div></div>
+        <div className="card-b" style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
+          <div><b>{r.received}</b> <span className="badge warn">Received date guessed</span></div>
+          <div style={{ color: 'var(--ink-3)' }}>A letter with this date can be approved only after a person checked the date.</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <button className="btn">The date is right</button>
+            <label style={{ fontSize: 12, fontWeight: 600 }}>Another date
+              <input type="date" style={{ display: 'block', font: 'inherit', padding: 6, marginTop: 4 }} />
+            </label>
+            <button className="btn">Use another date</button>
+          </div>
+        </div>
+      </div>
+      {/* The words of the requester always stand above the letter. */}
+      <div className="card" style={{ maxWidth: 560, marginBottom: 16 }}>
+        <div className="card-h"><div className="ttl">Request text</div></div>
+        <div className="card-b" style={{ fontSize: 13, whiteSpace: 'pre-wrap' }}>Please send all police body camera video from 2025.</div>
+      </div>
+      <div className="card" style={{ maxWidth: 560 }}>
+        <div className="card-h"><div className="ttl">Answer</div></div>
+        <div className="card-b" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ fontSize: 13, color: 'var(--ink-2)' }}><b>Why:</b> Your list says that the town does not keep police body camera video. Nobody has confirmed this yet.</div>
+          {!approved && (
+            <label style={{ fontSize: 12, fontWeight: 600 }}>Kind of answer
+              <select defaultValue="not_kept" style={{ display: 'block', width: '100%', font: 'inherit', padding: 8, marginTop: 4 }}>
+                <option value="copies" disabled>Released copies</option>
+                <option value="not_kept">We do not keep this</option>
+                <option value="question" disabled>Question to the requester</option>
+                <option value="acknowledgement">Acknowledgement</option>
+              </select>
+            </label>
+          )}
+          {/* Other states of this box:
+              - Another kind of letter while an approved one exists: badge "Not approved", button "Keep the approved letter".
+              - Another person approved a different letter: badge "New letter", one button "I read the new letter". Copy and close come after it.
+              - Something is missing for the close: the list "Do this before you close the request:" with the button "Work on one request",
+                above the approve button and above "Mark answered and close". The close button is off until the list is empty.
+              - Closed: no buttons and no "Send the letter yourself".
+              - A long request: the first lines, then the button "Show all of the request". */}
+          <label style={{ fontSize: 12, fontWeight: 600 }}>{approved ? 'Approved letter' : 'Letter'}
+            <textarea rows={14} readOnly={approved} value={letter} onChange={e => { setLetter(e.target.value); setWhole(false); }}
+                      style={{ display: 'block', width: '100%', font: 'inherit', fontWeight: 400, padding: 10, marginTop: 4 }} />
+          </label>
+          {approved ? (
+            <>
+              <div role="status" style={{ fontSize: 13 }}>Approved. Copy the letter and send it yourself. Then mark the request answered.</div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button className="btn">Copy the letter</button>
+                <button className="btn">Copy the address</button>
+                <button className="btn primary">Mark answered and close</button>
+                <button className="btn ghost" onClick={() => { setApproved(false); setWhole(false); }}>Change the letter</button>
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Only for "We do not keep this". The words come from the request. Without such words this line is not there. */}
+              <div style={{ fontSize: 13 }}><b>Check this first.</b> The request also has these words: email, photos.</div>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 600 }}>
+                <input type="checkbox" checked={whole} onChange={e => setWhole(e.target.checked)} aria-describedby="whole-help" />
+                I read the whole request. It asks for nothing else.
+              </label>
+              <div id="whole-help" style={{ fontSize: 12, color: 'var(--ink-3)' }}>{whole ? '' : 'The approve button works after you read the whole request and tick this box.'}</div>
+              <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>This also confirms the mark: We do not keep this.</div>
+              <div><button className="btn primary" disabled={!whole} aria-describedby="whole-help" onClick={() => setApproved(true)}>Approve this answer</button></div>
+            </>
+          )}
+          <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>Townlight sends nothing. Send the letter yourself, then mark the request answered.</div>
         </div>
       </div>
     </div>

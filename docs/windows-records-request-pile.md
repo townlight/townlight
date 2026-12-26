@@ -90,7 +90,7 @@ The help line says "Tick the rows to add. Clear a row to leave it out." Each row
 - **Ready** — the row can be added. The box is ticked.
 - **Problem** — the row cannot be added. The Note column says why, such as "This row has a problem."
 - **Already here** — the row cannot be added. The Note column says "Already in the pile."
-- **Needs reading** — the row can be added. The Note column says "A person must read this." The request then has the mark **A person must read this**.
+- **Needs reading** — the row can be added. The Note column says "A person must read this." The request then has the mark **A person must read this**. Read the file, then choose **I read the file** on that request.
 
 A row with attachments lists them under the request text.
 
@@ -215,8 +215,8 @@ Open a pile by choosing **Pile of N** in the list, or a pile in the request deta
 To decide:
 
 - Tick **Take out** next to a request to leave it out of the pile.
-- Choose **Yes, keep together** to keep the pile. The message says "Pile kept together." The note says "You said these requests belong together."
-- Choose **No, separate** to say the requests are separate. The message says "Pile separated. These requests stay in the list." The note says "You said these requests are separate."
+- Choose **Yes, keep together** to keep the pile. The message says "Pile kept together." The note says "You said these requests belong together." Later, and for another clerk, it says "These requests belong together. A person decided this."
+- Choose **No, separate** to say the requests are separate. The message says "Pile separated. These requests stay in the list." If you open such a pile again, the note says "These requests are separate. A person decided this."
 
 A separate pile leaves the list. The requests stay in the request list.
 
@@ -276,12 +276,13 @@ Townlight can put three marks on a request:
 
 - **Too vague** — the request names no record, thing, or period that a clerk can search.
 - **We do not keep this** — the ask matches the town's own list of records it does not keep. The town writes that list, with who does keep them.
-- **A person must read this** — a scan, or a file with no readable text.
+- **A person must read this** — a scan, or a file with no readable text. It stays open until a person reads the file.
 
-Open a request to see its marks. Each mark shows "Townlight suggests" or "You confirmed this", a reason, and an **Evidence:** line when there is evidence.
+Open a request to see its marks. Each mark shows "Townlight suggests" or "Confirmed", a reason, and an **Evidence:** line when there is evidence.
 
 - Choose **Yes** to confirm a mark. The message says "Mark confirmed. It stays on this request."
 - Choose **No, it is fine** to dismiss a mark. The message says "Mark dismissed. It left the list."
+- **A person must read this** has one button only. Open the file, read it, and choose **I read the file**. The mark then says "The file was read". Right after your own press, a mark says "You read the file" or "You confirmed this". If someone chose **Yes** on this mark in an older version, the button is still there. Until a person chooses it, the answer "We do not keep this" cannot be used.
 
 Dismissed marks leave the lists. They stay in the audit log.
 
@@ -303,12 +304,17 @@ Choose a row or a request number in the list. The request panel opens. It shows:
 - **Request text**. The help line says "Text from the requester is shown as plain words. Townlight never follows links or runs it."
 - **Due date**, with the law, the count, the explanation, and **Days skipped**
 - **Marks**
+- **Answer**, with a letter that is ready to read. See "Answer a request".
 - **Piles**
 - **Where this came from**, with the source, any attachments, and the original file
 
-If the received date was guessed, the panel shows **Date guessed**. If the date could not be read, it shows **Received date could not be read**.
+Every open request shows the box **Received date**. If the date is wrong, put in the right date and choose **Use another date**. The box then shows who checked the date. You can correct it again while the request is open. An answered or closed request has no buttons for the received date and the due date.
 
-If an original file is saved, the panel says "The original file is saved with this request. A person must read it." Choose **Open the original**.
+If Townlight guessed the received date, the box also says **Received date guessed**. If the date could not be read, it says **Received date could not be read**. Look at the original request. Then choose **The date is right**, or put in the right date and choose **Use another date**.
+
+Townlight counts the due date again after this check. If a person set or checked the due date before, it stays, and the screen says so: "A person set or checked the due date, so it did not change. Check that it still fits the received date."
+
+If an original file is saved, the panel says "The original file is saved with this request. A person must read it." Choose **Open the original**. After you read it, choose **I read the file** on the mark.
 
 - A picture is shown as a picture. The caption says "<name> — shown as a picture. Nothing in the file can run."
 - Other files are not shown. The panel says the file "is not a picture. Save it and open it in a safe viewer." and "Nothing in the file runs in Townlight."
@@ -317,6 +323,86 @@ If an original file is saved, the panel says "The original file is saved with th
 Choose **Work on this request** to switch to the **Work on one request** tab in Records. That tab opens the same request for Records work. If it cannot open, the screen says "This request could not be opened. Try again."
 
 Choose **Close**, or press Escape, to close the panel.
+
+## Answer a request
+
+Open a request. The words of the requester stand above the letter. If they are long, choose **Show all of the request**. Below them, the **Answer** box shows a letter. Townlight fills it from the town's standard text and from facts in the records system: the name, the number, the dates, the town's own list, and the released copies. No AI writes this letter. Words from the request never go into it.
+
+**Townlight sends nothing.** You copy each letter and send it yourself, one by one.
+
+There are four kinds of answer:
+
+| Kind | When you can use it |
+|---|---|
+| **Released copies** | Each document on the request has a release copy. |
+| **We do not keep this** | The request matches the town's list. You read the whole request, and it asks for nothing else. |
+| **Question to the requester** | You confirmed that the request is too vague. |
+| **Acknowledgement** | The request is new and has no acknowledgement yet. |
+
+The box says why Townlight offers this letter. It also says why another kind cannot be used now. For example:
+
+- Only a part of the request is about records you do not keep. Answer the other part too. This shows when a person dismissed a mark for another record of the request, or when your list has a record that no mark names.
+- A file of the request has no text that Townlight can read. Open the file, read it, and choose **I read the file**.
+- The received date is a guess. Check it first in the box **Received date**. A letter with a guessed date cannot be approved.
+- A document has no release copy yet.
+
+### Approve, send, and close
+
+1. Read the letter. Change it if you need to.
+2. For **We do not keep this**: read the whole request. Then tick **I read the whole request. It asks for nothing else.** The approve button and Ctrl+Enter work only after that. Townlight cannot decide this for you. If the request has words that may ask for more, the box says "Check this first. The request also has these words:" with the words. They are only a hint. The tick goes away when you open another request, or when the words of the request, the kind, the letter, or the marks change. An approval counts only for the words that were on your screen. Townlight saves who ticked it and when.
+3. Choose **Approve this answer**, or press Ctrl+Enter while you are in the Answer box. The button works only after the letter is on the screen. Ctrl+Enter works only when the last line of the letter is in view. If it is not, the first press scrolls the letter and approves nothing. The same keys work for **Mark answered and close**, with the same rule. One press approves one request. A key that you hold down does nothing more. Release it before the next press.
+4. If the box says "Do this before you close the request:", do each step of the list before you send the letter. For example, save a decision to release or redact. Choose **Work on one request** in the box. It opens this request on that tab. Then come back to the **Request pile** tab. The list does not stop the approval, but **Mark answered and close** is off until the list is gone.
+5. Choose **Copy the letter** and **Copy the address**. Paste them into your mail program and send the letter.
+6. Choose **Mark answered and close**. Townlight exports the response, builds the release package when the request needs one, marks the request answered, and closes it.
+
+If nobody confirmed the mark "We do not keep this" yet, the box says "This also confirms the mark: We do not keep this." Your approval then confirms it, for this one request.
+
+When the letter is approved, **Why** stands right above **Mark answered and close**. Read it before you close. The box can say:
+
+- "The requester sent a message after the letter was approved. Read it before you close the request." You can still close the request.
+- "The words of the request changed after the letter was approved. Read and approve the letter again." You cannot close the request before the new approval. This line stands at the top of the box.
+
+If a step of the closing fails, the box says which part is done. If the box also says "Press the button again.", choose **Mark answered and close** again. Townlight goes on from there. If it does not say that, a second press does not help: do what the message says first. It does not do a finished step twice, except when a copy changed in the meantime. Then the box asks you to read and approve the letter again, and Townlight makes the export and the release package new.
+
+"Approved letter" always means the text that you see in the box. Only that text can be copied as approved, and Townlight closes the request only with that text. If you open another kind of letter, it is not approved. **Keep the approved letter** shows the approved one again.
+
+If another person approved a different letter after you read yours, Townlight does not close the request with your press. It shows the new letter and says that it is new. If you already sent a letter, you sent a different one. Read the new letter and choose **I read the new letter**. Only then can you copy it or close the request.
+
+To change an approved letter, choose **Change the letter**. The approved letter counts until you approve the new one.
+
+A question or an acknowledgement does not close the request. Choose **Save this question** or **Save this acknowledgement**. Townlight puts the letter in the local list of notices. Send it yourself.
+
+If a person or the local AI already wrote a draft, the box shows that draft. **Use the standard answer instead** changes only the box. Nothing is saved until you approve.
+
+If no standard answer fits, choose **Write my own answer**. It opens the request on the **Work on one request** tab.
+
+### Letters that are not saved
+
+If you change a letter and go to another request, Townlight keeps your text and shows "Not saved." with the number of the request. Choose **Open it** to go on, or **Throw it away**. If a new letter takes the place of your text, your text stays below it under "Your earlier text (not saved)". This text is only in the open app.
+
+- **You go to another request, to the tab Work on one request, to another page of Staff, or to IT/Admin:** Townlight keeps the text and asks nothing. It is there when you come back.
+- **You switch to Resident/Public, or you choose Sign Out:** Townlight asks first: "Leave text that is not saved? Townlight throws it away:" with the names of the letters. Choose **Cancel** to stay and keep the text. Choose **OK** to leave. The text is then gone, also from the memory of the app, and you cannot get it back. If the sign-out fails, you stay signed in and the text stays.
+- **You close the app:** the text is gone.
+
+The same is true for a text for a pile and for the standard answers in the settings.
+
+### One text for a pile
+
+A pile that you confirmed as the same request has the box **One answer for this pile**.
+
+1. Write one text and choose **Use this text for this pile**. This approves nothing.
+2. Choose **Start with the first**. Townlight opens one request with its own letter.
+3. Approve, copy, and close it. The next request opens by itself.
+
+Each letter needs its own approval. Nobody can approve a whole pile with one press. Choose **Skip** to leave a request for later, or **Stop** to go back to the pile. A request that has no fitting letter shows **Needs a look**, with the reason. Open it by its number.
+
+### Standard answers
+
+Open **Settings** and find **Standard answers**. There is one text for each kind of answer. A word in braces, such as {name} or {number}, is a field that Townlight fills in. **Fields that Townlight fills in** lists all of them. If a field is empty for a request, Townlight leaves out that whole line. So put {keepers} on a line of its own.
+
+Choose **Save** below a text to use it for new letters. Choose **Use the built-in text again** to go back. Approved letters stay as they are.
+
+Ask your town's lawyer which sentences your state needs. The built-in texts name no law and no way to appeal.
 
 ## Two clerks at the same time
 
@@ -329,11 +415,16 @@ Two clerks can use the pile at the same time. If someone else saved a change fir
 - **Mailbox login changed:** "The mailbox login was changed by someone else. Your typing is kept. Check the fields and try again."
 - **Preview changed:** "This import changed by someone else. Reload and try again." or "This import was changed by someone else. Reload the preview and try again." Reload the preview, then try again.
 
+- **Request words changed:** "The words of the request changed. Reload the request and read it again." Nothing is approved. Choose **Reload request**. Read the new words, then tick and approve again.
+- **Request not read again:** "The request could not be read again. No letter can be approved before that." with the reason. The words or the letter on the screen can be old, so the tick and the approve button are off. Choose **Reload request**.
+- **Answer changed:** "Someone else changed the answer of this request. Reload and read it again." or "The facts behind this letter changed. Reload and read the letter again." Nothing is approved. Choose **Reload request**. The new letter is in the box. If you changed the old one, your text is below it. Choose **Use my earlier text** to use it.
+- **Standard text or pile text changed:** "Someone else changed this text. Reload and try again." Choose **Reload**. Your text is below the new one.
+
 ## What it does not do
 
 - **It sends nothing.** An import creates no message and no notification. The result says "No message was sent."
-- **It answers nothing.** It does not draft a response.
-- **It closes nothing.** The request status never changes by itself.
+- **It answers nothing by itself.** It shows a letter. A person reads, approves, and sends each one.
+- **It closes nothing by itself.** A request closes only when a person chooses **Mark answered and close**.
 - **It deletes nothing.** **Discard preview** drops the preview only.
 - **It does not change the mailbox.** It never moves, marks, answers, or deletes mail.
 - **It uses no AI unless your town turns it on.** With the local AI off, the same requests and the same town records always give the same result. Townlight treats request text as plain words. It never follows links or runs text from a request.
@@ -341,6 +432,7 @@ Two clerks can use the pile at the same time. If someone else saved a change fir
 - **It cannot know that a record does not exist.** Only a search shows that.
 - **The law can change.** The town checks the rule. If the law changes, or your town is in another state, set the dates by hand.
 - **Other states:** set the dates by hand. Choose **My state is not in this list** or **No law — set due dates by hand**.
+- **It does not know your state's rules for a letter.** Check the standard texts with your town's lawyer.
 - It does not approve a group of requests, reuse released records, or publish a public website.
 
 ## If something goes wrong
@@ -389,4 +481,14 @@ The screen can show a short sentence from the Townlight Records service. Read it
 | "The downloaded model is not the version that we tested, so it is not used. The piles you have now stay." | Nothing is broken. Turn the local AI off, or wait for a Townlight update. |
 | "The local AI fails again and again on this computer. It may need more memory. The piles you have now stay. Townlight tries again by itself." | Close other programs, or turn the local AI off. |
 | "Something went wrong in the local AI step. Townlight tries again by itself." | Wait a few minutes. If it stays, ask the administrator. |
-| "A person must read this." | Open the request and read the original file. |
+| "Not every document has a release copy yet. Attach the missing copies first." | Choose **Work on this request** and attach the missing copies. |
+| "Only part of this request is about records you do not keep. Answer the other part too." | Choose **Write my own answer** or **Work on this request**. |
+| "Read the whole request. Then tick: It asks for nothing else." | Read the request above the letter. Tick the box only if the letter answers all of it. |
+| "The letter still has the old received date, ..." | A person corrected the received date. Put the new date from the message into the letter, then approve it. |
+| "The text has a field that Townlight does not know. Use only the fields in the list." | Open **Fields that Townlight fills in** and correct the word in braces. |
+| "The export file was not written. ..." with the reason, for example "The disk is full." | Correct the reason first. Then choose **Mark answered and close** again. |
+| "Townlight did a step, but the request does not show it. ..." | Choose **Reload request** and look at the request before you go on. |
+| "The request is not closed yet. Press the button again." | Choose **Mark answered and close** again. |
+| "The copies changed after the letter was approved. Read and approve the letter again." | Read the letter, then choose **Approve this answer**. |
+| "Townlight could not copy the letter. It is marked now. Press Ctrl+C." | Press Ctrl+C. |
+| "A person must read this." | Open the request and read the original file. Then choose **I read the file**. |

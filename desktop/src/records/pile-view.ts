@@ -1,3 +1,4 @@
+import { createAnswerDesk } from "./pile-answer.ts";
 import { createPileClient } from "./pile-client.ts";
 import {
   addButtonLabel,
@@ -8,9 +9,12 @@ import {
   escapeHtml,
   firstVisitDone,
   NO_LAW_CHOICE,
+  pileTakesAnswer,
   renderAddSection,
   renderFilters,
   renderList,
+  isOpenRequest,
+  isReadingMark,
   renderNotice,
   renderPilePanel,
   renderRequestPanel,
@@ -38,7 +42,7 @@ type ViewOptions = {
     | void;
 };
 
-type ErrorInfo = { kind: string; message: string };
+type ErrorInfo = { kind: string; message: string; again?: boolean };
 
 type Notice = {
   kind?: string;
@@ -86,9 +90,16 @@ function blankState() {
     detailNotice: null as Notice,
     original: null as any,
     panelRetry: null as null | (() => Promise<void>),
+    textOpen: false,
     dueDraft: "",
     dueSaving: false,
+    receivedDraft: "",
+    receivedSaving: false,
     markBusy: "",
+    /** Marks that this person decided since the request was opened. */
+    decidedHere: new Set<string>(),
+    /** This person decided the pile on the screen since it was opened. */
+    pileDecidedHere: false,
     pileId: "",
     pile: null as any,
     pileLoading: false,
@@ -161,6 +172,12 @@ function describeError(error: any): ErrorInfo {
           "You do not have permission to use the request pile. Ask a Townlight administrator for Records staff access.",
       };
     }
+    // The step was done or the file was not written. The words of the app say which one.
+    if (code === "export-incomplete" || code === "not-finished") {
+      return { kind: "error", message: text };
+    }
+    // Only here can the same press work a moment later: no connection, time limit, 5xx.
+    const again = code === "service-unavailable" || code === "not-ready";
     if (code === "conflict" || /\b409\b|changed by someone|conflict/.test(lower)) {
       return { kind: "conflict", message: text };
     }
@@ -180,9 +197,10 @@ function describeError(error: any): ErrorInfo {
       return {
         kind: "unknown",
         message: "Townlight could not confirm the result. Reload before trying again.",
+        again,
       };
     }
-    return { kind: "error", message: text };
+    return { kind: "error", message: text, again };
   }
   const raw = String(error ?? "").trim();
   const text = safeServiceText(raw) || GENERAL_ERROR;
@@ -315,6 +333,25 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     }
   }
 
+  const desk = createAnswerDesk({
+    client,
+    q,
+    announce,
+    describeError,
+    openRequest: (id) => openRequestPanel(id, { type: "request", id }),
+    openPile: (id) => openPilePanel(id, { type: "pile", id }),
+    requestChanged: (id) => {
+      void readDetails(id).then((problem) => desk.detailsRead(id, problem));
+      pilesChanged();
+    },
+    readDetails,
+    wordsHash: (id) =>
+      state.panelMode === "request" && state.detailId === id ? String(state.detail?.words_sha256 || "") : "",
+    isAnswered: (id) => state.panelMode === "request" && state.detailId === id && !isOpenRequest(state.detail),
+    listChanged: () => pilesChanged(),
+    reloadPile: () => loadPileKeep(state.pileId),
+  });
+
   type SavedUi = { scrollY: number; panelScroll: number; focusSel: string | null } | null;
 
   function selectorForFocus(active: HTMLElement | null): string | null {
@@ -340,6 +377,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     if (active.dataset.pileStat) return `[data-pile-stat="${attrEscape(active.dataset.pileStat)}"]`;
     if (active.dataset.pileFilter) return `[data-pile-filter="${attrEscape(active.dataset.pileFilter)}"]`;
     if (active.matches("[data-pile-due-input]")) return "[data-pile-due-input]";
+    if (active.matches("[data-pile-received-input]")) return "[data-pile-received-input]";
     if (active.matches("[data-pile-search]")) return "[data-pile-search]";
     if (active.matches("[data-pile-takeout]")) {
       return `[data-pile-takeout][value="${attrEscape((active as HTMLInputElement).value)}"]`;
@@ -359,7 +397,8 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   function restoreUi(saved: SavedUi): void {
-    if (!saved || !root) return;
+    // Never pull a person out of a letter to go back to an older place.
+    if (!saved || !root || desk.typing()) return;
     window.scrollTo({ top: saved.scrollY });
     const panel = q("[data-pile-panel]");
     if (panel) panel.scrollTop = saved.panelScroll;
@@ -674,6 +713,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   function renderSettingsRegion(): void {
     const el = q("[data-pile-settings]");
     if (!el) return;
+    const held = desk.hold();
     el.hidden = !state.settingsOpen;
     if (!state.settingsOpen) {
       el.innerHTML = "";
@@ -699,6 +739,8 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       const pass = el.querySelector<HTMLInputElement>('[data-pile-mailbox-form] [name="password"]');
       if (pass) pass.value = state.mailboxPassword;
     }
+    desk.mount();
+    if (held) desk.release(held);
   }
 
   function localAIOptions(): any {
@@ -843,8 +885,12 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     const host = q("[data-pile-panel-host]");
     if (!host) return;
     const hadFocus = panelHadFocus();
+    const onTitle = document.activeElement?.id === "pile-panel-title";
+    const held = focusPanel ? null : desk.hold();
+    const scroll = focusPanel ? 0 : (q("[data-pile-panel]")?.scrollTop ?? 0);
     if (!state.panelMode) {
       host.innerHTML = "";
+      desk.mount();
       return;
     }
     if (state.panelMode === "request") {
@@ -859,7 +905,12 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         today: state.list?.today || "",
         original: state.original,
         dueSaving: state.dueSaving,
+        receivedDraft: state.receivedDraft,
+        receivedSaving: state.receivedSaving,
         markBusy: state.markBusy,
+        decidedHere: state.decidedHere,
+        inRun: desk.running(),
+        textOpen: state.textOpen,
       });
     } else {
       host.innerHTML = renderPilePanel({
@@ -871,11 +922,15 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         takeOut: state.pileTakeOut,
         today: state.list?.today || "",
         pileSaving: state.pileSaving,
+        decidedHere: state.pileDecidedHere,
       });
     }
-    if (focusPanel || hadFocus) {
-      q("[data-pile-panel]")?.focus({ preventScroll: true });
-    }
+    desk.mount();
+    const panel = q("[data-pile-panel]");
+    if (panel && scroll) panel.scrollTop = scroll;
+    if (held) desk.release(held);
+    else if (onTitle && !focusPanel) q("#pile-panel-title")?.focus({ preventScroll: true });
+    else if (focusPanel || hadFocus) panel?.focus({ preventScroll: true });
   }
 
   function renderAll(): void {
@@ -1054,66 +1109,98 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     id: string,
     trigger: { type: "request"; id: string } | null,
   ): Promise<void> {
-    const token = begin("detail");
+    begin("detail");
     begin("pile");
     begin("original");
     clearOriginal();
+    desk.leave();
     state.panelMode = "request";
     state.detailId = id;
     state.detail = null;
     state.detailError = null;
     state.detailNotice = null;
     state.detailLoading = true;
+    state.textOpen = false;
     state.dueDraft = "";
     state.dueSaving = false;
+    state.receivedDraft = "";
+    state.receivedSaving = false;
     state.markBusy = "";
+    state.decidedHere = new Set<string>();
     state.panelRetry = null;
     state.panelTrigger = trigger;
     state.bannerNotice = null;
     renderAll();
     renderPanelOnly(true);
-    try {
-      const response = await client.getRequest(id);
-      if (!alive("detail", token) || state.detailId !== id || state.panelMode !== "request") return;
-      state.detail = response || null;
-      state.detailError = null;
-    } catch (error) {
-      if (!alive("detail", token) || state.detailId !== id || state.panelMode !== "request") return;
-      state.detailError = describeError(error);
-      state.detail = null;
-    } finally {
-      if (alive("detail", token) && state.detailId === id && state.panelMode === "request") {
-        state.detailLoading = false;
-        renderPanelOnly(false);
-      }
-    }
+    const details = readDetails(id);
+    desk.openLetter(id, details);
+    await details;
   }
 
+  /** The newest read of the details. An older one waits for it, so nobody goes on with old words. */
+  let detailsRead: Promise<ErrorInfo | null> = Promise.resolve(null);
+
+  /** Reads the details of the open request and shows them. Typing, notices and place stay.
+   *  It gives the problem, or null. The answer box needs the words that are on the screen. */
+  function readDetails(id: string): Promise<ErrorInfo | null> {
+    const isOpen = () => state.panelMode === "request" && state.detailId === id;
+    const read: Promise<ErrorInfo | null> = (async () => {
+      let problem: ErrorInfo | null = null;
+      let shown = false;
+      try {
+        const response = await client.getRequest(id);
+        shown = Boolean(state.detail);
+        if (detailsRead !== read) return isOpen() ? detailsRead : null;
+        if (!isOpen()) return null;
+        if (!response) throw new Error("");
+        // The tick was for the words of before.
+        if (state.detail && response.words_sha256 !== state.detail.words_sha256) desk.clearTick();
+        state.detail = response;
+        state.detailError = null;
+        updateListWithItem(response);
+        if (!/^[0-9a-f]{64}$/.test(String(response.words_sha256 || ""))) {
+          problem = { kind: "error", message: "The Records service did not say which words these are." };
+        }
+      } catch (error) {
+        if (detailsRead !== read) return isOpen() ? detailsRead : null;
+        if (!isOpen()) return null;
+        problem = describeError(error);
+        shown = Boolean(state.detail);
+        // A request that is on the screen stays there. The answer box says what is wrong.
+        if (!state.detail) state.detailError = problem;
+      }
+      const ui = shown ? captureUi() : null;
+      state.detailLoading = false;
+      renderPanelOnly(false);
+      restoreUi(ui);
+      return problem;
+    })();
+    detailsRead = read;
+    return read;
+  }
+
+  /** "Reload request": the details and the answer come new, and the typing stays. */
   async function loadDetailKeep(id: string, keepNotice = false): Promise<void> {
-    const token = begin("detail");
-    const keepDraft = state.dueDraft;
+    begin("detail");
     state.detailLoading = true;
     state.detailError = null;
     if (!keepNotice) state.detailNotice = null;
     renderAll();
-    try {
-      const response = await client.getRequest(id);
-      if (!alive("detail", token) || state.detailId !== id || state.panelMode !== "request") return;
-      state.detail = response || null;
-      state.dueDraft = keepDraft;
-      state.detailError = null;
-      if (keepNotice) {
-        state.detailNotice = { kind: "info", message: "Request reloaded. Your typing is kept." };
-      }
-    } catch (error) {
-      if (!alive("detail", token) || state.detailId !== id || state.panelMode !== "request") return;
-      state.detailError = describeError(error);
-    } finally {
-      if (alive("detail", token) && state.detailId === id && state.panelMode === "request") {
-        state.detailLoading = false;
-        renderPanelOnly(false);
-      }
-    }
+    const details = readDetails(id);
+    desk.refresh(id, "", details);
+    const problem = await details;
+    if (state.detailId !== id || state.panelMode !== "request") return;
+    desk.detailsRead(id, problem);
+    if (!keepNotice || !state.detail) return;
+    state.detailNotice = problem
+      ? {
+          kind: "error",
+          message: `The request could not be read again. ${problem.message}`,
+          actionLabel: "Reload request",
+          actionAttr: 'data-pile-action="reload-detail"',
+        }
+      : { kind: "info", message: "Request reloaded. Your typing is kept." };
+    renderPanelOnly(false);
   }
 
   async function openPilePanel(
@@ -1124,6 +1211,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     begin("detail");
     begin("original");
     clearOriginal();
+    desk.leave();
     state.panelMode = "pile";
     state.pileId = id;
     state.pile = null;
@@ -1131,6 +1219,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     state.pileNotice = null;
     state.pileLoading = true;
     state.pileSaving = false;
+    state.pileDecidedHere = false;
     state.pileTakeOut = new Set<string>();
     state.panelRetry = null;
     state.panelTrigger = trigger;
@@ -1150,7 +1239,15 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       if (alive("pile", token) && state.pileId === id && state.panelMode === "pile") {
         state.pileLoading = false;
         renderPanelOnly(false);
+        syncPileAnswer();
       }
+    }
+  }
+
+  /** Shows "One answer for this pile" when a person confirmed the pile as the same request. */
+  function syncPileAnswer(): void {
+    if (state.panelMode === "pile" && !state.pileError && pileTakesAnswer(state.pile)) {
+      desk.showPile(state.pile);
     }
   }
 
@@ -1174,6 +1271,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       if (alive("pile", token) && state.pileId === id && state.panelMode === "pile") {
         state.pileLoading = false;
         renderPanelOnly(false);
+        syncPileAnswer();
       }
     }
   }
@@ -1184,6 +1282,9 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     begin("pile");
     begin("original");
     clearOriginal();
+    desk.stopRun();
+    desk.leave();
+    desk.clearAway();
     state.panelMode = null;
     state.detailId = "";
     state.detail = null;
@@ -1218,7 +1319,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   async function sendDueDate(dueOn: string | null): Promise<void> {
-    if (state.dueSaving || state.markBusy) return;
+    if (state.dueSaving || state.receivedSaving || state.markBusy) return;
     const detail = state.detail;
     if (!detail?.id) return;
     const token = begin("detail");
@@ -1245,6 +1346,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.dueSaving = false;
       renderAll();
       restoreUi(ui);
+      desk.refresh(id);
     } catch (error) {
       if (!alive("detail", token) || state.panelMode !== "request" || state.detailId !== id) return;
       state.dueSaving = false;
@@ -1274,7 +1376,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   function dueFromInput(): void {
-    if (state.dueSaving || state.markBusy) return;
+    if (state.dueSaving || state.receivedSaving || state.markBusy) return;
     const input = q<HTMLInputElement>("[data-pile-due-input]");
     const value = (input?.value || state.dueDraft || "").trim();
     state.dueDraft = value;
@@ -1287,8 +1389,94 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     void sendDueDate(value);
   }
 
+  /** `null` confirms the date on the screen. */
+  async function sendReceivedDate(receivedOn: string | null): Promise<void> {
+    if (state.dueSaving || state.receivedSaving || state.markBusy) return;
+    const detail = state.detail;
+    if (!detail?.id) return;
+    const token = begin("detail");
+    const id = state.detailId;
+    const here = () => alive("detail", token) && state.panelMode === "request" && state.detailId === id;
+    const ui = captureUi();
+    state.receivedSaving = true;
+    state.panelRetry = null;
+    state.detailNotice = null;
+    renderPanelOnly(false);
+    try {
+      const { notice, ...item } = await client.setReceivedDate(detail.id, receivedOn, Number(detail.version) || 0);
+      if (!here()) return;
+      // The due date can be counted again. Its explanation is only in the full request.
+      const [fresh] = await Promise.all([client.getRequest(id).catch(() => null), loadRequests({ keep: true })]);
+      if (!here()) return;
+      state.detail = fresh || {
+        ...mergeItemIntoDetail(state.detail, item),
+        due_explanation: "",
+        skipped_days: [],
+      };
+      updateListWithItem(item);
+      state.receivedDraft = "";
+      const saved = receivedOn
+        ? "Saved your received date for this request."
+        : "The received date is saved as checked by a person.";
+      const message = [saved, String(notice || "")].filter(Boolean).join(" ");
+      state.detailNotice = { kind: notice ? "warn" : "success", message };
+      state.receivedSaving = false;
+      renderAll();
+      restoreUi(ui);
+      // "The date is right" is gone now. Keep the focus in this place.
+      if (document.activeElement?.matches("[data-pile-panel]")) q("#pile-received-heading")?.focus({ preventScroll: true });
+      announce(message);
+      desk.refresh(id, message);
+    } catch (error) {
+      if (!here()) return;
+      state.receivedSaving = false;
+      const info = describeError(error);
+      state.receivedDraft = receivedOn ?? state.receivedDraft;
+      if (info.kind === "conflict" && !/answered or closed/.test(info.message)) {
+        state.detailNotice = {
+          kind: "conflict",
+          message:
+            "This request was changed by someone else. Your date is kept. Reload the request to see the new version, then try again.",
+          actionLabel: "Reload request",
+          actionAttr: 'data-pile-action="reload-detail"',
+        };
+      } else if (info.kind === "conflict") {
+        state.detailNotice = {
+          kind: "conflict",
+          message: info.message,
+          actionLabel: "Reload request",
+          actionAttr: 'data-pile-action="reload-detail"',
+        };
+      } else {
+        state.detailNotice = {
+          kind: "error",
+          message: info.message,
+          actionLabel: "Try again",
+          actionAttr: 'data-pile-action="retry-panel-action"',
+        };
+        state.panelRetry = () => sendReceivedDate(receivedOn);
+      }
+      renderPanelOnly(false);
+      restoreUi(ui);
+    }
+  }
+
+  function receivedFromInput(): void {
+    if (state.dueSaving || state.receivedSaving || state.markBusy) return;
+    const input = q<HTMLInputElement>("[data-pile-received-input]");
+    const value = (input?.value || "").trim();
+    state.receivedDraft = value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      state.detailNotice = { kind: "error", message: "Choose a date first." };
+      updatePanelNotice(state.detailNotice);
+      input?.focus();
+      return;
+    }
+    void sendReceivedDate(value);
+  }
+
   async function decideMark(markId: string, decision: "confirm" | "dismiss"): Promise<void> {
-    if (state.markBusy || state.dueSaving) return;
+    if (state.markBusy || state.dueSaving || state.receivedSaving) return;
     const id = state.detailId;
     if (state.panelMode !== "request" || !state.detail) return;
     const token = begin("detail");
@@ -1299,6 +1487,8 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     try {
       const response = await client.decideMark(markId, decision);
       if (!alive("detail", token) || state.panelMode !== "request" || state.detailId !== id || !state.detail) return;
+      state.decidedHere.add(markId);
+      const read = decision === "dismiss" && state.detail.marks?.some((mark: any) => mark?.id === markId && isReadingMark(mark));
       const apply = (marks: any[]) =>
         decision === "dismiss"
           ? marks.filter((mark) => mark?.id !== markId)
@@ -1311,7 +1501,10 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
                   }
                 : mark,
             );
-      state.detail.marks = apply(Array.isArray(state.detail.marks) ? state.detail.marks : []);
+      // A file that was read stays on the open request, so the clerk sees what they decided.
+      state.detail.marks = read
+        ? state.detail.marks.map((mark: any) => (mark?.id === markId ? { ...mark, state: "dismissed" } : mark))
+        : apply(Array.isArray(state.detail.marks) ? state.detail.marks : []);
       if (state.list?.items) {
         state.list.items = state.list.items.map((item: any) =>
           item?.id === id
@@ -1324,14 +1517,19 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         message:
           decision === "confirm"
             ? "Mark confirmed. It stays on this request."
-            : "Mark dismissed. It left the list.",
+            : read
+              ? "You read the file."
+              : "Mark dismissed. It left the list.",
       };
       announce(state.detailNotice.message || "");
+      // The tick was for the marks of before.
+      desk.clearTick();
       await loadRequests({ keep: true });
       if (!alive("detail", token) || state.panelMode !== "request" || state.detailId !== id) return;
       state.markBusy = "";
       renderAll();
       restoreUi(ui);
+      desk.refresh(id);
     } catch (error) {
       if (!alive("detail", token) || state.panelMode !== "request" || state.detailId !== id) return;
       state.markBusy = "";
@@ -1380,6 +1578,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       if (decision === "dismiss" && !decidingNew) {
         begin("detail");
         begin("original");
+        desk.leave();
         state.panelMode = null;
         state.pileId = "";
         state.pile = null;
@@ -1405,6 +1604,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
               ...(decidingNew ? {} : { state: decision === "confirm" ? "confirmed" : "dismissed" }),
             };
       state.pileTakeOut = new Set();
+      if (!decidingNew) state.pileDecidedHere = true;
       const message = decidingNew
         ? decision === "confirm"
           ? "New requests added to this pile."
@@ -1418,6 +1618,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.pileSaving = false;
       renderAll();
       restoreUi(ui);
+      syncPileAnswer();
     } catch (error) {
       if (!alive("pile", token) || state.panelMode !== "pile" || state.pileId !== id) return;
       state.pileSaving = false;
@@ -1505,6 +1706,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.mailboxPassword = "";
       if (!state.localAIBusy) state.localAINotice = null;
       void loadLocalAI();
+      void desk.openTexts();
       if (!state.settings && !state.settingsLoading) {
         void loadSettings().then(() => {
           if (state.settings && !state.settingsDraft) {
@@ -2430,7 +2632,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
 
   function onInput(event: Event): void {
     const target = event.target as HTMLInputElement | null;
-    if (!target) return;
+    if (!target || desk.onInput(event)) return;
     if (target.matches("[data-pile-search]")) {
       const value = target.value;
       if (searchTimer !== null) window.clearTimeout(searchTimer);
@@ -2442,6 +2644,10 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     }
     if (target.matches("[data-pile-due-input]")) {
       state.dueDraft = target.value;
+      return;
+    }
+    if (target.matches("[data-pile-received-input]")) {
+      state.receivedDraft = target.value;
       return;
     }
     if (target.closest("[data-pile-settings-form]")) {
@@ -2458,7 +2664,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
 
   function onChange(event: Event): void {
     const target = event.target as HTMLInputElement | HTMLSelectElement | null;
-    if (!target) return;
+    if (!target || desk.onChange(event)) return;
     if (target.matches("[data-pile-files]")) {
       const files = Array.from((target as HTMLInputElement).files || []);
       (target as HTMLInputElement).value = "";
@@ -2519,6 +2725,11 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       void saveLawFromChoice();
       return;
     }
+    if (form.matches("[data-pile-received-form]")) {
+      event.preventDefault();
+      receivedFromInput();
+      return;
+    }
     if (form.matches("[data-pile-due-form]")) {
       event.preventDefault();
       dueFromInput();
@@ -2537,6 +2748,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   }
 
   function onKeydown(event: KeyboardEvent): void {
+    if (desk.onKeydown(event)) return;
     if (event.key === "Escape" && state.panelMode) {
       event.preventDefault();
       closePanel();
@@ -2545,7 +2757,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
 
   function onClick(event: MouseEvent): void {
     const target = event.target as HTMLElement | null;
-    if (!target) return;
+    if (!target || desk.onClick(event)) return;
     const actionEl = target.closest<HTMLElement>("[data-pile-action], [data-pile-retry], [data-pile-decision]");
     if (actionEl) {
       const action = actionEl.dataset.pileAction;
@@ -2599,11 +2811,20 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         case "close-panel":
           closePanel();
           return;
+        case "toggle-text":
+          state.textOpen = !state.textOpen;
+          renderPanelOnly(false);
+          q('[data-pile-action="toggle-text"]')?.focus({ preventScroll: true });
+          return;
         case "open-original":
           void openOriginal();
           return;
         case "save-original":
           saveOriginal();
+          return;
+        case "received-right":
+          state.receivedDraft = "";
+          void sendReceivedDate(null);
           return;
         case "due-right":
           state.dueDraft = "";
@@ -2706,12 +2927,14 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     const openRequest = target.closest<HTMLElement>("[data-pile-open-request]");
     if (openRequest) {
       const id = openRequest.dataset.pileOpenRequest || "";
+      desk.stopRun();
       if (id) void openRequestPanel(id, { type: "request", id });
       return;
     }
     const openPile = target.closest<HTMLElement>("[data-pile-open-pile]");
     if (openPile) {
       const id = openPile.dataset.pileOpenPile || "";
+      desk.stopRun();
       if (id) void openPilePanel(id, { type: "pile", id });
       return;
     }
@@ -2738,6 +2961,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     const row = target.closest<HTMLElement>("tr[data-pile-row]");
     if (row) {
       const id = row.dataset.pileRow || "";
+      desk.stopRun();
       if (id) void openRequestPanel(id, { type: "request", id });
     }
   }
@@ -2761,11 +2985,14 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       void start();
     } else {
       renderAll();
+      // The person can have worked on this request on the other tab.
+      if (state.panelMode === "request") desk.refresh(state.detailId);
     }
   }
 
   function reset(): void {
     clearOriginal();
+    desk.reset();
     if (searchTimer !== null) window.clearTimeout(searchTimer);
     searchTimer = null;
     for (const key of Object.keys(revisions)) revisions[key] += 1;
@@ -2777,5 +3004,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     render: () => renderShell(),
     bind,
     reset,
+    /** Asks before a text that nobody saved is lost. */
+    canLeave: () => desk.canLeave(),
   };
 }

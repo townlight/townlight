@@ -54,17 +54,26 @@ def approval_ref(job: Any) -> str:
     return str(approval)[:200]
 
 
-def correlation_id(job: Any) -> str:
-    """Return a stable correlation id for one job."""
+def _random_part(job: Any) -> str:
+    return f":{job['job_id']}" if job["job_id"] else ""
 
-    return f"{SCOPE_ID}:{source_id(job)}:{source_revision(job)}"[:200]
+
+def correlation_id(job: Any) -> str:
+    """Return a stable correlation id for one job.
+
+    The random part makes it one of a kind: a queue that is restored from a
+    backup gives the same revision number to another job.  A job from before
+    the random part keeps its old id.
+    """
+
+    return f"{SCOPE_ID}:{source_id(job)}:{source_revision(job)}{_random_part(job)}"[:200]
 
 
 def idempotency_key(job: Any) -> str:
     """Return the idempotency key that identifies one exact job."""
 
     return (
-        f"{job['meeting_id']}:{job['kind']}:{job['sequence']}:{job['digest']}"
+        f"{job['meeting_id']}:{job['kind']}:{job['sequence']}:{job['digest']}{_random_part(job)}"
     )[:200]
 
 

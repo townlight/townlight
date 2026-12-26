@@ -216,6 +216,7 @@ export function renderShell(): string {
     </div>
   </header>
   <div data-pile-banner></div>
+  <div data-pile-unsaved="list"></div>
   <div data-pile-live class="sr-only" role="status" aria-live="polite"></div>
   <div data-pile-setup></div>
   <div class="pile-work" data-pile-work hidden>
@@ -568,13 +569,29 @@ export function renderOriginal(original: any): string {
   </div>`;
 }
 
+/** The first lines of a long request text, or "" when the text is short enough to show whole. */
+export function firstLines(text: string): string {
+  const lines = text.split(/\r\n?|\n/);
+  if (lines.length <= 12 && text.length <= 900) return "";
+  const cut = Array.from(lines.slice(0, 8).join("\n")).slice(0, 600).join("").trimEnd();
+  return `${cut}\n…`;
+}
+
+/** "Yes" on this mark would only say that the file still must be read. So it has one button. */
+/** Not answered and not closed yet. */
+export const isOpenRequest = (detail: any): boolean =>
+  !["fulfilled", "closed"].includes(String(detail?.status || "").toLowerCase());
+
+export const isReadingMark = (mark: any): boolean => markLabel(mark?.kind) === "A person must read this";
+
 function renderRequestDetailBody(opts: any): string {
   const { detail, settings, dueDraft, notice, today } = opts;
   const dueSaving = Boolean(opts.dueSaving);
   const markBusy = String(opts.markBusy || "");
-  const anyBusy = dueSaving || Boolean(markBusy);
+  const receivedSaving = Boolean(opts.receivedSaving);
+  const anyBusy = dueSaving || receivedSaving || Boolean(markBusy);
   const marks = (Array.isArray(detail.marks) ? detail.marks : []).filter(
-    (mark: any) => mark && mark.state !== "dismissed",
+    (mark: any) => mark && (mark.state !== "dismissed" || isReadingMark(mark)),
   );
   const piles = (Array.isArray(detail.piles) ? detail.piles : []).filter(
     (pile: any) => pile && pile.state !== "dismissed",
@@ -608,8 +625,24 @@ function renderRequestDetailBody(opts: any): string {
           const busy = anyBusy;
           const yesLabel = markBusy === `${mark.id}:confirm` ? "Saving..." : "Yes";
           const noLabel = markBusy === `${mark.id}:dismiss` ? "Saving..." : "No, it is fine";
-          const actions = confirmed
-            ? `<p class="pile-note">You confirmed this mark.</p>`
+          const reading = isReadingMark(mark);
+          const wasRead = reading && mark.state === "dismissed";
+          // "You" only for the press of a moment ago. Another clerk can have decided the rest.
+          const mine = Boolean(opts.decidedHere?.has(mark.id));
+          const actions = wasRead
+            ? mine
+              ? `<p class="pile-note">You read the file.</p>`
+              : ""
+            : reading
+            ? `<div class="pile-mark-actions">
+                <button type="button" class="pile-btn pile-btn-small" data-pile-action="mark-no" data-pile-mark-id="${escapeHtml(mark.id)}"${busy ? " disabled" : ""}>${
+                  markBusy === `${mark.id}:dismiss` ? "Saving..." : "I read the file"
+                }</button>
+              </div>`
+            : confirmed
+            ? mine
+              ? `<p class="pile-note">You confirmed this mark.</p>`
+              : ""
             : `<div class="pile-mark-actions">
                 <button type="button" class="pile-btn pile-btn-small" data-pile-action="mark-yes" data-pile-mark-id="${escapeHtml(mark.id)}"${busy ? " disabled" : ""}>${escapeHtml(yesLabel)}</button>
                 <button type="button" class="pile-btn pile-btn-small" data-pile-action="mark-no" data-pile-mark-id="${escapeHtml(mark.id)}"${busy ? " disabled" : ""}>${escapeHtml(noLabel)}</button>
@@ -617,7 +650,17 @@ function renderRequestDetailBody(opts: any): string {
           return `<article class="pile-mark" data-pile-mark="${escapeHtml(mark.id)}">
             <div class="pile-mark-head">
               <h4>${escapeHtml(markLabel(mark.kind))}</h4>
-              <span class="pile-badge pile-badge-suggest">${confirmed ? "You confirmed this" : "Townlight suggests"}</span>
+              <span class="pile-badge pile-badge-suggest">${
+                wasRead
+                  ? mine
+                    ? "You read the file"
+                    : "The file was read"
+                  : confirmed
+                    ? mine
+                      ? "You confirmed this"
+                      : "Confirmed"
+                    : "Townlight suggests"
+              }</span>
             </div>
             <p class="pile-reason">${escapeHtml(mark.reason || "No reason was given.")}</p>
             ${evidence}
@@ -635,27 +678,87 @@ function renderRequestDetailBody(opts: any): string {
             <strong>${escapeHtml(pile.label || relationLabel(pile.relation))}</strong>
             <span>${escapeHtml(relationLabel(pile.relation))} · ${escapeHtml(size)} request${
               size === 1 ? "" : "s"
-            }${pile.state === "confirmed" ? " · you kept these together" : ""}</span>
+            }${pile.state === "confirmed" ? " · kept together" : ""}</span>
           </button>`;
         })
         .join("")
     : `<p class="pile-empty-note">This request is not in a pile.</p>`;
 
+  const fullText = String(detail.full_text || "No text was found in this request.");
+  const receivedOpen = Boolean(detail.received_guessed || detail.received_unreadable);
+  const requestOpen = isOpenRequest(detail);
+  const receivedBox =
+    requestOpen || receivedOpen || detail.received_checked
+      ? `<section class="pile-section" aria-labelledby="pile-received-heading">
+      <h3 id="pile-received-heading" tabindex="-1">Received date</h3>
+      <p class="pile-due-summary"><strong>${escapeHtml(formatReceived(detail.received_at))}</strong>${
+        receivedOpen
+          ? `<span class="pile-badge pile-badge-warn">${
+              detail.received_unreadable ? "Received date could not be read" : "Received date guessed"
+            }</span>`
+          : detail.received_checked
+            ? `<span class="pile-badge pile-badge-ok">Checked by ${escapeHtml(
+                detail.received_checked_by || "a person",
+              )}</span>`
+            : ""
+      }</p>
+      ${
+        receivedOpen && requestOpen
+          ? `<p class="pile-explanation">A letter with this date can be approved only after a person checked the date.</p>`
+          : ""
+      }
+      ${
+        requestOpen
+          ? `<div class="pile-due-actions">
+        ${
+          receivedOpen
+            ? `<button type="button" class="pile-btn" data-pile-action="received-right" aria-label="The date is right: received date"${
+                anyBusy ? " disabled" : ""
+              }>${receivedSaving ? "Saving..." : "The date is right"}</button>`
+            : ""
+        }
+        <form class="pile-due-form" data-pile-received-form novalidate>
+          <label for="pile-received-date-input">Another date</label>
+          <input id="pile-received-date-input" type="date" data-pile-received-input aria-label="Another date: received date" value="${escapeHtml(
+            opts.receivedDraft || "",
+          )}"${anyBusy ? " disabled" : ""} />
+          <button type="submit" class="pile-btn" aria-label="Use another date: received date"${anyBusy ? " disabled" : ""}>${
+            receivedSaving ? "Saving..." : "Use another date"
+          }</button>
+        </form>
+      </div>`
+          : ""
+      }
+    </section>`
+      : "";
+  const answerBox = `<section class="pile-section pile-answer" data-pile-answer aria-labelledby="pile-answer-heading"></section>`;
+
   return `<div data-pile-panel-notice>${renderNotice(notice)}</div>
+    ${opts.inRun ? `<div data-pile-run></div>` : ""}
     <dl class="pile-meta">
       <div><dt>Number</dt><dd>${escapeHtml(detail.tracking_number || detail.id || "—")}</dd></div>
       <div><dt>Requester</dt><dd>${escapeHtml(detail.requester || "No name")}</dd></div>
-      <div><dt>Received</dt><dd>${escapeHtml(formatReceived(detail.received_at))}${
-        detail.received_guessed ? ` <span class="pile-badge pile-badge-warn">Date guessed</span>` : ""
-      }${detail.received_unreadable ? ` <span class="pile-badge pile-badge-warn">Received date could not be read</span>` : ""}</dd></div>
+      <div><dt>Received</dt><dd>${escapeHtml(formatReceived(detail.received_at))}</dd></div>
       <div><dt>Contact</dt><dd>${escapeHtml(detail.contact || "Not given")}</dd></div>
       <div><dt>Status</dt><dd>${escapeHtml(detail.status || "Open")}</dd></div>
     </dl>
+    ${receivedBox}
     <section class="pile-section" aria-labelledby="pile-text-heading">
       <h3 id="pile-text-heading">Request text</h3>
       <p class="pile-help">Text from the requester is shown as plain words. Townlight never follows links or runs it.</p>
-      <div class="pile-fulltext">${escapeHtml(detail.full_text || "No text was found in this request.")}</div>
+      <div class="pile-fulltext" id="pile-fulltext">${escapeHtml(
+        opts.textOpen ? fullText : firstLines(fullText) || fullText,
+      )}</div>
+      ${
+        firstLines(fullText)
+          ? `${opts.textOpen ? "" : `<p class="pile-note">This is only the first part of the request.</p>`}
+      <button type="button" class="pile-btn pile-btn-small" data-pile-action="toggle-text" aria-controls="pile-fulltext" aria-expanded="${Boolean(
+              opts.textOpen,
+            )}">Show ${opts.textOpen ? "less" : "all"} of the request</button>`
+          : ""
+      }
     </section>
+    ${opts.inRun ? answerBox : ""}
     <section class="pile-section" aria-labelledby="pile-due-heading">
       <h3 id="pile-due-heading">Due date</h3>
       <p class="pile-due-summary"><strong>${escapeHtml(dueText)}</strong>${
@@ -673,7 +776,7 @@ function renderRequestDetailBody(opts: any): string {
           ? `<p class="pile-explanation">${escapeHtml(detail.due_explanation)}</p>`
           : `<p class="pile-explanation">Townlight counted this date from the received date, the law, and closed days.</p>`
       }
-      ${hasLaw ? "" : `<p class="pile-note">No law is chosen. Set the due date by hand.</p>`}
+      ${hasLaw || !requestOpen ? "" : `<p class="pile-note">No law is chosen. Set the due date by hand.</p>`}
       ${
         skipped.length
           ? `<div class="pile-skipped"><h4>Days skipped</h4><ul>${skipped
@@ -689,7 +792,9 @@ function renderRequestDetailBody(opts: any): string {
           ? `<p class="pile-note">Outside limit on ${escapeHtml(formatDate(detail.outside_limit_on))}.</p>`
           : ""
       }
-      <div class="pile-due-actions">
+      ${
+        requestOpen
+          ? `<div class="pile-due-actions">
         ${
           hasLaw && detail.due_on
             ? `<button type="button" class="pile-btn" data-pile-action="due-right"${
@@ -706,13 +811,16 @@ function renderRequestDetailBody(opts: any): string {
             dueSaving ? "Saving..." : "Use another date"
           }</button>
         </form>
-      </div>
+      </div>`
+          : ""
+      }
     </section>
     <section class="pile-section" aria-labelledby="pile-marks-heading">
       <h3 id="pile-marks-heading">Marks</h3>
       <p class="pile-help">Townlight suggests marks. A person decides each one.</p>
       ${markCards}
     </section>
+    ${opts.inRun ? "" : answerBox}
     <section class="pile-section" aria-labelledby="pile-piles-heading">
       <h3 id="pile-piles-heading">Piles</h3>
       <p class="pile-help">Townlight suggests piles. A person decides each one.</p>
@@ -759,12 +867,17 @@ export function renderRequestPanel(opts: any): string {
     <div class="pile-panel-head">
       <div>
         <p class="eyebrow">${escapeHtml(eyebrow)}</p>
-        <h2 id="pile-panel-title">${escapeHtml(title)}</h2>
+        <h2 id="pile-panel-title" tabindex="-1">${escapeHtml(title)}</h2>
       </div>
       <button type="button" class="pile-btn pile-btn-quiet" data-pile-action="close-panel" aria-label="Close request details">Close</button>
     </div>
-    <div class="pile-panel-body">${body}</div>
+    <div class="pile-panel-body"><div data-pile-unsaved="panel"></div>${body}</div>
   </aside>`;
+}
+
+/** Only a pile that a person confirmed as the same request can have one text. */
+export function pileTakesAnswer(pile: any): boolean {
+  return pile?.state === "confirmed" && pile.relation === "same_request";
 }
 
 export function renderPilePanel(opts: any): string {
@@ -795,8 +908,10 @@ export function renderPilePanel(opts: any): string {
     const stateText = pending
       ? "Townlight suggests these requests belong together. You decide."
       : pileState === "confirmed"
-        ? "You said these requests belong together."
-        : "You said these requests are separate.";
+        ? opts.decidedHere
+          ? "You said these requests belong together."
+          : "These requests belong together. A person decided this."
+        : "These requests are separate. A person decided this.";
     const laterText =
       pending || decidingNew
         ? ""
@@ -881,6 +996,12 @@ export function renderPilePanel(opts: any): string {
         <p class="pile-note">${escapeHtml(stateText)}</p>
         ${laterText ? `<p class="pile-note">${escapeHtml(laterText)}</p>` : ""}
       </div>
+      ${
+        pileTakesAnswer(pile)
+          ? `<section class="pile-section pile-answer" data-pile-wording aria-labelledby="pile-wording-heading"></section>
+      <h3 class="pile-members-heading">Requests in this pile</h3>`
+          : ""
+      }
       ${membersHtml}
       ${actionsHtml}`;
   }
@@ -889,11 +1010,11 @@ export function renderPilePanel(opts: any): string {
     <div class="pile-panel-head">
       <div>
         <p class="eyebrow">Pile</p>
-        <h2 id="pile-panel-title">${escapeHtml(label)}</h2>
+        <h2 id="pile-panel-title" tabindex="-1">${escapeHtml(label)}</h2>
       </div>
       <button type="button" class="pile-btn pile-btn-quiet" data-pile-action="close-panel" aria-label="Close pile details">Close</button>
     </div>
-    <div class="pile-panel-body">${body}</div>
+    <div class="pile-panel-body"><div data-pile-unsaved="panel"></div>${body}</div>
   </aside>`;
 }
 
@@ -1417,6 +1538,7 @@ export function renderSettingsSection(opts: any): string {
         }>Reload settings</button>
       </div>
     </form>
+    <section class="pile-mailbox" data-pile-texts aria-labelledby="pile-texts-heading"></section>
     <section class="pile-mailbox pile-ai" data-pile-ai aria-labelledby="pile-ai-heading">${renderLocalAI(
       opts.localAI || {},
     )}</section>

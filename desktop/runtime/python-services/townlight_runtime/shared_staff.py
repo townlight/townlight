@@ -28,6 +28,7 @@ from townlight_records.auth.desktop_session import (
     shared_staff_scope,
 )
 
+from townlight_runtime import captions_messages
 from townlight_runtime.native_accounts import ROLES
 from townlight_runtime.shared_operations import ALLOCATION, SharedOperations
 from townlight_runtime.spine_status import DEPARTMENT_STORE_UNAVAILABLE_CODE
@@ -47,6 +48,7 @@ from townlight_runtime.workstation_routes import (
 )
 
 UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+CAPTIONS_ROUTE = re.compile(rf"/desktop/v1/portal/publications/(?:captions|{UUID}/captions/withdraw)")
 RECORDS_ACTIONS = {"draft-records-response", "approve-records-response", "fulfill-records-request"}
 MAX_BODY = 24 * 1024 * 1024
 MAX_FILE = 16 * 1024 * 1024
@@ -488,6 +490,13 @@ def install_shared_staff(app: FastAPI, domain_app: FastAPI, profile_root: Path):
         status, output = await dispatch(request, path, body, proof, principal)
         if status >= 400:
             failure = {"detail": "The city host did not accept this operation."}
+            if status in (409, 422) and CAPTIONS_ROUTE.fullmatch(path):
+                try:
+                    refused = json.loads(output)
+                except ValueError:
+                    refused = None
+                if isinstance(refused, dict) and captions_messages.is_known(refused.get("detail")):
+                    failure["detail"] = refused["detail"]
             if status == 409:
                 failure["code"] = "revision-conflict"
                 try:

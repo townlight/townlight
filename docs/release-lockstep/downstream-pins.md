@@ -1,5 +1,18 @@
 # Downstream Pin Lockstep Record
 
+## December 25, 2026 — Records draft answers source-pin refresh
+
+The Townlight Records `source_commit` pin in `installer/modules.json` and
+`config/suite-state.json` moves from
+`332d4a1676a4c88cbba6d5d3440b441023e08376` to
+`c4d50226048fe9fa690328f87c2c735ad7d5b538` (1.8.3, no version change). The new
+pin adds the draft answers service that the new Answer box needs, stops sending
+other requests to the walk-up screen, and corrects the AI policy templates. It
+adds database migration `034_draft_answers`. The Core requirement stays at
+`1.3.0.dev4`.
+No module package version changes. No module release, signing, tag or
+publication is performed, and no new release claim is made.
+
 ## December 25, 2026 — Safety D20 candidate pin
 
 Townlight Safety (`civicsafety` 0.1.1, module `townlight_safety`, repository `townlight/safety`) is added to `installer/modules.json` and `config/suite-state.json` at source pin `33699dd111226cea12127f6653a3516312da0e14`, and to `config/inspections-preview-sources.json` for the unpublished `inspections-preview` candidate on Core `1.3.0.dev4`. Installed acceptance is pending; the module is not in Windows 1.13.0.2. No module release, signing, tag or publication is performed, and no new release claim is made.

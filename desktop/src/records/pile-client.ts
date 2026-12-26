@@ -28,6 +28,25 @@ export type PileMailboxInput = {
   password: string | null;
 };
 
+export type RequestAnswerInput = {
+  kind: string;
+  text: string;
+  pile_id: string | null;
+  expected_response_sha256: string;
+  basis_sha256: string;
+  /** Hash of the request words that were on the screen. It came with the details, not with the answer. */
+  words_sha256: string;
+  /** The clerk read the whole request. The service needs it for "We do not keep this". */
+  asks_nothing_else: boolean;
+};
+
+export type PileAnswerInput = {
+  kind: string;
+  body: string;
+  version: number;
+  pile_version: number;
+};
+
 export function createPileClient(invoke: PileInvoke) {
   const call = async (operation: string, extra: Record<string, unknown> = {}) => {
     const response = await invoke("records_domain_request", {
@@ -75,6 +94,9 @@ export function createPileClient(invoke: PileInvoke) {
     getOriginal: (id: string): Promise<any> => call("get-pile-request-original", { id }),
     setDueDate: (id: string, dueOn: string | null, version: number): Promise<any> =>
       call("set-pile-due-date", { id, due_on: dueOn, version }),
+    /** `null` confirms the received date that the request shows. */
+    setReceivedDate: (id: string, receivedOn: string | null, version: number): Promise<any> =>
+      call("set-pile-received-date", { id, received_on: receivedOn, version }),
     getPile: (id: string): Promise<any> => call("get-pile", { id }),
     decidePile: (
       id: string,
@@ -84,5 +106,22 @@ export function createPileClient(invoke: PileInvoke) {
     ): Promise<any> => call("decide-pile", { id, decision, remove, version }),
     decideMark: (id: string, decision: "confirm" | "dismiss"): Promise<any> =>
       call("decide-pile-mark", { id, decision }),
+    getAnswerTexts: (): Promise<any> => call("get-answer-texts"),
+    saveAnswerText: (kind: string, body: string | null, version: number): Promise<any> =>
+      call("save-answer-text", { kind, body, version }),
+    getRequestAnswer: (
+      id: string,
+      kind: string | null,
+      pileId: string | null,
+      standard: boolean,
+    ): Promise<any> => call("get-request-answer", { id, kind, pile_id: pileId, standard }),
+    saveRequestAnswer: (id: string, answer: RequestAnswerInput): Promise<any> =>
+      call("save-request-answer", { id, ...answer }),
+    savePileAnswer: (id: string, answer: PileAnswerInput): Promise<any> =>
+      call("save-pile-answer", { id, ...answer }),
+    listPileAnswers: (id: string, offset = 0, limit = 50): Promise<any> =>
+      call("list-pile-answers", { id, offset, limit }),
+    finishRequest: (id: string, approvedResponseSha256: string): Promise<any> =>
+      call("finish-records-request", { id, approved_response_sha256: approvedResponseSha256 }),
   };
 }

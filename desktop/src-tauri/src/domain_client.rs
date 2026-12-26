@@ -3,7 +3,8 @@
 use reqwest::{Client, Method, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::future::Future;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
@@ -14,6 +15,20 @@ use uuid::Uuid;
 mod council_packet_client;
 
 const DOMAIN_ORIGIN: &str = "http://127.0.0.1:15480";
+
+#[cfg(not(test))]
+fn domain_origin() -> String {
+    DOMAIN_ORIGIN.to_string()
+}
+
+/// A test can put a made-up service in the place of the real one, for its own thread only.
+#[cfg(test)]
+fn domain_origin() -> String {
+    tests::FAKE_ORIGIN
+        .with_borrow(Clone::clone)
+        .unwrap_or_else(|| DOMAIN_ORIGIN.to_string())
+}
+
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 static SHARED_WRITES_PENDING: LazyLock<Mutex<HashMap<String, Uuid>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -231,6 +246,9 @@ pub enum MeetingsRequest {
     PublisherRecording {
         payload: Value,
     },
+    PublisherCaptions {
+        payload: Value,
+    },
     PublisherWithdrawal {
         id: Uuid,
         kind: PublicationKind,
@@ -327,6 +345,7 @@ pub enum MeetingsRequest {
 pub enum PublicationKind {
     Packet,
     Recording,
+    Captions,
 }
 
 impl PublicationKind {
@@ -334,6 +353,7 @@ impl PublicationKind {
         match self {
             Self::Packet => "packet",
             Self::Recording => "recording",
+            Self::Captions => "captions",
         }
     }
 }
@@ -671,6 +691,11 @@ pub async fn execute_meetings(
         MeetingsRequest::PublisherRecording { payload } => (
             Method::POST,
             "/desktop/v1/portal/publications/recording".to_string(),
+            Some(payload),
+        ),
+        MeetingsRequest::PublisherCaptions { payload } => (
+            Method::POST,
+            "/desktop/v1/portal/publications/captions".to_string(),
             Some(payload),
         ),
         MeetingsRequest::PublisherWithdrawal { id, kind } => (
@@ -1282,6 +1307,12 @@ pub enum RecordsRequest {
         id: Uuid,
         version: u64,
     },
+    SetPileReceivedDate {
+        #[serde(default)]
+        received_on: Option<String>,
+        id: Uuid,
+        version: u64,
+    },
     GetPile {
         id: Uuid,
     },
@@ -1295,6 +1326,57 @@ pub enum RecordsRequest {
     DecidePileMark {
         decision: PileDecision,
         id: Uuid,
+    },
+    GetAnswerTexts {},
+    SaveAnswerText {
+        kind: AnswerKind,
+        /// No text means the built-in text.
+        body: Option<String>,
+        version: u64,
+    },
+    GetRequestAnswer {
+        id: Uuid,
+        #[serde(default)]
+        kind: Option<AnswerKind>,
+        #[serde(default)]
+        pile_id: Option<Uuid>,
+        #[serde(default)]
+        standard: bool,
+    },
+    SaveRequestAnswer {
+        id: Uuid,
+        kind: AnswerKind,
+        text: String,
+        #[serde(default)]
+        pile_id: Option<Uuid>,
+        #[serde(deserialize_with = "sha256_text")]
+        expected_response_sha256: String,
+        basis_sha256: String,
+        /// The request words that were on the screen, as the details gave them.
+        #[serde(deserialize_with = "sha256_text")]
+        words_sha256: String,
+        /// The clerk read the whole request. Without it the service refuses a "not kept" letter.
+        #[serde(default)]
+        asks_nothing_else: bool,
+    },
+    SavePileAnswer {
+        id: Uuid,
+        kind: PileAnswerKind,
+        body: String,
+        version: u64,
+        pile_version: u64,
+    },
+    ListPileAnswers {
+        id: Uuid,
+        #[serde(default)]
+        offset: u32,
+        #[serde(default = "default_pile_limit")]
+        limit: u32,
+    },
+    /// Export, package, fulfil and close one approved answer.
+    FinishRecordsRequest {
+        id: Uuid,
+        approved_response_sha256: String,
     },
 }
 
@@ -1312,6 +1394,45 @@ pub struct PileImportFile {
     file_name: String,
     sha256: String,
     content_base64: String,
+}
+
+/// The service gives a hash for every saved text, also for an empty one. So an empty value is a mistake.
+fn sha256_text<'de, D: serde::Deserializer<'de>>(input: D) -> Result<String, D::Error> {
+    let text = String::deserialize(input)?;
+    if text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        Ok(text)
+    } else {
+        Err(serde::de::Error::custom("a SHA-256 hash is required"))
+    }
+}
+
+/// The kinds that one text for a whole pile can have. An acknowledgement is always for one request.
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PileAnswerKind {
+    Copies,
+    NotKept,
+    Question,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerKind {
+    Copies,
+    NotKept,
+    Question,
+    Acknowledgement,
+}
+
+impl AnswerKind {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Copies => "copies",
+            Self::NotKept => "not_kept",
+            Self::Question => "question",
+            Self::Acknowledgement => "acknowledgement",
+        }
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -1490,7 +1611,7 @@ impl RecordsRequest {
                 format!("/desktop/v1/requests/{request_id}/meetings-sources"),
                 Some(serde_json::json!({"source_id":source_id,"expected_sha256":expected_sha256})),
             ),
-            Self::Export { .. } | Self::Suggest { .. } => {
+            Self::Export { .. } | Self::Suggest { .. } | Self::FinishRecordsRequest { .. } => {
                 return Err(DomainError::transport(false))
             }
             Self::State {} => (Method::GET, "/desktop/v1/records-state".into(), None),
@@ -1716,6 +1837,15 @@ impl RecordsRequest {
                 format!("/desktop/v1/request-pile/requests/{id}/due-date"),
                 Some(serde_json::json!({"due_on": due_on, "version": version})),
             ),
+            Self::SetPileReceivedDate {
+                id,
+                received_on,
+                version,
+            } => (
+                Method::POST,
+                format!("/desktop/v1/request-pile/requests/{id}/received-date"),
+                Some(serde_json::json!({"received_on": received_on, "version": version})),
+            ),
             Self::GetPile { id } => (
                 Method::GET,
                 format!("/desktop/v1/request-pile/piles/{id}"),
@@ -1740,8 +1870,259 @@ impl RecordsRequest {
                 format!("/desktop/v1/request-pile/marks/{id}/decide"),
                 Some(serde_json::json!({"decision": decision})),
             ),
+            Self::GetAnswerTexts {} => (
+                Method::GET,
+                "/desktop/v1/request-pile/answer-texts".into(),
+                None,
+            ),
+            Self::SaveAnswerText {
+                kind,
+                body,
+                version,
+            } => (
+                Method::PUT,
+                format!("/desktop/v1/request-pile/answer-texts/{}", kind.key()),
+                Some(serde_json::json!({"body": body, "version": version})),
+            ),
+            Self::GetRequestAnswer {
+                id,
+                kind,
+                pile_id,
+                standard,
+            } => {
+                let mut query = Vec::new();
+                if let Some(kind) = kind {
+                    query.push(format!("kind={}", kind.key()));
+                }
+                if let Some(pile_id) = pile_id {
+                    query.push(format!("pile_id={pile_id}"));
+                }
+                if standard {
+                    query.push("standard=true".into());
+                }
+                let mut path = request_answer_path(id);
+                if !query.is_empty() {
+                    path = format!("{path}?{}", query.join("&"));
+                }
+                (Method::GET, path, None)
+            }
+            Self::SaveRequestAnswer {
+                id,
+                kind,
+                text,
+                pile_id,
+                expected_response_sha256,
+                basis_sha256,
+                words_sha256,
+                asks_nothing_else,
+            } => (
+                Method::POST,
+                request_answer_path(id),
+                Some(serde_json::json!({
+                    "kind": kind,
+                    "text": text,
+                    "pile_id": pile_id,
+                    "expected_response_sha256": expected_response_sha256,
+                    "basis_sha256": basis_sha256,
+                    "words_sha256": words_sha256,
+                    "asks_nothing_else": asks_nothing_else,
+                })),
+            ),
+            Self::SavePileAnswer {
+                id,
+                kind,
+                body,
+                version,
+                pile_version,
+            } => (
+                Method::PUT,
+                format!("/desktop/v1/request-pile/piles/{id}/answer"),
+                Some(serde_json::json!({
+                    "kind": kind,
+                    "body": body,
+                    "version": version,
+                    "pile_version": pile_version,
+                })),
+            ),
+            Self::ListPileAnswers { id, offset, limit } => (
+                Method::GET,
+                format!(
+                    "/desktop/v1/request-pile/piles/{id}/answers?offset={offset}&limit={}",
+                    limit.min(50)
+                ),
+                None,
+            ),
         })
     }
+}
+
+fn request_answer_path(id: Uuid) -> String {
+    format!("/desktop/v1/request-pile/requests/{id}/answer")
+}
+
+/// One step of "Mark answered and close". The service names the next one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum FinishStep {
+    Export,
+    Package,
+    Fulfil,
+    Close,
+}
+
+/// Four steps, and room for doing them again when a copy changes on the way.
+const MAX_FINISH_STEPS: usize = 8;
+
+/// Runs only the steps that the service still names, one after another. It
+/// never approves and stops at the first error. It does a step again only when
+/// the service names it again after another step. A second press starts here
+/// again and goes on from the step that is missing.
+async fn finish_steps<Read, Reading, Run, Running>(
+    approved: &str,
+    mut read: Read,
+    mut run: Run,
+) -> Result<Value, DomainError>
+where
+    Read: FnMut() -> Reading,
+    Reading: Future<Output = Result<Value, DomainError>>,
+    Run: FnMut(FinishStep) -> Running,
+    Running: Future<Output = Result<(), DomainError>>,
+{
+    let mut last = None;
+    let mut count = 0;
+    loop {
+        let answer = read().await?;
+        if answer.get("next_step").and_then(Value::as_str) == Some("approve") {
+            return Err(DomainError::new(
+                "conflict",
+                "This answer is not approved now. Read and approve the letter again.",
+                false,
+            ));
+        }
+        if answer
+            .get("approved_response_sha256")
+            .and_then(Value::as_str)
+            != Some(approved)
+        {
+            return Err(DomainError::new(
+                "conflict",
+                "Someone else changed the answer of this request. Reload and read it again.",
+                false,
+            ));
+        }
+        let step = match answer.get("next_step").and_then(Value::as_str) {
+            Some("done") => return Ok(answer),
+            Some("export") => FinishStep::Export,
+            Some("package") => FinishStep::Package,
+            Some("fulfil") => FinishStep::Fulfil,
+            Some("close") => FinishStep::Close,
+            _ => return Err(DomainError::transport(false)),
+        };
+        // A step can come again after a changed copy. The same step twice in a row means no progress.
+        if last == Some(step) || count >= MAX_FINISH_STEPS {
+            return Err(DomainError::new(
+                "not-finished",
+                "Townlight did a step, but the request does not show it. Reload the request and look at it before you go on.",
+                false,
+            ));
+        }
+        run(step).await?;
+        last = Some(step);
+        count += 1;
+    }
+}
+
+static FINISHING: LazyLock<Mutex<HashSet<Uuid>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+
+/// One finish at a time for one request, also when the screen was left meanwhile.
+struct FinishGuard(Uuid);
+
+impl FinishGuard {
+    fn take(id: Uuid) -> Result<Self, DomainError> {
+        let mut busy = FINISHING
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !busy.insert(id) {
+            return Err(DomainError::new(
+                "conflict",
+                "Townlight is still finishing this request. Wait a moment, then reload it.",
+                false,
+            ));
+        }
+        Ok(Self(id))
+    }
+}
+
+impl Drop for FinishGuard {
+    fn drop(&mut self) {
+        FINISHING
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(&self.0);
+    }
+}
+
+async fn finish_request(id: Uuid, approved: &str, proof: &str) -> Result<Value, DomainError> {
+    let _guard = FinishGuard::take(id)?;
+    let action = |name: &'static str| {
+        send(
+            Method::POST,
+            format!("/desktop/v1/requests/{id}/actions"),
+            Some(serde_json::json!({"action": name, "payload": {}})),
+            proof,
+        )
+    };
+    finish_steps(
+        approved,
+        || send(Method::GET, request_answer_path(id), None, proof),
+        |step| async move {
+            match step {
+                FinishStep::Export => export_artifact(id, ArtifactKind::Response, proof).await,
+                FinishStep::Package => {
+                    export_artifact(id, ArtifactKind::ReleasePackage, proof).await
+                }
+                FinishStep::Fulfil => action("fulfill-records-request").await,
+                FinishStep::Close => action("close-records-request").await,
+            }
+            .map(|_| ())
+        },
+    )
+    .await
+}
+
+/// The service prepares the text, this app writes the file, the service checks it.
+async fn export_artifact(
+    request_id: Uuid,
+    kind: ArtifactKind,
+    proof: &str,
+) -> Result<Value, DomainError> {
+    let plan = send(
+        Method::POST,
+        format!("/desktop/v1/requests/{request_id}/artifacts"),
+        Some(serde_json::json!({"kind":kind})),
+        proof,
+    )
+    .await?;
+    let plan: crate::domain_files::ArtifactPlan =
+        serde_json::from_value(plan).map_err(|_| DomainError::transport(true))?;
+    let artifact_id = plan.artifact_id;
+    let path =
+        tauri::async_runtime::spawn_blocking(move || crate::domain_files::write_export(plan))
+            .await
+            .map_err(|_| DomainError::transport(true))?
+            .map_err(|why| {
+                DomainError::new(
+                    "export-incomplete",
+                    format!("The export file was not written. {why} Correct this, then try again."),
+                    true,
+                )
+            })?;
+    send(
+        Method::POST,
+        format!("/desktop/v1/requests/{request_id}/artifacts/{artifact_id}/complete"),
+        Some(serde_json::json!({"export_path":path})),
+        proof,
+    )
+    .await
 }
 
 fn status_error(status: StatusCode, writing: bool) -> DomainError {
@@ -1854,7 +2235,9 @@ pub async fn execute(request: RecordsRequest, proof: String) -> Result<Value, Do
     if crate::shared_staff::configured()
         && matches!(
             request,
-            RecordsRequest::Suggest { .. } | RecordsRequest::Export { .. }
+            RecordsRequest::Suggest { .. }
+                | RecordsRequest::Export { .. }
+                | RecordsRequest::FinishRecordsRequest { .. }
         )
     {
         return Err(DomainError::new(
@@ -1887,27 +2270,12 @@ pub async fn execute(request: RecordsRequest, proof: String) -> Result<Value, Do
                         Some(serde_json::json!({"text":generated.1, "model":generated.0, "previous_response_sha256":context.previous_response_sha256})), &proof).await;
         }
         RecordsRequest::Export { request_id, kind } => {
-            let plan = send(
-                Method::POST,
-                format!("/desktop/v1/requests/{request_id}/artifacts"),
-                Some(serde_json::json!({"kind":kind})),
-                &proof,
-            )
-            .await?;
-            let plan: crate::domain_files::ArtifactPlan =
-                serde_json::from_value(plan).map_err(|_| DomainError::transport(true))?;
-            let artifact_id = plan.artifact_id;
-            let path = tauri::async_runtime::spawn_blocking(move || crate::domain_files::write_export(plan))
-                .await.map_err(|_| DomainError::transport(true))?
-                .map_err(|_| DomainError::new("export-incomplete", "The Records export was not finalized. Prepared evidence is retained; refresh before retrying.", true))?;
-            return send(
-                Method::POST,
-                format!("/desktop/v1/requests/{request_id}/artifacts/{artifact_id}/complete"),
-                Some(serde_json::json!({"export_path":path})),
-                &proof,
-            )
-            .await;
+            return export_artifact(request_id, kind, &proof).await;
         }
+        RecordsRequest::FinishRecordsRequest {
+            id,
+            approved_response_sha256,
+        } => return finish_request(id, &approved_response_sha256, &proof).await,
         other => other,
     };
     let (method, path, body) = tauri::async_runtime::spawn_blocking(move || request.wire())
@@ -2026,9 +2394,12 @@ pub async fn download_records_attachment(
 /// A pile import can add thousands of rows, and a mailbox read can take
 /// several minutes, so those two get longer limits.
 fn request_timeout_for(path: &str) -> u64 {
-    if path == "/desktop/v1/portal/publications/recording" {
+    if path == "/desktop/v1/portal/publications/recording"
+        || path == "/desktop/v1/portal/publications/captions"
+    {
         // The host verifies and seals the already-approved managed recording
-        // before acknowledging that it is safe to retry after a restart.
+        // before acknowledging that it is safe to retry after a restart. For
+        // captions it verifies the same recording again.
         300
     } else if path.starts_with("/desktop/v1/request-pile/imports/mailbox") {
         900
@@ -2085,7 +2456,7 @@ async fn send_with_header(
         crate::shared_staff::url(&format!("/staff/v1/api{path}"))
             .map_err(|_| DomainError::transport(false))?
     } else {
-        reqwest::Url::parse(&format!("{DOMAIN_ORIGIN}{path}"))
+        reqwest::Url::parse(&format!("{}{path}", domain_origin()))
             .map_err(|_| DomainError::transport(false))?
     };
     let mut outgoing = client
@@ -2179,6 +2550,11 @@ async fn send_with_header(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    thread_local! {
+        pub(super) static FAKE_ORIGIN: std::cell::RefCell<Option<String>> =
+            const { std::cell::RefCell::new(None) };
+    }
 
     #[test]
     #[ignore = "requires the paired disposable Python runtime on fixed loopback port 15480"]
@@ -2493,6 +2869,18 @@ mod tests {
                 None,
             ),
             (
+                serde_json::json!({"operation": "set-pile-received-date", "id": id, "received_on": null, "version": 4}),
+                Method::POST,
+                format!("/desktop/v1/request-pile/requests/{id}/received-date"),
+                Some(serde_json::json!({"received_on": null, "version": 4})),
+            ),
+            (
+                serde_json::json!({"operation": "set-pile-received-date", "id": id, "received_on": "2027-08-30", "version": 4}),
+                Method::POST,
+                format!("/desktop/v1/request-pile/requests/{id}/received-date"),
+                Some(serde_json::json!({"received_on": "2027-08-30", "version": 4})),
+            ),
+            (
                 serde_json::json!({"operation": "set-pile-due-date", "id": id, "due_on": null, "version": 4}),
                 Method::POST,
                 format!("/desktop/v1/request-pile/requests/{id}/due-date"),
@@ -2540,6 +2928,94 @@ mod tests {
                 format!("/desktop/v1/request-pile/marks/{id}/decide"),
                 Some(serde_json::json!({"decision": "confirm"})),
             ),
+            (
+                serde_json::json!({"operation": "get-answer-texts"}),
+                Method::GET,
+                "/desktop/v1/request-pile/answer-texts".into(),
+                None,
+            ),
+            (
+                serde_json::json!({"operation": "save-answer-text", "kind": "not_kept", "body": "We do not keep {records}.", "version": 0}),
+                Method::PUT,
+                "/desktop/v1/request-pile/answer-texts/not_kept".into(),
+                Some(serde_json::json!({"body": "We do not keep {records}.", "version": 0})),
+            ),
+            (
+                serde_json::json!({"operation": "save-answer-text", "kind": "acknowledgement", "body": null, "version": 2}),
+                Method::PUT,
+                "/desktop/v1/request-pile/answer-texts/acknowledgement".into(),
+                Some(serde_json::json!({"body": null, "version": 2})),
+            ),
+            (
+                serde_json::json!({"operation": "get-request-answer", "id": id}),
+                Method::GET,
+                format!("/desktop/v1/request-pile/requests/{id}/answer"),
+                None,
+            ),
+            (
+                serde_json::json!({"operation": "get-request-answer", "id": id, "kind": "copies", "pile_id": row, "standard": true}),
+                Method::GET,
+                format!("/desktop/v1/request-pile/requests/{id}/answer?kind=copies&pile_id={row}&standard=true"),
+                None,
+            ),
+            (
+                serde_json::json!({
+                    "operation": "save-request-answer",
+                    "id": id,
+                    "kind": "question",
+                    "text": "Please tell us the year.\n",
+                    "pile_id": null,
+                    "expected_response_sha256": "a".repeat(64),
+                    "basis_sha256": "b".repeat(64),
+                    "words_sha256": "c".repeat(64)
+                }),
+                Method::POST,
+                format!("/desktop/v1/request-pile/requests/{id}/answer"),
+                Some(serde_json::json!({
+                    "kind": "question",
+                    "text": "Please tell us the year.\n",
+                    "pile_id": null,
+                    "expected_response_sha256": "a".repeat(64),
+                    "basis_sha256": "b".repeat(64),
+                    "words_sha256": "c".repeat(64),
+                    "asks_nothing_else": false
+                })),
+            ),
+            (
+                serde_json::json!({
+                    "operation": "save-request-answer",
+                    "id": id,
+                    "kind": "not_kept",
+                    "text": "We do not keep it.",
+                    "expected_response_sha256": "a".repeat(64),
+                    "basis_sha256": "b",
+                    "words_sha256": "c".repeat(64),
+                    "asks_nothing_else": true
+                }),
+                Method::POST,
+                format!("/desktop/v1/request-pile/requests/{id}/answer"),
+                Some(serde_json::json!({
+                    "kind": "not_kept",
+                    "text": "We do not keep it.",
+                    "pile_id": null,
+                    "expected_response_sha256": "a".repeat(64),
+                    "basis_sha256": "b",
+                    "words_sha256": "c".repeat(64),
+                    "asks_nothing_else": true
+                })),
+            ),
+            (
+                serde_json::json!({"operation": "save-pile-answer", "id": id, "kind": "not_kept", "body": "Dear {name},", "version": 0, "pile_version": 4}),
+                Method::PUT,
+                format!("/desktop/v1/request-pile/piles/{id}/answer"),
+                Some(serde_json::json!({"kind": "not_kept", "body": "Dear {name},", "version": 0, "pile_version": 4})),
+            ),
+            (
+                serde_json::json!({"operation": "list-pile-answers", "id": id, "offset": 50, "limit": 500}),
+                Method::GET,
+                format!("/desktop/v1/request-pile/piles/{id}/answers?offset=50&limit=50"),
+                None,
+            ),
         ];
         for (value, method, path, body) in cases {
             let request: RecordsRequest = serde_json::from_value(value.clone())
@@ -2559,6 +3035,56 @@ mod tests {
             safe_service_detail(plain.to_string().as_bytes()).as_deref(),
             Some("Enter the due date as YYYY-MM-DD, or leave it empty.")
         );
+        // Every sentence that the draft answers of the service can send with an error.
+        for sentence in [
+            "This request was not found.",
+            "This pile was not found.",
+            "Someone else changed the answer of this request. Reload and read it again.",
+            "The facts behind this letter changed. Reload and read the letter again.",
+            "Someone else changed this text. Reload and try again.",
+            "This pile was changed by someone else. Reload and try again.",
+            "This request is already answered or closed.",
+            "Townlight is adding requests at this moment. Try again in a minute.",
+            "Only part of this request is about records you do not keep. Answer the other part too.",
+            "Not every document has a release copy yet. Attach the missing copies first.",
+            "This pile is not confirmed as the same request.",
+            "The text has a field that Townlight does not know. Use only the fields in the list.",
+            "The text needs the field for the records.",
+            "The text needs the field for the copies.",
+            "The text needs the field for what is missing.",
+            "The text is empty. Write a text first.",
+            "The letter is empty. Write the letter first.",
+            "The text is longer than 20,000 characters. Make it shorter.",
+            "The text has a character that Townlight cannot save.",
+            "Townlight did not find a record from your list in this request.",
+            "Your list no longer has this record. Add it in Settings, then open the request again.",
+            "No document is attached to this request.",
+            "Nobody confirmed that this request is too vague.",
+            "Townlight no longer finds what is missing in this request.",
+            "Work on this request already started, so it needs no acknowledgement.",
+            "An acknowledgement was saved before.",
+            "The copies changed after the letter was approved. Read and approve the letter again.",
+            "The copies changed after this file was prepared. Prepare it again.",
+            "The words of the request changed after this file was prepared. Prepare it again.",
+            "The words of the request changed. Reload the request and read it again.",
+            "The received date changed after the letter was approved. Read and approve the letter again.",
+            "The request was changed by someone else. Reload and try again.",
+            "Enter the received date as YYYY-MM-DD, or leave it empty to confirm the date.",
+            "The received date cannot be in the future.",
+            "This mark was already decided.",
+            "Read the whole request. Then tick: It asks for nothing else.",
+            "The request may ask for more than the records on your list. Read the whole request, then choose the letter.",
+            "The letter still has the old received date, August 31, 2027. The received date is now August 30, 2027. Correct the letter.",
+            "The received date is a guess, and nobody has checked it. Confirm or correct the received date first.",
+            "The due date was counted from a guessed received date. Check the received date, or set the due date yourself.",
+            "A file of this request has no text that Townlight can read. Open the file, read it, and press: I read the file.",
+        ] {
+            let body = serde_json::json!({ "detail": sentence }).to_string();
+            assert_eq!(
+                safe_service_detail(body.as_bytes()).as_deref(),
+                Some(sentence)
+            );
+        }
         for bad in [
             serde_json::json!({"detail": "<script>alert(1)</script>"}),
             serde_json::json!({"detail": "Traceback (most recent call last): File \"x.py\""}),
@@ -2591,6 +3117,22 @@ mod tests {
             serde_json::json!({"operation": "create-pile-import", "files": [{"file_name": "x", "sha256": "a", "content_base64": "eA==", "path": "C:/secret"}]}),
             serde_json::json!({"operation": "decide-pile-mark", "id": "11111111-1111-4111-8111-111111111111", "decision": "maybe"}),
             serde_json::json!({"operation": "set-pile-due-date", "id": "11111111-1111-4111-8111-111111111111", "due_on": null}),
+            serde_json::json!({"operation": "set-pile-received-date", "id": "11111111-1111-4111-8111-111111111111", "received_on": null}),
+            serde_json::json!({"operation": "set-pile-received-date", "id": "11111111-1111-4111-8111-111111111111", "received_on": null, "version": 1, "due_on": null}),
+            serde_json::json!({"operation": "set-pile-received-date", "id": "../settings", "received_on": null, "version": 1}),
+            serde_json::json!({"operation": "save-answer-text", "kind": "../settings", "body": "x", "version": 0}),
+            serde_json::json!({"operation": "get-request-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "denial"}),
+            serde_json::json!({"operation": "save-request-answer", "id": ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"], "kind": "not_kept", "text": "x", "expected_response_sha256": "a".repeat(64), "basis_sha256": "b", "words_sha256": "c".repeat(64)}),
+            serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "not_kept", "text": "x", "expected_response_sha256": "a".repeat(64), "basis_sha256": "b", "words_sha256": "c".repeat(64), "asks_nothing_else": "yes"}),
+            serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "not_kept", "text": "x", "expected_response_sha256": null, "basis_sha256": "b", "words_sha256": "c".repeat(64)}),
+            serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "not_kept", "text": "x", "expected_response_sha256": "", "basis_sha256": "b", "words_sha256": "c".repeat(64)}),
+            serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "not_kept", "text": "x", "basis_sha256": "b", "words_sha256": "c".repeat(64)}),
+            serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "not_kept", "text": "x", "expected_response_sha256": "a".repeat(64), "basis_sha256": "b"}),
+            serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "not_kept", "text": "x", "expected_response_sha256": "a".repeat(64), "basis_sha256": "b", "words_sha256": null}),
+            serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "not_kept", "text": "x", "expected_response_sha256": "a".repeat(64), "basis_sha256": "b", "words_sha256": ""}),
+            serde_json::json!({"operation": "save-pile-answer", "id": "11111111-1111-4111-8111-111111111111", "kind": "acknowledgement", "body": "x", "version": 0, "pile_version": 1}),
+            serde_json::json!({"operation": "save-request-answer", "id": "11111111-1111-4111-8111-111111111111", "ids": [], "kind": "not_kept", "text": "x", "expected_response_sha256": "a".repeat(64), "basis_sha256": "b", "words_sha256": "c".repeat(64)}),
+            serde_json::json!({"operation": "finish-records-request", "id": "11111111-1111-4111-8111-111111111111"}),
         ] {
             let parsed = serde_json::from_value::<RecordsRequest>(bad.clone());
             if let Ok(request) = parsed {
@@ -2614,5 +3156,281 @@ mod tests {
             request_timeout_for("/desktop/v1/request-pile/imports/mailbox")
                 > request_timeout_for("/desktop/v1/request-pile/imports")
         );
+    }
+
+    #[test]
+    fn captions_have_their_own_operation_address_and_recording_timeout() {
+        let id = "11111111-1111-4111-8111-111111111111";
+        for request in [
+            serde_json::json!({"operation": "publisher-captions", "payload": {}}),
+            serde_json::json!({"operation": "publisher-withdrawal", "id": id, "kind": "captions"}),
+        ] {
+            assert!(serde_json::from_value::<MeetingsRequest>(request).is_ok());
+        }
+        assert_eq!(PublicationKind::Captions.path(), "captions");
+        assert_eq!(
+            request_timeout_for("/desktop/v1/portal/publications/captions"),
+            request_timeout_for("/desktop/v1/portal/publications/recording")
+        );
+    }
+
+    /// A made-up request at the service: the steps still to do, and one step that can fail.
+    struct FakeFinish {
+        left: Vec<&'static str>,
+        approved: &'static str,
+        fail: Option<FinishStep>,
+        stuck: bool,
+        ran: Vec<FinishStep>,
+    }
+
+    impl FakeFinish {
+        fn new(left: &[&'static str]) -> std::cell::RefCell<Self> {
+            std::cell::RefCell::new(Self {
+                left: left.to_vec(),
+                approved: "seen",
+                fail: None,
+                stuck: false,
+                ran: Vec::new(),
+            })
+        }
+
+        fn finish(fake: &std::cell::RefCell<Self>) -> Result<Value, DomainError> {
+            tauri::async_runtime::block_on(finish_steps(
+                "seen",
+                || {
+                    let fake = fake.borrow();
+                    let next = fake.left.first().copied().unwrap_or("done");
+                    let answer = serde_json::json!({"approved_response_sha256": fake.approved, "next_step": next});
+                    std::future::ready(Ok(answer))
+                },
+                |step| {
+                    let mut fake = fake.borrow_mut();
+                    if fake.fail == Some(step) {
+                        return std::future::ready(Err(DomainError::transport(true)));
+                    }
+                    fake.ran.push(step);
+                    if !fake.stuck {
+                        fake.left.remove(0);
+                    }
+                    std::future::ready(Ok(()))
+                },
+            ))
+        }
+    }
+
+    #[test]
+    fn finish_goes_on_after_a_failure_and_does_no_step_twice() {
+        use FinishStep::{Close, Export, Fulfil, Package};
+        let fake = FakeFinish::new(&["export", "package", "fulfil", "close"]);
+        fake.borrow_mut().fail = Some(Fulfil);
+        assert!(FakeFinish::finish(&fake).unwrap_err().outcome_unknown);
+        assert_eq!(fake.borrow().ran, [Export, Package]);
+        fake.borrow_mut().fail = None;
+        assert_eq!(FakeFinish::finish(&fake).unwrap()["next_step"], "done");
+        assert_eq!(fake.borrow().ran, [Export, Package, Fulfil, Close]);
+        // A press after the end does nothing.
+        FakeFinish::finish(&fake).unwrap();
+        assert_eq!(fake.borrow().ran.len(), 4);
+    }
+
+    #[test]
+    fn finish_does_a_step_again_when_the_service_asks_for_it_again() {
+        use FinishStep::{Close, Export, Fulfil, Package};
+        // A copy changed on the way, so the service wants a new export and a new package.
+        let steps = ["export", "package", "export", "package", "fulfil", "close"];
+        let fake = FakeFinish::new(&steps);
+        assert_eq!(FakeFinish::finish(&fake).unwrap()["next_step"], "done");
+        assert_eq!(
+            fake.borrow().ran,
+            [Export, Package, Export, Package, Fulfil, Close]
+        );
+        // The same after a new press.
+        fake.borrow_mut().left = steps.to_vec();
+        FakeFinish::finish(&fake).unwrap();
+        assert_eq!(fake.borrow().ran.len(), 12);
+        // It never goes on without an end.
+        let endless = FakeFinish::new(&["export", "package"].repeat(20));
+        assert_eq!(
+            FakeFinish::finish(&endless).unwrap_err().code,
+            "not-finished"
+        );
+        assert_eq!(endless.borrow().ran.len(), MAX_FINISH_STEPS);
+    }
+
+    #[test]
+    fn finish_says_that_the_approval_does_not_count_any_more() {
+        let fake = FakeFinish::new(&["approve"]);
+        fake.borrow_mut().approved = "";
+        let error = FakeFinish::finish(&fake).unwrap_err();
+        assert_eq!(error.code, "conflict");
+        assert_eq!(
+            error.message,
+            "This answer is not approved now. Read and approve the letter again."
+        );
+        assert!(fake.borrow().ran.is_empty());
+    }
+
+    #[test]
+    fn finish_builds_no_package_when_the_service_asks_for_none() {
+        let fake = FakeFinish::new(&["export", "fulfil", "close"]);
+        FakeFinish::finish(&fake).unwrap();
+        assert!(!fake.borrow().ran.contains(&FinishStep::Package));
+        assert_eq!(fake.borrow().ran.len(), 3);
+    }
+
+    #[test]
+    fn finish_stops_before_any_step_when_the_answer_is_another_one() {
+        let changed = FakeFinish::new(&["export", "close"]);
+        changed.borrow_mut().approved = "another letter";
+        assert_eq!(FakeFinish::finish(&changed).unwrap_err().code, "conflict");
+        assert!(changed.borrow().ran.is_empty());
+        let not_approved = FakeFinish::new(&["approve"]);
+        assert_eq!(
+            FakeFinish::finish(&not_approved).unwrap_err().code,
+            "conflict"
+        );
+        assert!(not_approved.borrow().ran.is_empty());
+        let unknown = FakeFinish::new(&["send-by-mail"]);
+        assert!(FakeFinish::finish(&unknown).is_err());
+        assert!(unknown.borrow().ran.is_empty());
+    }
+
+    #[test]
+    fn finish_stops_when_a_step_changes_nothing() {
+        let fake = FakeFinish::new(&["export"]);
+        fake.borrow_mut().stuck = true;
+        assert_eq!(FakeFinish::finish(&fake).unwrap_err().code, "not-finished");
+        assert_eq!(fake.borrow().ran, [FinishStep::Export]);
+    }
+
+    /// Answers like the service and writes down each call: method, path and body.
+    fn fake_finish_service(
+        listener: std::net::TcpListener,
+        id: Uuid,
+        artifacts: [Uuid; 2],
+    ) -> Vec<(String, Value)> {
+        use std::io::{BufRead, BufReader, Read};
+        const STEPS: [&str; 5] = ["export", "package", "fulfil", "close", "done"];
+        let mut calls = Vec::new();
+        let mut step = 0;
+        let mut plans = 0;
+        loop {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream);
+            let mut first = String::new();
+            reader.read_line(&mut first).unwrap();
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line.trim().is_empty() {
+                    break;
+                }
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            let call = first.trim_end().trim_end_matches(" HTTP/1.1").to_string();
+            let answer = if call.starts_with("GET ") {
+                serde_json::json!({"request_id": id, "approved_response_sha256": "seen", "next_step": STEPS[step]})
+            } else if call.ends_with("/artifacts") {
+                use sha2::{Digest, Sha256};
+                let content = "Made-up export";
+                plans += 1;
+                serde_json::json!({"artifact_id": artifacts[plans - 1], "file_name": format!("{}.md", artifacts[plans - 1]),
+                    "content": content, "sha256": format!("{:x}", Sha256::digest(content)), "created_at_unix_seconds": 1000})
+            } else {
+                step += 1;
+                serde_json::json!({})
+            };
+            let last = call.starts_with("GET ") && STEPS[step] == "done";
+            calls.push((call, body));
+            let answer = answer.to_string();
+            write!(
+                reader.get_mut(),
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}",
+                answer.len()
+            )
+            .unwrap();
+            if last {
+                return calls;
+            }
+        }
+    }
+
+    #[test]
+    fn finish_calls_the_route_of_each_step_in_order() {
+        let _lock = crate::first_run::test_env_lock()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        // The export files go to a folder of this test.
+        let root = std::env::temp_dir().join(format!("townlight-finish-test-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(root.join("config")).unwrap();
+        std::fs::write(
+            root.join("config").join("locations.json"),
+            serde_json::json!({"install_root": root, "data_root": root, "backup_root": root})
+                .to_string(),
+        )
+        .unwrap();
+        let before = std::env::var_os("TOWNLIGHT_DESKTOP_STATE_DIR");
+        std::env::set_var("TOWNLIGHT_DESKTOP_STATE_DIR", &root);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let (id, artifacts) = (Uuid::new_v4(), [Uuid::new_v4(), Uuid::new_v4()]);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || sender.send(fake_finish_service(listener, id, artifacts)));
+        FAKE_ORIGIN.set(Some(origin));
+        let result = tauri::async_runtime::block_on(finish_request(id, "seen", "proof"));
+        FAKE_ORIGIN.set(None);
+        match before {
+            Some(value) => std::env::set_var("TOWNLIGHT_DESKTOP_STATE_DIR", value),
+            None => std::env::remove_var("TOWNLIGHT_DESKTOP_STATE_DIR"),
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(result.unwrap()["next_step"], "done");
+
+        let calls = receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+        let routes: Vec<&str> = calls.iter().map(|(call, _)| call.as_str()).collect();
+        let answer = format!("GET /desktop/v1/request-pile/requests/{id}/answer");
+        let request = format!("POST /desktop/v1/requests/{id}");
+        assert_eq!(
+            routes,
+            [
+                answer.clone(),
+                format!("{request}/artifacts"),
+                format!("{request}/artifacts/{}/complete", artifacts[0]),
+                answer.clone(),
+                format!("{request}/artifacts"),
+                format!("{request}/artifacts/{}/complete", artifacts[1]),
+                answer.clone(),
+                format!("{request}/actions"),
+                answer.clone(),
+                format!("{request}/actions"),
+                answer,
+            ]
+        );
+        assert_eq!(calls[1].1, serde_json::json!({"kind": "response"}));
+        assert_eq!(calls[4].1, serde_json::json!({"kind": "release-package"}));
+        assert_eq!(
+            calls[7].1,
+            serde_json::json!({"action": "fulfill-records-request", "payload": {}})
+        );
+        assert_eq!(
+            calls[9].1,
+            serde_json::json!({"action": "close-records-request", "payload": {}})
+        );
+    }
+
+    #[test]
+    fn one_request_is_finished_by_one_call_at_a_time() {
+        let id = Uuid::new_v4();
+        let first = FinishGuard::take(id).unwrap();
+        assert_eq!(FinishGuard::take(id).err().unwrap().code, "conflict");
+        assert!(FinishGuard::take(Uuid::new_v4()).is_ok());
+        drop(first);
+        assert!(FinishGuard::take(id).is_ok());
     }
 }

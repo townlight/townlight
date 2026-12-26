@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -213,9 +214,10 @@ def test_enqueue_twice_records_one_handoff(tmp_path, sender):
     assert row["source_id"] == f"{MEETING}:packet"
     assert row["source_revision"] == job["sequence"] == 1
     assert row["approval_ref"] == "fictional-clerk"
-    assert row["correlation_id"] == f"portal:{MEETING}:packet:1"
+    assert re.fullmatch("[0-9a-f]{32}", job["job_id"])
+    assert row["correlation_id"] == f"portal:{MEETING}:packet:1:{job['job_id']}"
     assert row["idempotency_key"] == (
-        f"{MEETING}:packet:1:{job['digest']}"
+        f"{MEETING}:packet:1:{job['digest']}:{job['job_id']}"
     )
     assert row["status"] == "pending"
     assert sender.calls == []
@@ -239,6 +241,20 @@ def test_delivered_job_retry_returns_the_first_receipt(tmp_path, sender):
     assert len(sender.calls) == 1
     assert publisher_handoff.adapter().already_delivered(job) == first
     assert [row["status"] for row in handoff_rows()] == ["delivered"]
+
+
+def test_an_equal_job_after_a_restored_queue_is_sent(tmp_path, sender):
+    """The receipt of the lost job must not answer for the new one, even with the same number and bytes."""
+    first = enqueue(publisher_queue.PublisherQueue(tmp_path / "profile"), tmp_path)
+    publisher_queue.PublisherQueue(tmp_path / "profile").deliver(first)
+    restored = publisher_queue.PublisherQueue(tmp_path / "restored")
+    again = enqueue(restored, tmp_path)
+    assert (again["sequence"], again["digest"]) == (first["sequence"], first["digest"])
+
+    restored.deliver(again)
+
+    assert len(sender.calls) == 2
+    assert restored.status(MEETING)[0]["state"] == "delivered"
 
 
 def test_delivery_sends_the_correlation_id_and_stores_the_portal_receipt(tmp_path, sender):

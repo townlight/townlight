@@ -43,7 +43,25 @@ For unattended delivery, configure these values under the named Windows host acc
 
 Restrict both credential files to their service accounts. Serve `/townlight/v1/publications/` over the website's canonical HTTPS origin and preserve its Authorization and Content-Length headers. For a city-issued certificate, install the issuing CA in the Windows trust store available to the publisher's service identity and make sure the certificate covers the configured hostname. Allow upload bodies of the configured recording limit plus 2 MiB on this route, and provision the private disk accordingly. The worker and receiver read their credential files on each request. Rotate the matching files to replace the token, or remove the digest file to revoke delivery. Existing public pages stay visible until an authorized withdrawal reaches the website.
 
-The approved packet PDF and public agenda are available together on the resident meeting page. A corrected packet or recording replaces its own copy. Withdraw either independently. Captions are a third kind, `captions`: one WebVTT file that carries the SHA-256 of its recording. The website refuses captions for a recording that it does not show. When that recording is replaced or withdrawn, its captions go too, and they do not come back by themselves. Residents get the captions at `/meetings/<pk>/captions.vtt` and the same words at `/meetings/<pk>/transcript/`. A website without this version refuses the kind with HTTP 400. The same request can be retried safely and older requests cannot overwrite a newer correction or withdrawal. No Windows share, Station service, profile file or staff session proof is exposed publicly. Preserve the host profile's `publisher` directory alongside the city backup, and the website's database and private release directory together. If restoring to an earlier host queue, reconcile its state against the website before sending further revisions.
+The approved packet PDF and public agenda are available together on the resident meeting page. A corrected packet or recording replaces its own copy. Withdraw either independently. Captions are a third kind, `captions`: one WebVTT file that carries the SHA-256 of its recording. The website refuses captions for a recording that it does not show. When that recording is replaced or withdrawn, its captions go too, and they do not come back by themselves. Residents get the captions at `/meetings/<pk>/captions.vtt` and the same words at `/meetings/<pk>/transcript/`. Staff choose the file, confirm that they checked it, and send it from the same screen. A website without this version refuses the kind with HTTP 400, and the staff screen says that the website must be updated first. The same request can be retried safely, also when the reply of the website is lost, and older requests cannot overwrite a newer correction or withdrawal. No Windows share, Station service, profile file or staff session proof is exposed publicly. Preserve the host profile's `publisher` directory alongside the city backup, and the website's database and private release directory together. If restoring to an earlier host queue, reconcile its state against the website before sending further revisions.
+
+### An item that is stuck on its number
+
+If the reply of the website is lost, the next correction or withdrawal still goes through, when both the Windows host and the website have this version. The website then names the item that it has and the job that sent it. The host continues only if that job is its own.
+
+The staff screen can say that the website "has a version of this item that this queue does not recognise (number 3, file 0123456789ab)". This happens after a restore of an older host backup, and for an item that was already stuck before the update. Nothing changes on the website until a person decides. After a restore, the screen can also show an old state. Select **Withdraw** or send the item again: the host always asks the website, and the screen shows its answer.
+
+To free the item:
+
+1. Look at the item on the website. Decide if it must be replaced or withdrawn.
+2. Stop the Windows host services. Copy the `publisher` folder of the host profile to a safe place.
+3. In `publisher/queue.sqlite3`, set the number from the message, with any SQLite tool. `ITEM-ID` is the ID of the meeting, dataset or article. `KIND` is `packet`, `recording`, `captions`, `dataset` or `article`. The `jobs` table in the same file lists both (`meeting_id` and `kind`) for each item with the state `rejected`.
+
+```sql
+INSERT OR REPLACE INTO publication_sequence (meeting_id, kind, sequence) VALUES ('ITEM-ID', 'KIND', NUMBER);
+```
+
+4. Start the services. Staff send the correction or the withdrawal again. It replaces what the website has.
 
 ### Historical manual bridge
 

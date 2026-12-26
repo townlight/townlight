@@ -9,12 +9,22 @@
 - Add requests from email files, lists, and a mailbox that Townlight reads only.
 - Count due dates under the Colorado and Massachusetts records laws, with closed days and after-hours settings.
 - Suggest repeat requests, too-vague requests, and requests for records the town does not keep. A person decides each one.
-- The request pile sends nothing, answers nothing, closes nothing, deletes nothing. It uses no AI unless the town turns it on.
+- The request pile sends nothing and deletes nothing. It uses no AI unless the town turns it on.
+- Add draft answers to the request pile. A request shows a letter from the town's standard text, filled with facts from the records system. No AI writes it. A person reads and approves each letter, one request at a time, copies it, and sends it. If another person approves a different letter, Townlight asks the clerk to read it before the request can be closed.
+- Add **Mark answered and close**. It exports the response, builds the release package when one is needed, and closes the request. Before the approval, the box lists what is still missing for the close, for example a decision to release or redact. After a failure that a second press can fix, press it again: a finished step is not done twice.
+- Add **Received date** to each request. A person can correct the date while the request is open. A guessed date must be confirmed or corrected before a letter with it can be approved.
+- Change the mark **A person must read this**: it has one button, **I read the file**. Until then "We do not keep this" cannot be used.
+- Ask before a letter that is not saved is thrown away: on a switch to Resident/Public and on Sign Out. IT/Admin and another page of Staff keep it.
+- An approval counts only for the words of the request that were on the screen. If they changed in the meantime, nothing is approved.
+- Ask for a tick before a "We do not keep this" letter is approved: **I read the whole request. It asks for nothing else.** Townlight shows words of the request that may ask for more, but a person decides.
+- Add one text for a pile of the same request, and **Standard answers** in the request pile settings.
 - Add **Find repeats with a local AI** to the request pile settings. It is off until a Townlight administrator turns it on. It runs only on the city computer, needs a 7.2 GB download, and only suggests piles. A person decides each pile.
 - The local model program now starts with flash attention off for all models. With it on, the model for this job stopped the program on NVIDIA cards.
 - Move the Records source pin to the commit that has the request pile service (1.8.3, no version change).
 - The request pile finds more copies, form letters and small rewordings, and keeps different requests apart. It does not find most repeats that people tell in their own words. The Records source pin moves to that commit (1.8.3, no version change).
 - The Records source pin moves to the commit with the local AI step (1.8.3, no version change).
+- The Records source pin moves to the commit with the draft answers service (1.8.3, no version change). An update adds database changes for the request pile and the draft answers. They run by themselves when Townlight starts. Make a backup with **Backup Now** before the update: Townlight does not make one for this.
+- The AI policy templates for Records match what the software does. A city that already has them keeps its old ones. An administrator must replace each one, and the city must correct any copy that it published.
 - City website: the Parks page opens again when the city has published a program. It showed a server error.
 - City website: residents can subscribe to city updates, confirm, and change or stop their emails from a browser. The forms were refused with a 403 error.
 - City website: the last step of recovering access to a 311 request shows the tracking number and the new access token. It showed a server error.
@@ -31,19 +41,22 @@
 - City website: the footer links to news, email news, Parks and open data when the city has published them. The open data and error pages use the site layout.
 - City website: the phone menu closes when the keyboard focus leaves it, the menu marks the current part, the focus ring shows on dark areas and around the video, and field borders are darker.
 - City website: meeting pages have one order on wide and narrow screens, and long numbers and names wrap at 320 pixels.
-- City website: the operator guide says to publish only recordings with captions in the picture.
+- City website: the operator guide says how to get, check and send a captions file for a meeting recording.
 - City website: a meeting recording can have captions and a transcript page, both from one WebVTT file that belongs to that exact recording. A recording without them says so. Run `migrate` for this version.
 - City website: a person can send a public records request without an account, gets a private link at once, and sees status, date, questions and released files on that one private page. It is not in a released version yet, and it needs an update of the city's computer that is not released yet. Run `migrate` for this version (0014). City IT must keep the private address out of the logs of its web server: see the portal guide.
 - City website: one stored 311, Parks or email command that cannot be decrypted no longer stops all the others.
 - City website: `requeue_records_requests --since` offers records requests again after the city's computer was restored from a backup.
 - City website: when it refuses an item because its number is taken, it tells the city host which number and item it has. The host needs this after a lost reply.
+- Meetings: a clerk can choose a captions file for an approved recording, confirm that it was checked, and send it to the city website or withdraw it. When the website confirms a new or withdrawn recording, its captions are gone too. Update the city website first; an older one refuses captions, and the screen says so.
+- City website publication: when the reply of the website is lost, the next correction or withdrawal of that item goes through. It was refused, and the old item stayed public. This needs the new city website too; an older one still refuses, and the screen says so. An item that was already stuck before both updates stays stuck: city IT must set its number once, as described in the portal README.
+- City website publication: **Withdraw** and "send again" always go to the website, and the screen shows its answer. Before, the host sent nothing if its own list said that this was already done, which can be wrong after a restore.
 
 ### Security
 
 - Windows app, **Resident/Public**, **Public Records Requests**: this walk-up screen showed the requester's name and the words of every fulfilled records request. Anyone at that computer could read them without typing anything. Public search showed them too. Now a visitor sees a request only after they enter its request number and the contact that was given with it, and they see only that one request.
 - When staff were signed in and switched to **Resident/Public**, the staff list and the audit trail stayed loaded behind the public screen, and **Audit Trail** could show them. The app now removes them on the switch and reads them again for staff.
 - A new **Clear this screen** button takes the visitor's request and everything that they typed off the screen. The city still has the request. The app also does this when the visitor leaves the screen, when the surface changes and at sign-out.
-- The app is safe with an older Records service, which can still send the fulfilled requests: the app drops them. The Records service itself also stops sending them after the Records source pin moves to the fixed version.
+- The Records service itself no longer sends other requests to this screen. The app also drops them if an older Records service sends them.
 
 ## Windows 1.13.0.2 public beta
 
