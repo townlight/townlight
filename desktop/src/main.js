@@ -5818,6 +5818,8 @@ function bindEvents() {
       // Leaving the public surface reads the staff data again, also after an error.
       if (isPublicSurface() && button.dataset.surface !== "Resident/Public") state.domainLoadError = null;
       state.activeSurface = button.dataset.surface;
+      // A new private link is for one look. Every other view takes it away.
+      pileView.hide();
       state.pendingWorkReviewAction = null;
       state.pendingSupervisorReviewAction = null;
       state.pendingSupervisorReviewServiceId = null;
@@ -5828,6 +5830,7 @@ function bindEvents() {
   });
   byId("audit-toggle")?.addEventListener("click", () => {
     state.auditOpen = !state.auditOpen;
+    pileView.hide();
     render();
   });
   document.querySelectorAll("[data-setup-field]").forEach((input) => {

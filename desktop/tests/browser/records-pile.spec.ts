@@ -6903,7 +6903,7 @@ test("put on the page: every box is empty, the button names the exact number, an
   await expect(box.getByRole("checkbox")).toHaveCount(3);
   for (const tick of await box.getByRole("checkbox").all()) await expect(tick).not.toBeChecked();
   await expect(box).toContainText("Here is the road plan.");
-  await expect(box).toContainText("Road map · 2 KB · redacted copy");
+  await expect(box).toContainText("Road map · 2.0 KB · redacted copy");
   await expect(box).toContainText("This file is over 100 MB. Give it to the requester another way.");
   await expect(putButton(page)).toHaveText("Put on the page");
   await expect(putButton(page)).toBeDisabled();
@@ -7295,6 +7295,8 @@ test("website boxes: names, 200 percent, a narrow window, no side scroll, and pi
     await page.locator("[data-pile-website-view]").click();
     await expect(page.locator("[data-pile-list] [data-pile-open-request]")).toHaveCount(1);
     await check("4b-answered-you", "[data-pile-website-line]");
+    await page.locator('[data-pile-filter="due"]').click();
+    await expect(page.locator(`[data-pile-open-request="${IDS.R1}"]`)).toBeVisible();
     await openRequest(page, IDS.R2);
     await expect(siteBox(page)).toContainText("Answer this request first");
     await check("5-source", "[data-pile-panel] :text('Sent on the town website')");
