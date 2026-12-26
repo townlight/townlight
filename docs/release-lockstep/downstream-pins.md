@@ -1,5 +1,18 @@
 # Downstream Pin Lockstep Record
 
+## December 26, 2026 — Records mail sign-in source-pin refresh
+
+The Townlight Records `source_commit` pin in `installer/modules.json`,
+`config/suite-state.json` and `config/inspections-preview-sources.json` moves
+from `19ad5c4b343bfb3c3f91231ecb831649b59cff3b` to
+`242f1d3219346453f0f9aa6dc93a540b832c25e8` (1.8.3, no version change). The new
+pin adds the server part of the request-mailbox sign-in with Microsoft 365 or
+Google (read-only `Mail.Read` / `Mail.Read.Shared` / `gmail.readonly`) and
+database migration `037_mail_sign_in`. Live sign-in with a real tenant is not
+yet proved. The Core requirement stays at `1.3.0.dev4`.
+No module package version changes. No module release, signing, tag or
+publication is performed, and no new release claim is made.
+
 ## December 26, 2026 — Safety D20 CJI refusal and role picker source-pin refresh
 
 The Townlight Safety (`civicsafety` 0.1.1, module `townlight_safety`, repository
