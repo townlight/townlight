@@ -9,6 +9,17 @@ export function escapeHtml(value: unknown): string {
     .replace(/'/g, "&#39;");
 }
 
+const DIRECTION_MARKS = /[\u202A-\u202E\u2066-\u2069]/g;
+const RIGHT_TO_LEFT = /[\u0590-\u08FF\u200F\uFB1D-\uFDFF\uFE70-\uFEFC\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+
+/** Text from outside that stands in one line with other words. A mark in it that turns text
+ *  around is left out, and a right-to-left name stays in its own place. So it can never change
+ *  how the words next to it look. A text that has its own block does not need this. */
+export function outside(value: unknown): string {
+  const text = String(value ?? "").replace(DIRECTION_MARKS, "");
+  return RIGHT_TO_LEFT.test(text) ? `\u2068${text}\u2069` : text;
+}
+
 export const FILTERS = [
   { value: "due", label: "Due first" },
   { value: "repeats", label: "Repeats" },
@@ -202,7 +213,7 @@ export function renderNotice(notice: any): string {
     notice.actionAttr && notice.actionLabel
       ? `<button type="button" class="pile-btn pile-btn-small" ${notice.actionAttr}>${escapeHtml(notice.actionLabel)}</button>`
       : "";
-  return `<div class="pile-notice is-${kind}" role="${role}" tabindex="-1"><p>${escapeHtml(notice.message)}</p>${action}</div>`;
+  return `<div class="pile-notice is-${kind}" role="${role}" tabindex="-1"><p>${escapeHtml(String(notice.message).replace(DIRECTION_MARKS, ""))}</p>${action}</div>`;
 }
 
 export function renderShell(): string {
@@ -404,12 +415,12 @@ export function renderList(opts: any): string {
         )}">${escapeHtml(item?.tracking_number || id)}</button>${
           item?.due_reviewed ? `<span class="pile-sub">Date checked</span>` : ""
         }</td>
-        <td>${escapeHtml(item?.requester || "No name")}${
+        <td>${escapeHtml(outside(item?.requester || "No name"))}${
           item?.received_guessed
             ? `<span class="pile-sub pile-warn-text">${ICON_WARN_SMALL} Received date guessed</span>`
             : ""
         }</td>
-        <td class="pile-text-cell">${escapeHtml(item?.text_start || "No text")}</td>
+        <td class="pile-text-cell">${escapeHtml(outside(item?.text_start || "No text"))}</td>
         <td>${renderPileCell(item)}</td>
         <td>${renderMarksCell(item)}</td>
       </tr>`;
@@ -467,7 +478,7 @@ export function renderRuleDetails(rule: any): string {
     <p><strong>${escapeHtml(rule.title || rule.id || "Records law")}</strong>${rule.state ? ` · ${escapeHtml(rule.state)}` : ""}</p>
     <p>${escapeHtml(formatDays(rule.days))}${rule.checked_on ? ` · Checked ${escapeHtml(formatDate(rule.checked_on))}` : ""}</p>
     <p>Law: ${ruleLink(rule)}</p>
-    ${notes.length ? `<ul>${notes.map((note: any) => `<li>${escapeHtml(note)}</li>`).join("")}</ul>` : ""}
+    ${notes.length ? `<ul>${notes.map((note: any) => `<li>${escapeHtml(outside(note))}</li>`).join("")}</ul>` : ""}
   </div>`;
 }
 
@@ -515,7 +526,7 @@ export function renderSetup(opts: any): string {
           </span>
         </label>
         <p class="pile-rule-law">Law: ${ruleLink(rule)}</p>
-        ${notes.length ? `<ul class="pile-rule-notes">${notes.map((note: any) => `<li>${escapeHtml(note)}</li>`).join("")}</ul>` : ""}
+        ${notes.length ? `<ul class="pile-rule-notes">${notes.map((note: any) => `<li>${escapeHtml(outside(note))}</li>`).join("")}</ul>` : ""}
       </div>`;
     })
     .join("");
@@ -557,7 +568,7 @@ export function renderOriginal(original: any): string {
     return `<p class="pile-notice is-error" role="alert"><span>${escapeHtml(original.error)}</span></p>`;
   }
   if (!original.url) return "";
-  const name = escapeHtml(original.fileName || "Original file");
+  const name = escapeHtml(outside(original.fileName || "Original file"));
   const saveButton = `<button type="button" class="pile-btn pile-btn-small" data-pile-action="save-original">Save the original file</button>`;
   if (original.kind === "image") {
     return `<figure class="pile-original-figure">
@@ -627,7 +638,7 @@ function renderRequestDetailBody(opts: any): string {
           const confirmed = mark.state === "confirmed";
           const evidenceText = formatEvidence(mark.evidence);
           const evidence = evidenceText
-            ? `<p class="pile-evidence"><strong>Evidence:</strong> ${escapeHtml(evidenceText)}</p>`
+            ? `<p class="pile-evidence"><strong>Evidence:</strong> ${escapeHtml(outside(evidenceText))}</p>`
             : "";
           const busy = anyBusy;
           const yesLabel = markBusy === `${mark.id}:confirm` ? "Saving..." : "Yes";
@@ -669,7 +680,7 @@ function renderRequestDetailBody(opts: any): string {
                     : "Townlight suggests"
               }</span>
             </div>
-            <p class="pile-reason">${escapeHtml(mark.reason || "No reason was given.")}</p>
+            <p class="pile-reason">${escapeHtml(outside(mark.reason || "No reason was given."))}</p>
             ${evidence}
             ${actions}
           </article>`;
@@ -682,7 +693,7 @@ function renderRequestDetailBody(opts: any): string {
         .map((pile: any) => {
           const size = Number(pile.size) || 0;
           return `<button type="button" class="pile-pile-link" data-pile-open-pile="${escapeHtml(pile.id)}">
-            <strong>${escapeHtml(pile.label || relationLabel(pile.relation))}</strong>
+            <strong>${escapeHtml(outside(pile.label || relationLabel(pile.relation)))}</strong>
             <span>${escapeHtml(relationLabel(pile.relation))} · ${escapeHtml(size)} request${
               size === 1 ? "" : "s"
             }${pile.state === "confirmed" ? " · kept together" : ""}</span>
@@ -750,9 +761,9 @@ function renderRequestDetailBody(opts: any): string {
     ${opts.inRun ? `<div data-pile-run></div>` : ""}
     <dl class="pile-meta">
       <div><dt>Number</dt><dd>${escapeHtml(detail.tracking_number || detail.id || "—")}</dd></div>
-      <div><dt>Requester</dt><dd>${escapeHtml(detail.requester || "No name")}</dd></div>
+      <div><dt>Requester</dt><dd>${escapeHtml(outside(detail.requester || "No name"))}</dd></div>
       <div><dt>Received</dt><dd>${escapeHtml(formatReceived(detail.received_at))}</dd></div>
-      <div><dt>Contact</dt><dd>${escapeHtml(detail.contact || "Not given")}</dd></div>
+      <div><dt>Contact</dt><dd>${escapeHtml(outside(detail.contact || "Not given"))}</dd></div>
       <div><dt>Status</dt><dd>${escapeHtml(detail.status || "Open")}</dd></div>
     </dl>
     ${receivedBox}
@@ -842,9 +853,9 @@ function renderRequestDetailBody(opts: any): string {
     <section class="pile-section" aria-labelledby="pile-source-heading">
       <h3 id="pile-source-heading">Where this came from</h3>
       <p>${escapeHtml(sentOnWebsite || sourceLabel)}${
-        source.name ? ` · ${escapeHtml(source.name)}` : ""
-      }${source.message_id ? ` · Message ${escapeHtml(source.message_id)}` : ""}</p>
-      ${attachments.length ? `<p>Attachments: ${attachments.map((name: any) => escapeHtml(name)).join(", ")}</p>` : ""}
+        source.name ? ` · ${escapeHtml(outside(source.name))}` : ""
+      }${source.message_id ? ` · Message ${escapeHtml(outside(source.message_id))}` : ""}</p>
+      ${attachments.length ? `<p>Attachments: ${attachments.map((name: any) => escapeHtml(outside(name))).join(", ")}</p>` : ""}
       ${detail.has_original ? `<div class="pile-original-box">
         <p class="pile-note">The original file is saved with this request. A person must read it.</p>
         <button type="button" class="pile-btn pile-btn-small" data-pile-action="open-original">Open the original</button>
@@ -938,14 +949,14 @@ export function renderPilePanel(opts: any): string {
       return `<li class="pile-member">
           <div class="pile-member-head">
             <strong class="pile-member-title">${escapeHtml(tracking)}</strong>
-            <span>${escapeHtml(request.requester || "No name")}</span>
+            <span>${escapeHtml(outside(request.requester || "No name"))}</span>
             <span class="pile-due${info.state === "overdue" ? " is-late" : info.state === "soon" ? " is-soon" : ""}">${escapeHtml(
               info.text,
             )}</span>
           </div>
-          <p class="pile-member-text">${escapeHtml(request.text_start || "No text")}</p>
+          <p class="pile-member-text">${escapeHtml(outside(request.text_start || "No text"))}</p>
           <p class="pile-member-reason"><strong>Why:</strong> ${escapeHtml(
-            member?.reason || "Townlight found the same words.",
+            outside(member?.reason || "Townlight found the same words."),
           )}</p>
           ${
             withCheckbox
@@ -1023,7 +1034,7 @@ export function renderPilePanel(opts: any): string {
     <div class="pile-panel-head">
       <div>
         <p class="eyebrow">Pile</p>
-        <h2 id="pile-panel-title" tabindex="-1">${escapeHtml(label)}</h2>
+        <h2 id="pile-panel-title" tabindex="-1">${escapeHtml(outside(label))}</h2>
       </div>
       <button type="button" class="pile-btn pile-btn-quiet" data-pile-action="close-panel" aria-label="Close pile details">Close</button>
     </div>
@@ -1121,7 +1132,7 @@ function renderImportPreview(opts: any): string {
     );
   }
   const mailboxMessage = importData.message
-    ? `<p class="pile-import-message" role="status">${escapeHtml(importData.message)}</p>`
+    ? `<p class="pile-import-message" role="status">${escapeHtml(outside(importData.message))}</p>`
     : "";
   const rowHtml = rows
     .map((row: any) => {
@@ -1131,7 +1142,7 @@ function renderImportPreview(opts: any): string {
       const already = rowIsAlreadyHere(row);
       const needsReading = rowNeedsReading(row);
       const isChecked = addable && (checked.has(key) ? checked.get(key) !== false : true);
-      const sender = row.sender || row.contact || "Unknown sender";
+      const sender = outside(row.sender || row.contact || "Unknown sender");
       const stateLabel = problem ? "Problem" : already ? "Already here" : row.state === "left_out" ? "Left out" : needsReading ? "Needs reading" : "Ready";
       const stateClass = problem ? "is-problem" : already || row.state === "left_out" ? "is-already" : needsReading ? "is-reading" : "is-ready";
       const baseNote = problem
@@ -1145,7 +1156,7 @@ function renderImportPreview(opts: any): string {
       const note = rowNotice && rowNotice !== baseNote ? (baseNote ? `${baseNote} ${rowNotice}` : rowNotice) : baseNote;
       const guess = row.received_guessed ? " (guessed)" : "";
       const attachments = Array.isArray(row.attachment_names) && row.attachment_names.length
-        ? `<span class="pile-sub">Attachments: ${row.attachment_names.map((name: any) => escapeHtml(name)).join(", ")}</span>`
+        ? `<span class="pile-sub">Attachments: ${row.attachment_names.map((name: any) => escapeHtml(outside(name))).join(", ")}</span>`
         : "";
       return `<tr>
         <td><input type="checkbox" data-pile-row-check value="${escapeHtml(key)}"${
@@ -1156,8 +1167,8 @@ function renderImportPreview(opts: any): string {
         <td><span class="pile-badge pile-state-badge ${stateClass}">${escapeHtml(stateLabel)}</span></td>
         <td>${escapeHtml(sender)}</td>
         <td>${escapeHtml(row.received_at ? formatReceived(row.received_at) + guess : "Not given")}</td>
-        <td class="pile-text-cell">${escapeHtml(row.text_start || "No text")}${attachments}</td>
-        <td>${escapeHtml(note)}</td>
+        <td class="pile-text-cell">${escapeHtml(outside(row.text_start || "No text"))}${attachments}</td>
+        <td>${escapeHtml(outside(note))}</td>
       </tr>`;
     })
     .join("");

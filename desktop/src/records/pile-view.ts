@@ -390,6 +390,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     tellAway: (request, kind, message) => desk.tellAway(request, kind, message),
     canStop: (copyId) => desk.canStop(copyId),
     openStop: (copyId) => desk.openStop(copyId),
+    stopAt: (copyId) => desk.stopAt(copyId),
   });
 
   type SavedUi = { scrollY: number; panelScroll: number; focusSel: string | null } | null;

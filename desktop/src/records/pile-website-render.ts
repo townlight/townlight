@@ -1,6 +1,6 @@
 /** Pure HTML builders for the town website: the settings, the line above the list, and the box
  *  "Requester's private page". Every value is escaped. Every tick box starts empty. */
-import { escapeHtml, formatMoment, formatReceived, renderNotice } from "./pile-render.ts";
+import { escapeHtml, formatMoment, formatReceived, outside, renderNotice } from "./pile-render.ts";
 import { fileSize } from "./pile-reuse-render.ts";
 
 export const CONTACT_LIMIT = 500;
@@ -53,7 +53,7 @@ const NOT_CONNECTED =
 function connectionLines(connection: any): string {
   if (!connection.connected) {
     return `<p><strong>${NOT_CONNECTED}</strong></p>${
-      connection.problem ? `<p class="pile-help">For your IT person: ${escapeHtml(connection.problem)}</p>` : ""
+      connection.problem ? `<p class="pile-help">For your IT person: ${escapeHtml(outside(connection.problem))}</p>` : ""
     }`;
   }
   const waiting = count(connection.waiting);
@@ -85,23 +85,27 @@ function connectionLines(connection: any): string {
 }
 
 /** What the website does now is what it was told last, not what was saved here. */
-function stateLine(on: boolean, connection: any): string {
+function stateLine(saved: any, connection: any): string {
   const told = connection?.connected ? connection.told_open : null;
-  if (on) {
-    return told === true
-      ? "<strong>On.</strong> People can send records requests on the town website."
-      : "<strong>On, but the website does not know it yet.</strong> Townlight tells it when it answers.";
+  if (saved.on) {
+    if (told === true) return "<strong>On.</strong> People can send records requests on the town website.";
+    return told === false
+      ? "<strong>On, but the website does not know it yet.</strong> Townlight tells it when it answers."
+      : "<strong>On here.</strong> Townlight does not know yet if the website takes new requests.";
   }
   if (told === true) {
     return "<strong>Off, but the website does not know it yet.</strong> It still takes new requests. Townlight tells it when it answers.";
   }
-  return told === false
-    ? "<strong>Off.</strong> New requests are closed on the website. People can still open the requests they already sent."
-    : "<strong>Off.</strong>";
+  if (told === false) {
+    return "<strong>Off.</strong> New requests are closed on the website. People can still open the requests they already sent.";
+  }
+  // Nobody ever turned it on here, and there is no website.
+  if (connection && !connection.connected && !saved.contact) return "<strong>Off.</strong>";
+  return "<strong>Off here.</strong> Townlight does not know yet if the website has closed new requests.";
 }
 
 export function renderWebsiteSettings(view: any): string {
-  const { saved, connection, connectionError, loading, busy, notice, draft } = view;
+  const { saved, connection, connectionError, loading, busy, notice, draft, typing } = view;
   const heading = `<h3 id="pile-site-heading" tabindex="-1">Town website</h3>`;
   if (!saved && !connection && !connectionError) {
     return `${heading}<p class="pile-ai-status" role="status" aria-busy="true">Loading…</p>`;
@@ -112,9 +116,11 @@ export function renderWebsiteSettings(view: any): string {
   const problem = connectionError
     ? renderNotice({ kind: "warn", message: `Townlight could not read the state of the connection. ${connectionError.message}` })
     : "";
-  const state = `<div data-site-state>${saved ? `<p class="pile-ai-status">${stateLine(on, connection)}</p>` : ""}
+  const state = `<div data-site-state>${saved ? `<p class="pile-ai-status">${stateLine(saved, connection)}</p>` : ""}
     ${connection ? connectionLines(connection) : ""}${problem}</div>${actions(look)}`;
-  if (!saved || (!connected && !on && !saved.contact)) return `${heading}${renderNotice(notice)}${state}`;
+  // A field that a person writes in stays, also when the connection goes away.
+  const writes = typing || draft !== undefined;
+  if (!saved || (!connected && !on && !saved.contact && !writes)) return `${heading}${renderNotice(notice)}${state}`;
   const changed = draft !== undefined && draft !== saved.contact;
   return `${heading}
     <p class="pile-help">Let people send records requests on the town website. They come into this same pile. A person answers each one.</p>
@@ -138,7 +144,7 @@ export function renderWebsiteSettings(view: any): string {
 export const isLive = (release: any): boolean => release?.state === "on_page" || release?.state === "stopped";
 export const releasesOf = (site: any): any[] => (Array.isArray(site?.releases) ? site.releases : []);
 export const releaseName = (release: any): string =>
-  release?.kind === ANSWER ? "The answer" : String(release?.file_name || "File");
+  release?.kind === ANSWER ? "The answer" : outside(release?.file_name || "File");
 
 /** What a person can tick now: the answer, and each copy that may go out and is not on the page. */
 export function choicesOf(site: any): any[] {
@@ -174,10 +180,13 @@ function choice(item: any, view: any): string {
   }
   const facts = siteId("facts", item.key);
   const kind = item.kind === "redacted copy" ? "redacted copy" : "release-ready copy";
-  const line = [item.title && item.title !== item.file_name ? item.title : "", fileSize(item.size_bytes), kind].filter(Boolean).join(" · ");
+  const note = item.note ? siteId("note", item.key) : "";
+  const line = [item.title && item.title !== item.file_name ? outside(item.title) : "", fileSize(item.size_bytes), kind].filter(Boolean).join(" · ");
   return `<li>${
-    item.can_put ? tick(item.file_name, facts) : `<p><strong>${escapeHtml(item.file_name)}</strong></p>`
+    item.can_put ? tick(outside(item.file_name), `${facts} ${note}`.trim()) : `<p><strong>${escapeHtml(outside(item.file_name))}</strong></p>`
   }<p class="pile-help" id="${escapeHtml(facts)}">${escapeHtml(line)}</p>${
+    note ? `<p class="pile-note" id="${escapeHtml(note)}">${escapeHtml(outside(item.note))}</p>` : ""
+  }${
     item.can_put ? "" : `<p class="pile-note">${escapeHtml(item.why_not || "This file cannot go on the page.")}</p>`
   }</li>`;
 }
@@ -193,7 +202,7 @@ function putForm(site: any, view: any): string {
   return `<fieldset class="pile-site-put"><legend>Put the answer on the private page</legend>
     <p class="pile-help">Tick each thing that this requester may have. Read the answer and look at each file first. Nothing is ticked for you.</p>
     <ul class="pile-site-list">${items.map((item) => choice(item, view)).join("")}</ul>
-    <label class="pile-answer-label" for="pile-site-days">People can get these files for</label>
+    <label class="pile-answer-label" for="pile-site-days">The requester can get these things for</label>
     <select id="pile-site-days" class="pile-answer-kind"${view.busy ? " disabled" : ""}>${choices
       .map((value) => `<option value="${value}"${value === days ? " selected" : ""}>${value} days</option>`)
       .join("")}</select>
@@ -242,18 +251,18 @@ function takeBackForm(release: any, view: any): string {
 function renderRelease(release: any, site: any, view: any): string {
   const id = String(release.id);
   const file = release.kind !== ANSWER;
-  const by = (name: unknown): string => (name ? ` by ${name}` : "");
+  const by = (name: unknown): string => (name ? ` by ${outside(name)}` : "");
   const lines: string[] = [];
   let badge = "";
   if (release.state === "taken_back") {
     badge = `<span class="pile-badge pile-badge-warn">Taken back</span>`;
-    lines.push(`Taken back on ${formatReceived(release.taken_back_at)}${by(release.taken_back_by)}. Reason: ${release.reason || "not given"}`);
+    lines.push(`Taken back on ${formatReceived(release.taken_back_at)}${by(release.taken_back_by)}. Reason: ${outside(release.reason || "not given")}`);
   } else if (release.state === "over") {
     badge = `<span class="pile-badge">Time is over</span>`;
     lines.push(`It was on the page until ${formatReceived(release.until)}. The requester cannot get it there any more.`);
   } else if (release.state === "stopped") {
     badge = `<span class="pile-badge pile-badge-warn">Does not go out</span>`;
-    lines.push(String(release.why_stopped || "Townlight does not give this out any more."));
+    lines.push(outside(release.why_stopped || "Townlight does not give this out any more."));
   } else {
     badge = `<span class="pile-badge pile-badge-ok">On the page</span>`;
     lines.push(`On the page since ${formatReceived(release.put_at)}${by(release.put_by)}, until ${formatReceived(release.until)}.`);
@@ -273,7 +282,11 @@ function renderRelease(release: any, site: any, view: any): string {
   // A letter can still name the file that is gone.
   const letter =
     file && release.state === "taken_back" && answer
-      ? `<div class="pile-notice is-warn"><p>The answer letter is still on the page. It can still name this file. Read it, and take it back too if it does.</p>${
+      ? `<div class="pile-notice is-warn"><p>${
+          answer.state === "on_page"
+            ? "The answer letter is still on the page. It can still name this file. Read it, and take it back too if it does."
+            : "The answer letter does not go out now, but nobody took it back. It can still name this file. Read it, and take it back too if it does."
+        }</p>${
           view.forms.has(String(answer.id))
             ? ""
             : button("take-form", "Take back the answer too", { id: String(answer.id), disabled: Boolean(view.busy) }).replace(
@@ -282,6 +295,11 @@ function renderRelease(release: any, site: any, view: any): string {
               )
         }</div>`
       : "";
+  // A copy that came from an earlier request is stopped there.
+  const first = file && release.state === "taken_back" && release.copy_id ? view.stopAt(String(release.copy_id)) : "";
+  const elsewhere = first
+    ? `<p class="pile-note">${escapeHtml(`To stop this copy for everybody, open request ${outside(first)}.`)}</p>`
+    : "";
   const everybody =
     file && release.state === "taken_back" && release.copy_id && view.canStop(String(release.copy_id))
       ? `<div class="pile-reuse-choice"><p><strong>Is this copy wrong for everybody?</strong></p>
@@ -292,7 +310,7 @@ function renderRelease(release: any, site: any, view: any): string {
     <p class="pile-answer-state">${badge}${file ? ` ${escapeHtml(fileSize(release.size_bytes))}` : ""}</p>
     ${lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}
     ${renderNotice(view.notices[id])}
-    ${letter}${everybody}
+    ${letter}${everybody}${elsewhere}
     ${
       !live
         ? ""
@@ -305,7 +323,7 @@ function renderRelease(release: any, site: any, view: any): string {
 function linkPart(site: any, view: any): string {
   const changed = site.link_changed_at
     ? `<p>The link was last changed on ${escapeHtml(formatReceived(site.link_changed_at))}${
-        site.link_changed_by ? ` by ${escapeHtml(site.link_changed_by)}` : ""
+        site.link_changed_by ? ` by ${escapeHtml(outside(site.link_changed_by))}` : ""
       }.</p>`
     : "";
   const heading = `<h4 id="pile-site-link-heading" tabindex="-1">Private link</h4>`;

@@ -1138,7 +1138,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
             const limit = Math.min(Number(req.limit) || 50, 100);
             return {
               total: filtered.length,
-              website: {
+              website: flags.noWebsite ? undefined : {
                 on: db.settings.website.on,
                 new_since_yesterday: Number(db.newSinceYesterday) || 0,
                 answered_you: all.filter((item: any) => db.sites[item.id]?.wrote_back).length,
@@ -1328,7 +1328,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
             return clone({ texts: db.answerTexts, fields: FIELDS });
           }
           case "get-request-answer":
-            return readAnswer(req);
+            return { ...readAnswer(req), ...(db.lateWhy ? { why: db.lateWhy } : {}) };
           case "save-request-answer":
             conflict();
             return saveAnswer(req);
@@ -1348,6 +1348,10 @@ async function installMock(page: Page, options: BootOptions = {}) {
             return clone({ items: ownCopies(req.id) });
           case "save-copy-audience":
             conflict();
+            if (flags.loseAudience) {
+              decideCopy(req);
+              throw { code: "operation-outcome-unknown", message: "The answer did not come back.", outcome_unknown: true };
+            }
             return decideCopy(req);
           case "get-released-before":
             return clone(db.offers[req.id] || { looked_at: 0, limit_reached: false, why_none: null, items: [] });
@@ -6760,7 +6764,7 @@ const townSite = (page: Page) => page.locator("[data-pile-site]");
 const openSettings = (page: Page) => page.locator('[data-pile-action="toggle-settings"]').evaluate((el) => (el as HTMLElement).click());
 const HELP_TEXT = "Records office, 555-0100, records@town.example";
 const siteCopy = (change: any = {}) => ({
-  copy_id: COPY, title: "Road plan 2026", file_name: "road-plan.pdf", size_bytes: 1536, kind: "release-ready copy", can_put: true, why_not: null, ...change,
+  copy_id: COPY, title: "Road plan 2026", file_name: "road-plan.pdf", size_bytes: 1536, kind: "release-ready copy", can_put: true, why_not: null, note: "", ...change,
 });
 const OTHER_COPY = siteCopy({ copy_id: COPY2, title: "Road map", file_name: "road-map.pdf", size_bytes: 2048, kind: "redacted copy" });
 /** This request came from the town website. */
@@ -6917,7 +6921,7 @@ test("put on the page: every box is empty, the button names the exact number, an
   await tickOf(page, "road-map.pdf").check();
   await expect(putButton(page)).toHaveText("Put 2 files and the answer on the page");
   await tickOf(page, "road-map.pdf").uncheck();
-  await box.getByLabel("People can get these files for").selectOption("60");
+  await box.getByLabel("The requester can get these things for").selectOption("60");
   await setPile(page, `pile.flags.delayNext["put-on-private-page"] = [300];`);
   await putButton(page).dblclick();
   await expect(box).toContainText("1 file and the answer are on the page. The requester is not told by email. Tell them in your usual way.");
@@ -7231,6 +7235,220 @@ test("a slow answer about the private page never shows under another request", a
   await expect(page.locator("#pile-panel-title, [data-pile-panel] h2").first()).toContainText("REQ-2027-0003");
 });
 
+const SAME = "This is the same file as the original.";
+
+/** The names and kinds of the fields in real answers of the Records service and the pump, from a
+ *  run of all parts together. No values. When the service changes, take them again. */
+const REAL = JSON.parse(readFileSync(new URL("./records-website-answers.json", import.meta.url), "utf8"));
+
+test("the made-up answers of these tests have the same fields as the real ones", async ({ page }) => {
+  await boot(page);
+  await answeredSite(page, IDS.R1, [siteCopy()], { releases: [LETTER, release(2)] });
+  const ask = (operation: string, more: any = {}) =>
+    page.evaluate(([name, rest]) => (window as any).__TAURI_INTERNALS__.invoke("records_domain_request", { request: { operation: name, ...rest } }), [operation, more] as const);
+  const detail: any = await ask("get-pile-request", { id: IDS.R1 });
+  const link: any = await ask("make-new-private-link", { id: IDS.R1, version: detail.version });
+  const made: Record<string, any> = {
+    connection: await ask("get-records-website-connection"),
+    "list website": ((await ask("list-pile-requests", { view: "due" })) as any).website,
+    "request website": detail.website,
+    "settings website": ((await ask("get-pile-settings")) as any).website,
+    "new link": { ...link, website: "object" },
+  };
+  const differs: string[] = [];
+  const compare = (real: any, mock: any, where: string): void => {
+    if (Array.isArray(real)) return void mock.forEach((item: any) => compare(real[0], item, `${where}[]`));
+    if (real && typeof real === "object") {
+      const names = [...new Set([...Object.keys(real), ...Object.keys(mock || {})])];
+      for (const name of names) {
+        if (!(name in real) || !mock || !(name in mock)) differs.push(`${where}.${name}`);
+        else compare(real[name], mock[name], `${where}.${name}`);
+      }
+      return;
+    }
+    const kind = mock === null ? "null" : typeof mock;
+    if (where !== "new link.website" && !String(real).split("|").includes(kind)) differs.push(`${where}: ${kind}, not ${real}`);
+  };
+  for (const [name, real] of Object.entries(REAL)) compare(real, made[name], name);
+  expect(differs).toEqual([]);
+});
+
+test("the note of the service stands at the tick box and belongs to it", async ({ page }) => {
+  await boot(page);
+  await answeredSite(page, IDS.R1, [siteCopy({ note: SAME }), OTHER_COPY]);
+  await openRequest(page, IDS.R1);
+  const box = siteBox(page);
+  await expect(box.getByText(SAME, { exact: true })).toHaveCount(1);
+  await expect(tickOf(page, "road-plan.pdf")).toHaveAccessibleDescription(/1\.5 KB.*This is the same file as the original\./);
+  await expect(tickOf(page, "road-map.pdf")).not.toHaveAccessibleDescription(/same file/);
+  // It stops nothing.
+  await tickOf(page, "road-plan.pdf").check();
+  await expect(putButton(page)).toHaveText("Put 1 file on the page");
+  // It also shows for a file that cannot go out, as plain text.
+  await setSite(page, IDS.R1, [siteCopy({ note: "<b>note</b>", can_put: false, why_not: "It is withdrawn." })]);
+  await openRequest(page, IDS.R3);
+  await openRequest(page, IDS.R1);
+  await expect(box).toContainText("<b>note</b>");
+  await expect(box).toContainText("It is withdrawn.");
+});
+
+test("the settings say only what Townlight knows about the website", async ({ page }) => {
+  await boot(page, { settingsOverride: { website: { on: false, contact: HELP_TEXT, version: 1 } } });
+  await setPile(page, `pile.db.connection.told_open = null;`);
+  await openSettings(page);
+  const box = townSite(page);
+  const state = box.locator("[data-site-state] .pile-ai-status");
+  await expect(state).toHaveText("Off here. Townlight does not know yet if the website has closed new requests.");
+  // The box looks again by itself until the website heard it.
+  await setPile(page, `pile.db.connection.told_open = false;`);
+  await expect(state).toContainText("New requests are closed on the website.", { timeout: 9000 });
+  await setPile(page, `pile.db.connection.told_open = null;`);
+  await box.getByRole("button", { name: "Turn on" }).click();
+  await expect(state).toHaveText("On here. Townlight does not know yet if the website takes new requests.");
+  await setPile(page, `pile.db.connection.told_open = false;`);
+  await box.getByRole("button", { name: "Look again" }).click();
+  await expect(state).toHaveText("On, but the website does not know it yet. Townlight tells it when it answers.");
+  // Not connected: the same neutral words, because the website can still be open or closed.
+  await setPile(page, `Object.assign(pile.db.connection, { connected: false, problem: "No address is set.", told_open: null });`);
+  await box.getByRole("button", { name: "Look again" }).click();
+  await expect(state).toHaveText("On here. Townlight does not know yet if the website takes new requests.");
+  await box.getByRole("button", { name: "Turn off" }).click();
+  await expect(state).toHaveText("Off here. Townlight does not know yet if the website has closed new requests.");
+});
+
+test("a connection that cannot be read: the settings say so and claim nothing about the website", async ({ page }) => {
+  await boot(page, { settingsOverride: { website: { on: true, contact: HELP_TEXT, version: 1 } } });
+  await setPile(page, `pile.flags.fail["get-records-website-connection"] = "unavailable";`);
+  await openSettings(page);
+  const box = townSite(page);
+  await expect(box).toContainText("Townlight could not read the state of the connection.");
+  await expect(box.locator("[data-site-state] .pile-ai-status")).toHaveText("On here. Townlight does not know yet if the website takes new requests.");
+  await expect(box).not.toContainText("This PC is not connected to a town website.");
+  await expect(box.getByRole("button", { name: "Turn off" })).toBeEnabled();
+  await setPile(page, `pile.flags.fail = {}; pile.db.connection.told_open = true;`);
+  await box.getByRole("button", { name: "Look again" }).click();
+  await expect(box).toContainText("On. People can send records requests on the town website.");
+});
+
+test("a Records service without the website part shows no website box and breaks nothing", async ({ page }) => {
+  await boot(page);
+  await setPile(page, `pile.flags.noWebsite = true; delete pile.db.settings.website; pile.flags.fail["get-records-website-connection"] = "not-found";`);
+  await page.locator("[data-pile-stat='needs_look']").click();
+  await expect(page.locator("[data-pile-website-line]")).toHaveText("");
+  await page.locator("[data-pile-filter]").first().click();
+  await openSettings(page);
+  await expect(townSite(page)).toContainText("Townlight could not read the state of the connection.");
+  await expect(townSite(page).getByRole("button", { name: /Turn on|Turn off|Save this text/ })).toHaveCount(0);
+  await openRequest(page, IDS.R3);
+  await expect(letterBox(page)).toHaveValue(/Casey Muster/);
+  await expect(siteBox(page)).toHaveCount(0);
+});
+
+test("the help text field stays while a clerk writes in it", async ({ page }) => {
+  await boot(page);
+  await openSettings(page);
+  const field = townSite(page).getByLabel("What people see if they need help");
+  await field.focus();
+  await setPile(page, `Object.assign(pile.db.connection, { connected: false, problem: "No address is set." });`);
+  await townSite(page).locator('[data-site-action="connection"]').evaluate((el) => (el as HTMLElement).click());
+  await expect(townSite(page)).toContainText("No address is set.");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("Records office");
+  await expect(field).toHaveValue("Records office");
+  await townSite(page).locator('[data-site-action="connection"]').click();
+  await expect(townSite(page).getByRole("button", { name: "Look again" })).toBeEnabled();
+  await expect(field).toHaveValue("Records office");
+});
+
+test("a letter that is stopped gets its own true sentence", async ({ page }) => {
+  await boot(page);
+  await answeredSite(page, IDS.R1, undefined, {
+    releases: [{ ...LETTER, state: "stopped", why_stopped: "The answer changed." }, release(2)],
+  });
+  await openRequest(page, IDS.R1);
+  const box = siteBox(page);
+  await box.getByRole("button", { name: "Take back: road-plan.pdf" }).click();
+  await box.getByLabel("Why do you take this back?").fill("Wrong map");
+  await box.getByRole("button", { name: "Take back now: road-plan.pdf" }).click();
+  await expect(box).toContainText("The answer letter does not go out now, but nobody took it back. It can still name this file. Read it, and take it back too if it does.");
+  await expect(box).not.toContainText("The answer letter is still on the page.");
+  await expect(page.locator("[data-pile-live]")).not.toContainText("still on the page");
+  await expect(box.getByRole("button", { name: "Take back the answer too" })).toBeVisible();
+});
+
+test("a copy from an earlier request: the box says where to stop it for everybody", async ({ page }) => {
+  await boot(page);
+  await answeredSite(page, IDS.R1, undefined, { releases: [release(2, { state: "taken_back", taken_back_by: "Dana Lee", taken_back_at: "2027-08-31T09:00:00-06:00", reason: "Wrong map" })] });
+  await setPile(page, `Object.assign(pile.db.copies["${IDS.R1}"][0], { reused: true, first_number: "REQ-2026-0099", can_offer: false, why_not: "This copy was released before, for an earlier request." });`);
+  await openRequest(page, IDS.R1);
+  await expect(siteBox(page)).toContainText("To stop this copy for everybody, open request REQ-2026-0099.");
+  await expect(siteBox(page).getByRole("button", { name: /Do not offer this copy any more/ })).toHaveCount(0);
+});
+
+test("a stop for everybody that nobody confirmed also reads the private page again", async ({ page }) => {
+  await boot(page);
+  await answeredSite(page, IDS.R1, undefined, { releases: [release(3)] });
+  await openRequest(page, IDS.R1);
+  await expect(siteBox(page)).toContainText("On the page since");
+  await audience(page, "Do not offer this copy any more", "Road plan 2026").click();
+  await reuseBox(page).getByLabel("Why must this copy not be offered any more?").fill("A name was not blacked out.");
+  await setPile(page, `pile.flags.loseAudience = true;`);
+  await audience(page, "Do not offer this copy any more", "Road plan 2026").click();
+  await expect(siteBox(page)).toContainText("Reason: A name was not blacked out.");
+  await expect(siteBox(page)).not.toContainText("On the page since");
+});
+
+test("a message that came after the approval stops the first press on close", async ({ page }) => {
+  await boot(page);
+  await setSite(page, IDS.R3);
+  await openRequest(page, IDS.R3);
+  await readWhole(page);
+  await answerBox(page).locator('[data-answer-action="save"]').click();
+  const close = answerBox(page).getByRole("button", { name: "Mark answered and close" });
+  await expect(close).toBeEnabled();
+  const said = "The requester sent a message after the letter was approved. Read it before you close the request.";
+  await setPile(page, `pile.db.lateWhy = ${JSON.stringify(said)};`);
+  await close.click();
+  await expect(answerBox(page)).toContainText(said);
+  await expect(answerBox(page)).toContainText("The request is not closed. Something changed after you opened it. Read “Why” above the button.");
+  expect(await pileCalls(page, "finish-records-request")).toHaveLength(0);
+  await expect(close).toBeFocused();
+  // The clerk read it. Now the press counts.
+  await close.click();
+  await expect(answerBox(page)).toContainText("This request is answered and closed.");
+  expect(await pileCalls(page, "finish-records-request")).toHaveLength(1);
+});
+
+test("direction marks in outside text never turn the words of Townlight around", async ({ page }) => {
+  const RLO = "\u202E";
+  const turn = `Ari${RLO}fdp.exe`;
+  const seen = "Arifdp.exe";
+  await boot(page);
+  await answeredSite(page, IDS.R1, [siteCopy({ title: `Plan${RLO}x`, file_name: turn })], {
+    releases: [release(1, { copy_id: "88888888-8888-4888-8888-888888888809", file_name: turn, state: "taken_back", taken_back_by: turn, taken_back_at: "2027-08-31T09:00:00-06:00", reason: turn })],
+    link_changed_at: "2027-08-31T09:00:00-06:00", link_changed_by: turn,
+  });
+  await setPile(page, `const item = pile.db.items.find((entry) => entry.id === "${IDS.R1}");
+    Object.assign(item, { requester: ${JSON.stringify(turn)}, contact: ${JSON.stringify(turn)}, text_start: ${JSON.stringify(turn)} });
+    pile.db.details["${IDS.R1}"].source = { kind: "mailbox", name: ${JSON.stringify(turn)}, message_id: ${JSON.stringify(turn)}, attachment_names: [${JSON.stringify(turn)}, "\u05D0\u05D1.pdf"] };`);
+  await page.locator("[data-pile-filter='answered']").click();
+  await openRequest(page, IDS.R1);
+  await expect(siteBox(page)).toContainText(`by ${seen}. Reason: ${seen}`);
+  await expect(page.locator("[data-pile-list]")).toContainText(seen);
+  await expect(page.locator("[data-pile-panel]")).toContainText(`Message ${seen}`);
+  // A name in Hebrew keeps its direction inside its own place.
+  await expect(page.locator("[data-pile-panel]")).toContainText("\u2068\u05D0\u05D1.pdf\u2069");
+  const left = await page.evaluate(() => {
+    const own = new Set(["pile-fulltext", "pile-site-answer-text"]);
+    return Array.from(document.querySelectorAll("[data-pile-view] *")).filter((el) => {
+      const words = Array.from(el.childNodes).filter((node) => node.nodeType === 3).map((node) => node.nodeValue).join("");
+      const names = Array.from(el.attributes).filter((entry) => /^(aria-|title|alt)/.test(entry.name)).map((entry) => entry.value).join("");
+      return /[\u202A-\u202E\u2066\u2067]/.test(words + names) && !own.has(el.id);
+    }).map((el) => el.outerHTML.slice(0, 160));
+  });
+  expect(left).toEqual([]);
+});
+
 test("the clarification field says that a requester of the website reads the note", async ({ page }) => {
   await boot(page);
   await setWork(page);
@@ -7289,6 +7507,10 @@ test("website boxes: names, 200 percent, a narrow window, no side scroll, and pi
     await expect(townSite(page)).toContainText("People can send records requests");
     await expect(townSite(page)).toContainText("2 requests are waiting");
     await check("3-settings-on", "[data-pile-site]");
+    await setPile(page, `pile.db.connection.told_open = null;`);
+    await townSite(page).getByRole("button", { name: "Look again" }).click();
+    await expect(townSite(page)).toContainText("On here. Townlight does not know yet");
+    await check("3b-settings-not-known", "[data-pile-site]");
     await openSettings(page);
     await expect(page.locator("[data-pile-website-line]")).toContainText("37 new");
     await check("4-line", "[data-pile-website-line]");
@@ -7301,9 +7523,10 @@ test("website boxes: names, 200 percent, a narrow window, no side scroll, and pi
     await expect(siteBox(page)).toContainText("Answer this request first");
     await check("5-source", "[data-pile-panel] :text('Sent on the town website')");
     await check("6-not-answered", "[data-pile-website]");
-    await answeredSite(page, IDS.R1);
+    await answeredSite(page, IDS.R1, [siteCopy({ note: SAME }), OTHER_COPY]);
     await openRequest(page, IDS.R1);
     await expect(putButton(page)).toBeDisabled();
+    await expect(siteBox(page)).toContainText(SAME);
     await check("7-empty", "[data-pile-website]");
     await tickOf(page, "The answer").check();
     await tickOf(page, "road-plan.pdf").check();
@@ -7323,6 +7546,23 @@ test("website boxes: names, 200 percent, a narrow window, no side scroll, and pi
     await siteBox(page).getByRole("button", { name: "Make a new private link" }).click();
     await expect(siteBox(page).getByLabel("New private link", { exact: true })).toHaveValue(/made-up/);
     await check("14-new-link", "#pile-site-link-heading");
+    // The letter is stopped, and the copy came from an earlier request.
+    await setPile(page, `Object.assign(pile.db.sites["${IDS.R1}"].releases.find((entry) => entry.kind === "answer"), { state: "stopped", why_stopped: "The answer changed after a person approved it." });
+      Object.assign(pile.db.copies["${IDS.R1}"][0], { reused: true, stopped: false, first_number: "REQ-2026-0099" });`);
+    await openRequest(page, IDS.R2);
+    await openRequest(page, IDS.R1);
+    await expect(siteBox(page)).toContainText("The answer letter does not go out now");
+    await expect(siteBox(page)).toContainText("open request REQ-2026-0099.");
+    await check("15-letter-stopped", "[data-pile-website] h5:text('road-plan.pdf')");
+    await setSite(page, IDS.R3);
+    await openRequest(page, IDS.R3);
+    await readWhole(page);
+    await answerBox(page).locator('[data-answer-action="save"]').click();
+    await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+    await setPile(page, `pile.db.lateWhy = "The requester sent a message after the letter was approved. Read it before you close the request.";`);
+    await answerBox(page).getByRole("button", { name: "Mark answered and close" }).click();
+    await expect(answerBox(page)).toContainText("The request is not closed.");
+    await check("16-late-message", '[data-answer-action="copy-letter"]');
     await context.close();
   }
 });

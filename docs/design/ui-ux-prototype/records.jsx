@@ -529,7 +529,7 @@ function ReleasedCopiesCard() {
 
 // On a request from the town website. Every box starts empty. A named person decides each time.
 function PrivatePageCard() {
-  const things = [['answer', 'The answer', 'The whole approved letter stands here.'], ['a', 'road-plan.pdf', 'Road plan 2026 · 1.5 KB · release-ready copy'], ['b', 'road-map.pdf', 'Road map · 2.0 KB · redacted copy']];
+  const things = [['answer', 'The answer', 'The whole approved letter stands here.'], ['a', 'road-plan.pdf', 'Road plan 2026 · 1.5 KB · release-ready copy. This is the same file as the original.'], ['b', 'road-map.pdf', 'Road map · 2.0 KB · redacted copy']];
   const [ticked, setTicked] = useStateR([]); // Never filled in advance.
   const [link, setLink] = useStateR(false); // The new link is shown once and is gone when the clerk leaves.
   const files = ticked.filter(id => id !== 'answer').length;
@@ -551,12 +551,14 @@ function PrivatePageCard() {
               <div id={`page-${id}`} style={{ color: 'var(--ink-3)' }}>{facts}</div>
             </div>
           ))}
-          <label style={{ fontWeight: 600 }}>People can get these files for <select defaultValue="30"><option value="30">30 days</option></select></label>
+          <label style={{ fontWeight: 600 }}>The requester can get these things for <select defaultValue="30"><option value="30">30 days</option></select></label>
           <div id="page-help">Anyone with the private link can open what you put there. You can take it back later, but Townlight cannot remove what the requester already saved.</div>
           <button className="btn primary" disabled={!what} aria-describedby="page-help">{what ? `Put ${what} on the page` : 'Put on the page'}</button>
         </fieldset>
         {/* Then one entry for each thing: "On the page since ... by ..., until ...", "Not opened yet", and "Take back" with a reason.
-            After a file is taken back: "The answer letter is still on the page. It can still name this file." with "Take back the answer too". */}
+            After a file is taken back: "The answer letter is still on the page. It can still name this file." with "Take back the answer too".
+            A letter that is stopped: "The answer letter does not go out now, but nobody took it back. It can still name this file."
+            A copy from an earlier request: "To stop this copy for everybody, open request REQ-2026-0099." */}
         <b>Private link</b>
         {link ? (
           <>

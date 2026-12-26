@@ -307,6 +307,7 @@ export function createReuseDesk(host: ReuseHost) {
       if (view !== own) {
         host.tellAway(request, "success", `The choice for “${copyTitle(copy)}” in ${request.number} is saved.`);
         void read(own.id);
+        if (audience === "withdrawn") host.copyStopped(own.id);
         return;
       }
       // The copies can be on their way again, right after the closing.
@@ -329,6 +330,8 @@ export function createReuseDesk(host: ReuseHost) {
       if (host.session() !== session) return;
       own.busy = "";
       const info = describeError(error);
+      // The copy can be stopped all the same. So the private page is read again too.
+      if (audience === "withdrawn") host.copyStopped(own.id);
       if (view !== own) {
         host.tellAway(request, "error", `Look at ${request.number} again. The choice for “${copyTitle(copy)}” is not confirmed. ${info.message}`);
         return;
@@ -609,6 +612,11 @@ export function createReuseDesk(host: ReuseHost) {
     canStop: (copyId: string): boolean => {
       const copy = view && !view.busy && host.isAnswered(view.id) ? findCopy(copyId) : null;
       return Boolean(copy && !copy.reused && copy.audience !== "withdrawn");
+    },
+    /** A copy from an earlier request: its number, when the copy is not stopped yet. */
+    stopAt: (copyId: string): string => {
+      const copy = view && host.isAnswered(view.id) ? findCopy(copyId) : null;
+      return copy?.reused && !copy.stopped ? String(copy.first_number || "") : "";
     },
     openStop: (copyId: string): void => {
       if (!view || view.busy || !findCopy(copyId)) return;

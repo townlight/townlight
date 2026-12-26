@@ -468,7 +468,7 @@ This works on the city PC that runs Townlight and is connected to the town websi
 2. In **What people see if they need help**, write the name of the office, a phone number and an email. Everybody can read this text.
 3. Choose **Turn on**.
 
-The box says what the website really knows. "On, but the website does not know it yet." means that Townlight did not reach the website since you saved. It tries again by itself.
+The box says what the website really knows. "On, but the website does not know it yet." means that Townlight did not reach the website since you saved. It tries again by itself. "Townlight does not know yet" means that it did not reach the website since this PC started, or that this PC is not connected.
 
 **Turn off** closes new requests. People can still open the requests they already sent, ask, and get their answer.
 
@@ -482,10 +482,10 @@ To ask something, choose **Work on this request** and write the question in **Cl
 
 ### Put the answer on the private page
 
-First answer the request as always: read, approve, and close it. Then:
+First answer the request as always: read, approve, and close it. If the requester wrote again after you approved, the first press on **Mark answered and close** does not close the request. Read the message, then press again. Then:
 
-1. Tick each thing that this requester may have: the answer, and each released copy. Nothing is ticked for you. Look at each file first. A file that cannot go on the page has the reason and no tick box.
-2. Choose how long people can get the files: 7, 14, 30, 60 or 90 days.
+1. Tick each thing that this requester may have: the answer, and each released copy. Nothing is ticked for you. Look at each file first. A file that cannot go on the page has the reason and no tick box. A line can also say "This is the same file as the original." It stops nothing.
+2. Choose how long the requester can get these things, the answer and the files: 7, 14, 30, 60 or 90 days.
 3. Choose the button. It names exactly what goes out, for example **Put 2 files and the answer on the page**.
 
 Townlight sends no email. Tell the requester in your usual way. The box shows for each file if it was sent to the requester's page. For the answer it cannot show that.
@@ -502,7 +502,7 @@ New downloads stop now. A copy already on the website is closed within 15 minute
 
 After you take back a file, the answer letter stays on the page. It can still name the file. The box says so. Read the letter, and choose **Take back the answer too** if it names the file.
 
-If the copy is wrong for everybody, choose **Do not offer this copy any more**. Townlight then takes the same file off every private page.
+If the copy is wrong for everybody, choose **Do not offer this copy any more**. Townlight then takes the same file off every private page. If the copy came from an earlier request, the box names that request. Open it to stop the copy.
 
 ### Make a new private link
 
@@ -613,6 +613,9 @@ The screen can show a short sentence from the Townlight Records service. Read it
 | "This PC is not connected to a town website. ..." | Give the line below it to your IT person. |
 | "1 message on the website could not be read. ..." | Ask your IT person to look at the key file of the website. The message can be a records request. |
 | "2 messages from the website failed for more than an hour. ..." | Ask your IT person to look at the log of the PC. The messages stay on the website and come again. |
+| For your IT person: "This version of Townlight Records has no website part." | Update Townlight. Until then this PC tells the website that requests are closed. |
+| For your IT person: "The website part of Townlight Records did not start. ..." | Look in the log of this PC for "Records website". Until it is repaired, this PC tells the website that requests are closed. |
+| "The request is not closed. Something changed after you opened it. Read “Why” above the button." | Read the text next to **Why**. Choose **Work on this request** to read the message of the requester. Then close the request. |
 | "Something changed, so a tick is cleared. Look again, then tick again." | Look at the files and the answer again. Then tick what the requester may have. |
 | "Someone else changed this request. Look at it again." | Choose **Look again**. Every tick is empty again. |
 | "Townlight could not confirm the result. Reload before trying again." on the private page | Choose **Look again**. The list shows what is on the page. |

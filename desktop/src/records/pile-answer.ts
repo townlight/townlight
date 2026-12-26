@@ -776,6 +776,24 @@ export function createAnswerDesk(host: AnswerHost) {
     host.listChanged();
   }
 
+  /** A requester can write on the website at any time. Then the clerk reads it before the close. */
+  async function somethingNew(own: any, hash: string, mine: object): Promise<boolean> {
+    const data = await client.getRequestAnswer(own.id, null, own.pileId, false);
+    if (session !== mine) return true;
+    if (data?.request_id !== own.id || data.approved_response_sha256 !== hash) throw { outcome_unknown: true };
+    if (!data.why || data.why === own.data.why) return false;
+    own.busy = "";
+    const said = "The request is not closed. Something changed after you opened it. Read “Why” above the button.";
+    if (letter !== own) {
+      tellAway(own, "warn", `Look at ${own.number} again. ${said}`);
+      return true;
+    }
+    own.data = { ...own.data, why: data.why };
+    own.notice = { kind: "warn", message: said };
+    moveOn(own, '[data-answer-action="finish"]');
+    return true;
+  }
+
   async function finishLetter(): Promise<void> {
     const own = letter;
     if (!own || !approved() || unread() || !own.shown || own.busy || own.loading) return;
@@ -790,6 +808,7 @@ export function createAnswerDesk(host: AnswerHost) {
     own.notice = null;
     draw();
     try {
+      if (host.more().fromWebsite(own.id) && (await somethingNew(own, hash, mine))) return;
       const data = await client.finishRequest(own.id, hash);
       if (session !== mine) return;
       own.busy = "";
@@ -1568,6 +1587,7 @@ export function createAnswerDesk(host: AnswerHost) {
     session: () => session,
     canStop: reuse.canStop,
     openStop: reuse.openStop,
+    stopAt: reuse.stopAt,
     leave,
     openLetter,
     showPile: (pile: any) => {

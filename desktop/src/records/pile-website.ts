@@ -38,6 +38,8 @@ export type WebsiteHost = {
   /** "Do not offer this copy any more" in the box "Released copies". */
   canStop: (copyId: string) => boolean;
   openStop: (copyId: string) => void;
+  /** The number of the earlier request where a person can stop this copy, or nothing. */
+  stopAt: (copyId: string) => string;
 };
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -102,7 +104,7 @@ export function createWebsiteDesk(host: WebsiteHost) {
     if (box) {
       if (page) {
         dropOldTicks(page);
-        put(box, renderPrivatePage(page, { ...view, connection: site.connection, reason: reasonOf, canStop: host.canStop }));
+        put(box, renderPrivatePage(page, { ...view, connection: site.connection, reason: reasonOf, canStop: host.canStop, stopAt: host.stopAt }));
         box.querySelectorAll<HTMLTextAreaElement>("[data-site-reason]").forEach((field) => {
           const text = reasonOf(field.dataset.siteReason || "");
           if (field.value !== text) field.value = text;
@@ -114,7 +116,7 @@ export function createWebsiteDesk(host: WebsiteHost) {
     const settings = q("[data-pile-site]");
     if (settings) {
       const saved = host.settings()?.website || null;
-      put(settings, renderWebsiteSettings({ ...site, saved }));
+      put(settings, renderWebsiteSettings({ ...site, saved, typing: document.activeElement?.id === "pile-site-help-text" }));
       setValue("#pile-site-help-text", site.draft ?? saved?.contact ?? "");
     }
   }
@@ -255,7 +257,7 @@ export function createWebsiteDesk(host: WebsiteHost) {
       texts.delete(reasonKey(own.id, id));
       own.forms.delete(id);
       host.listChanged();
-      const letter = release.kind !== ANSWER && releasesOf(saved.website).some((other) => other.kind === ANSWER && isLive(other));
+      const letter = release.kind !== ANSWER && releasesOf(saved.website).some((other) => other.kind === ANSWER && other.state === "on_page");
       const said = `${name} is taken back.${letter ? " The answer letter is still on the page and can still name this file." : ""}`;
       if (view !== own) {
         const request = requestOf(own.id);
@@ -402,7 +404,7 @@ export function createWebsiteDesk(host: WebsiteHost) {
   const behind = (): boolean => {
     const saved = host.settings()?.website;
     const now = site.connection;
-    return Boolean(saved && now?.connected && now.told_open !== null && Boolean(saved.on) !== now.told_open);
+    return Boolean(saved && now?.connected && Boolean(saved.on) !== now.told_open);
   };
 
   function stopWatch(): void {
@@ -638,8 +640,17 @@ export function createWebsiteDesk(host: WebsiteHost) {
     open,
     detailsShown,
     openSettings,
+    /** Is this the open request, and did it come from the website? */
+    fromWebsite: (id: string): boolean => view?.id === id && Boolean(pageOf()),
     copyStopped: (id: string): void => {
-      if (view?.id === id && pageOf()) void host.readDetails(id);
+      const own = view;
+      if (own?.id !== id || !pageOf()) return;
+      void host.readDetails(id).then((problem) => {
+        if (!problem || view !== own) return;
+        // The box can be out of date now, so it says so.
+        own.notices.page = reloadNotice(problem);
+        host.draw();
+      });
     },
     mount,
     onClick,
