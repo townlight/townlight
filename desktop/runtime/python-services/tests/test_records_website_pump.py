@@ -383,6 +383,26 @@ def test_nothing_starts_beside_a_cancelled_call_that_does_not_end(repo, loop, fa
     assert [ack["result"] for ack in portal.acks] == [{"done": "read"}]
 
 
+def test_a_call_that_waited_for_a_blocked_loop_never_starts_late(repo, loop, fake):
+    blocked = threading.Event()
+
+    def block():
+        blocked.set()
+        time.sleep(1)
+
+    portal = RecordsPortal([_read("late"), _read("next")])
+    records = _records(loop, fake, call_seconds=0.2, cancel_seconds=0.1)
+    pump = _pump(repo, portal, records)
+    loop.call_soon_threadsafe(block)
+    assert blocked.wait(5)
+    pump.run_once()
+    time.sleep(1.3)
+    assert "read" not in fake.names() and fake.open == 0 and portal.acks == []
+    portal.commands = [_read("again")]
+    pump.run_once()
+    assert fake.names().count("read") == 1 and len(portal.acks) == 1
+
+
 def test_a_stop_ends_a_hanging_call_at_once_and_acknowledges_nothing(repo, loop, fake, caplog):
     fake.behaviour["slow"] = "hang"
     portal = RecordsPortal([_read("slow"), _read("good")])
