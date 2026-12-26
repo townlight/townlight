@@ -439,6 +439,7 @@ function AnswerView() {
         </div>
       </div>
       <ReleasedCopiesCard />
+      <PrivatePageCard />
     </div>
   );
 }
@@ -519,6 +520,56 @@ function ReleasedCopiesCard() {
               <button className="btn" onClick={() => setAnswer('Only this requester')}>Only this requester</button>
               <button className="btn">Decide later</button>
             </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// On a request from the town website. Every box starts empty. A named person decides each time.
+function PrivatePageCard() {
+  const things = [['answer', 'The answer', 'The whole approved letter stands here.'], ['a', 'road-plan.pdf', 'Road plan 2026 · 1.5 KB · release-ready copy'], ['b', 'road-map.pdf', 'Road map · 2.0 KB · redacted copy']];
+  const [ticked, setTicked] = useStateR([]); // Never filled in advance.
+  const [link, setLink] = useStateR(false); // The new link is shown once and is gone when the clerk leaves.
+  const files = ticked.filter(id => id !== 'answer').length;
+  const what = [files ? `${files} file${files === 1 ? '' : 's'}` : '', ticked.includes('answer') ? 'the answer' : ''].filter(Boolean).join(' and ');
+  return (
+    <div className="card" style={{ maxWidth: 560, marginTop: 16 }}>
+      <div className="card-h"><div className="ttl">Requester's private page</div></div>
+      <div className="card-b" style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
+        <div>The requester sees the request number, the status, the dates, and your questions and messages word for word. They do not see searches, exemption notes, names of staff or draft text.</div>
+        {/* Before the request is answered: "Answer this request first. After that you can put the answer on the private page." and no tick box. */}
+        <fieldset style={{ border: '1px solid var(--ink-3)', borderRadius: 8, padding: 12 }}>
+          <legend style={{ fontWeight: 600 }}>Put the answer on the private page</legend>
+          {things.map(([id, name, facts]) => (
+            <div key={id} style={{ marginBottom: 8 }}>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 600 }}>
+                <input type="checkbox" checked={ticked.includes(id)} aria-describedby={`page-${id}`}
+                       onChange={e => setTicked(e.target.checked ? [...ticked, id] : ticked.filter(one => one !== id))} />{name}
+              </label>
+              <div id={`page-${id}`} style={{ color: 'var(--ink-3)' }}>{facts}</div>
+            </div>
+          ))}
+          <label style={{ fontWeight: 600 }}>People can get these files for <select defaultValue="30"><option value="30">30 days</option></select></label>
+          <div id="page-help">Anyone with the private link can open what you put there. You can take it back later, but Townlight cannot remove what the requester already saved.</div>
+          <button className="btn primary" disabled={!what} aria-describedby="page-help">{what ? `Put ${what} on the page` : 'Put on the page'}</button>
+        </fieldset>
+        {/* Then one entry for each thing: "On the page since ... by ..., until ...", "Not opened yet", and "Take back" with a reason.
+            After a file is taken back: "The answer letter is still on the page. It can still name this file." with "Take back the answer too". */}
+        <b>Private link</b>
+        {link ? (
+          <>
+            <div><b>This is the new private link. Townlight shows it only now.</b> Anyone with this link can open the request and its files. Give it only to the requester.</div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="btn">Copy</button><button className="btn">Print</button>
+              <button className="btn ghost" onClick={() => setLink(false)}>I gave it to the requester. Hide it.</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div>Use this when the requester lost the link. Check first that you are talking to the requester. The old link stops working.</div>
+            <div><button className="btn" onClick={() => setLink(true)}>Make a new private link</button></div>
           </>
         )}
       </div>
