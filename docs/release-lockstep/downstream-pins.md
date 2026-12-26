@@ -1,5 +1,18 @@
 # Downstream Pin Lockstep Record
 
+## December 26, 2026 — Records mail sign-in source-pin refresh to the native account race fix
+
+The Townlight Records `source_commit` pin in `installer/modules.json`,
+`config/suite-state.json` and `config/inspections-preview-sources.json` moves
+from `242f1d3219346453f0f9aa6dc93a540b832c25e8` to
+`e9cddb2daac941348a9e56956a8d0d799fd11bdb` (1.8.3, no version change). The new
+pin brings in the first-load native account race fix: concurrent first-load
+routes on a fresh database no longer fail with a duplicate-key error on the
+native user row. No database migration is added. Live sign-in with a real
+tenant is still not proved. The Core requirement stays at `1.3.0.dev4`.
+No module package version changes. No module release, signing, tag or
+publication is performed, and no new release claim is made.
+
 ## December 26, 2026 — Records mail sign-in source-pin refresh
 
 The Townlight Records `source_commit` pin in `installer/modules.json`,

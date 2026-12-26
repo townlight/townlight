@@ -26,6 +26,8 @@ On the same day it moves on to the paged state and search commit
 19ad5c4b343bfb3c3f91231ecb831649b59cff3b (1.8.3, no version change).
 On the same day it moves on to the mail sign-in commit
 242f1d3219346453f0f9aa6dc93a540b832c25e8 (1.8.3, no version change).
+On the same day it moves on to the native account race fix commit
+e9cddb2daac941348a9e56956a8d0d799fd11bdb (1.8.3, no version change).
 """
 from candidate_verifier import main
 
