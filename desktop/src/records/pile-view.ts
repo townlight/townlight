@@ -333,6 +333,9 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     }
   }
 
+  /** The number of each request whose details came, also when the clerk is on another one by then. */
+  const numbers = new Map<string, string>();
+
   const desk = createAnswerDesk({
     client,
     q,
@@ -345,6 +348,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       pilesChanged();
     },
     readDetails,
+    numberOf: (id) => numbers.get(id) || state.list?.items?.find((item: any) => item?.id === id)?.tracking_number || "",
     wordsHash: (id) =>
       state.panelMode === "request" && state.detailId === id ? String(state.detail?.words_sha256 || "") : "",
     isAnswered: (id) => state.panelMode === "request" && state.detailId === id && !isOpenRequest(state.detail),
@@ -1149,6 +1153,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       let shown = false;
       try {
         const response = await client.getRequest(id);
+        if (response?.tracking_number) numbers.set(id, String(response.tracking_number));
         shown = Boolean(state.detail);
         if (detailsRead !== read) return isOpen() ? detailsRead : null;
         if (!isOpen()) return null;
@@ -2993,6 +2998,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
   function reset(): void {
     clearOriginal();
     desk.reset();
+    numbers.clear();
     if (searchTimer !== null) window.clearTimeout(searchTimer);
     searchTimer = null;
     for (const key of Object.keys(revisions)) revisions[key] += 1;

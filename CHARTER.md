@@ -132,7 +132,7 @@ A change that does one of these is closed without review.
 
 **The installed product is the truth.** The product is the signed, installed suite: the city host on Windows Server or Linux, and the staff app on Windows. A test in a module repository is first-level evidence only. A department is done when it passes on the installed product, from a staff workstation, with a restore.
 
-**The builder never writes its own answer key.** Expected results for money, disclosure and access are written first, by someone who does not see the code. The builder cannot edit them.
+**The builder never writes its own answer key.** Expected results for money, disclosure and access are written first, by someone who does not see the code: a fresh, no-context subagent of suitable capability, any model, given only the specification and the role list and no access to the code. The builder cannot edit them; a mismatch is a defect to fix or a question back to the key writer.
 
 **One slice at a time.** A department is built as a full slice: data, service, screen, role, workstation access, audit, backup, manual, installed test. A slice with a missing part is not done.
 

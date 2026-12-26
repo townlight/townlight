@@ -386,6 +386,7 @@ function AnswerView() {
         <div className="card-h"><div className="ttl">Request text</div></div>
         <div className="card-b" style={{ fontSize: 13, whiteSpace: 'pre-wrap' }}>Please send all police body camera video from 2025.</div>
       </div>
+      <ReleasedBeforeCard />
       <div className="card" style={{ maxWidth: 560 }}>
         <div className="card-h"><div className="ttl">Answer</div></div>
         <div className="card-b" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -436,6 +437,90 @@ function AnswerView() {
           )}
           <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>Townlight sends nothing. Send the letter yourself, then mark the request answered.</div>
         </div>
+      </div>
+      <ReleasedCopiesCard />
+    </div>
+  );
+}
+
+// On an open request, above the letter. One press attaches one copy. There is no button for all copies.
+// The question about "Anyone" was answered by a named person on the earlier request.
+function ReleasedBeforeCard() {
+  const [attached, setAttached] = useStateR(false);
+  const [reason, setReason] = useStateR(''); // Never filled in with the earlier reason.
+  return (
+    <div className="card" style={{ maxWidth: 560, marginBottom: 16 }}>
+      <div className="card-h"><div className="ttl">These copies were released before</div></div>
+      <div className="card-b" style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
+        <div style={{ color: 'var(--ink-3)' }}>They were released for a request that asks for the same. Townlight only offers them. You decide for each copy.</div>
+        <div><b>Trail contract</b><br />contract.pdf · 1.5 KB · Parts are blacked out</div>
+        <div>Released on Mon, Aug 2, 2027 by Robin Clerk, request REQ-2027-0900.</div>
+        <div><b>Why:</b> Same records: contracts. Same period: 2026.</div>
+        <div><button className="btn">Save a copy to look at</button></div>
+        {attached ? (
+          <div role="status"><span className="badge ok">Attached</span> This request has this copy. Nothing is approved or sent.</div>
+        ) : (
+          <>
+            {/* For a copy that is released as is, this part opens with "See the earlier decision", and there is no field. */}
+            <div style={{ borderLeft: '3px solid var(--ink-3)', paddingLeft: 12 }}>
+              <b>What was decided then</b>
+              <div style={{ color: 'var(--ink-3)' }}>This is history. It is not the decision for this request.</div>
+              <div><b>Redact:</b> Bank account blacked out in 2027. Robin Clerk, Aug 2, 2027</div>
+            </div>
+            <label style={{ fontSize: 12, fontWeight: 600 }}>Your reason for the blacked-out parts
+              <textarea rows={3} value={reason} onChange={e => setReason(e.target.value)} aria-describedby="reuse-help"
+                        style={{ display: 'block', width: '100%', font: 'inherit', fontWeight: 400, padding: 10, marginTop: 4 }} />
+            </label>
+            <div id="reuse-help" style={{ fontSize: 12, color: 'var(--ink-3)' }}>The reason also shows on the public status page of this request.</div>
+            <div>Attach it only if it is right for this requester today: the law still allows it, it is not about a private person, and no newer version exists.</div>
+            {/* When the old title names the first requester: "Title then: ..." as history, and an empty field "New title for this request".
+                Else the quiet button "Use another title". The next line follows the typed title. */}
+            <div><button className="btn ghost">Use another title</button></div>
+            <div>The requester will read: “Trail contract”, contract.pdf, the note “Same copy as released before”, and your reason.</div>
+            <div id="reuse-record">Your press attaches this one copy and saves this decision for this request, in your name: <b>Redact, with your own reason from the field above.</b> It approves nothing and closes nothing.</div>
+            <div><button className="btn primary" disabled={!reason.trim()} aria-describedby="reuse-record reuse-help" onClick={() => setAttached(true)}>Attach this copy</button></div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// On an answered request. Closing never waits for it. Nothing is chosen in advance.
+function ReleasedCopiesCard() {
+  const [answer, setAnswer] = useStateR('');
+  const [checked, setChecked] = useStateR(false); // Never ticked in advance.
+  return (
+    <div className="card" style={{ maxWidth: 560, marginTop: 16 }}>
+      <div className="card-h"><div className="ttl">Released copies</div></div>
+      <div className="card-b" style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
+        <div><b>Trail plan 2026</b><br />trail-plan.pdf · 1.5 KB · Released as is</div>
+        {answer ? (
+          <>
+            <div role="status"><span className="badge">{answer}</span> Decided by Robin Clerk on Aug 2, 2027.</div>
+            {/* "Do not offer this copy any more" asks for a reason, and says how many answered requests got the copy again. */}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="btn" onClick={() => { setAnswer(''); setChecked(false); }}>Change</button>
+              <button className="btn ghost">Do not offer this copy any more</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <b id="reuse-ask">May other people get this copy too?</b>
+            <div style={{ color: 'var(--ink-3)' }}>Townlight cannot know who a copy is about. You decide. Without an answer, Townlight does not offer it.</div>
+            {/* The warning and the tick are only there when the service sends them. No warning means nothing. */}
+            <div>This request may be about the person who asked.</div>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 600 }}>
+              <input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} />
+              I checked: this copy is not about the requester or another private person.
+            </label>
+            <div role="group" aria-labelledby="reuse-ask" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="btn" disabled={!checked} onClick={() => setAnswer('Anyone')}>Anyone who asks may have this copy</button>
+              <button className="btn" onClick={() => setAnswer('Only this requester')}>Only this requester</button>
+              <button className="btn">Decide later</button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

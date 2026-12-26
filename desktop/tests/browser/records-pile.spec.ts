@@ -810,7 +810,55 @@ async function installMock(page: Page, options: BootOptions = {}) {
           members: members.map((item) => ({ request: clone(item), reason: "The same words.", state: "confirmed" })),
         };
       }
-      const state = { calls: [] as any[], db: db as any, flags };
+      // ---- released copies: the same shape and rules as request_pile/released_before.py, in small.
+      (db as any).copies = {};
+      (db as any).offers = {};
+      const NOT_YET = "Answer this request first. After that you can say who may have this copy.";
+      const OTHER_TITLE = "This title may also name the earlier request or the person who asked. Write another title.";
+      const ownCopies = (id: string) => {
+        const item = db.items.find((entry: any) => entry.id === id);
+        const answered = ["done", "close"].includes(nextStep(item));
+        return (db.copies[id] || []).map((copy: any) => (answered || copy.reused ? copy : { ...copy, can_offer: false, why_not: NOT_YET }));
+      };
+      const decideCopy = (req: any) => {
+        const copy = (db.copies[req.id] || []).find((entry: any) => entry.copy_id === req.copy_id);
+        const shown = ownCopies(req.id).find((entry: any) => entry.copy_id === req.copy_id);
+        if (!copy) throw { code: "not-found", message: "This copy was not found." };
+        if (copy.version !== req.version) throw { code: "conflict", message: "Someone else changed this choice. Reload and try again." };
+        if (copy.reused || shown.why_not === NOT_YET || (req.audience === "anyone" && !shown.can_offer))
+          throw { code: "invalid-input", message: shown.why_not };
+        if (req.audience === "withdrawn" && !req.reason.trim())
+          throw { code: "invalid-input", message: "Write why this copy must not be offered any more." };
+        if (req.audience === "anyone" && copy.needs_check && !req.checked)
+          throw { code: "invalid-input", message: "Check first that this copy is not about a private person." };
+        Object.assign(copy, {
+          audience: req.audience, reason: req.reason, decided_by: "Dana Lee", decided_on: today,
+          ...(req.audience === "anyone" && copy.held_after ? { waiting: copy.held_after } : {}),
+          version: copy.version + 1, needs_check: Boolean(copy.warning) || req.audience === "withdrawn",
+        });
+        return clone(copy);
+      };
+      const attachCopy = (req: any) => {
+        const offer = (db.offers[req.id]?.items || []).find((entry: any) => entry.copy_id === req.copy_id);
+        if (!offer || offer.version !== req.version || offer.sha256 !== req.sha256)
+          throw { code: "conflict", message: "This copy is no longer offered to others. Reload the page." };
+        if (offer.attached) throw { code: "conflict", message: "This copy is already attached to this request." };
+        if (offer.status === "redacted copy" && !req.reason.trim())
+          throw { code: "invalid-input", message: "Write your own reason for the blacked-out parts." };
+        const title = req.title || offer.title;
+        if (offer.needs_title && title.includes(offer.title)) throw { code: "invalid-input", message: req.title ? OTHER_TITLE : offer.title_note };
+        offer.attached = true;
+        const saved = answerOf(req.id);
+        saved.copies.push({ id: `new-${offer.copy_id}`, title, file_name: offer.new_file_name, status: offer.status, sha256: offer.sha256 });
+        Object.assign(saved, { approved: null, done: [] });
+        (db.copies[req.id] ||= []).push({
+          ...offer, copy_id: `new-${offer.copy_id}`, title, file_name: offer.new_file_name, audience: null, reason: "", decided_by: "", decided_on: null, version: 0, warning: "",
+          needs_check: false, can_offer: false, reused: true, stopped: false, first_number: offer.number, given_to_answers: 0,
+          why_not: "This copy was released before, for an earlier request. Who may have it is answered there.",
+        });
+        return { attached: true, copy_id: offer.copy_id, sha256: offer.sha256 };
+      };
+      const state = { calls: [] as any[], opened: [] as any[], db: db as any, flags };
       w.__pile = state;
 
       const liveItem = (item: any) => {
@@ -850,6 +898,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
             (mark: any) => ["not_kept", "not_kept_here"].includes(kindKey(mark.kind)),
           );
         if (view === "needs_look") return needsLook(item);
+        if (view === "answered") return ["done", "close"].includes(nextStep(item));
         return true;
       };
       const ensureBig = () => {
@@ -1194,6 +1243,29 @@ async function installMock(page: Page, options: BootOptions = {}) {
           }
           case "list-pile-answers":
             return pileAnswers(req);
+          case "get-request-copies":
+            return clone({ items: ownCopies(req.id) });
+          case "save-copy-audience":
+            conflict();
+            return decideCopy(req);
+          case "get-released-before":
+            return clone(db.offers[req.id] || { looked_at: 0, limit_reached: false, why_none: null, items: [] });
+          case "attach-released-copy": {
+            conflict();
+            const attached = attachCopy(req);
+            // The copy is attached, but its answer does not come back.
+            if (flags.loseAttach) throw { code: "operation-outcome-unknown", message: "The answer did not come back.", outcome_unknown: true };
+            return attached;
+          }
+          case "attach-release-copy":
+            return { action: "add-records-release-copy", message: "Saved for this test.", state: clone(db.work) };
+          case "create":
+            return { accepted: false, message: "Refused for this test.", state: clone(db.work) };
+          case "attach-document":
+            return { action: "add-records-document", message: "Saved for this test.", state: clone(db.work) };
+          case "save-release-copy":
+            conflict();
+            return { path: `C:\\Townlight\\exports\\records\\${req.file_name}`, file_name: req.file_name, size_bytes: req.size_bytes, sha256: req.sha256 };
           default:
             throw new Error(`Unexpected records_domain_request operation ${op}`);
         }
@@ -1215,6 +1287,14 @@ async function installMock(page: Page, options: BootOptions = {}) {
             state.calls.push({ command: cmd, operation: request.operation, request: clone(request) });
             if (request.operation === "state") return clone(db.work);
             return finish(request);
+          }
+          if (cmd === "choose_file_path") {
+            if (flags.pickDelay) await new Promise((resolve) => setTimeout(resolve, flags.pickDelay));
+            return "C:\\made-up\\picked.pdf";
+          }
+          if (cmd === "open_domain_exports") {
+            state.opened.push(clone(args));
+            return {};
           }
           if (cmd === "auth_action" && args?.action === "sign-out") {
             // The next person signs in at once.
@@ -5555,6 +5635,1019 @@ test("answer screens: names, zoom to 200 percent, no side scroll, and pictures",
     await check("11-new-letter", "[data-pile-answer]");
     await expect(page.getByRole("button", { name: "Show all of the request" })).toBeVisible();
     await check("12-long-request", "section:has(> #pile-text-heading)");
+    await context.close();
+  }
+});
+
+// ---- released copies --------------------------------------------------------
+
+const reuseBox = (page: Page) => page.locator("[data-pile-reuse]");
+const HASH = "ab".repeat(32);
+const COPY = "88888888-8888-4888-8888-888888888801";
+const COPY2 = "88888888-8888-4888-8888-888888888802";
+const offerOf = (change: any = {}) => ({
+  copy_id: COPY, title: "Trail plan 2026", file_name: "trail-plan.pdf", size_bytes: 1536, sha256: HASH, status: "release-ready copy",
+  number: "REQ-2027-0900", released_on: "2027-08-02", released_by: "Robin Clerk", why: "Same records: trail schedules. Same period: 2026.",
+  decisions: [{ decision: "release", basis: "Open record", person: "Robin Clerk", on: "2027-08-02" }],
+  decisions_note: "", new_basis: "Same copy as released before", version: 1, attached: false,
+  needs_title: false, title_note: "", new_file_name: change.file_name ?? "trail-plan.pdf", ...change,
+});
+const redactedOffer = (change: any = {}) =>
+  offerOf({
+    copy_id: COPY2, title: "Trail contract", file_name: "contract.pdf", status: "redacted copy", new_basis: "",
+    decisions: [{ decision: "redact", basis: "Bank account blacked out in 2027.", person: "Robin Clerk", on: "2027-08-02" }], ...change,
+  });
+const copyOf = (change: any = {}) => ({
+  copy_id: COPY, title: "Trail plan 2026", file_name: "trail-plan.pdf", size_bytes: 1536, sha256: HASH, status: "release-ready copy",
+  audience: null, reason: "", decided_by: "", decided_on: null, version: 0, warning: "", needs_check: false, can_offer: true,
+  why_not: null, waiting: "", reused: false, stopped: false, first_number: "", given_to_answers: 0, ...change,
+});
+const WARNING = "This request may be about the person who asked.";
+const TICK = "I checked: this copy is not about the requester or another private person.";
+const setOffers = (page: Page, id: string, items: any[], more: any = {}) =>
+  setPile(page, `pile.db.offers["${id}"] = ${JSON.stringify({ looked_at: 2, limit_reached: false, why_none: null, items, ...more })};`);
+const setCopies = (page: Page, id: string, copies: any[]) => setPile(page, `pile.db.copies["${id}"] = ${JSON.stringify(copies)};`);
+/** The request is answered and closed. It has one released copy for each entry. */
+const setAnswered = async (page: Page, id: string, copies: any[]) => {
+  await setCopies(page, id, copies);
+  await setPile(page, `
+    pile.db.answers["${id}"] = { draft: "Old letter.", approved: "a", kind: "copies", letters: [], done: ["export", "package", "fulfil", "close"],
+      copies: ${JSON.stringify(copies.map(({ title, file_name, status, sha256 }) => ({ id: "x", title, file_name, status, sha256 })))} };
+    pile.db.items.find((item) => item.id === "${id}").status = "closed";`);
+};
+const attachButton = (page: Page, title = "Trail plan 2026") => reuseBox(page).getByRole("button", { name: `Attach this copy: ${title}` });
+const audience = (page: Page, label: string, title = "Trail plan 2026") =>
+  reuseBox(page).getByRole("button", { name: `${label}: ${title}`, exact: true });
+const ANYONE = "Anyone who asks may have this copy";
+
+test("a copy that was released before: seen, attached with one press, then approved and closed in five presses", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await boot(page);
+  await setOffers(page, IDS.R1, [offerOf()]);
+  let presses = 1;
+  await openRequest(page, IDS.R1);
+  const box = reuseBox(page);
+  await expect(box.getByRole("heading", { name: "These copies were released before" })).toBeVisible();
+  for (const words of [
+    "trail-plan.pdf · 1.5 KB · Released as is", "Released on Mon, Aug 2, 2027 by Robin Clerk, request REQ-2027-0900.",
+    "Same records: trail schedules. Same period: 2026.", HASH, "You decide for each copy.",
+    "the law still allows it, it is not about a private person, and no newer version exists",
+    "Your press attaches this one copy and saves this decision for this request, in your name: Release: “Same copy as released before”",
+    "It approves nothing and closes nothing.", "The requester will read: “Trail plan 2026”, trail-plan.pdf",
+  ]) await expect(box).toContainText(words);
+  // The exact sentence stands above the button, and the button points to it.
+  const button = attachButton(page);
+  const record = box.locator('[id^="pile-reuse-record-"]');
+  expect((await button.getAttribute("aria-describedby"))!.split(" ")).toContain(await record.getAttribute("id"));
+  await expect(record).toContainText("Same copy as released before");
+  expect((await record.boundingBox())!.y).toBeLessThan((await button.boundingBox())!.y);
+  expect(await pileCalls(page, "attach-released-copy")).toHaveLength(0);
+
+  const reads = (await pileCalls(page, "get-request-answer")).length;
+  presses += 1;
+  await button.click();
+  await expect(box).toContainText("Attached This request has this copy.");
+  await expect(button).toHaveCount(0);
+  expect(await pileCalls(page, "attach-released-copy")).toEqual([{ id: IDS.R1, copy_id: COPY, sha256: HASH, version: 1, reason: "", title: "" }]);
+  // Attaching approves and closes nothing. The answer is read again.
+  await expect(letterBox(page)).toHaveValue(/We release these copies:\n\nTrail plan 2026, trail-plan\.pdf/);
+  expect((await pileCalls(page, "get-request-answer")).length).toBeGreaterThan(reads);
+  expect(await pileCalls(page, "save-request-answer")).toHaveLength(0);
+  expect(await pileCalls(page, "finish-records-request")).toHaveLength(0);
+  await expect(page.locator("#pile-answer-heading")).toBeFocused();
+  await expect(page.locator("[data-pile-live]")).toContainText("“Trail plan 2026” is attached. Nothing is approved or sent.");
+
+  for (const name of ["Approve this answer", "Copy the letter", "Mark answered and close"]) {
+    presses += 1;
+    await answerBox(page).getByRole("button", { name }).click();
+  }
+  await expect(answerBox(page)).toContainText("This request is answered and closed.");
+  expect(presses).toBe(5);
+  // The copy came from an earlier answer. So nobody is asked again.
+  await expect(box.getByRole("heading", { name: "Released copies" })).toBeVisible();
+  await expect(box).toContainText("Who may have it is answered there.");
+  await expect(box).toContainText("First released for request REQ-2027-0900.");
+  await expect(box).not.toContainText("May other people get this copy too?");
+});
+
+test("two offers: one press attaches one copy, and there is no button for all", async ({ page }) => {
+  await boot(page);
+  await setOffers(page, IDS.R1, [offerOf(), offerOf({ copy_id: COPY2, title: "Trail map" })]);
+  await openRequest(page, IDS.R1);
+  await expect(reuseBox(page).getByRole("button", { name: /all/i })).toHaveCount(0);
+  await setPile(page, `pile.flags.delayNext["attach-released-copy"] = [300];`);
+  await attachButton(page).dblclick();
+  await expect(attachButton(page, "Trail map")).toBeDisabled();
+  await expect(answerBox(page).locator('[data-answer-action="save"]')).toBeDisabled();
+  await expect(reuseBox(page)).toContainText("Attached This request has this copy.");
+  await expect(attachButton(page, "Trail map")).toBeEnabled();
+  await expect(page.locator(`#pile-reuse-copy-${COPY}`)).toBeFocused();
+  // A held key presses once.
+  await attachButton(page, "Trail map").focus();
+  await page.keyboard.down("Enter");
+  for (let n = 0; n < 5; n += 1) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(attachButton(page, "Trail map")).toHaveCount(0);
+  expect((await pileCalls(page, "attach-released-copy")).map((call: any) => call.copy_id)).toEqual([COPY, COPY2]);
+  expect(await pileCalls(page, "save-request-answer")).toHaveLength(0);
+});
+
+test("a copy with blacked-out parts: the earlier reason is history, and the clerk writes an own reason", async ({ page }) => {
+  await boot(page);
+  await setOffers(page, IDS.R1, [redactedOffer()]);
+  await openRequest(page, IDS.R1);
+  const box = reuseBox(page);
+  const field = box.getByLabel("Your reason for the blacked-out parts");
+  await expect(box).toContainText("Parts are blacked out");
+  await expect(box.getByRole("heading", { name: "What was decided then" })).toBeVisible();
+  await expect(box).toContainText("This is history. It is not the decision for this request.");
+  await expect(box).toContainText("Redact: Bank account blacked out in 2027.");
+  await expect(field).toHaveValue("");
+  await expect(box).toContainText("also shows on the public status page of this request");
+  const button = attachButton(page, "Trail contract");
+  await expect(button).toBeDisabled();
+  await field.fill("   ");
+  await expect(button).toBeDisabled();
+  await field.pressSequentially("Account number.");
+  await expect(button).toBeEnabled();
+  await expect(field).toBeFocused();
+  await field.fill("x".repeat(2001));
+  await button.click();
+  await expect(box.getByRole("alert")).toContainText("The reason is longer than 2,000 characters.");
+  await expect(field).toBeFocused();
+  expect(await pileCalls(page, "attach-released-copy")).toHaveLength(0);
+  await field.fill("An account number is private today too.");
+  await button.click();
+  await expect(box).toContainText("Attached");
+  expect((await pileCalls(page, "attach-released-copy"))[0]).toMatchObject({ copy_id: COPY2, reason: "An account number is private today too." });
+});
+
+test("a title that names the first requester: it is history, and the clerk writes a new one", async ({ page }) => {
+  await boot(page);
+  const note = "The title of this copy may name the earlier request or the person who asked. Write a new title for it.";
+  await setOffers(page, IDS.R1, [redactedOffer({ title: "Contract for Casey Muster", file_name: "muster.pdf", new_file_name: "released-copy.pdf", needs_title: true, title_note: note })]);
+  await openRequest(page, IDS.R1);
+  const box = reuseBox(page);
+  const title = box.getByLabel("New title for this request");
+  const reason = box.getByLabel("Your reason for the blacked-out parts");
+  const button = attachButton(page, "Contract for Casey Muster");
+  await expect(box).toContainText("Title then: Contract for Casey Muster");
+  await expect(box).toContainText(note);
+  await expect(title).toHaveValue("");
+  const out = box.locator(".pile-reuse-out");
+  await expect(out).toHaveText("The requester will read: a new title that you still have to write, released-copy.pdf, the note “Same copy as released before”, and your reason.");
+  // Both fields are needed. One alone does not turn the button on.
+  await reason.fill("Account number.");
+  await expect(button).toBeDisabled();
+  await title.pressSequentially("Bridge  contract\n2021");
+  await expect(title).toBeFocused();
+  await expect(out).toHaveText("The requester will read: “Bridge contract 2021”, released-copy.pdf, the note “Same copy as released before”, and your reason.");
+  await expect(button).toBeEnabled();
+  await reason.fill("");
+  await expect(button).toBeDisabled();
+  await reason.fill("Account number.");
+  expect((await out.boundingBox())!.y).toBeLessThan((await button.boundingBox())!.y);
+  // No typed text shows twice as "not saved" while its field is there.
+  await expect(box.locator("[data-reuse-left]")).toHaveCount(0);
+  await title.fill("Contract for Casey Muster again");
+  await button.click();
+  await expect(box.getByRole("alert")).toContainText("This title may also name the earlier request");
+  await expect(title).toHaveValue("Contract for Casey Muster again");
+  await title.fill("x".repeat(301));
+  await button.click();
+  await expect(box.getByRole("alert")).toContainText("The title is longer than 300 characters.");
+  await expect(title).toBeFocused();
+  await title.fill("Bridge contract 2021");
+  await button.click();
+  await expect(box).toContainText("“Bridge contract 2021” is attached.");
+  expect((await pileCalls(page, "attach-released-copy")).at(-1)).toMatchObject({ title: "Bridge contract 2021", reason: "Account number." });
+  await expect(letterBox(page)).toHaveValue(/Bridge contract 2021, released-copy\.pdf/);
+  await expect(letterBox(page)).not.toHaveValue(/Casey Muster/);
+});
+
+test("a clerk can give every copy another title, and take it back", async ({ page }) => {
+  await boot(page);
+  await setOffers(page, IDS.R1, [offerOf()]);
+  await openRequest(page, IDS.R1);
+  const box = reuseBox(page);
+  await expect(box.locator("textarea")).toHaveCount(0);
+  await audience(page, "Use another title").click();
+  const title = box.getByLabel("New title for this request");
+  await expect(title).toBeFocused();
+  await title.fill("Plan of the trails");
+  await expect(box.locator(".pile-reuse-out")).toContainText("“Plan of the trails”");
+  await audience(page, "Keep the title").click();
+  await expect(box.locator(".pile-reuse-out")).toContainText("“Trail plan 2026”");
+  await audience(page, "Use another title").click();
+  await expect(title).toHaveValue("");
+  await title.fill("Plan of the trails");
+  await attachButton(page).click();
+  await expect(box).toContainText("Attached");
+  expect((await pileCalls(page, "attach-released-copy"))[0]).toMatchObject({ title: "Plan of the trails", reason: "" });
+});
+
+test("the earlier decision of a copy that is released as is opens on a press", async ({ page }) => {
+  await boot(page);
+  await setOffers(page, IDS.R1, [offerOf({ decisions: [], decisions_note: "Townlight cannot tell which decision belongs to this copy." })]);
+  await openRequest(page, IDS.R1);
+  const open = reuseBox(page).locator('[data-reuse-action="history"]');
+  await expect(open).toHaveAttribute("aria-expanded", "false");
+  await expect(reuseBox(page)).not.toContainText("What was decided then");
+  await open.click();
+  await expect(open).toHaveAttribute("aria-expanded", "true");
+  await expect(open).toBeFocused();
+  await expect(reuseBox(page)).toContainText("This is history.");
+  await expect(reuseBox(page)).toContainText("Townlight cannot tell which decision belongs to this copy.");
+});
+
+test("after closing, Townlight asks who may have the copy, chooses nothing and blocks nothing", async ({ page }) => {
+  await boot(page);
+  await setCopies(page, IDS.R1, [copyOf()]);
+  await setPile(page, `pile.db.answers["${IDS.R1}"] = { draft: "", approved: null, kind: null, letters: [], done: [], copies: [{ id: "x", title: "Trail plan 2026", file_name: "trail-plan.pdf", status: "release-ready copy", sha256: "${HASH}" }] };`);
+  await openRequest(page, IDS.R1);
+  await expect(answerBox(page).getByRole("button", { name: "Approve this answer" })).toBeEnabled();
+  // Before the answer nobody is asked.
+  await expect(reuseBox(page)).toBeHidden();
+  await answerBox(page).getByRole("button", { name: "Approve this answer" }).click();
+  await answerBox(page).getByRole("button", { name: "Mark answered and close" }).click();
+  await expect(answerBox(page)).toContainText("This request is answered and closed.");
+  const box = reuseBox(page);
+  await expect(box).toContainText("May other people get this copy too?");
+  await expect(box).toContainText("Without an answer, Townlight does not offer it.");
+  await expect(page.locator(`#pile-reuse-copy-${COPY}`)).toBeFocused();
+  await expect(page.locator("[data-pile-live]")).toContainText("May other people get this copy too?");
+  await expect(box.locator("input, [aria-pressed], [aria-checked], .pile-btn-primary")).toHaveCount(0);
+  await expect(audience(page, "Save a copy")).toHaveCount(0);
+
+  await audience(page, "Decide later").click();
+  await expect(box).toContainText("No answer yet");
+  expect(await pileCalls(page, "save-copy-audience")).toHaveLength(0);
+  await audience(page, "Decide now").click();
+  await audience(page, ANYONE).click();
+  await expect(box).toContainText("Decided by Dana Lee on Wed, Sep 1, 2027.");
+  await expect(page.locator(`#pile-reuse-copy-${COPY}`)).toBeFocused();
+  expect(await pileCalls(page, "save-copy-audience")).toEqual([
+    { id: IDS.R1, copy_id: COPY, audience: "anyone", reason: "", checked: false, version: 0 },
+  ]);
+  await audience(page, "Change").click();
+  await audience(page, "Only this requester").click();
+  await expect(box).toContainText("Townlight does not offer this copy to others.");
+  expect((await pileCalls(page, "save-copy-audience"))[1]).toMatchObject({ audience: "requester_only", version: 1 });
+});
+
+test("with a warning, Anyone needs the tick of a person, and Only this requester does not", async ({ page }) => {
+  await boot(page);
+  await setAnswered(page, IDS.R1, [copyOf({ warning: WARNING, needs_check: true })]);
+  await openRequest(page, IDS.R1);
+  const box = reuseBox(page);
+  await expect(box).toContainText(WARNING);
+  const tick = box.getByLabel(TICK);
+  await expect(tick).not.toBeChecked();
+  await expect(audience(page, ANYONE)).toBeDisabled();
+  await expect(audience(page, "Only this requester")).toBeEnabled();
+  await tick.check();
+  await expect(tick).toBeFocused();
+  await expect(audience(page, ANYONE)).toBeEnabled();
+  await tick.uncheck();
+  await expect(audience(page, ANYONE)).toBeDisabled();
+  await tick.check();
+  // The tick does not go with a reload after a conflict.
+  await setPile(page, `pile.flags.conflictOnce["save-copy-audience"] = true;`);
+  await audience(page, ANYONE).click();
+  await expect(box.getByRole("alert")).toBeVisible();
+  await box.getByRole("button", { name: "Reload" }).click();
+  await expect(tick).not.toBeChecked();
+  await tick.check();
+  await audience(page, ANYONE).click();
+  await expect(box).toContainText("Saved. Anyone who asks may have this copy.");
+  expect((await pileCalls(page, "save-copy-audience")).at(-1)).toMatchObject({ audience: "anyone", checked: true });
+});
+
+test("a copy that must not be offered: Anyone is off, with the reason of the service", async ({ page }) => {
+  await boot(page);
+  const why = "The document of this copy belongs to one department. Townlight does not offer it to others.";
+  await setAnswered(page, IDS.R1, [copyOf({ can_offer: false, why_not: why, warning: WARNING, needs_check: true })]);
+  await openRequest(page, IDS.R1);
+  await expect(reuseBox(page)).toContainText(why);
+  await audience(page, "Decide now").click();
+  await expect(audience(page, ANYONE)).toBeDisabled();
+  await expect(reuseBox(page).getByLabel(TICK)).toHaveCount(0);
+  await expect(audience(page, "Only this requester")).toBeEnabled();
+});
+
+test("Anyone is saved while another answer with the same file says no: the screen does not say that it is offered", async ({ page }) => {
+  await boot(page);
+  const held = "For another answer with the same file, a person said no. This copy is offered only after that choice is changed to anyone too.";
+  await setAnswered(page, IDS.R1, [copyOf({ held_after: held })]);
+  await openRequest(page, IDS.R1);
+  await audience(page, ANYONE).click();
+  await expect(reuseBox(page)).toContainText(`Saved, but Townlight does not offer this copy yet. ${held}`);
+  await expect(reuseBox(page)).toContainText("A person said that anyone may have this copy, but Townlight does not offer it now.");
+  await expect(reuseBox(page)).not.toContainText("Saved. Anyone who asks may have this copy.");
+  await expect(audience(page, "Save a copy")).toHaveCount(0);
+  await openRequest(page, IDS.R3);
+  await openRequest(page, IDS.R1);
+  await expect(reuseBox(page)).toContainText(held);
+});
+
+test("stop a copy: a reason is needed, and the screen says what cannot be taken back", async ({ page }) => {
+  await boot(page);
+  await setAnswered(page, IDS.R1, [copyOf({ audience: "anyone", version: 3, decided_by: "Robin Clerk", decided_on: "2027-08-02", given_to_answers: 2 })]);
+  await openRequest(page, IDS.R1);
+  const box = reuseBox(page);
+  await audience(page, "Do not offer this copy any more").click();
+  await expect(box).toContainText("2 answered requests got this copy again. Townlight cannot take those back.");
+  const field = box.getByLabel("Why must this copy not be offered any more?");
+  await expect(field).toBeFocused();
+  const stop = audience(page, "Do not offer this copy any more");
+  await expect(stop).toBeDisabled();
+  await field.fill("A name was not blacked out.");
+  await stop.click();
+  await expect(box).toContainText("Not offered any more");
+  await expect(box).toContainText("Reason: A name was not blacked out.");
+  await expect(audience(page, "Save a copy")).toHaveCount(0);
+  expect(await pileCalls(page, "save-copy-audience")).toEqual([
+    { id: IDS.R1, copy_id: COPY, audience: "withdrawn", reason: "A name was not blacked out.", checked: false, version: 3 },
+  ]);
+  // To offer it again, a person must check it first.
+  await audience(page, "Change").click();
+  await expect(audience(page, ANYONE)).toBeDisabled();
+  await expect(box.getByLabel(TICK)).not.toBeChecked();
+});
+
+test("a stopped copy in an open request: the reason and the way out", async ({ page }) => {
+  await boot(page);
+  const why = "A copy in this answer is no longer offered to others. Attach another copy or start a new request.";
+  await setCopies(page, IDS.R1, [copyOf({ reused: true, stopped: true, can_offer: false, why_not: "Who may have it is answered there." })]);
+  await setPile(page, `pile.db.answerExtra = { "${IDS.R1}": { kind: null, why: "${why}", before_close: ["${why}"] } };`);
+  await openRequest(page, IDS.R1);
+  await expect(answerBox(page)).toContainText(why);
+  await expect(reuseBox(page)).toContainText("No longer offered to others: Trail plan 2026.");
+  await expect(reuseBox(page)).toContainText("attach a newer release copy to the same document");
+  await expect(reuseBox(page)).toContainText("start a new request");
+  await reuseBox(page).getByRole("button", { name: "Work on one request" }).click();
+  await expect(page.getByRole("tab", { name: "Work on one request" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("the way out: a newer copy goes to the document of the opened request, not to one of another request", async ({ page }) => {
+  await boot(page);
+  await setPile(page, `const base = pile.db.work.records_requests[0];
+    const doc = (n) => ({ id: "doc-" + n, attachment_id: "99999999-9999-4999-8999-99999999990" + n, title: "Document " + n, source_path: "made-up", citation: "" });
+    pile.db.work.records_requests = [
+      { ...base, id: "${IDS.R1}", request_id: "${IDS.R1}", documents: [doc(1)] },
+      { ...base, id: "${IDS.R3}", request_id: "${IDS.R3}", documents: [doc(3)] }];`);
+  await setCopies(page, IDS.R3, [copyOf({ reused: true, stopped: true, can_offer: false })]);
+  const attachNewer = async () => {
+    await page.locator('[data-work-field="releaseCopyPath"]').fill("C:\\made-up\\newer.pdf");
+    await page.locator('[data-work-field="releaseCopyNote"]').fill("Made-up note");
+    await page.locator('[data-work-field="releaseCopyAddedBy"]').fill("Dana Lee");
+    await page.locator('button[data-work-action="add-records-release-copy"]').click();
+    await page.locator('[data-review-confirm="add-records-release-copy"]').click();
+  };
+  await openRequest(page, IDS.R1);
+  await page.locator("[data-pile-panel]").getByRole("button", { name: "Work on this request" }).click();
+  await attachNewer();
+  await expect.poll(async () => (await pileCalls(page, "attach-release-copy")).length).toBe(1);
+  await page.getByRole("tab", { name: "Request pile" }).click();
+  await openRequest(page, IDS.R3);
+  await reuseBox(page).getByRole("button", { name: "Work on one request" }).click();
+  await attachNewer();
+  await expect.poll(async () => (await pileCalls(page, "attach-release-copy")).length).toBe(2);
+  expect((await pileCalls(page, "attach-release-copy"))[1]).toMatchObject({ request_id: IDS.R3, attachment_id: "99999999-9999-4999-8999-999999999903" });
+});
+
+// ---- the tab "Work on one request": what is typed belongs to one request ----
+
+const DOCUMENT = (n: number) => `99999999-9999-4999-8999-99999999990${n}`;
+/** R1 has two documents. The second one is the newest. R3 has one. */
+const setWork = (page: Page) =>
+  setPile(page, `const base = pile.db.work.records_requests[0];
+    const doc = (n) => ({ id: "doc-" + n, attachment_id: "99999999-9999-4999-8999-99999999990" + n, title: "Document " + n, source_path: "made-up", citation: "", created_at_unix_seconds: n });
+    pile.db.work.records_requests = [
+      { ...base, id: "${IDS.R1}", request_id: "${IDS.R1}", public_tracking_number: "REQ-2027-0001", documents: [doc(1), doc(2)] },
+      { ...base, id: "${IDS.R3}", request_id: "${IDS.R3}", public_tracking_number: "REQ-2027-0003", documents: [doc(3)] }];`);
+const workField = (page: Page, name: string) => page.locator(`[data-work-field="${name}"]`);
+const workReview = (page: Page) => page.locator('[data-guided-review="work"]');
+const workValues = (page: Page) =>
+  page.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll<HTMLInputElement>("#records-panel-work [data-work-field]"))
+    .map((field) => [field.dataset.workField, field.value])));
+const openWork = async (page: Page, id: string) => {
+  await page.getByRole("tab", { name: "Request pile" }).click();
+  await openRequest(page, id);
+  await page.locator("[data-pile-panel]").getByRole("button", { name: "Work on this request" }).click();
+  await expect(page.getByRole("tab", { name: "Work on one request" })).toHaveAttribute("aria-selected", "true");
+};
+const attachRelease = (page: Page) => page.locator('button[data-work-action="add-records-release-copy"]').click();
+/** Fields of the form for a new request. They belong to no request that is there already. */
+const NEW_REQUEST = ["requester", "recordsSummary"];
+
+for (const way of ["the request pile", "Work On This", "another part of the app"]) {
+  test(`another request, by ${way}: every field for one request is empty again, and an open review is gone`, async ({ page }) => {
+    await boot(page);
+    await setWork(page);
+    const go = async (id: string) => {
+      if (way === "the request pile") return openWork(page, id);
+      if (way === "Work On This") return page.locator(`[data-select-work-record="recordsRequest"][data-record-id="${id}"]`).click();
+      return page.evaluate(async (to) => {
+        const url = Array.from(document.querySelectorAll<HTMLScriptElement>('script[type="module"]')).map((script) => script.src).find((src) => src.includes("/main.js"));
+        await (await import(url!)).openModuleRecords(to);
+      }, id);
+    };
+    await openWork(page, IDS.R1);
+    const clean = await workValues(page);
+    // Type into every field.
+    for (const name of Object.keys(clean)) {
+      const field = workField(page, name);
+      if ((await field.evaluate((el) => el.tagName)) === "SELECT") await field.selectOption({ index: await field.evaluate((el) => ((el as HTMLSelectElement).selectedIndex + 1) % (el as HTMLSelectElement).options.length) });
+      else if ((await field.getAttribute("type")) === "date") await field.fill("2027-09-09");
+      else if ((await field.getAttribute("type")) === "number") await field.fill("9");
+      else await field.fill("Words for the first request");
+    }
+    const typed = await workValues(page);
+    for (const name of Object.keys(clean)) expect(typed[name], name).not.toBe(clean[name]);
+    await attachRelease(page);
+    await expect(workReview(page)).toContainText("Words for the first request");
+    await go(IDS.R3);
+    await expect(page.locator(".workflow-record", { hasText: "REQ-2027-0003" })).toContainText("Selected for actions");
+    await expect(workReview(page)).toHaveCount(0);
+    const now = await workValues(page);
+    for (const name of Object.keys(clean)) {
+      expect(now[name], name).toBe(NEW_REQUEST.includes(name) ? typed[name] : name === "releaseDocumentId" ? "doc-3" : clean[name]);
+    }
+    expect(await pileCalls(page, "attach-release-copy")).toHaveLength(0);
+  });
+}
+
+test("the same request again keeps what is typed on the tab Work on one request", async ({ page }) => {
+  await boot(page);
+  await setWork(page);
+  await openWork(page, IDS.R1);
+  await workField(page, "releaseCopyPath").fill("C:\\made-up\\one.pdf");
+  await workField(page, "releaseDocumentId").selectOption("doc-2");
+  await workField(page, "responseDraft").fill("Made-up answer");
+  await openWork(page, IDS.R1);
+  await expect(workField(page, "releaseCopyPath")).toHaveValue("C:\\made-up\\one.pdf");
+  await expect(workField(page, "releaseDocumentId")).toHaveValue("doc-2");
+  await expect(workField(page, "responseDraft")).toHaveValue("Made-up answer");
+});
+
+test("typing before any request was chosen stays with the request of the screen, also when a newer one comes", async ({ page }) => {
+  await boot(page);
+  await page.getByRole("tab", { name: "Work on one request" }).click();
+  const chosen = page.locator(".workflow-record", { hasText: "Selected for actions" });
+  await expect(chosen).toHaveCount(1);
+  const number = await page.evaluate(() => (window as any).__pile.db.work.records_requests[0].public_tracking_number);
+  await expect(chosen).toContainText(number);
+  await workField(page, "releaseCopyPath").fill("C:\\made-up\\one.pdf");
+  // Another person adds a request. The next saving brings it to this screen.
+  await setPile(page, `const first = pile.db.work.records_requests[0];
+    pile.db.work.records_requests.push({ ...first, id: "${IDS.R3}", request_id: "${IDS.R3}", public_tracking_number: "REQ-2027-0999", created_at_unix_seconds: 9999999999, updated_at_unix_seconds: 9999999999 });`);
+  await workField(page, "documentTitle").fill("Made-up title");
+  await workField(page, "documentSourcePath").fill("C:\\made-up\\two.pdf");
+  await page.locator('button[data-work-action="add-records-document"]').click();
+  await expect(page.locator(".workflow-record", { hasText: "REQ-2027-0999" })).toHaveCount(1);
+  await expect(chosen).toContainText(number);
+  await expect(workField(page, "releaseCopyPath")).toHaveValue("C:\\made-up\\one.pdf");
+});
+
+test("a new request that is refused changes no request and no field", async ({ page }) => {
+  await boot(page);
+  await setWork(page);
+  await openWork(page, IDS.R1);
+  await workField(page, "releaseCopyPath").fill("C:\\made-up\\one.pdf");
+  await page.locator('button[data-work-action="create-records-request"]').click();
+  await expect(page.locator("#records-panel-work")).toContainText("Refused for this test.");
+  await expect(page.locator(".workflow-record", { hasText: "REQ-2027-0001" })).toContainText("Selected for actions");
+  await expect(workField(page, "releaseCopyPath")).toHaveValue("C:\\made-up\\one.pdf");
+});
+
+test("after a file is attached its fields are empty, and after an error they stay", async ({ page }) => {
+  await boot(page);
+  await setWork(page);
+  await openWork(page, IDS.R1);
+  for (const [name, text] of [["releaseCopyPath", "C:\\made-up\\one.pdf"], ["releaseCopyNote", "Made-up note"], ["documentTitle", "Made-up title"], ["documentSourcePath", "C:\\made-up\\two.pdf"], ["documentCitation", "Page 1"]]) {
+    await workField(page, name).fill(text);
+  }
+  await setPile(page, `pile.flags.failOnce["attach-release-copy"] = true;`);
+  await attachRelease(page);
+  await page.locator('[data-review-confirm="add-records-release-copy"]').click();
+  await expect(page.locator("#records-panel-work")).toContainText("The service is offline for this test.");
+  await expect(workField(page, "releaseCopyPath")).toHaveValue("C:\\made-up\\one.pdf");
+  await attachRelease(page);
+  await page.locator('[data-review-confirm="add-records-release-copy"]').click();
+  await expect(workField(page, "releaseCopyPath")).toHaveValue("");
+  await expect(workField(page, "releaseCopyNote")).toHaveValue("");
+  await expect(workField(page, "documentSourcePath")).toHaveValue("C:\\made-up\\two.pdf");
+  await page.locator('button[data-work-action="add-records-document"]').click();
+  for (const name of ["documentTitle", "documentSourcePath", "documentCitation"]) await expect(workField(page, name)).toHaveValue("");
+  expect(await pileCalls(page, "attach-document")).toEqual([{ request_id: IDS.R1, title: "Made-up title", source_path: "C:\\made-up\\two.pdf", citation: "Page 1" }]);
+});
+
+test("a chosen file or a saved copy that comes late touches no field of the next request", async ({ page }) => {
+  await boot(page);
+  await setWork(page);
+  await openWork(page, IDS.R1);
+  await setPile(page, `pile.flags.pickDelay = 500;`);
+  await page.locator('[data-file-path-field="releaseCopyPath"]').click();
+  await openWork(page, IDS.R3);
+  await page.waitForTimeout(700);
+  await expect(workField(page, "releaseCopyPath")).toHaveValue("");
+  await expect(page.locator("#records-panel-work")).not.toContainText("File selected");
+  await setPile(page, `pile.flags.pickDelay = 0; pile.flags.delayNext["attach-release-copy"] = [600];`);
+  await workField(page, "releaseCopyPath").fill("C:\\made-up\\three.pdf");
+  await attachRelease(page);
+  await page.locator('[data-review-confirm="add-records-release-copy"]').click();
+  await openWork(page, IDS.R1);
+  await workField(page, "releaseDocumentId").selectOption("doc-2");
+  await workField(page, "releaseCopyPath").fill("C:\\made-up\\one.pdf");
+  await page.waitForTimeout(800);
+  await expect(workField(page, "releaseCopyPath")).toHaveValue("C:\\made-up\\one.pdf");
+  await expect(workField(page, "releaseDocumentId")).toHaveValue("doc-2");
+  // The late words name the request that they are about.
+  const said = page.locator("#records-panel-work .action-result");
+  await expect(said).toContainText("REQ-2027-0003: Saved for this test.");
+  // Also an error. Words for the request on the screen have no number in front.
+  await setPile(page, `pile.flags.delayNext["attach-release-copy"] = [600]; pile.flags.failOnce["attach-release-copy"] = true;`);
+  await attachRelease(page);
+  await page.locator('[data-review-confirm="add-records-release-copy"]').click();
+  await openWork(page, IDS.R3);
+  await expect(said).toContainText("REQ-2027-0001: The service is offline for this test.");
+  await workField(page, "documentSourcePath").fill("C:\\made-up\\four.pdf");
+  await page.locator('button[data-work-action="add-records-document"]').click();
+  await expect(said).toContainText("Saved for this test.");
+  await expect(said).not.toContainText("REQ-2027");
+});
+
+test("the form, the review and the sending of a release copy name the same document and request", async ({ page }) => {
+  await boot(page);
+  await setWork(page);
+  // "Work On This" from the other request, so nobody chose a document.
+  await openWork(page, IDS.R3);
+  await page.locator(`[data-select-work-record="recordsRequest"][data-record-id="${IDS.R1}"]`).click();
+  await expect(workField(page, "releaseDocumentId")).toHaveValue("doc-1");
+  await workField(page, "releaseCopyPath").fill("C:\\made-up\\one.pdf");
+  await attachRelease(page);
+  await expect(workReview(page)).toContainText("Document 1");
+  await expect(workReview(page)).not.toContainText("Document 2");
+  await expect(workReview(page)).toContainText("REQ-2027-0001");
+  await page.locator('[data-review-confirm="add-records-release-copy"]').click();
+  await expect.poll(async () => (await pileCalls(page, "attach-release-copy")).length).toBe(1);
+  expect((await pileCalls(page, "attach-release-copy"))[0]).toMatchObject({ request_id: IDS.R1, attachment_id: DOCUMENT(1) });
+});
+
+test("save a copy: the released copy of the screen, its new file, and an error that says it was not saved", async ({ page }) => {
+  await boot(page);
+  await setOffers(page, IDS.R1, [offerOf()]);
+  await openRequest(page, IDS.R1);
+  const save = audience(page, "Save a copy to look at");
+  await save.click();
+  await expect(reuseBox(page)).toContainText("Saved as a new file: C:\\Townlight\\exports\\records\\trail-plan.pdf");
+  await expect(save).toBeFocused();
+  expect(await pileCalls(page, "save-release-copy")).toEqual([{ copy_id: COPY, file_name: "trail-plan.pdf", sha256: HASH, size_bytes: 1536 }]);
+  await reuseBox(page).getByRole("button", { name: "Open the folder" }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__pile.opened)).toEqual([{ request: { folder: "records" } }]);
+  await setPile(page, `pile.flags.conflictOnce["save-release-copy"] = true;`);
+  await save.click();
+  await expect(reuseBox(page).getByRole("alert")).toBeVisible();
+  await expect(reuseBox(page)).not.toContainText("Saved as a new file");
+  expect(await pileCalls(page, "attach-released-copy")).toHaveLength(0);
+});
+
+test("no copy to offer: the reason of the service, nothing at all, the limit, and an error that blocks nothing", async ({ page }) => {
+  await boot(page);
+  await openRequest(page, IDS.R1);
+  await expect(answerBox(page).locator('[data-answer-action="save"]')).toBeEnabled();
+  await expect(reuseBox(page)).toBeHidden();
+  const none = "This request may be about the person who asked. Townlight offers no copies of earlier answers for it.";
+  await setOffers(page, IDS.R2, [], { looked_at: 0, why_none: none });
+  await openRequest(page, IDS.R2);
+  await expect(reuseBox(page)).toContainText(none);
+  await expect(reuseBox(page).getByRole("button")).toHaveCount(0);
+  await setOffers(page, IDS.R3, [], { looked_at: 1000, limit_reached: true });
+  await openRequest(page, IDS.R3);
+  await expect(reuseBox(page)).toContainText("Townlight looked only at the 1,000 newest answers with a copy for anyone.");
+  await setPile(page, `pile.flags.fail["get-released-before"] = "x"; pile.flags.delayNext["get-released-before"] = [600];`);
+  await openRequest(page, IDS.R1);
+  await expect(letterBox(page)).toHaveValue(/Avery Example/);
+  await expect(reuseBox(page)).toContainText("Looking for copies that were released before");
+  await expect(reuseBox(page).getByRole("alert")).toContainText("could not look for copies that were released before");
+  await expect(answerBox(page).locator('[data-answer-action="save"]')).toBeEnabled();
+  await setPile(page, `pile.flags.fail = {}; pile.db.offers["${IDS.R1}"] = ${JSON.stringify({ looked_at: 1, limit_reached: false, why_none: null, items: [offerOf()] })};`);
+  await reuseBox(page).getByRole("button", { name: "Try again" }).click();
+  await expect(attachButton(page)).toBeVisible();
+  await expect(page.locator("#pile-reuse-heading")).toBeFocused();
+});
+
+test("a box that comes late does not take the focus or the text of the letter", async ({ page }) => {
+  await boot(page);
+  await setOffers(page, IDS.R1, [offerOf(), redactedOffer()]);
+  await setPile(page, `pile.flags.delayNext["get-released-before"] = [700];`);
+  await openRequest(page, IDS.R1);
+  await letterBox(page).fill("My own words.");
+  const before = (await letterBox(page).boundingBox())!.y;
+  await expect(attachButton(page)).toHaveCount(1);
+  await expect(letterBox(page)).toBeFocused();
+  await expect(letterBox(page)).toHaveValue("My own words.");
+  expect(Math.abs((await letterBox(page).boundingBox())!.y - before)).toBeLessThan(4);
+  // An attached copy keeps the words that the clerk wrote.
+  await attachButton(page).click();
+  await expect(reuseBox(page)).toContainText("Attached");
+  await expect(answerBox(page).locator('[data-answer-action="save"]')).toBeEnabled();
+  expect(
+    (await letterBox(page).inputValue()) === "My own words." ||
+      (await page.getByLabel("Your earlier text (not saved)").inputValue()) === "My own words.",
+  ).toBe(true);
+});
+
+test("a copy after an approved answer or a saved acknowledgement: the letter is read again", async ({ page }) => {
+  await boot(page);
+  await setOffers(page, IDS.R3, [offerOf()]);
+  await approveOther(page, IDS.R3, APPROVED);
+  await openRequest(page, IDS.R3);
+  await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+  await attachButton(page).click();
+  await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toHaveCount(0);
+  await expect(answerBox(page).getByRole("button", { name: "Approve this answer" })).toBeVisible();
+  await setOffers(page, IDS.R1, [offerOf()]);
+  await openRequest(page, IDS.R1);
+  await answerBox(page).getByRole("button", { name: "Save this acknowledgement" }).click();
+  await expect(answerBox(page)).toContainText("The acknowledgement is saved");
+  await attachButton(page).click();
+  await expect(letterBox(page)).toHaveValue(/We release these copies/);
+});
+
+test("a conflict or a lost answer while attaching keeps the own reason and offers a reload", async ({ page }) => {
+  await boot(page);
+  await setOffers(page, IDS.R1, [redactedOffer()]);
+  await openRequest(page, IDS.R1);
+  const field = reuseBox(page).getByLabel("Your reason for the blacked-out parts");
+  await field.fill("Account number.");
+  await setPile(page, `pile.flags.conflictOnce["attach-released-copy"] = true;`);
+  await attachButton(page, "Trail contract").click();
+  await expect(reuseBox(page).getByRole("alert")).toBeVisible();
+  await expect(field).toHaveValue("Account number.");
+  await expect(answerBox(page).locator('[data-answer-action="save"]')).toBeEnabled();
+  // The offer is gone after the reload. The typed text is not.
+  await setOffers(page, IDS.R1, []);
+  await reuseBox(page).getByRole("button", { name: "Reload" }).click();
+  const left = reuseBox(page).getByLabel("Your text for “Trail contract” (not saved)");
+  await expect(left).toHaveValue("Account number.");
+  await reuseBox(page).getByRole("button", { name: "Remove this text: Trail contract" }).click();
+  await expect(reuseBox(page)).toBeHidden();
+});
+
+test("an own reason stays when another request opens, and leaving asks first", async ({ page }) => {
+  await boot(page);
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.message());
+    void dialog.dismiss();
+  });
+  await setOffers(page, IDS.R1, [redactedOffer()]);
+  await openRequest(page, IDS.R1);
+  await reuseBox(page).getByLabel("Your reason for the blacked-out parts").fill("Account number.");
+  await openRequest(page, IDS.R3);
+  await expect(page.locator(".pile-unsaved")).toContainText("your reason for “Trail contract” in REQ-2027-0001");
+  await page.getByRole("button", { name: "Sign Out" }).evaluate((el) => (el as HTMLElement).click());
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toContain("your reason for “Trail contract” in REQ-2027-0001");
+  await openRequest(page, IDS.R1);
+  await expect(reuseBox(page).getByLabel("Your reason for the blacked-out parts")).toHaveValue("Account number.");
+});
+
+test("an attached copy that answers late names its own request", async ({ page }) => {
+  await boot(page);
+  await setOffers(page, IDS.R1, [offerOf()]);
+  await openRequest(page, IDS.R1);
+  await expect(attachButton(page)).toBeEnabled();
+  await setPile(page, `pile.flags.delayNext["attach-released-copy"] = [600];`);
+  await attachButton(page).click();
+  await openRequest(page, IDS.R3);
+  await expect(page.locator("[data-pile-view]")).toContainText("“Trail plan 2026” is attached to REQ-2027-0001.");
+  await expect(page.locator("#pile-panel-title")).toHaveText("REQ-2027-0003");
+  await expect(reuseBox(page)).toBeHidden();
+  await openRequest(page, IDS.R1);
+  await expect(reuseBox(page)).toContainText("Attached");
+});
+
+test("a copy that is attached before the answer has loaded names its own request", async ({ page }) => {
+  await boot(page);
+  await setOffers(page, IDS.R1, [offerOf()]);
+  await setPile(page, `pile.flags.delayNext["get-request-answer"] = [900]; pile.flags.delayNext["attach-released-copy"] = [500];`);
+  await openRequest(page, IDS.R1);
+  await attachButton(page).click();
+  await expect(answerBox(page).locator("#pile-answer-text")).toHaveCount(0);
+  await openRequest(page, IDS.R2);
+  await expect(page.locator("[data-pile-view]")).toContainText("“Trail plan 2026” is attached to REQ-2027-0001.");
+  await expect(page.locator("[data-pile-view]")).not.toContainText("“Trail plan 2026” is attached to this request.");
+  // The same press on a request that stays open: the letter comes with the copy.
+  await setOffers(page, IDS.R3, [offerOf({ copy_id: COPY2 })]);
+  await setPile(page, `pile.flags.delayNext["get-request-answer"] = [700];`);
+  await openRequest(page, IDS.R3);
+  await attachButton(page).click();
+  await expect(reuseBox(page)).toContainText("Attached This request has this copy.");
+  await expect(letterBox(page)).toHaveValue(/Trail plan 2026, trail-plan\.pdf/);
+});
+
+test("a late choice about a copy and a late file name their own request, also without its answer", async ({ page }) => {
+  await boot(page);
+  await setAnswered(page, IDS.R1, [copyOf(), copyOf({ copy_id: COPY2, title: "Trail contract", audience: "anyone", version: 1 })]);
+  await setPile(page, `pile.flags.delayNext["get-request-answer"] = [1500]; pile.flags.delayNext["save-copy-audience"] = [500];`);
+  await openRequest(page, IDS.R1);
+  await audience(page, "Only this requester").click();
+  await openRequest(page, IDS.R3);
+  await expect(page.locator("[data-pile-view]")).toContainText("The choice for “Trail plan 2026” in REQ-2027-0001 is saved.");
+  await expect(page.locator("#pile-panel-title")).toHaveText("REQ-2027-0003");
+  await setPile(page, `pile.flags.delayNext["save-copy-audience"] = [500]; pile.flags.conflictOnce["save-copy-audience"] = true;`);
+  await openRequest(page, IDS.R1);
+  await audience(page, "Do not offer this copy any more", "Trail contract").click();
+  await reuseBox(page).getByLabel("Why must this copy not be offered any more?").fill("A name was not blacked out.");
+  await audience(page, "Do not offer this copy any more", "Trail contract").click();
+  await openRequest(page, IDS.R3);
+  await expect(page.locator("[data-pile-view]")).toContainText("Look at REQ-2027-0001 again. The choice for “Trail contract” is not confirmed.");
+  await openRequest(page, IDS.R1);
+  await setPile(page, `pile.flags.delayNext["save-release-copy"] = [500];`);
+  await audience(page, "Save a copy", "Trail contract").click();
+  await openRequest(page, IDS.R3);
+  await expect(page.locator("[data-pile-view]")).toContainText("Saved as a new file: C:\\Townlight\\exports\\records\\trail-plan.pdf");
+});
+
+for (const lost of [true, false]) {
+  test(`attaching ${lost ? "with an unknown result" : "with a conflict"}: the answer is read again and does not stay approved`, async ({ page }) => {
+    await boot(page);
+    await setOffers(page, IDS.R3, [offerOf()]);
+    await approveOther(page, IDS.R3, APPROVED);
+    await openRequest(page, IDS.R3);
+    await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+    // In a conflict another person has attached the copy, so the approval is gone too.
+    await setPile(page, lost ? `pile.flags.loseAttach = true;` : `const saved = pile.db.answers["${IDS.R3}"]; Object.assign(saved, { approved: null, done: [] }); pile.flags.conflictOnce["attach-released-copy"] = true;`);
+    await attachButton(page).click();
+    await expect(reuseBox(page).getByRole("alert")).toBeVisible();
+    await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toHaveCount(0);
+    await notApproved(page);
+    await expect(answerBox(page).getByRole("button", { name: "Approve this answer" })).toBeVisible();
+    if (lost) await expect(reuseBox(page)).toContainText("Attached This request has this copy.");
+  });
+}
+
+test("the copies of an open request cannot be read: the screen says so and offers to try again", async ({ page }) => {
+  await boot(page);
+  await setCopies(page, IDS.R1, [copyOf({ reused: true, stopped: true, can_offer: false })]);
+  await setPile(page, `pile.flags.fail["get-request-copies"] = "The service is offline for this test.";`);
+  await openRequest(page, IDS.R1);
+  await expect(reuseBox(page)).toContainText("Townlight could not read the copies of this request. The service is offline for this test.");
+  await expect(answerBox(page).locator('[data-answer-action="save"]')).toBeEnabled();
+  const again = reuseBox(page).getByRole("button", { name: "Try again" });
+  await again.click();
+  // Still not possible: it does not say that the copies are read.
+  await expect.poll(async () => (await pileCalls(page, "get-request-copies")).length).toBe(2);
+  await expect(page.locator("[data-pile-live]")).not.toContainText("The copies are read again.");
+  await setPile(page, `pile.flags.fail["get-request-copies"] = "";`);
+  await again.click();
+  await expect(reuseBox(page)).toContainText("No longer offered to others: Trail plan 2026.");
+  await expect(again).toHaveCount(0);
+});
+
+test("a choice that is saved while the copies are read after the close is no error", async ({ page }) => {
+  await boot(page);
+  await setCopies(page, IDS.R3, [copyOf()]);
+  await approveOther(page, IDS.R3, APPROVED);
+  await openRequest(page, IDS.R3);
+  await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+  // A date that another person changed gives "Reload request".
+  await setPile(page, `pile.flags.conflictOnce["set-pile-due-date"] = true;`);
+  const panel = page.locator("[data-pile-panel]");
+  await panel.getByLabel("Another date", { exact: true }).fill("2027-09-04");
+  await panel.getByRole("button", { name: "Use another date", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Reload request" })).toBeVisible();
+  await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
+  await setPile(page, `pile.flags.delayNext["finish-records-request"] = [1200];`);
+  await answerBox(page).getByRole("button", { name: "Mark answered and close" }).click();
+  // The service closed it already. The screen reads that before the answer of the press comes.
+  await setPile(page, `pile.db.items.find((item) => item.id === "${IDS.R3}").status = "closed";
+    pile.db.answers["${IDS.R3}"].done = ["export", "package", "fulfil", "close"];`);
+  await panel.getByRole("button", { name: "Reload request" }).click();
+  await expect(audience(page, "Only this requester")).toBeVisible();
+  // The choice comes back after the close, and before the copies that the close reads.
+  await setPile(page, `pile.flags.delayNext["save-copy-audience"] = [1500]; pile.flags.delayNext["get-request-copies"] = [2500];`);
+  await audience(page, "Only this requester").click();
+  await expect(reuseBox(page)).toContainText("Saved. Townlight does not offer this copy to others.", { timeout: 4000 });
+  await expect(reuseBox(page).getByRole("alert")).toHaveCount(0);
+});
+
+test("a typed title stays in its open field when the clerk comes back, because it will be sent", async ({ page }) => {
+  await boot(page);
+  await setOffers(page, IDS.R1, [offerOf()]);
+  await openRequest(page, IDS.R1);
+  await audience(page, "Use another title").click();
+  const field = reuseBox(page).getByLabel("New title for this request");
+  await field.fill("Trail plan, new");
+  await openRequest(page, IDS.R3);
+  await openRequest(page, IDS.R1);
+  await expect(field).toHaveValue("Trail plan, new");
+  await expect(reuseBox(page)).not.toContainText("(not saved)");
+  await expect(reuseBox(page)).toContainText("The requester will read: “Trail plan, new”");
+  // An empty field stays open while the clerk works in it.
+  await field.fill("");
+  await expect(reuseBox(page)).toContainText("The requester will read: “Trail plan 2026”");
+  await field.fill("Trail plan, newer");
+  await audience(page, "Keep the title").click();
+  await expect(field).toHaveCount(0);
+  await expect(reuseBox(page)).toContainText("The requester will read: “Trail plan 2026”");
+});
+
+test("the note above the button also names the words that Townlight adds and the requester can read", async ({ page }) => {
+  await boot(page);
+  await setOffers(page, IDS.R1, [offerOf(), redactedOffer()]);
+  await openRequest(page, IDS.R1);
+  const out = reuseBox(page).locator(".pile-reuse-out");
+  await expect(out).toHaveCount(2);
+  await expect(out.nth(0)).toHaveText("The requester will read: “Trail plan 2026”, trail-plan.pdf, and the note “Same copy as released before”.");
+  await expect(out.nth(1)).toHaveText("The requester will read: “Trail contract”, contract.pdf, the note “Same copy as released before”, and your reason.");
+});
+
+test("stop a copy before anybody made a choice", async ({ page }) => {
+  await boot(page);
+  await setAnswered(page, IDS.R1, [copyOf(), copyOf({ copy_id: COPY2, title: "Trail contract", can_offer: false, why_not: "A newer copy took the place of this copy." })]);
+  await openRequest(page, IDS.R1);
+  const stop = audience(page, "Do not offer this copy any more");
+  await expect(stop).toBeVisible();
+  await stop.click();
+  const field = reuseBox(page).getByLabel("Why must this copy not be offered any more?");
+  await expect(field).toBeFocused();
+  await expect(stop).toBeDisabled();
+  await audience(page, "Cancel").click();
+  await expect(reuseBox(page)).toContainText("May other people get this copy too?");
+  await stop.click();
+  await field.fill("A name was not blacked out.");
+  await stop.click();
+  await expect(reuseBox(page)).toContainText("Reason: A name was not blacked out.");
+  expect(await pileCalls(page, "save-copy-audience")).toEqual([
+    { id: IDS.R1, copy_id: COPY, audience: "withdrawn", reason: "A name was not blacked out.", checked: false, version: 0 },
+  ]);
+  // Also for a copy that nobody could offer. Its file can be in another answer.
+  await expect(audience(page, "Do not offer this copy any more", "Trail contract")).toBeVisible();
+});
+
+for (const scrolled of [true, false]) {
+test(`copies that come late do not move the buttons of the answer under the pointer, ${scrolled ? "after" : "without"} scrolling`, async ({ page }) => {
+  // On a high screen the answer is in view at once. The browser itself keeps no place there.
+  await page.setViewportSize({ width: 1280, height: scrolled ? 720 : 2100 });
+  await boot(page);
+  await setOffers(page, IDS.R3, [offerOf(), redactedOffer()]);
+  await setPile(page, `pile.flags.delayNext["get-released-before"] = [900];`);
+  await openRequest(page, IDS.R3);
+  const main = answerBox(page).locator('[data-answer-action="save"]');
+  await expect(main).toBeVisible();
+  if (scrolled) await main.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const before = (await main.boundingBox())!;
+  await page.mouse.move(before.x + 5, before.y + 5);
+  await expect(answerBox(page).locator(":focus")).toHaveCount(0);
+  await expect(attachButton(page)).toHaveCount(1);
+  expect(Math.abs((await main.boundingBox())!.y - before.y)).toBeLessThan(2);
+});
+}
+
+test("a late answer about a copy says nothing after sign-out", async ({ page }) => {
+  await boot(page);
+  await setOffers(page, IDS.R1, [offerOf()]);
+  await openRequest(page, IDS.R1);
+  await expect(attachButton(page)).toBeEnabled();
+  await setPile(page, `pile.flags.delayNext["attach-released-copy"] = [700];`);
+  await attachButton(page).click();
+  await page.getByRole("button", { name: "Sign Out" }).evaluate((el) => (el as HTMLElement).click());
+  await expect(page.locator("[data-pile-panel]")).toHaveCount(0);
+  await openRecords(page);
+  await page.waitForTimeout(1000);
+  await expect(page.locator("[data-pile-view]")).not.toContainText("Trail plan 2026");
+  await expect(page.locator("[data-pile-live]")).not.toContainText("Trail plan 2026");
+});
+
+test("the filter Answered finds an answered request", async ({ page }) => {
+  await boot(page);
+  await setAnswered(page, IDS.R1, [copyOf({ audience: "anyone" })]);
+  await page.locator("[data-pile-filters]").getByRole("button", { name: "Answered", exact: true }).click();
+  await expect.poll(async () => (await pileCalls(page, "list-pile-requests")).at(-1)?.view).toBe("answered");
+  await expect(page.locator("tr[data-pile-row]")).toHaveCount(1);
+  await openRequest(page, IDS.R1);
+  await expect(audience(page, "Do not offer this copy any more")).toBeVisible();
+});
+
+test("a pile stops at the question about a copy, and goes on after an answer", async ({ page }) => {
+  await boot(page, { answerPile: 2 });
+  await setCopies(page, memberId(1), [copyOf()]);
+  await setPile(page, `for (const id of ["${memberId(1)}", "${memberId(2)}"]) pile.db.answers[id] = { draft: "", approved: null, kind: null, letters: [], done: [], copies: [{ id: "x", title: "Trail plan 2026", file_name: "trail-plan.pdf", status: "release-ready copy", sha256: "${HASH}" }] };
+    for (const item of pile.db.items) item.marks = [];
+    pile.db.pileAnswers["${PILE}"] = { kind: "copies", body: "Hello {name}. {copies}", version: 1 };`);
+  await openAnswerPile(page);
+  await page.getByRole("button", { name: "Start with the first" }).click();
+  await expect(letterBox(page)).toHaveValue(/Hello Member 1/);
+  await answerBox(page).getByRole("button", { name: "Approve this answer" }).click();
+  await answerBox(page).getByRole("button", { name: "Mark answered and close" }).click();
+  await expect(reuseBox(page)).toContainText("May other people get this copy too?");
+  await expect(page.locator("#pile-panel-title")).toHaveText("REQ-2027-1001");
+  await audience(page, ANYONE).click();
+  await expect(page.getByRole("button", { name: "Next request" })).toBeFocused();
+  await setOffers(page, memberId(2), [offerOf({ number: "REQ-2027-1001" })]);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#pile-panel-title")).toHaveText("REQ-2027-1002");
+  await expect(attachButton(page)).toBeVisible();
+});
+
+test("names, reasons and texts of the service about copies stay text, and nothing says that a copy is safe", async ({ page }) => {
+  await boot(page);
+  const bad = `"><img src=x onerror=window.__pwned=9><script>window.__pwned=8</script>`;
+  await setOffers(page, IDS.R1, [
+    offerOf({ title: bad, file_name: bad, new_file_name: bad, needs_title: true, title_note: bad, number: bad, released_by: bad, why: bad, new_basis: bad, sha256: bad, decisions: [{ decision: bad, basis: bad, person: bad, on: "2027-08-02" }] }),
+    redactedOffer({ decisions: [], decisions_note: bad }),
+  ]);
+  await openRequest(page, IDS.R1);
+  await reuseBox(page).locator('[data-reuse-action="history"]').click();
+  const plain = /\bsafe\b|no private facts\.|free of|cleared|checked by townlight/i;
+  expect(await reuseBox(page).innerText()).not.toMatch(plain);
+  await expect(reuseBox(page).locator("img, script")).toHaveCount(0);
+  await setAnswered(page, IDS.R3, [copyOf({ title: bad, file_name: bad, audience: "anyone", reason: bad, decided_by: bad, warning: bad, why_not: bad })]);
+  await openRequest(page, IDS.R3);
+  await audience(page, "Change", bad).click();
+  await expect(reuseBox(page).locator("img, script")).toHaveCount(0);
+  expect(await reuseBox(page).innerText()).not.toMatch(plain);
+  expect(await page.evaluate(() => (window as any).__pwned)).toBeUndefined();
+});
+
+test("boxes about released copies: names, zoom to 200 percent, no side scroll, and pictures", async ({ browser, baseURL }) => {
+  test.setTimeout(120_000);
+  for (const [name, viewport, scale] of [
+    ["100", { width: 1400, height: 1000 }, 1],
+    ["200", { width: 700, height: 500 }, 2],
+    ["narrow", { width: 320, height: 640 }, 1],
+  ] as const) {
+    const context = await browser.newContext({ viewport, deviceScaleFactor: scale });
+    const page = await context.newPage();
+    await installMock(page);
+    await page.goto(baseURL || "http://127.0.0.1:5174");
+    await openRecords(page);
+    const check = async (shot: string, from = "#pile-reuse-heading") => {
+      await page.locator(from).first().evaluate((el) => el.scrollIntoView({ block: "start" }));
+      const wide = await page.evaluate(() =>
+        [...document.querySelectorAll("[data-pile-panel], [data-pile-reuse], [data-pile-reuse] *")].filter(
+          (el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== "inline",
+        ).length,
+      );
+      expect(wide, `${shot} ${name}: something is wider than its place`).toBe(0);
+      const ids = await page.locator("[data-pile-panel] [id]").evaluateAll((all) => all.map((el) => el.id));
+      expect(new Set(ids).size, `${shot} ${name}: an id is there twice`).toBe(ids.length);
+      const broken = await page.locator("[data-pile-reuse] [aria-describedby]").evaluateAll((all) =>
+        all.flatMap((el) => el.getAttribute("aria-describedby")!.split(" ")).filter((id) => !document.getElementById(id)),
+      );
+      expect(broken, `${shot} ${name}: a description is missing`).toEqual([]);
+      const small = await page.locator("[data-pile-reuse] button").evaluateAll((all) => all.filter((el) => el.getBoundingClientRect().height < 24).length);
+      expect(small).toBe(0);
+      if (process.env.PILE_SHOTS) {
+        mkdirSync(SHOTS, { recursive: true });
+        await page.screenshot({ path: `${SHOTS}/reuse-${shot}-${name}.png` });
+      }
+    };
+    await setOffers(page, IDS.R1, [offerOf(), redactedOffer()]);
+    await openRequest(page, IDS.R1);
+    await expect(attachButton(page)).toBeEnabled();
+    await check("1-offer");
+    await check("2-offer-button", `#pile-reuse-save-${COPY}`);
+    await check("3-redacted", `#pile-reuse-copy-${COPY2}`);
+    await reuseBox(page).getByLabel("Your reason for the blacked-out parts").fill("An account number is private.");
+    await check("4-redacted-reason", `#pile-reuse-history-${COPY2}`);
+    await attachButton(page).click();
+    await expect(answerBox(page).getByRole("button", { name: "Approve this answer" })).toBeEnabled();
+    await check("5-attached");
+    await audience(page, "Save a copy to look at").click();
+    await expect(reuseBox(page)).toContainText("Saved as a new file");
+    await check("6-saved");
+    await setOffers(page, IDS.R3, [offerOf({ title: "Trail plan for Avery Example", new_file_name: "released-copy.pdf", needs_title: true, title_note: "The title of this copy may name the earlier request or the person who asked. Write a new title for it." })]);
+    await openRequest(page, IDS.R3);
+    await reuseBox(page).getByLabel("New title for this request").fill("Trail plan 2026");
+    await check("13-new-title", "[id^='pile-reuse-history-']");
+    await setOffers(page, IDS.R3, []);
+    await setCopies(page, IDS.R3, [copyOf({ reused: true, stopped: true, can_offer: false })]);
+    await openRequest(page, IDS.R2);
+    await openRequest(page, IDS.R3);
+    await expect(reuseBox(page)).toContainText("No longer offered to others");
+    await check("7-stopped");
+    await setOffers(page, IDS.R2, [], { why_none: "This request has no text that Townlight can read." });
+    await openRequest(page, IDS.R2);
+    await expect(reuseBox(page)).toContainText("has no text");
+    await check("8-none");
+    await setAnswered(page, IDS.R1, [
+      copyOf({ warning: WARNING, needs_check: true }),
+      copyOf({ copy_id: COPY2, title: "Trail contract", status: "redacted copy", audience: "anyone", version: 1, decided_by: "Robin Clerk", decided_on: "2027-08-02", given_to_answers: 1 }),
+    ]);
+    await openRequest(page, IDS.R1);
+    await expect(reuseBox(page)).toContainText("May other people get this copy too?");
+    await check("9-question");
+    await check("10-answered-copy", `#pile-reuse-copy-${COPY2}`);
+    await audience(page, "Do not offer this copy any more", "Trail contract").click();
+    await reuseBox(page).getByLabel("Why must this copy not be offered any more?").fill("A name was not blacked out.");
+    await check("11-stop", `#pile-reuse-copy-${COPY2}`);
+    await page.locator("[data-pile-panel]").press("Escape");
+    await check("12-filters", "[data-pile-filters]");
     await context.close();
   }
 });

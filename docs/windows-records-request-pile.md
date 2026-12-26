@@ -118,12 +118,13 @@ The top of the list has four count tiles. Each tile is also a button. Choose a t
 - **Due this week** — due today to Sunday.
 - **Needs a look** — needs a check. This includes a mark "A person must read this", a guessed or unreadable received date, or no name.
 
-Below the tiles are four filter buttons:
+Below the tiles are five filter buttons:
 
 - **Due first** — all open requests. The earliest due date is first. Requests with no due date are last.
 - **Repeats** — requests that Townlight put in a pile with other requests.
 - **Too vague** — requests with a **Too vague** mark.
 - **We do not keep this** — requests with a **We do not keep this** mark.
+- **Answered** — requests that were answered, closed or not. The newest answer is first. Use it to find an answered request, for example to stop a copy.
 
 Next to the filters, a note says "Townlight finds many repeats, but not all. Use search to look for more."
 
@@ -320,7 +321,7 @@ If an original file is saved, the panel says "The original file is saved with th
 - Other files are not shown. The panel says the file "is not a picture. Save it and open it in a safe viewer." and "Nothing in the file runs in Townlight."
 - Choose **Save the original file** to save it.
 
-Choose **Work on this request** to switch to the **Work on one request** tab in Records. That tab opens the same request for Records work. If it cannot open, the screen says "This request could not be opened. Try again."
+Choose **Work on this request** to switch to the **Work on one request** tab in Records. That tab opens the same request for Records work. What you typed there for one request goes away when you open another one, so finish one request first. The review before **Attach Release Copy** names the document and the request number. Read both. If it cannot open, the screen says "This request could not be opened. Try again."
 
 Choose **Close**, or press Escape, to close the panel.
 
@@ -404,6 +405,55 @@ Choose **Save** below a text to use it for new letters. Choose **Use the built-i
 
 Ask your town's lawyer which sentences your state needs. The built-in texts name no law and no way to appeal.
 
+## Use a copy that was released before
+
+Many people ask for the same record. When a request was answered with a copy, Townlight can offer that copy for the next request that asks for the same. **A person decides everything.** Townlight only offers. It attaches, approves, and closes nothing by itself.
+
+Townlight cannot know who a copy is about. So the default is no: a copy is offered only after a named person said that anyone may have it.
+
+### Say who may have a copy
+
+After you close a request with released copies, the box **Released copies** asks for each copy: **May other people get this copy too?** Nothing is chosen for you. The request is closed already, so the question holds nothing up.
+
+- **Anyone who asks may have this copy** — Townlight can offer it for later requests. Look at the copy first. A personnel file, a medical record, or a file about one private person is not for anyone.
+- **Only this requester** — Townlight does not offer it to others.
+- **Decide later** — nothing is saved, and Townlight does not offer the copy.
+
+If the box says "This request may be about the person who asked.", **Anyone who asks may have this copy** works only after you tick **I checked: this copy is not about the requester or another private person.** Townlight finds this by a few words only. It misses cases. No warning does not mean that a copy has no private facts.
+
+Townlight saves your name and the day. For some copies "Anyone" is off, and the box says why. If a person said no for the same file in another answer, your "Anyone" is saved, but Townlight does not offer the copy until that choice is changed too.
+
+In a pile, Townlight stays on the request when there is such a question. Answer it, or choose **Decide later**. Then choose **Next request**.
+
+### Attach a copy to a new request
+
+Open the new request. If a released copy fits, the box **These copies were released before** stands above **Answer**. It shows the title, the file, the day, the person who released it, the number of the earlier request, and why Townlight offers it.
+
+1. Choose **Save a copy to look at**, and read the copy. Townlight saves the released copy as a new file and shows where it is. It checks the file, never replaces a file, and never gives you the original.
+2. Ask yourself: is it right for this requester today? The law must still allow it, it must not be about a private person, and no newer version may exist.
+3. Read the lines above the button. They show the title, the file name and the note "Same copy as released before", which the requester will read, and the exact decision that Townlight saves in your name.
+4. Choose **Attach this copy**. One press attaches one copy. There is no button for all copies.
+5. The **Answer** box now shows the letter for released copies. Read it, approve it, copy it, send it, and close the request, as always.
+
+For a copy with blacked-out parts, **What was decided then** shows the earlier reason. That is history, not the decision for this request. Write your own reason in **Your reason for the blacked-out parts**. The requester can read your reason on the public status page of the request. So write no private facts and no number of another request in it.
+
+The old title can name the first person who asked, or the first request. Then Townlight shows it under **Title then**, and you write a **New title for this request**. The button works after that. If the file name has such a name, Townlight gives the new requester a neutral one, for example released-copy.pdf. Townlight does not see a nickname or a spelling mistake, so read the title yourself. Choose **Use another title** to give any copy a new title.
+
+Townlight does not offer copies for every request. It searches the newest 1,000 answers that have a copy for anyone. When it finds nothing, there is no box. That does not mean that nobody asked before. For a request that may be about the person who asked, that is too vague, or that has a file nobody read, Townlight does not search and says why.
+
+### Stop a copy
+
+You find a mistake in a copy, or the law changed:
+
+1. Choose the filter **Answered** and open the request where the copy was released first.
+2. In **Released copies**, choose **Do not offer this copy any more**. You can do this also before anybody answered the question about the copy.
+3. The box says how many answered requests got the copy again. Townlight cannot take those back.
+4. Write the reason. Then choose **Do not offer this copy any more** again.
+
+From then on Townlight does not offer the copy. An open request that has it cannot be answered with it, and its box says so. The way out: choose **Work on one request**, attach a newer release copy to the same document, come back, and approve the answer again. If there is no newer copy, start a new request.
+
+This stops only the offer inside Townlight. **It does not take a file or a recording off the city website.** If the copy is also there, remove it there too.
+
 ## Two clerks at the same time
 
 Two clerks can use the pile at the same time. If someone else saved a change first, the screen keeps your typing or choices and asks you to reload. It does not overwrite the other person's work.
@@ -433,7 +483,8 @@ Two clerks can use the pile at the same time. If someone else saved a change fir
 - **The law can change.** The town checks the rule. If the law changes, or your town is in another state, set the dates by hand.
 - **Other states:** set the dates by hand. Choose **My state is not in this list** or **No law — set due dates by hand**.
 - **It does not know your state's rules for a letter.** Check the standard texts with your town's lawyer.
-- It does not approve a group of requests, reuse released records, or publish a public website.
+- **It does not know who a released copy is about.** A person says who may have it. A person decides again for each new request.
+- It does not approve a group of requests, attach a group of copies, or publish a public website.
 
 ## If something goes wrong
 
@@ -490,5 +541,13 @@ The screen can show a short sentence from the Townlight Records service. Read it
 | "Townlight did a step, but the request does not show it. ..." | Choose **Reload request** and look at the request before you go on. |
 | "The request is not closed yet. Press the button again." | Choose **Mark answered and close** again. |
 | "The copies changed after the letter was approved. Read and approve the letter again." | Read the letter, then choose **Approve this answer**. |
+| "Townlight could not read the copies of this request. ..." | Townlight cannot say now if this request has a copy that was stopped. Choose **Try again**. |
+| "Townlight could not look for copies that were released before. ..." | You can answer the request without it. Choose **Try again** to look again. |
+| "This copy is no longer offered to others. Reload the page." | A person stopped the copy or changed the choice. Choose **Reload**. |
+| "This released file is missing or was changed. Townlight did not attach it." or "... did not save it." | Ask a Townlight administrator to look at the saved file. Use another copy. |
+| "The copy was not saved. ..." with the reason | Correct the reason, for example a full disk. Then save the copy again. |
+| "A copy in this answer is no longer offered to others. Attach another copy or start a new request." | See [Stop a copy](#stop-a-copy). |
+| "This title may also name the earlier request or the person who asked. Write another title." | Write a title without the name, the address, the mail address, or the number. |
+| "Someone else changed this choice. Reload and try again." | Choose **Reload**. Look at the new choice first. |
 | "Townlight could not copy the letter. It is marked now. Press Ctrl+C." | Press Ctrl+C. |
 | "A person must read this." | Open the request and read the original file. Then choose **I read the file**. |

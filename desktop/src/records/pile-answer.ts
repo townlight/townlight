@@ -13,6 +13,7 @@ import {
   renderUnsaved,
   wholeTickHelp,
 } from "./pile-answer-render.ts";
+import { createReuseDesk } from "./pile-reuse.ts";
 
 type ErrorInfo = { kind: string; message: string; again?: boolean };
 
@@ -28,6 +29,8 @@ export type AnswerHost = {
   listChanged: () => void;
   /** Reads the details of the open request and shows them. Gives the problem, or null. */
   readDetails: (id: string) => Promise<ErrorInfo | null>;
+  /** The number of a request from its details, or "" as long as nobody read them. */
+  numberOf: (id: string) => string;
   /** The hash of the request words that are on the screen. */
   wordsHash: (id: string) => string;
   /** The details on the screen say that the request is answered or closed. */
@@ -36,7 +39,7 @@ export type AnswerHost = {
 };
 
 const TEXT_LIMIT = 20000;
-const BOXES = "[data-pile-answer], [data-pile-run], [data-pile-wording], [data-pile-texts], [data-pile-unsaved]";
+const BOXES = "[data-pile-answer], [data-pile-reuse], [data-pile-run], [data-pile-wording], [data-pile-texts], [data-pile-unsaved]";
 const PAGE = 50;
 const MAIN_BUTTON = '[data-answer-action="save"], [data-answer-action="finish"], [data-answer-action="read-new"]';
 /** Members of a pile that still need a press of a person. */
@@ -77,10 +80,43 @@ export function createAnswerDesk(host: AnswerHost) {
   /** Keys that are down now. A key counts once, until it is released. */
   const down = new Set<string>();
   const again = new WeakSet<Event>();
+  /** The boxes about released copies, above the letter. */
+  const reuse = createReuseDesk({
+    client,
+    q,
+    announce,
+    describeError,
+    draw,
+    tell: (message, place = "") => (place || letter?.loading ? say(message, place) : announce(message)),
+    isAnswered: (id) =>
+      host.isAnswered(id) || (letter?.id === id && ["close", "done"].includes(letter.data?.next_step)),
+    numberOf: (id) => host.numberOf(id) || "this request",
+    session: () => session,
+    running: () => Boolean(run),
+    lock: (id) => {
+      if (letter?.id !== id || letter.busy) return false;
+      letter.busy = "attach";
+      return true;
+    },
+    unlock: (id, said, reread) => {
+      if (letter?.id !== id || letter.busy !== "attach") return;
+      letter.busy = "";
+      // Nobody knows if the copy is attached. The answer can be another one now.
+      if (!said && reread) void refresh(id);
+      if (!said) return;
+      // A new copy is a new fact. The service chooses the letter again, unless the clerk wrote one.
+      letter.sent = "";
+      if (!edited(letter)) Object.assign(letter, { kind: "", picked: false, standard: false });
+      void refresh(id, said);
+      host.listChanged();
+    },
+    reread: (id) => refresh(id),
+    tellAway,
+  });
 
   /** The carried words that are still true. Words about a text that is gone are left out. */
   function carried(): string[] {
-    carry = carry.filter((entry) => !entry.place || unsaved.has(entry.place));
+    carry = carry.filter((entry) => !entry.place || unsaved.has(entry.place) || reuse.has(entry.place));
     return carry.map((entry) => entry.message);
   }
 
@@ -128,7 +164,9 @@ export function createAnswerDesk(host: AnswerHost) {
         ? "#pile-texts-heading"
         : active.closest("[data-pile-wording]")
           ? "#pile-wording-heading"
-          : "#pile-answer-heading",
+          : active.closest("[data-pile-reuse]")
+            ? "#pile-reuse-heading"
+            : "#pile-answer-heading",
     };
   }
 
@@ -164,6 +202,7 @@ export function createAnswerDesk(host: AnswerHost) {
     if (inPanel) inPanel.innerHTML = lines;
     const runBox = q("[data-pile-run]");
     if (runBox) runBox.innerHTML = renderRunBar(run && { ...run, busy: run.busy || letter?.busy });
+    reuse.mount();
     const box = q("[data-pile-answer]");
     if (box && letter) {
       box.innerHTML = renderAnswerBox({ ...letter, approved: approved(), answered: host.isAnswered(letter.id), matches: matches(letter), other: otherApproved(), changing: letter.reopened && matches(letter), unread: unread() });
@@ -266,7 +305,7 @@ export function createAnswerDesk(host: AnswerHost) {
     const here = new Set(
       [letter && key("request", letter.id), wording && key("pile", wording.id)].filter(Boolean),
     );
-    return Array.from(unsaved.values()).filter((entry) => !here.has(entry.key));
+    return [...Array.from(unsaved.values()).filter((entry) => !here.has(entry.key)), ...reuse.unsaved()];
   }
 
   /** Before the panel shows something else: keep a text that nobody saved, and say so. */
@@ -310,6 +349,7 @@ export function createAnswerDesk(host: AnswerHost) {
         unsaved.delete(place);
       }
     }
+    reuse.leave(KEEPS_IT);
     letter = null;
     wording = null;
   }
@@ -329,6 +369,7 @@ export function createAnswerDesk(host: AnswerHost) {
     if ((texts.items || []).some((item: any) => textOf(item) !== plain(item.body) || texts.kept[item.kind])) {
       names.push("the standard answers");
     }
+    names.push(...reuse.names());
     return names;
   }
 
@@ -375,7 +416,8 @@ export function createAnswerDesk(host: AnswerHost) {
       loading: false,
       error: null,
       notice: null,
-      busy: "",
+      // A copy can still be on its way to this request.
+      busy: reuse.isAttaching(id) ? "attach" : "",
       text: "",
       base: "",
       /** Hash of the exact text that the service gave. It is valid as long as nobody typed. */
@@ -395,6 +437,7 @@ export function createAnswerDesk(host: AnswerHost) {
       /** The clerk chose this kind. Otherwise the service chooses, also after a change. */
       picked: false,
     };
+    reuse.open(id);
     void readLetter(earlier || null, null, details);
   }
 
@@ -551,22 +594,25 @@ export function createAnswerDesk(host: AnswerHost) {
   }
 
   /** Reads the answer again. `said` are the words of a moment ago. They stay in front. */
-  function refresh(id: string, said = "", details?: Promise<ErrorInfo | null>): void {
-    if (!letter || letter.id !== id || letter.busy || letter.sent) return;
+  function refresh(id: string, said = "", details?: Promise<ErrorInfo | null>): Promise<void> {
+    // The same change can open or stop the offer of released copies.
+    const copies = reuse.read(id);
+    if (!letter || letter.id !== id || letter.busy || letter.sent) return copies;
     if (letter.loading) {
       // The answer on its way can be older than the change. Read it once more after that.
       letter.stale = { said };
-      return;
+      return copies;
     }
     if (said) carry = [{ message: said, place: "" }];
     if (!letter.picked && !letter.standard && !edited(letter)) letter.kind = "";
     reloadLetter(details);
+    return copies;
   }
 
   function refreshIfStale(own: any): void {
     const stale = own.stale;
     own.stale = null;
-    if (stale) refresh(own.id, stale.said);
+    if (stale) void refresh(own.id, stale.said);
   }
 
   function changeKind(kind: string): void {
@@ -767,11 +813,35 @@ export function createAnswerDesk(host: AnswerHost) {
       run.moved = true;
       say(`${own.number} is answered and closed.`);
       host.listChanged();
-      void nextMember();
+      void askOrGoOn(own);
       return;
     }
+    const copies = reuse.readAfterClose(own.id);
     moveOn(own, "#pile-answer-heading");
     host.requestChanged(own.id);
+    void copies.then((open) => {
+      if (open && letter === own) reuse.ask(own.notice?.message || "");
+    });
+  }
+
+  /** The other requests of a pile can get a copy only after a person said that anyone may have it.
+   *  So the run waits here when there is such a question. It never waits for a letter without a copy. */
+  async function askOrGoOn(own: any): Promise<void> {
+    const mine = run;
+    if (own.data.copies?.length) {
+      const copies = reuse.readAfterClose(own.id);
+      draw();
+      const open = await copies;
+      if (run !== mine || letter !== own || mine.busy) return;
+      if (open) {
+        carry = [];
+        draw();
+        host.requestChanged(own.id);
+        reuse.ask(`${own.number} is answered and closed.`);
+        return;
+      }
+    }
+    void nextMember();
   }
 
   /** Some steps can be done. Ask the service which one is missing, then say it. */
@@ -789,6 +859,7 @@ export function createAnswerDesk(host: AnswerHost) {
     }
     const problem = await details;
     if (letter !== own || own.load !== load) return;
+    void reuse.read(own.id);
     own.loading = false;
     own.problem = problem;
     if (data?.request_id === own.id) {
@@ -1220,6 +1291,7 @@ export function createAnswerDesk(host: AnswerHost) {
 
   /** Every press comes here once. A press that repeats by itself never does. */
   function onClick(event: MouseEvent): boolean {
+    if (reuse.onClick(event)) return true;
     const target = event.target as HTMLElement | null;
     const member = target?.closest<HTMLElement>("[data-answer-member]");
     if (member) {
@@ -1239,6 +1311,7 @@ export function createAnswerDesk(host: AnswerHost) {
         void finishLetter();
         break;
       case "reload":
+        if (letter) void reuse.read(letter.id);
         reloadLetter();
         host.listChanged();
         break;
@@ -1338,7 +1411,7 @@ export function createAnswerDesk(host: AnswerHost) {
         draw();
         break;
       case "unsaved-open": {
-        const entry = unsaved.get(pressed.dataset.key || "");
+        const entry = unsaved.get(pressed.dataset.key || "") || reuse.find(pressed.dataset.key || "");
         if (entry) {
           run = null;
           void (entry.type === "pile" ? host.openPile(entry.id) : host.openRequest(entry.id));
@@ -1347,6 +1420,7 @@ export function createAnswerDesk(host: AnswerHost) {
       }
       case "unsaved-drop":
         unsaved.delete(pressed.dataset.key || "");
+        reuse.drop(pressed.dataset.key || "");
         announce("The text is thrown away.");
         draw();
         break;
@@ -1379,6 +1453,7 @@ export function createAnswerDesk(host: AnswerHost) {
   }
 
   function onInput(event: Event): boolean {
+    if (reuse.onInput(event)) return true;
     const box = event.target as HTMLTextAreaElement;
     if (box.id === "pile-answer-text") {
       if (letter) letter.text = box.value;
@@ -1400,6 +1475,7 @@ export function createAnswerDesk(host: AnswerHost) {
   }
 
   function onChange(event: Event): boolean {
+    if (reuse.onChange(event)) return true;
     const field = event.target as HTMLSelectElement;
     if (field.id === "pile-answer-whole") setWhole((event.target as HTMLInputElement).checked);
     else if (field.id === "pile-answer-kind") changeKind(field.value);
@@ -1510,6 +1586,7 @@ export function createAnswerDesk(host: AnswerHost) {
       run = null;
       away = null;
       unsaved = new Map();
+      reuse.reset();
       texts = blankTexts();
     },
   };

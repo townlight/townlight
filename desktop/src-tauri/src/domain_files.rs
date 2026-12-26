@@ -81,6 +81,171 @@ pub fn write_export(plan: ArtifactPlan) -> Result<String, String> {
     write_export_at(plan, &root)
 }
 
+/// A name from the service is not trusted. This gives a plain file name for Windows: no folder, no
+/// drive, no hidden direction marks, and no name that Windows keeps for a device.
+fn plain_file_name(name: &str) -> String {
+    const LONGEST: usize = 100;
+    let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
+    let clean: String = last
+        .chars()
+        .filter(|c| {
+            !c.is_control()
+                && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+        })
+        .map(|c| if matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*') { '_' } else { c })
+        .collect();
+    let clean = clean.trim_matches(|c: char| c == '.' || c.is_whitespace());
+    let (stem, ending) = split_ending(clean);
+    let mut stem: String = stem.chars().take(LONGEST).collect();
+    stem.truncate(stem.trim_end().len());
+    let device = stem
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
+    let numbered = |kind: &str| {
+        device
+            .strip_prefix(kind)
+            .is_some_and(|rest| rest.chars().count() == 1 && !rest.starts_with('0'))
+    };
+    if stem.is_empty()
+        || matches!(
+            device.as_str(),
+            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+        )
+        || numbered("COM")
+        || numbered("LPT")
+    {
+        stem = format!("released copy {stem}").trim_end().to_string();
+    }
+    format!("{stem}{ending}")
+}
+
+/// "plan.txt" is "plan" and ".txt". A very long ending is a part of the name.
+fn split_ending(name: &str) -> (&str, &str) {
+    match name.rfind('.') {
+        Some(at) if at > 0 && name.len() - at <= 17 => name.split_at(at),
+        _ => (name, ""),
+    }
+}
+
+/// A file that comes in parts. Nobody sees it before it is whole, and it replaces no other file.
+/// Without `finish` nothing stays.
+pub struct NewExport {
+    root: std::path::PathBuf,
+    part: std::path::PathBuf,
+    /// Open until the last byte is written.
+    file: Option<File>,
+    hash: Sha256,
+    size: u64,
+}
+
+impl NewExport {
+    /// Starts a file in the exports folder of Records.
+    pub fn start() -> Result<Self, String> {
+        let root = local_paths::effective_locations()
+            .map(|locations| std::path::PathBuf::from(locations.data_root))
+            .map_err(|_| "Townlight does not know the folder for exports.")?
+            .join("exports")
+            .join("records");
+        fs::create_dir_all(&root)
+            .map_err(|e| write_failure("Could not create the Records export folder.", &e))?;
+        let part = root.join(format!(".{}.part", Uuid::new_v4()));
+        let file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&part)
+            .map_err(|e| write_failure("Could not create a new file.", &e))?;
+        Ok(Self {
+            root,
+            part,
+            file: Some(file),
+            hash: Sha256::new(),
+            size: 0,
+        })
+    }
+
+    pub fn write(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.file
+            .as_mut()
+            .ok_or("The file is closed.")?
+            .write_all(bytes)
+            .map_err(|e| write_failure("Could not write the file.", &e))?;
+        self.hash.update(bytes);
+        self.size += bytes.len() as u64;
+        Ok(())
+    }
+
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+
+    pub fn sha256(&self) -> String {
+        format!("{:x}", self.hash.clone().finalize())
+    }
+
+    /// Gives the whole file its name. If the name is taken, the new file gets a number.
+    pub fn finish(self, name: &str) -> Result<std::path::PathBuf, String> {
+        self.finish_with(name, |part, target| fs::hard_link(part, target))
+    }
+
+    fn finish_with(
+        mut self,
+        name: &str,
+        link: impl Fn(&Path, &Path) -> std::io::Result<()>,
+    ) -> Result<std::path::PathBuf, String> {
+        if let Some(file) = self.file.take() {
+            file.sync_all()
+                .map_err(|e| write_failure("Could not finish writing the file.", &e))?;
+        }
+        let name = plain_file_name(name);
+        let (stem, ending) = split_ending(&name);
+        for number in 1..1000 {
+            let target = self.root.join(if number == 1 {
+                name.clone()
+            } else {
+                format!("{stem} ({number}){ending}")
+            });
+            // A hard link fails when the name is taken, also when it was taken a moment ago.
+            // Some disks know no hard links, for example exFAT. There the file is written under
+            // its name, as the other exports are. That also never replaces a file.
+            let placed = link(&self.part, &target).or_else(|e| match e.kind() {
+                std::io::ErrorKind::AlreadyExists => Err(e),
+                _ => copy_to_new(&self.part, &target),
+            });
+            match placed {
+                Ok(()) => return Ok(target),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(write_failure("Could not create a new file.", &e)),
+            }
+        }
+        Err("The folder has too many files with this name.".into())
+    }
+}
+
+/// Copies a file to a name that is free. Of a copy that is not whole, nothing stays.
+fn copy_to_new(source: &Path, target: &Path) -> std::io::Result<()> {
+    let mut from = File::open(source)?;
+    let mut to = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(target)?;
+    let copied = std::io::copy(&mut from, &mut to).and_then(|_| to.sync_all());
+    drop(to);
+    if copied.is_err() {
+        let _ = fs::remove_file(target);
+    }
+    copied
+}
+
+impl Drop for NewExport {
+    fn drop(&mut self) {
+        self.file = None;
+        let _ = fs::remove_file(&self.part);
+    }
+}
+
 pub fn write_access_export(plan: ArtifactPlan) -> Result<String, String> {
     let root = std::path::PathBuf::from(local_paths::effective_locations()?.data_root)
         .join("exports")
@@ -471,6 +636,56 @@ mod tests {
             assert!(write_failure("Made up.", &kind.into()).ends_with(words));
         }
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_disk_without_hard_links_gets_the_whole_file_and_replaces_nothing() {
+        let root = std::env::temp_dir().join(format!("townlight-no-links-{}", Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("plan.txt"), b"older file").unwrap();
+        let part = root.join(".made-up.part");
+        let mut file = NewExport {
+            root: root.clone(),
+            part: part.clone(),
+            file: Some(File::create(&part).unwrap()),
+            hash: Sha256::new(),
+            size: 0,
+        };
+        file.write(b"made-up words").unwrap();
+        let saved = file
+            .finish_with("plan.txt", |_, _| {
+                Err(std::io::ErrorKind::Unsupported.into())
+            })
+            .unwrap();
+        assert_eq!(saved, root.join("plan (2).txt"));
+        assert_eq!(fs::read(&saved).unwrap(), b"made-up words");
+        assert_eq!(fs::read(root.join("plan.txt")).unwrap(), b"older file");
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_name_from_the_service_becomes_a_plain_file_name() {
+        for (name, plain) in [
+            ("road plan 2020.pdf", "road plan 2020.pdf"),
+            ("../../etc/passwd", "passwd"),
+            ("..\\..\\Startup\\run.bat", "run.bat"),
+            ("C:plan.txt", "C_plan.txt"),
+            ("plan.txt:hidden", "plan.txt_hidden"),
+            ("plan\u{202e}fdp.exe", "planfdp.exe"),
+            ("plan.txt. . ", "plan.txt"),
+            ("..", "released copy"),
+            ("", "released copy"),
+            ("NUL.txt", "released copy NUL.txt"),
+            ("com1", "released copy com1"),
+            ("community.txt", "community.txt"),
+            ("Übersicht.txt", "Übersicht.txt"),
+        ] {
+            assert_eq!(plain_file_name(name), plain, "{name:?}");
+        }
+        let long = plain_file_name(&format!("{}.pdf", "ü".repeat(400)));
+        assert_eq!(long.chars().count(), 104);
+        assert!(long.ends_with("ü.pdf"));
     }
 
     #[test]

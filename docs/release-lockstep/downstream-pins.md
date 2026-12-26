@@ -1,5 +1,18 @@
 # Downstream Pin Lockstep Record
 
+## December 25, 2026 — Records released copies source-pin refresh
+
+The Townlight Records `source_commit` pin in `installer/modules.json` and
+`config/suite-state.json` moves from
+`c4d50226048fe9fa690328f87c2c735ad7d5b538` to
+`b421dd1e6c1bd654b64b1d67f17de97cac7d0266` (1.8.3, no version change). The new
+pin adds the service for the reuse of released copies that the new boxes in the
+request pile need, and keeps old local AI work from writing over a new start. It
+adds database migration `035_release_reuse`. The Core requirement stays at
+`1.3.0.dev4`.
+No module package version changes. No module release, signing, tag or
+publication is performed, and no new release claim is made.
+
 ## December 25, 2026 — Records draft answers source-pin refresh
 
 The Townlight Records `source_commit` pin in `installer/modules.json` and
