@@ -203,6 +203,14 @@ export function relationHelp(relation: unknown): string {
     : "The same records, the same thing, the same period. One search answers all of them.";
 }
 
+/** The exact name of a document that the service says the clerk must type.
+ *  The service does not clean it, so it is shown as plain text on its own line,
+ *  never through the filter for error sentences. */
+export function renderDocumentLine(documentName: unknown): string {
+  if (typeof documentName !== "string" || documentName === "") return "";
+  return `<p class="pile-notice-document" data-pile-document>${escapeHtml(documentName)}</p>`;
+}
+
 export function renderNotice(notice: any): string {
   if (!notice || !notice.message) return "";
   const kind = ["error", "conflict", "success", "info", "warn"].includes(notice.kind)
@@ -213,7 +221,7 @@ export function renderNotice(notice: any): string {
     notice.actionAttr && notice.actionLabel
       ? `<button type="button" class="pile-btn pile-btn-small" ${notice.actionAttr}>${escapeHtml(notice.actionLabel)}</button>`
       : "";
-  return `<div class="pile-notice is-${kind}" role="${role}" tabindex="-1"><p>${escapeHtml(String(notice.message).replace(DIRECTION_MARKS, ""))}</p>${action}</div>`;
+  return `<div class="pile-notice is-${kind}" role="${role}" tabindex="-1"><p>${escapeHtml(String(notice.message).replace(DIRECTION_MARKS, ""))}</p>${renderDocumentLine(notice.document)}${action}</div>`;
 }
 
 export function renderShell(): string {
@@ -369,7 +377,7 @@ export function renderList(opts: any): string {
   if (error && rows.length === 0) {
     return `<div class="pile-state pile-state-error" role="alert"><h2>Requests could not be loaded</h2><p>${escapeHtml(
       error.message || "The request pile did not answer.",
-    )}</p><button type="button" class="pile-btn" data-pile-retry="list">Try again</button></div>`;
+    )}</p>${renderDocumentLine(error.document)}<button type="button" class="pile-btn" data-pile-retry="list">Try again</button></div>`;
   }
   const totalCount = Math.max(0, Number(total) || 0);
   const query = String(search || "").trim();
@@ -402,7 +410,7 @@ export function renderList(opts: any): string {
     error && rows.length > 0
       ? `<div class="pile-notice is-warn" role="alert"><p>${escapeHtml(
           error.message || "The request pile did not answer.",
-        )} Showing the last loaded requests.</p><button type="button" class="pile-btn pile-btn-small" data-pile-retry="list">Try again</button></div>`
+        )} Showing the last loaded requests.</p>${renderDocumentLine(error.document)}<button type="button" class="pile-btn pile-btn-small" data-pile-retry="list">Try again</button></div>`
       : "";
   const bodyRows = rows
     .map((item: any) => {
@@ -498,7 +506,7 @@ export function renderSetup(opts: any): string {
       <h2 id="pile-setup-title">Choose your state's law</h2>
       <div class="pile-notice is-error" role="alert"><p>${escapeHtml(
         error.message || "The settings could not be loaded.",
-      )}</p><button type="button" class="pile-btn pile-btn-small" data-pile-retry="settings">Try again</button></div>
+      )}</p>${renderDocumentLine(error.document)}<button type="button" class="pile-btn pile-btn-small" data-pile-retry="settings">Try again</button></div>
     </section>`;
   }
   const rules = Array.isArray(settings?.rules) ? settings.rules : [];
@@ -565,7 +573,9 @@ export function renderOriginal(original: any): string {
     return `<p class="pile-note" role="status">Opening the original…</p>`;
   }
   if (original.error) {
-    return `<p class="pile-notice is-error" role="alert"><span>${escapeHtml(original.error)}</span></p>`;
+    return `<div class="pile-notice is-error" role="alert"><span>${escapeHtml(original.error)}</span>${renderDocumentLine(
+      original.document,
+    )}</div>`;
   }
   if (!original.url) return "";
   const name = escapeHtml(outside(original.fileName || "Original file"));
@@ -879,7 +889,7 @@ export function renderRequestPanel(opts: any): string {
   } else if (error) {
     body = `<div data-pile-panel-notice>${renderNotice(opts.notice)}</div><div class="pile-state pile-state-panel pile-state-error" role="alert"><h3>${
       permission || error.kind === "permission" ? "You do not have permission" : "This request could not be loaded"
-    }</h3><p>${escapeHtml(error.message || "The request did not answer.")}</p>${
+    }</h3><p>${escapeHtml(error.message || "The request did not answer.")}</p>${renderDocumentLine(error.document)}${
       permission || error.kind === "permission"
         ? ""
         : `<button type="button" class="pile-btn" data-pile-retry="detail">Try again</button>`
@@ -912,7 +922,7 @@ export function renderPilePanel(opts: any): string {
   } else if (error) {
     body = `<div data-pile-panel-notice>${renderNotice(notice)}</div><div class="pile-state pile-state-panel pile-state-error" role="alert"><h3>${
       permission || error.kind === "permission" ? "You do not have permission" : "This pile could not be loaded"
-    }</h3><p>${escapeHtml(error.message || "The pile did not answer.")}</p>${
+    }</h3><p>${escapeHtml(error.message || "The pile did not answer.")}</p>${renderDocumentLine(error.document)}${
       permission || error.kind === "permission"
         ? ""
         : `<button type="button" class="pile-btn" data-pile-retry="pile">Try again</button>`
@@ -1082,9 +1092,9 @@ export function addButtonLabel(count: number): string {
   return `Add ${count} request${count === 1 ? "" : "s"}`;
 }
 
-/** The service has no field for this, only its sentence. */
-export const pilesStillWait = (result: any): boolean =>
-  String(result?.message || "").includes("Add the same import again");
+/** The service says with `piles_wait` when the tries ran out and the clerk must
+ *  add the same import again. The words of `message` are not read for this. */
+export const pilesStillWait = (result: any): boolean => result?.piles_wait === true;
 
 export function buildImportResultText(result: any): string {
   const added = Number(result?.added) || 0;
@@ -1245,7 +1255,7 @@ export function renderAddSection(opts: any): string {
       )} (${escapeHtml(mailbox.folder || "INBOX")})</p>`
     : `<p class="pile-help">No mailbox login is set up yet. Open Settings to add it.</p>`;
   const errorBox = error
-    ? `<div class="pile-notice is-error" role="alert"><p>${escapeHtml(error.message)}</p>${
+    ? `<div class="pile-notice is-error" role="alert"><p>${escapeHtml(error.message)}</p>${renderDocumentLine(error.document)}${
         permission || error.kind === "permission"
           ? ""
           : `<button type="button" class="pile-btn pile-btn-small" data-pile-action="retry-import"${
@@ -1377,6 +1387,7 @@ export function renderLocalAI(opts: any): string {
       return `${heading}${renderNotice({
         kind: "error",
         message: error.message,
+        document: error.document,
         ...(error.kind === "permission"
           ? {}
           : { actionLabel: "Try again", actionAttr: 'data-pile-action="reload-local-ai"' }),
@@ -1447,7 +1458,7 @@ export function renderSettingsSection(opts: any): string {
   if (error) {
     return `${heading}<div class="pile-notice is-error" role="alert"><p>${escapeHtml(
       error.message || "The settings could not be loaded.",
-    )}</p>${
+    )}</p>${renderDocumentLine(error.document)}${
       permission || error.kind === "permission"
         ? ""
         : `<button type="button" class="pile-btn pile-btn-small" data-pile-retry="settings">Try again</button>`

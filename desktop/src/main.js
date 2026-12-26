@@ -1942,6 +1942,7 @@ function renderWorkActionResult() {
     <div class="action-result ${result.accepted ? "saved" : "blocked"}" role="status">
       <strong>${escapeHtml(result.status)}</strong>
       <span>${escapeHtml(result.message)}</span>
+      ${result.document ? `<span class="action-result-document">${escapeHtml(result.document)}</span>` : ""}
       <small>${escapeHtml(result.next_action)}</small>
     </div>
   `;
@@ -7369,6 +7370,7 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
       accepted: false,
       status: "Needs attention",
       message: named(error?.message || String(error)),
+      document: typeof error?.document === "string" ? error.document : "",
       next_action: state.app.domain_authority === "python-records"
         ? "Refresh the saved state before repeating a change; a failed response can have an unknown outcome."
         : "Review the required fields and try again."

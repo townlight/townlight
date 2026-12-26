@@ -75,9 +75,10 @@ function button(action: string, copy: any, label: string, options: ButtonOptions
 }
 
 /** The notice of one copy, with a button that belongs to this copy. */
-export const copyNotice = (kind: string, message: string, copyId: string, action = "", label = ""): any => ({
+export const copyNotice = (kind: string, message: string, copyId: string, action = "", label = "", document?: string): any => ({
   kind,
   message,
+  ...(document ? { document } : {}),
   ...(action
     ? {
         actionLabel: label,
@@ -111,10 +112,11 @@ function reasonField(what: string, copy: any, label: string, describe: string, b
     )}" aria-describedby="${escapeHtml(describe)}"${busy ? " readonly" : ""}></textarea>`;
 }
 
-const retry = (kind: string, message: string): string =>
+const retry = (kind: string, message: string, document?: string): string =>
   renderNotice({
     kind: "error",
     message,
+    document,
     ...(kind === "permission" ? {} : { actionLabel: "Try again", actionAttr: 'data-reuse-action="reload" id="pile-reuse-reload"' }),
   });
 
@@ -273,6 +275,7 @@ function renderBefore(view: any): string {
           view.copiesError && "Townlight could not read the copies of this request.",
           failed.message,
         ].filter(Boolean).join(" "),
+        failed.document,
       )
     : "";
   const left = leftOver(view.left);
@@ -434,7 +437,7 @@ function renderOwnCopy(copy: any, view: any): string {
 function renderOwn(view: any): string {
   const copies = view.copies;
   const left = leftOver(view.left);
-  const problem = view.copiesError ? retry(view.copiesError.kind, `The released copies could not be read. ${view.copiesError.message}`) : "";
+  const problem = view.copiesError ? retry(view.copiesError.kind, `The released copies could not be read. ${view.copiesError.message}`, view.copiesError.document) : "";
   if (copies && !copies.length && !problem && !left) return "";
   return `<h3 id="pile-reuse-heading" tabindex="-1">Released copies</h3>
     ${problem}

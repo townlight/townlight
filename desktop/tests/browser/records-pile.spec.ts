@@ -1021,7 +1021,17 @@ async function installMock(page: Page, options: BootOptions = {}) {
           throw new Error(flags.failMessage || flags.fail[op] || "The service is offline for this test.");
         }
         if (flags.fail[op]) throw new Error(flags.failMessage || "The service is offline for this test.");
-        if (flags.refuse?.[op]) throw { code: "invalid-input", message: flags.refuse[op] };
+        if (flags.refuse?.[op]) {
+          const refused = flags.refuse[op];
+          if (refused && typeof refused === "object") {
+            throw {
+              code: refused.code || "invalid-input",
+              message: refused.message || "",
+              ...(refused.document !== undefined ? { document: refused.document } : {}),
+            };
+          }
+          throw { code: "invalid-input", message: refused };
+        }
         const conflict = () => {
           if (flags.conflictOnce[op]) {
             flags.conflictOnce[op] = false;
@@ -1073,7 +1083,11 @@ async function installMock(page: Page, options: BootOptions = {}) {
             return clone(db.localAI);
           case "set-pile-local-ai":
             db.localAI = { ...db.localAI, enabled: req.enabled, phase: req.enabled ? "waiting" : "off" };
-            return { ...clone(db.localAI), message: req.enabled ? "" : db.localAIMessage || "" };
+            return {
+              ...clone(db.localAI),
+              message: req.enabled ? "" : db.localAIMessage || "",
+              piles_wait: Boolean((db.localAIWaits || []).shift()),
+            };
           case "forget-pile-mailbox": {
             db.settings.mailbox = {
               configured: false,
@@ -1122,6 +1136,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
               piles: 2,
               marks: 3,
               message: (db.addMessages || []).shift() || "Due dates were counted and suggestions were refreshed.",
+              piles_wait: Boolean((db.addWaits || []).shift()),
             };
           }
           case "discard-pile-import":
@@ -3023,7 +3038,7 @@ test("an import whose piles still wait says it, and a button finishes them", asy
   await page.locator("[data-pile-view]").getByRole("button", { name: "Add requests" }).first().click();
   await page.locator("[data-pile-add]").getByRole("button", { name: "Read the mailbox" }).click();
   await expect(page.locator('[data-pile-action="add-import"]')).toBeEnabled();
-  await setPile(page, `pile.db.addMessages = [${JSON.stringify(words)}, ${JSON.stringify(words)}];`);
+  await setPile(page, `pile.db.addMessages = [${JSON.stringify(words)}, ${JSON.stringify(words)}]; pile.db.addWaits = [true, true, false];`);
   await page.locator('[data-pile-action="add-import"]').click();
   const result = page.locator(".pile-result");
   await expect(result).toContainText(words);
@@ -3058,6 +3073,80 @@ test("a long sentence of the service that ends with a title shows in the list an
   const close = await approveSite(page, IDS.R3);
   await close.click();
   await expect(answerBox(page).getByRole("alert").first()).toContainText(words);
+});
+
+test("the Add the same import again button follows piles_wait, not the words of the message", async ({ page }) => {
+  await boot(page);
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Add requests" }).first().click();
+  await page.locator("[data-pile-add]").getByRole("button", { name: "Read the mailbox" }).click();
+  await expect(page.locator('[data-pile-action="add-import"]')).toBeEnabled();
+  // Made-up words that look like the old sentence, but the service says the piles do not wait.
+  const lookAlike = "Due dates were counted. Add the same import again to finish them.";
+  await setPile(page, `pile.db.addMessages = [${JSON.stringify(lookAlike)}]; pile.db.addWaits = [false];`);
+  await page.locator('[data-pile-action="add-import"]').click();
+  const result = page.locator(".pile-result");
+  await expect(result).toBeVisible();
+  await expect(result.getByRole("button", { name: "Add the same import again" })).toHaveCount(0);
+  // And the other way: piles_wait true with words that do not have the old sentence.
+  await page.locator("[data-pile-add]").getByRole("button", { name: "Read the mailbox" }).click();
+  await expect(page.locator('[data-pile-action="add-import"]')).toBeEnabled();
+  await setPile(page, `pile.db.addMessages = ["The service says the piles wait."]; pile.db.addWaits = [true];`);
+  await page.locator('[data-pile-action="add-import"]').click();
+  await expect(result.getByRole("button", { name: "Add the same import again" })).toBeVisible();
+});
+
+test("a refusal about a document on the add screen shows the exact name as plain text on its own line", async ({ page }) => {
+  await boot(page);
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Add requests" }).first().click();
+  await page.locator("[data-pile-add]").getByRole("button", { name: "Read the mailbox" }).click();
+  await expect(page.locator('[data-pile-action="add-import"]')).toBeEnabled();
+  const sentence = "A decision to keep something back can be about one document. Save a new decision with exactly the name of this document as the source.";
+  // The name is not cleaned by the service: angle brackets, a backslash, a web address and a line break stay.
+  const name = "<Plan> \\ 2020\nhttps://example.invalid/plan";
+  await setPile(page, `pile.flags.refuse = { "add-pile-import": { message: ${JSON.stringify(sentence)}, document: ${JSON.stringify(name)} } };`);
+  await page.locator('[data-pile-action="add-import"]').click();
+  const alert = page.locator("[data-pile-add] .pile-notice.is-error");
+  await expect(alert).toContainText(sentence);
+  const line = alert.locator("[data-pile-document]");
+  await expect(line).toHaveCount(1);
+  expect(await line.textContent()).toBe(name);
+  expect(await line.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("pre-wrap");
+  expect(await line.evaluate((el) => el.children.length)).toBe(0);
+  expect(await line.innerHTML()).toContain("&lt;Plan&gt;");
+  await expect(alert.locator("p").first()).toHaveText(sentence);
+});
+
+test("a refusal about a document before the close shows the exact name on its own line", async ({ page }) => {
+  await boot(page);
+  await setSite(page, IDS.R3);
+  const sentence = "A decision to black out parts can be about one document, and a copy in this answer is the whole file. Attach a copy without the private parts. Or save a new decision with exactly the name of this document as the source: release to give it out, exempt to keep it back.";
+  const name = "Exception report";
+  await setPile(page, `pile.flags.refuse = { "finish-records-request": { message: ${JSON.stringify(sentence)}, document: ${JSON.stringify(name)} } };`);
+  const close = await approveSite(page, IDS.R3);
+  await close.click();
+  const alert = answerBox(page).getByRole("alert").first();
+  await expect(alert).toContainText(sentence);
+  const line = alert.locator("[data-pile-document]");
+  await expect(line).toHaveCount(1);
+  expect(await line.textContent()).toBe(name);
+  await expect(alert.locator("p").first()).not.toContainText(name);
+});
+
+test("a document refusal on the Records tab shows the exact name as plain text", async ({ page }) => {
+  await boot(page);
+  await setWork(page);
+  await openWork(page, IDS.R1);
+  const sentence = "A decision to keep something back can be about one document.";
+  const name = "<Plan> \\ 2020\nhttps://example.invalid/plan";
+  await setPile(page, `pile.flags.refuse = { create: { message: ${JSON.stringify(sentence)}, document: ${JSON.stringify(name)} } };`);
+  await page.locator('button[data-work-action="create-records-request"]').click();
+  const result = page.locator("#records-panel-work .action-result");
+  await expect(result).toContainText(sentence);
+  const line = result.locator(".action-result-document");
+  await expect(line).toHaveCount(1);
+  expect(await line.textContent()).toBe(name);
+  expect(await line.innerHTML()).toContain("&lt;Plan&gt;");
+  expect(await line.evaluate((el) => el.children.length)).toBe(0);
 });
 
 test("staff who are not administrators see the local AI state but no button", async ({ page }) => {

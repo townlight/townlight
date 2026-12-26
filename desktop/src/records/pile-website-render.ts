@@ -114,7 +114,11 @@ export function renderWebsiteSettings(view: any): string {
   const connected = Boolean(connection?.connected);
   const look = button("connection", loading ? "Looking…" : "Look again", { quiet: true, disabled: loading || Boolean(busy) });
   const problem = connectionError
-    ? renderNotice({ kind: "warn", message: `Townlight could not read the state of the connection. ${connectionError.message}` })
+    ? renderNotice({
+        kind: "warn",
+        message: `Townlight could not read the state of the connection. ${connectionError.message}`,
+        document: connectionError.document,
+      })
     : "";
   const state = `<div data-site-state>${saved ? `<p class="pile-ai-status">${stateLine(saved, connection)}</p>` : ""}
     ${connection ? connectionLines(connection) : ""}${problem}</div>${actions(look)}`;

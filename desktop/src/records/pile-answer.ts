@@ -15,7 +15,7 @@ import {
 } from "./pile-answer-render.ts";
 import { createReuseDesk } from "./pile-reuse.ts";
 
-type ErrorInfo = { kind: string; message: string; again?: boolean };
+type ErrorInfo = { kind: string; message: string; again?: boolean; document?: string };
 
 export type AnswerHost = {
   client: any;
@@ -501,7 +501,7 @@ export function createAnswerDesk(host: AnswerHost) {
         own.kind = "";
         own.picked = false;
         if (!run) own.pileId = null;
-        void readLetter(mine, before ? { kind: "info", message: info.message } : null);
+        void readLetter(mine, before ? { kind: "info", message: info.message, document: info.document } : null);
         return;
       }
       if (before) {
@@ -578,6 +578,7 @@ export function createAnswerDesk(host: AnswerHost) {
   const reloadNotice = (info: ErrorInfo): any => ({
     kind: info.kind === "conflict" ? "conflict" : "error",
     message: info.message,
+    document: info.document,
     ...(info.kind === "permission"
       ? {}
       : { actionLabel: "Reload request", actionAttr: 'data-answer-action="reload"' }),
@@ -746,7 +747,7 @@ export function createAnswerDesk(host: AnswerHost) {
       own.busy = "";
       const info = describeError(error);
       if (letter !== own) {
-        tellAway(own, "error", notSaved(`The answer for ${own.number}`, info));
+        tellAway(own, "error", notSaved(`The answer for ${own.number}`, info), info.document);
         return;
       }
       own.notice = reloadNotice(info);
@@ -776,8 +777,8 @@ export function createAnswerDesk(host: AnswerHost) {
     info.kind === "unknown" ? `${what}: ${info.message}` : `${what} was not saved. ${info.message}`;
 
   /** An answer came for a request that is not on the screen. Name the request. */
-  function tellAway(own: any, kind: string, message: string): void {
-    away = { id: own.id, kind, message };
+  function tellAway(own: any, kind: string, message: string, document?: string): void {
+    away = { id: own.id, kind, message, ...(document ? { document } : {}) };
     announce(message);
     if (letter?.id === own.id && !letter.busy) reloadLetter();
     else draw();
@@ -856,7 +857,7 @@ export function createAnswerDesk(host: AnswerHost) {
       own.busy = "";
       const info = describeError(error);
       if (letter !== own) {
-        tellAway(own, "error", `Look at ${own.number} again. Townlight could not confirm that it is closed. ${info.message}`);
+        tellAway(own, "error", `Look at ${own.number} again. Townlight could not confirm that it is closed. ${info.message}`, info.document);
         return;
       }
       await afterFailedFinish(own, info);
@@ -1052,6 +1053,7 @@ export function createAnswerDesk(host: AnswerHost) {
       mine.notice = {
         kind: "error",
         message: `The next request could not be opened. ${describeError(error).message} Press “Next request” to try again.`,
+        document: describeError(error).document,
       };
       announce(mine.notice.message);
       draw();
@@ -1168,6 +1170,7 @@ export function createAnswerDesk(host: AnswerHost) {
         own.notice = {
           kind: "error",
           message: [said?.message, info.message].filter(Boolean).join(" "),
+          document: info.document,
           ...(said ? { actionLabel: "Reload", actionAttr: 'data-answer-action="wording-reload"' } : {}),
         };
       }
@@ -1233,12 +1236,13 @@ export function createAnswerDesk(host: AnswerHost) {
       own.busy = false;
       const info = describeError(error);
       if (wording !== own) {
-        tellAway(own, "error", notSaved(`The text for the pile ${own.label}`, info));
+        tellAway(own, "error", notSaved(`The text for the pile ${own.label}`, info), info.document);
         return;
       }
       own.notice = {
         kind: info.kind === "conflict" ? "conflict" : "error",
         message: info.message,
+        document: info.document,
         ...(info.kind === "conflict" || info.kind === "unknown"
           ? { actionLabel: "Reload", actionAttr: 'data-answer-action="wording-reload"' }
           : {}),
@@ -1336,6 +1340,7 @@ export function createAnswerDesk(host: AnswerHost) {
       own.notices[kind] = {
         kind: info.kind === "conflict" ? "conflict" : "error",
         message: info.message,
+        document: info.document,
         ...(info.kind === "conflict" || info.kind === "unknown"
           ? { actionLabel: "Reload", actionAttr: 'data-answer-action="texts-reload"' }
           : {}),

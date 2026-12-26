@@ -250,6 +250,20 @@
   margin: 0;
 }
 
+/* The exact document name from a refusal: plain text, its own line. */
+.pile-notice .pile-notice-document,
+.pile-state .pile-notice-document {
+  flex: 1 0 100%;
+  font-weight: 600;
+  order: 1;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.pile-notice .pile-notice-document ~ .pile-btn {
+  order: 2;
+}
+
 .pile-notice.is-error {
   background: var(--pile-err-soft);
   border-color: #d6a0a0;

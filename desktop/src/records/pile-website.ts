@@ -12,7 +12,7 @@ import {
   siteId,
 } from "./pile-website-render.ts";
 
-type ErrorInfo = { kind: string; message: string; again?: boolean };
+type ErrorInfo = { kind: string; message: string; again?: boolean; document?: string };
 
 export type WebsiteHost = {
   client: any;
@@ -34,7 +34,7 @@ export type WebsiteHost = {
   /** New pile settings from a write. The typing in the other settings stays. */
   adoptSettings: (settings: any) => void;
   listChanged: () => void;
-  tellAway: (request: { id: string; number: string }, kind: string, message: string) => void;
+  tellAway: (request: { id: string; number: string }, kind: string, message: string, document?: string) => void;
   /** "Do not offer this copy any more" in the box "Released copies". */
   canStop: (copyId: string) => boolean;
   openStop: (copyId: string) => void;
@@ -156,6 +156,7 @@ export function createWebsiteDesk(host: WebsiteHost) {
   const reloadNotice = (info: ErrorInfo): any => ({
     kind: info.kind === "conflict" ? "conflict" : "error",
     message: info.message,
+    document: info.document,
     ...(info.kind === "permission" ? {} : { actionLabel: "Look again", actionAttr: 'data-site-action="reload" id="pile-site-reload"' }),
   });
 
@@ -165,7 +166,7 @@ export function createWebsiteDesk(host: WebsiteHost) {
     const info = describeError(error);
     if (view !== own) {
       const request = requestOf(own.id);
-      host.tellAway(request, "error", `Look at ${request.number} again. ${what} is not confirmed. ${info.message}`);
+      host.tellAway(request, "error", `Look at ${request.number} again. ${what} is not confirmed. ${info.message}`, info.document);
       return;
     }
     // Nobody knows what is on the page now. A person looks and ticks again.
@@ -329,7 +330,7 @@ export function createWebsiteDesk(host: WebsiteHost) {
       if (made && !["conflict", "invalid", "permission", "not-found"].includes(info.kind)) {
         info.message = `${info.message} The old link may not work any more. Look again, then make another link.`;
       }
-      failed(own, "link", "The new private link", Object.assign(new Error(info.message), { code: codeOf(info.kind) }));
+      failed(own, "link", "The new private link", Object.assign(new Error(info.message), { code: codeOf(info.kind), document: info.document }));
     }
   }
 
@@ -488,6 +489,7 @@ export function createWebsiteDesk(host: WebsiteHost) {
       own.notice = {
         kind: info.kind === "conflict" ? "conflict" : "error",
         message: info.message,
+        document: info.document,
         ...(["conflict", "unknown", "error"].includes(info.kind)
           ? { actionLabel: "Reload", actionAttr: 'data-site-action="settings-reload" id="pile-site-settings-reload"' }
           : {}),
@@ -508,7 +510,8 @@ export function createWebsiteDesk(host: WebsiteHost) {
       own.notice = { kind: "info", message: "The website settings are read again. Your typing is kept." };
     } catch (error) {
       if (site !== own) return;
-      own.notice = { kind: "error", message: describeError(error).message };
+      const info = describeError(error);
+      own.notice = { kind: "error", message: info.message, document: info.document };
     }
     own.busy = "";
     moveOn(own.notice.message, "#pile-site-heading", "#pile-site-heading");

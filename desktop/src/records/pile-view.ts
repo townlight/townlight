@@ -45,11 +45,12 @@ type ViewOptions = {
     | void;
 };
 
-type ErrorInfo = { kind: string; message: string; again?: boolean };
+type ErrorInfo = { kind: string; message: string; again?: boolean; document?: string };
 
 type Notice = {
   kind?: string;
   message?: string;
+  document?: string;
   actionLabel?: string;
   actionAttr?: string;
 } | null;
@@ -157,7 +158,19 @@ export function safeServiceText(value: unknown): string {
   return text;
 }
 
+function refusalDocument(error: any): string {
+  if (!error || typeof error !== "object") return "";
+  const value = typeof error.document === "string" ? error.document : error.error?.document;
+  return typeof value === "string" ? value : "";
+}
+
 function describeError(error: any): ErrorInfo {
+  const info = describeErrorPlain(error);
+  const document = refusalDocument(error);
+  return document ? { ...info, document } : info;
+}
+
+function describeErrorPlain(error: any): ErrorInfo {
   if (error && typeof error === "object") {
     const code = String(error.code ?? error.error?.code ?? "");
     const raw = String(
@@ -667,6 +680,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
             state.settingsError.kind === "permission"
               ? state.settingsError.message
               : "Some settings could not be loaded. The list still works, but due dates and new imports may not be correct.",
+          document: state.settingsError.kind === "permission" ? state.settingsError.document : undefined,
           actionLabel: state.settingsError.kind === "permission" ? "" : "Try again",
           actionAttr: 'data-pile-retry="settings"',
         }),
@@ -927,6 +941,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           info.kind === "permission"
             ? "Only a Townlight administrator can turn the local AI on or off."
             : info.message,
+        document: info.kind === "permission" ? undefined : info.document,
       };
     } finally {
       state.localAIBusy = false;
@@ -1146,7 +1161,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     } catch (error) {
       if (!alive("original", token) || state.panelMode !== "request" || state.detailId !== id) return;
       const info = describeError(error);
-      state.original = { error: info.message };
+      state.original = { error: info.message, document: info.document };
       renderPanelOnly(false);
       q("[data-pile-original-host]")?.scrollIntoView({ block: "center" });
     }
@@ -1258,6 +1273,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       ? {
           kind: "error",
           message: `The request could not be read again. ${problem.message}`,
+          document: problem.document,
           actionLabel: "Reload request",
           actionAttr: 'data-pile-action="reload-detail"',
         }
@@ -1427,6 +1443,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.detailNotice = {
           kind: "error",
           message: info.message,
+          document: info.document,
           actionLabel: "Try again",
           actionAttr: 'data-pile-action="retry-panel-action"',
         };
@@ -1506,6 +1523,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.detailNotice = {
           kind: "conflict",
           message: info.message,
+          document: info.document,
           actionLabel: "Reload request",
           actionAttr: 'data-pile-action="reload-detail"',
         };
@@ -1513,6 +1531,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.detailNotice = {
           kind: "error",
           message: info.message,
+          document: info.document,
           actionLabel: "Try again",
           actionAttr: 'data-pile-action="retry-panel-action"',
         };
@@ -1599,6 +1618,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.detailNotice = {
         kind: "error",
         message: info.message,
+        document: info.document,
         actionLabel: "Try again",
         actionAttr: 'data-pile-action="retry-panel-action"',
       };
@@ -1698,6 +1718,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.pileNotice = {
           kind: "error",
           message: info.message,
+          document: info.document,
           actionLabel: "Try again",
           actionAttr: 'data-pile-action="retry-panel-action"',
         };
@@ -1997,6 +2018,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.settingsNotice = {
           kind: "error",
           message: info.message,
+          document: info.document,
           actionLabel: "Try again",
           actionAttr: 'data-pile-action="retry-save-settings"',
         };
@@ -2039,6 +2061,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.settingsNotice = {
           kind: "error",
           message: info.message,
+          document: info.document,
           actionLabel: "Try again",
           actionAttr: 'data-pile-action="reload-settings"',
         };
@@ -2046,6 +2069,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.lawNotice = {
           kind: "error",
           message: info.message,
+          document: info.document,
           actionLabel: "Try again",
           actionAttr: 'data-pile-action="reload-settings"',
         };
@@ -2151,6 +2175,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.lawNotice = {
           kind: "error",
           message: info.message,
+          document: info.document,
           actionLabel: "Try again",
           actionAttr: 'data-pile-action="retry-save-law"',
         };
@@ -2263,6 +2288,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           info.kind === "conflict"
             ? "The mailbox login was changed by someone else. Your typing is kept. Check the fields and try again."
             : info.message,
+        document: info.kind === "conflict" ? undefined : info.document,
         actionLabel: "Try again",
         actionAttr: 'data-pile-action="retry-save-mailbox"',
       };
@@ -2301,6 +2327,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.mailboxNotice = {
         kind: "error",
         message: info.message,
+        document: info.document,
         actionLabel: "Try again",
         actionAttr: 'data-pile-action="forget-mailbox"',
       };

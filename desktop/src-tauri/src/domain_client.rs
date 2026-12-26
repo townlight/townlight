@@ -1575,6 +1575,10 @@ pub struct DomainError {
     pub current_revision: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub current_response_sha256: Option<String>,
+    /// The exact name of the document a refusal says the clerk must type as the
+    /// source of a decision. Plain text, not filtered like the sentence.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub document: Option<String>,
 }
 
 impl DomainError {
@@ -1592,6 +1596,7 @@ impl DomainError {
             outcome_unknown,
             current_revision: None,
             current_response_sha256: None,
+            document: None,
         }
     }
 
@@ -2356,6 +2361,38 @@ fn safe_service_detail(body: &[u8]) -> Option<String> {
     Some(detail.to_string())
 }
 
+/// Longer names are not shown. A document name is usually a title of at most
+/// 200 characters, or "Attached document 2", or a long id in a rare case.
+const MAX_SHOWN_DOCUMENT: usize = 1000;
+
+/// The exact document name that a refusal sends beside its sentence. The
+/// service does not clean it: it can hold `<`, a backslash, a web address or a
+/// line break. It is passed on unchanged and shown as plain text on its own
+/// line, never through the filter for error sentences.
+fn service_document(body: &[u8]) -> Option<String> {
+    if body.is_empty() || body.len() > DEPARTMENT_STORE_ERROR_LIMIT {
+        return None;
+    }
+    let value: Value = serde_json::from_slice(body).ok()?;
+    value.get("detail")?.as_str()?;
+    let document = value.get("document")?.as_str()?;
+    if document.is_empty() || document.len() > MAX_SHOWN_DOCUMENT {
+        return None;
+    }
+    Some(document.to_string())
+}
+
+/// Shows the service's own refusal sentence when it is safe, and with it the
+/// exact document name if the refusal carries one.
+fn apply_service_refusal(error: &mut DomainError, body: &[u8]) {
+    if let Some(detail) = safe_service_detail(body) {
+        error.message = detail;
+        if let Some(document) = service_document(body) {
+            error.document = Some(document);
+        }
+    }
+}
+
 fn department_store_error(body: &[u8]) -> Option<DomainError> {
     if body.len() > DEPARTMENT_STORE_ERROR_LIMIT {
         return None;
@@ -2518,9 +2555,7 @@ async fn save_release_copy(
                     break;
                 }
             }
-            if let Some(detail) = safe_service_detail(&body) {
-                error.message = detail;
-            }
+            apply_service_refusal(&mut error, &body);
         }
         return Err(error);
     }
@@ -2787,9 +2822,7 @@ async fn send_with_header(
             }
         }
         if matches!(status.as_u16(), 400 | 404 | 409 | 413 | 422) {
-            if let Some(detail) = safe_service_detail(&body) {
-                error.message = detail;
-            }
+            apply_service_refusal(&mut error, &body);
         }
         if status.is_client_error()
             && status != StatusCode::UNAUTHORIZED
@@ -3465,6 +3498,60 @@ mod tests {
         assert!(long.len() > 600);
         let body = serde_json::json!({ "detail": long }).to_string();
         assert_eq!(safe_service_detail(body.as_bytes()), Some(long));
+    }
+
+    #[test]
+    fn service_refusal_keeps_the_document_name_plain() {
+        // Made-up refusal: the sentence is safe, the document name is not cleaned.
+        let name = "<Plan> \\ 2020\nhttps://example.invalid/plan";
+        let body = serde_json::json!({
+            "detail": "A decision to black out parts can be about one document, and a copy in this answer is the whole file. Save a new decision with exactly the name of this document as the source.",
+            "document": name,
+        })
+        .to_string();
+        let mut error = status_error(StatusCode::UNPROCESSABLE_ENTITY, false);
+        apply_service_refusal(&mut error, body.as_bytes());
+        assert_eq!(error.document.as_deref(), Some(name));
+        assert!(error
+            .message
+            .starts_with("A decision to black out parts can be about one document"));
+        let sent = serde_json::to_value(&error).unwrap();
+        assert_eq!(sent.get("document").and_then(Value::as_str), Some(name));
+        // A sentence without the field leaves document out.
+        let plain = serde_json::json!({ "detail": "This request was not found." }).to_string();
+        let mut error = status_error(StatusCode::NOT_FOUND, false);
+        apply_service_refusal(&mut error, plain.as_bytes());
+        assert_eq!(error.document, None);
+        assert_eq!(error.message, "This request was not found.");
+        assert!(serde_json::to_value(&error)
+            .unwrap()
+            .get("document")
+            .is_none());
+        // A rejected sentence keeps the general sentence and shows no name.
+        let bad = serde_json::json!({
+            "detail": "Traceback (most recent call last): <x>",
+            "document": "Plan",
+        })
+        .to_string();
+        let mut error = status_error(StatusCode::UNPROCESSABLE_ENTITY, false);
+        apply_service_refusal(&mut error, bad.as_bytes());
+        assert_eq!(error.document, None);
+        assert_eq!(
+            error.message,
+            "Records rejected the input. Review the required fields; no change was accepted."
+        );
+        // A name on its own, an empty name, a number or a very long name is not shown.
+        assert_eq!(service_document(b"{\"document\":\"Plan\"}"), None);
+        assert_eq!(
+            service_document(b"{\"detail\":\"ok\",\"document\":\"\"}"),
+            None
+        );
+        assert_eq!(
+            service_document(b"{\"detail\":\"ok\",\"document\":42}"),
+            None
+        );
+        let too_long = serde_json::json!({"document": "x".repeat(1001)}).to_string();
+        assert_eq!(service_document(too_long.as_bytes()), None);
     }
 
     #[test]

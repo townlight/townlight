@@ -17,7 +17,7 @@ import {
   TITLE_LIMIT,
 } from "./pile-reuse-render.ts";
 
-type ErrorInfo = { kind: string; message: string; again?: boolean };
+type ErrorInfo = { kind: string; message: string; again?: boolean; document?: string };
 
 export type ReuseHost = {
   client: any;
@@ -43,7 +43,7 @@ export type ReuseHost = {
   /** A person said that a copy must not go out any more. It also leaves the private pages. */
   copyStopped: (id: string) => void;
   /** An answer came for a request that is not on the screen. */
-  tellAway: (request: { id: string; number: string }, kind: string, message: string) => void;
+  tellAway: (request: { id: string; number: string }, kind: string, message: string, document?: string) => void;
 };
 
 const SAID: Record<string, string> = {
@@ -254,6 +254,7 @@ export function createReuseDesk(host: ReuseHost) {
       copyId,
       info.kind === "permission" ? "" : "reload",
       "Reload",
+      info.document,
     );
 
   function reasonProblem(reason: string, empty: string): string {
@@ -333,7 +334,7 @@ export function createReuseDesk(host: ReuseHost) {
       // The copy can be stopped all the same. So the private page is read again too.
       if (audience === "withdrawn") host.copyStopped(own.id);
       if (view !== own) {
-        host.tellAway(request, "error", `Look at ${request.number} again. The choice for “${copyTitle(copy)}” is not confirmed. ${info.message}`);
+        host.tellAway(request, "error", `Look at ${request.number} again. The choice for “${copyTitle(copy)}” is not confirmed. ${info.message}`, info.document);
         return;
       }
       own.notices[id] = problem(info, id);
@@ -406,7 +407,7 @@ export function createReuseDesk(host: ReuseHost) {
       const info = describeError(error);
       host.unlock(own.id, "", !["invalid", "permission"].includes(info.kind));
       if (view?.id !== own.id) {
-        host.tellAway(request, "error", `Look at ${request.number} again. “${title}” is not confirmed as attached. ${info.message}`);
+        host.tellAway(request, "error", `Look at ${request.number} again. “${title}” is not confirmed as attached. ${info.message}`, info.document);
         return;
       }
       view.notices[id] = problem(info, id);
@@ -441,7 +442,7 @@ export function createReuseDesk(host: ReuseHost) {
       own.busy = "";
       const info = describeError(error);
       if (view !== own) {
-        host.tellAway(request, "error", `“${copyTitle(copy)}” was not saved to a file. ${info.message}`);
+        host.tellAway(request, "error", `“${copyTitle(copy)}” was not saved to a file. ${info.message}`, info.document);
         return;
       }
       own.notices[id] = problem(info, id);

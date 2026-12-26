@@ -124,6 +124,7 @@ function problemBox(letter: any): string {
   return renderNotice({
     kind: "error",
     message: problemWords(letter.problem),
+    document: letter.problem.document,
     ...(letter.problem.kind === "permission"
       ? {}
       : { actionLabel: "Reload request", actionAttr: 'data-answer-action="reload"' }),
@@ -160,6 +161,7 @@ export function renderAnswerBox(letter: any): string {
       return `${heading}${renderNotice({
         kind: "error",
         message: letter.error.message,
+        document: letter.error.document,
         ...(letter.error.kind === "permission"
           ? {}
           : { actionLabel: "Try again", actionAttr: 'data-answer-action="reload"' }),
@@ -366,6 +368,7 @@ export function renderPileAnswerBox(wording: any): string {
       return `${heading}${renderNotice({
         kind: "error",
         message: wording.error.message,
+        document: wording.error.document,
         ...(wording.error.kind === "permission"
           ? {}
           : { actionLabel: "Try again", actionAttr: 'data-answer-action="wording-reload"' }),
@@ -458,6 +461,7 @@ export function renderAnswerTexts(texts: any): string {
       return `${heading}${intro}${renderNotice({
         kind: "error",
         message: texts.error.message,
+        document: texts.error.document,
         ...(texts.error.kind === "permission"
           ? {}
           : { actionLabel: "Try again", actionAttr: 'data-answer-action="texts-reload"' }),
