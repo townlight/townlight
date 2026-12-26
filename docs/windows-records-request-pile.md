@@ -103,6 +103,7 @@ The main button says **Add N requests**. The number changes as you tick rows. Ch
 - "N already here." when some rows were already in the pile.
 - "N had a problem." when some rows had a problem.
 - "Townlight suggested N piles and N marks." when it made suggestions.
+- One or two sentences about the due dates and the piles.
 - "No message was sent."
 
 Choose **Discard preview** to drop the preview. The message says "Import discarded. Nothing was added."
@@ -592,6 +593,9 @@ The screen can show a short sentence from the Townlight Records service. Read it
 | "The downloaded model is not the version that we tested, so it is not used. The piles you have now stay." | Nothing is broken. Turn the local AI off, or wait for a Townlight update. |
 | "The local AI fails again and again on this computer. It may need more memory. The piles you have now stay. Townlight tries again by itself." | Close other programs, or turn the local AI off. |
 | "Something went wrong in the local AI step. Townlight tries again by itself." | Wait a few minutes. If it stays, ask the administrator. |
+| "The piles are not finished yet, because requests changed during the work. Add the same import again to finish them." | Choose **Add the same import again** under this sentence. It adds no request twice. The next import also finishes the piles. |
+| "The local AI is off. The piles are not finished yet, because requests changed during the work. ..." | Nothing is lost. The next import of requests finishes the piles. You can also turn the local AI on and off again. |
+| "A decision in this request is to black out parts, and it can be about this document. This copy is the same file as the original. ..." or "... to keep something back ..." | Attach a copy without the private parts. Or, if the whole document may go out, save a new decision on **Work on one request**: release, with the exact title of the document as the source. The sentence ends with this title. |
 | "Not every document has a release copy yet. Attach the missing copies first." | Choose **Work on this request** and attach the missing copies. |
 | "Only part of this request is about records you do not keep. Answer the other part too." | Choose **Write my own answer** or **Work on this request**. |
 | "Read the whole request. Then tick: It asks for nothing else." | Read the request above the letter. Tick the box only if the letter answers all of it. |

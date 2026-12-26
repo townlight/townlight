@@ -1082,6 +1082,10 @@ export function addButtonLabel(count: number): string {
   return `Add ${count} request${count === 1 ? "" : "s"}`;
 }
 
+/** The service has no field for this, only its sentence. */
+export const pilesStillWait = (result: any): boolean =>
+  String(result?.message || "").includes("Add the same import again");
+
 export function buildImportResultText(result: any): string {
   const added = Number(result?.added) || 0;
   const leftOut = Number(result?.left_out) || 0;
@@ -1098,6 +1102,7 @@ export function buildImportResultText(result: any): string {
       marks === 1 ? "" : "s"
     }.`;
   }
+  if (result?.message) line += ` ${result.message}`;
   line += " No message was sent.";
   return line;
 }
@@ -1254,9 +1259,13 @@ export function renderAddSection(opts: any): string {
       )}</p></div>`
     : "";
   const resultBox = resultText
-    ? `<div class="pile-result" role="status" tabindex="-1"><h3>Requests added</h3><p>${escapeHtml(
+    ? `<div class="pile-result" role="status" tabindex="-1"><h3>${resultText.startsWith("Added") ? "Requests added" : "Piles"}</h3><p>${escapeHtml(
         resultText,
-      )}</p></div>`
+      )}</p>${
+        opts.pilesWait
+          ? `<button type="button" class="pile-btn pile-btn-small" data-pile-action="finish-piles"${busy ? " disabled" : ""}>Add the same import again</button>`
+          : ""
+      }</div>`
     : "";
   const batch = opts.batch || null;
   const batchBox = batch

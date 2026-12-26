@@ -1021,6 +1021,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
           throw new Error(flags.failMessage || flags.fail[op] || "The service is offline for this test.");
         }
         if (flags.fail[op]) throw new Error(flags.failMessage || "The service is offline for this test.");
+        if (flags.refuse?.[op]) throw { code: "invalid-input", message: flags.refuse[op] };
         const conflict = () => {
           if (flags.conflictOnce[op]) {
             flags.conflictOnce[op] = false;
@@ -1072,7 +1073,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
             return clone(db.localAI);
           case "set-pile-local-ai":
             db.localAI = { ...db.localAI, enabled: req.enabled, phase: req.enabled ? "waiting" : "off" };
-            return clone(db.localAI);
+            return { ...clone(db.localAI), message: req.enabled ? "" : db.localAIMessage || "" };
           case "forget-pile-mailbox": {
             db.settings.mailbox = {
               configured: false,
@@ -1120,6 +1121,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
               problems: rows.filter((row: any) => row.problem || row.state === "problem").length,
               piles: 2,
               marks: 3,
+              message: (db.addMessages || []).shift() || "Due dates were counted and suggestions were refreshed.",
             };
           }
           case "discard-pile-import":
@@ -3000,6 +3002,65 @@ test("local AI is off at first, says what it costs, and an administrator can tur
   await off.click();
   await expect(section).toContainText("fixed rules again");
   expect((await pileCalls(page, "set-pile-local-ai")).map((call: any) => call.enabled)).toEqual([true, false]);
+});
+
+test("turning the local AI off says when the piles still wait", async ({ page }) => {
+  const words = "The local AI is off. The piles are not finished yet, because requests changed during the work. The next import of requests finishes them.";
+  const section = await openLocalAI(page, { enabled: true, phase: "ready", worker_running: true });
+  await setPile(page, `pile.db.localAIMessage = ${JSON.stringify(words)};`);
+  await section.getByRole("button", { name: "Turn off the local AI" }).click();
+  await expect(section.getByRole("alert")).toHaveText(words);
+  await expect(section).not.toContainText("fixed rules again");
+  await expect(page.locator("[data-pile-view] [aria-live]").filter({ hasText: words }).first()).toBeAttached();
+  await section.getByRole("button", { name: "Turn on the local AI" }).click();
+  await expect(section).toContainText("The local AI is on. The work starts soon.");
+  await expect(section).not.toContainText("not finished yet");
+});
+
+test("an import whose piles still wait says it, and a button finishes them", async ({ page }) => {
+  const words = "Due dates were counted and suggestions were refreshed. The piles are not finished yet, because requests changed during the work. Add the same import again to finish them.";
+  await boot(page);
+  await page.locator("[data-pile-view]").getByRole("button", { name: "Add requests" }).first().click();
+  await page.locator("[data-pile-add]").getByRole("button", { name: "Read the mailbox" }).click();
+  await expect(page.locator('[data-pile-action="add-import"]')).toBeEnabled();
+  await setPile(page, `pile.db.addMessages = [${JSON.stringify(words)}, ${JSON.stringify(words)}];`);
+  await page.locator('[data-pile-action="add-import"]').click();
+  const result = page.locator(".pile-result");
+  await expect(result).toContainText(words);
+  const again = result.getByRole("button", { name: "Add the same import again" });
+  if (process.env.PILE_SHOTS) await result.screenshot({ path: `${process.env.PILE_SHOTS}/round3-import.png` });
+  await again.click();
+  await expect(result).toContainText("The piles are not finished yet");
+  await expect(result).toBeFocused();
+  // The second answer says again what is in the import. These are no new requests.
+  await expect(result).not.toContainText("Added ");
+  await setPile(page, `pile.flags.failOnce["add-pile-import"] = true;`);
+  await again.click();
+  await expect(page.locator("[data-pile-add]").getByRole("alert")).toContainText("The service is offline");
+  await page.locator('[data-pile-action="retry-import"]').click();
+  await expect(result).toContainText("The piles are finished.");
+  await expect(again).toHaveCount(0);
+  const calls = await pileCalls(page, "add-pile-import");
+  expect(calls).toHaveLength(4);
+  expect(new Set(calls.map((call: any) => call.id)).size).toBe(1);
+});
+
+const AGAINST = "A decision in this request is to keep something back, and it can be about this document. This copy is the same file as the original. Attach a copy without the private parts. If the whole document may go out, save a new decision: release, with the exact title of the document as the source. Document: ";
+
+test("the warning that a decision speaks against an original shows in the list and in a refusal", async ({ page }) => {
+  await boot(page);
+  // Words of a title must not change what kind of fault it is, or hide the sentence.
+  const title = "401 Main Street conflict: permission {draft} exception";
+  await setBefore(page, IDS.R3, [AGAINST + title]);
+  await openRequest(page, IDS.R3);
+  await expect(answerBox(page).locator(".pile-answer-before li")).toHaveText(AGAINST + title);
+  await expect(answerBox(page).getByRole("button", { name: "Work on one request" })).toBeVisible();
+  // The decision came after the box was read.
+  await setPile(page, `delete pile.db.answers["${IDS.R3}"].beforeClose; pile.flags.refuse = { "finish-records-request": ${JSON.stringify(AGAINST + title)} };`);
+  const close = await approveSite(page, IDS.R3);
+  await close.click();
+  await expect(answerBox(page).getByRole("alert").first()).toContainText(AGAINST + "401 Main Street conflict: permission draft exception");
+  await expect(answerBox(page)).not.toContainText("You do not have permission");
 });
 
 test("staff who are not administrators see the local AI state but no button", async ({ page }) => {

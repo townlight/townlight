@@ -5,6 +5,7 @@ import { renderWebsiteLine } from "./pile-website-render.ts";
 import {
   addButtonLabel,
   buildImportResultText,
+  pilesStillWait,
   computeAddCount,
   draftFromSettings,
   renderLocalAI,
@@ -135,6 +136,8 @@ function blankState() {
     importOffset: 0,
     importLimit: 50,
     resultText: "",
+    /** An import whose piles still wait. The same call again finishes them. */
+    pilesWait: "",
     bannerNotice: null as Notice,
     lastRenderedFilter: "",
   };
@@ -143,9 +146,21 @@ function blankState() {
 const GENERAL_ERROR = "Townlight could not complete that step. Try again.";
 const UNSAFE_ERROR_WORDS = ["traceback", "exception", "file \"", "sqlalchemy", "http://", "https://"];
 
+/** One sentence of the service ends with the title of a document. A title is free text and can be
+ *  long, so it never hides the sentence and never tells what kind of fault it is. */
+const BEFORE_TITLE = " as the source. Document: ";
+
 /** Show a plain error sentence from the service only when it is short and safe. */
 export function safeServiceText(value: unknown): string {
-  const text = String(value ?? "").trim();
+  const whole = String(value ?? "").trim();
+  const cut = whole.indexOf(BEFORE_TITLE);
+  if (cut >= 0) {
+    const words = safeServiceText(whole.slice(0, cut));
+    const title = whole.slice(cut + BEFORE_TITLE.length).replace(/[\u0000-\u001f\u007f<>{}`\\\s]+/g, " ").trim();
+    const letters = Array.from(title);
+    return words && `${words}${BEFORE_TITLE}${letters.length > 201 ? `${letters.slice(0, 200).join("")}…` : title}`;
+  }
+  const text = whole;
   if (!text || text.length > 300) return "";
   if (!/[A-Za-z]/.test(text)) return "";
   if (/[\u0000-\u001f\u007f<>{}`\\]/.test(text)) return "";
@@ -165,7 +180,7 @@ function describeError(error: any): ErrorInfo {
         "",
     ).trim();
     const text = safeServiceText(raw) || GENERAL_ERROR;
-    const lower = `${code} ${raw}`.toLowerCase();
+    const lower = `${code} ${raw.split(BEFORE_TITLE)[0]}`.toLowerCase();
     if (
       code === "access-denied" ||
       /access.denied|permission|not allowed|unauthori[sz]ed|forbidden|\b401\b|\b403\b/.test(lower)
@@ -754,6 +769,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       offset: state.importOffset,
       limit: state.importLimit,
       resultText: state.resultText,
+      pilesWait: state.pilesWait,
       batch: batchSummary(),
       skippedFiles: state.skippedFiles,
     });
@@ -904,10 +920,13 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     try {
       const response = await client.setLocalAI(enabled);
       state.localAI = response || null;
-      const message = enabled
-        ? "The local AI is on. The work starts soon."
-        : "The local AI is off. Townlight finds repeats with its fixed rules again.";
-      state.localAINotice = { kind: "success", message };
+      const said = String(response?.message || "");
+      const message =
+        said ||
+        (enabled
+          ? "The local AI is on. The work starts soon."
+          : "The local AI is off. Townlight finds repeats with its fixed rules again.");
+      state.localAINotice = { kind: said ? "warn" : "success", message };
       announce(message);
       pilesChanged();
     } catch (error) {
@@ -2599,25 +2618,32 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
     }
   }
 
-  async function addImport(): Promise<void> {
-    if (state.addLoading || !state.importData?.id) return;
+  /** With `again`, the import that is already added: it makes no new request, it finishes the piles. */
+  async function addImport(again = ""): Promise<void> {
+    const id = again || state.importData?.id;
+    if (state.addLoading || !id) return;
     const leaveOut: string[] = [];
-    for (const [key, row] of state.importRowsById.entries()) {
+    for (const [key, row] of again ? [] : state.importRowsById.entries()) {
       if (!rowAddable(row)) continue;
       if (state.importChecked.get(key) === false) leaveOut.push(key);
     }
     const token = begin("import");
     state.addLoading = true;
     state.addBusy = "add";
-    state.addLoadingText = "Adding requests to the pile…";
+    state.addLoadingText = again ? "Finishing the piles…" : "Adding requests to the pile…";
     state.addError = null;
     state.addNotice = null;
     state.addRetry = null;
     renderAll();
     try {
-      const result = await client.addImport(state.importData.id, leaveOut);
+      const result = await client.addImport(id, leaveOut);
       if (!alive("import", token)) return;
-      state.resultText = buildImportResultText(result);
+      state.pilesWait = pilesStillWait(result) ? id : "";
+      state.resultText = !again
+        ? buildImportResultText(result)
+        : state.pilesWait
+        ? String(result.message)
+        : "The piles are finished.";
       state.importData = null;
       state.importChecked = new Map();
       state.importRowsById = new Map();
@@ -2636,7 +2662,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       state.addLoading = false;
       state.addBusy = "";
       const info = describeError(error);
-      if (info.kind === "conflict") {
+      if (info.kind === "conflict" && !again) {
         state.addError = {
           kind: "conflict",
           message: "This import was changed by someone else. Reload the preview and try again.",
@@ -2644,7 +2670,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
         state.addRetry = () => fetchImportPage(state.importOffset);
       } else {
         state.addError = info;
-        state.addRetry = () => addImport();
+        state.addRetry = () => addImport(again);
       }
       renderAll();
     }
@@ -2903,6 +2929,9 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
           return;
         case "add-import":
           void addImport();
+          return;
+        case "finish-piles":
+          void addImport(state.pilesWait);
           return;
         case "discard-import":
           void discardImport();

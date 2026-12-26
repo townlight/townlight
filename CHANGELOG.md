@@ -26,6 +26,8 @@
 - Add **Make a new private link** for a requester who lost the link. Townlight shows the new link once and saves it nowhere.
 - Correct a text on **Work on one request**: a requester of the town website reads each clarification note word for word. It is not a staff-only field for these requests.
 - For a request from the town website, **Mark answered and close** first looks for a new message of the requester. If one came, the press does not close the request and shows the message. This counts for each new message.
+- When a decision speaks against giving out an original, the pile and **Work on one request** show the whole sentence of the service with the title of the document. Before, a refusal with a long sentence showed only general words.
+- The result of an import and of turning off the local AI says when the piles are not finished yet. For an import, one button finishes them.
 - **Do not offer this copy any more** also takes the file off the private pages of the town website.
 - Fix the tab **Work on one request**: when it is opened from the request pile, a new release copy goes to the document that the screen shows. Before, it could stop with "Refresh Records and select the original document again."
 - Fixed: on **Work on one request**, a file chosen for one request could stay filled in for the next one. So a private file could be attached to the wrong request. Now every field for one request is empty when another request opens, and an open review is gone. After a file is attached, its fields are empty too. The review before **Attach Release Copy** names the request number, and always the same document as the form.
