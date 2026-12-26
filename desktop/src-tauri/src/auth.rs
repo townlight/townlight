@@ -1177,6 +1177,61 @@ mod tests {
     }
 
     #[test]
+    fn local_admin_can_create_safety_role_users_and_they_sign_in() {
+        with_temp_state_dir(|_| {
+            create_admin();
+            let admin_payload = serde_json::json!({
+                "email": "alex@example.gov",
+                "passcode": "correct horse battery staple"
+            });
+            auth_action("sign-in", Some(&admin_payload)).expect("admin sign-in succeeds");
+
+            let safety_users = [
+                (
+                    "Pat Clerk",
+                    "pat@example.gov",
+                    "police-records-clerk",
+                    "safety clerk passcode 123",
+                ),
+                (
+                    "Avery Auditor",
+                    "avery@example.gov",
+                    "read-only-auditor",
+                    "safety auditor passcode 123",
+                ),
+            ];
+            for (name, email, role, passcode) in safety_users {
+                let user_payload = serde_json::json!({
+                    "userName": name,
+                    "userEmail": email,
+                    "userRole": role,
+                    "userPasscode": passcode
+                });
+                let created = auth_action("create-user", Some(&user_payload))
+                    .unwrap_or_else(|error| panic!("create {role} user failed: {error}"));
+                assert!(created.accepted);
+                let users = saved_users().expect("users list");
+                assert!(users.iter().any(|user| {
+                    user.email == email && user.role == role && user.status == "Active"
+                }));
+                auth_action("sign-out", None).expect("sign out admin");
+
+                let sign_in_payload = serde_json::json!({
+                    "email": email,
+                    "passcode": passcode
+                });
+                let signed_in = auth_action("sign-in", Some(&sign_in_payload))
+                    .unwrap_or_else(|error| panic!("sign in {role} user failed: {error}"));
+                assert!(signed_in.accepted);
+                assert_eq!(signed_in.access.role.as_deref(), Some(role));
+                assert!(role_allows_safety(role));
+                auth_action("sign-out", None).expect("sign out safety user");
+                auth_action("sign-in", Some(&admin_payload)).expect("admin sign-in succeeds");
+            }
+        });
+    }
+
+    #[test]
     fn disabled_staff_user_cannot_sign_in_again() {
         with_temp_state_dir(|_| {
             create_admin();

@@ -836,3 +836,41 @@ console.log("PASS: the public surface holds no staff data and no request of anot
     fail("D9: Station catalog must not claim profile-managed installation, Notice backup or a locked product");
   }
 }
+
+// Safety D20: Settings Local Users role picker offers both Safety role ids with
+// readable labels, keeps the existing roles, and displays created Safety users.
+{
+  const app = {
+    ...FINISHED_STATE,
+    access: { configured: true, signed_in: true, role: "local-admin", operator_email: "synthetic-admin@example.invalid" },
+    users: [
+      { email: "pat@example.invalid", display_name: "Fictional Pat", role: "police-records-clerk", status: "Active" },
+      { email: "avery@example.invalid", display_name: "Fictional Avery", role: "read-only-auditor", status: "Active" }
+    ]
+  };
+  invokeImpl = async (cmd) => (cmd === "get_app_state" ? structuredClone(app) : {});
+  await t.loadAppState();
+  t.state.activeSurface = "Staff";
+  t.state.activeArea = "settings";
+  t.render();
+  const html = appEl.innerHTML;
+  for (const [role, label] of [
+    ["city-staff", "City staff"],
+    ["clerk", "Clerk staff"],
+    ["records-staff", "Records staff"],
+    ["code-staff", "Code staff"],
+    ["police-records-clerk", "Police records clerk"],
+    ["read-only-auditor", "Read-only auditor"]
+  ]) {
+    if (!html.includes(`<option value="${role}"`) || !html.includes(`>${label}</option>`)) {
+      fail(`Settings role picker missing ${role} (${label})`);
+    }
+  }
+  if (!html.includes('<option value="city-staff" selected>City staff</option>')) {
+    fail("Settings role picker must keep City staff as the default selection");
+  }
+  if (!html.includes(" - Police records clerk") || !html.includes(" - Read-only auditor")) {
+    fail("Settings Local Users list must label Safety roles for created accounts");
+  }
+}
+console.log("PASS: Settings Local Users role picker offers Safety roles with mapped labels.");
