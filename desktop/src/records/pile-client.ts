@@ -151,6 +151,8 @@ export function createPileClient(invoke: PileInvoke) {
       call("list-pile-answers", { id, offset, limit }),
     finishRequest: (id: string, approvedResponseSha256: string): Promise<any> =>
       call("finish-records-request", { id, approved_response_sha256: approvedResponseSha256 }),
+    /** One request as "Work on one request" shows it. It has the messages. */
+    getRequestView: (id: string): Promise<any> => call("view", { request_id: id }),
     getRequestCopies: (id: string): Promise<any> => call("get-request-copies", { id }),
     saveCopyAudience: (id: string, answer: CopyAudienceInput): Promise<any> =>
       call("save-copy-audience", { id, ...answer }),

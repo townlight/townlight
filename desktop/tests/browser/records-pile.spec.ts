@@ -1327,6 +1327,8 @@ async function installMock(page: Page, options: BootOptions = {}) {
               : { body: req.body, built_in: false, version: text.version + 1 });
             return clone({ texts: db.answerTexts, fields: FIELDS });
           }
+          case "view":
+            return clone({ request_id: req.request_id, messages: db.messages?.[req.request_id] || [] });
           case "get-request-answer":
             return { ...readAnswer(req), ...(db.lateWhy ? { why: db.lateWhy } : {}) };
           case "save-request-answer":
@@ -7419,6 +7421,76 @@ test("a message that came after the approval stops the first press on close", as
   expect(await pileCalls(page, "finish-records-request")).toHaveLength(1);
 });
 
+/** The requester writes a message. The Records service gives it in the view of one request. */
+const writes = (page: Page, id: string, n: number, body: string, more: any = {}) =>
+  setPile(page, `((pile.db.messages ||= {})["${id}"] ||= []).push(${JSON.stringify({
+    id: `records-message-${n}`, author: "Casey Muster", author_role: "requester", visibility: "requester thread", body, created_at_unix_seconds: 1819900000 + n * 60, ...more,
+  })});`);
+const NEW_ONE = "The request is not closed. The requester wrote a new message. Read it above the button.";
+const approveSite = async (page: Page, id: string) => {
+  await openRequest(page, id);
+  await readWhole(page);
+  await answerBox(page).locator('[data-answer-action="save"]').click();
+  const close = answerBox(page).getByRole("button", { name: "Mark answered and close" });
+  await expect(close).toBeEnabled();
+  return close;
+};
+
+test("each new message stops the close once: also a second one, and one from before the approval", async ({ page }) => {
+  await boot(page);
+  await setSite(page, IDS.R3);
+  await writes(page, IDS.R3, 1, "The answer to your question.");
+  await writes(page, IDS.R3, 2, "A note of staff.", { author_role: "staff", visibility: "internal" });
+  await openRequest(page, IDS.R3);
+  await expect(letterBox(page)).toHaveValue(/Casey Muster/);
+  // It comes while the letter is on the screen and nobody approved it yet. So `why` stays the same.
+  await writes(page, IDS.R3, 3, "Second message <img src=x>");
+  await readWhole(page);
+  await answerBox(page).locator('[data-answer-action="save"]').click();
+  const box = answerBox(page);
+  const close = box.getByRole("button", { name: "Mark answered and close" });
+  await expect(close).toBeEnabled();
+  await expect(box).toContainText("The answer to your question.");
+  await expect(box).not.toContainText("A note of staff.");
+  await close.click();
+  await expect(box).toContainText(NEW_ONE);
+  await expect(box).toContainText("Second message <img src=x>");
+  await expect(box.locator("img")).toHaveCount(0);
+  await expect(box.getByRole("heading", { name: "New message of the requester" })).toBeFocused();
+  // Another one comes while the clerk reads this one.
+  await writes(page, IDS.R3, 4, "Third message");
+  await close.click();
+  await expect(box).toContainText("Third message");
+  await expect(box).toContainText(NEW_ONE);
+  expect(await pileCalls(page, "finish-records-request")).toHaveLength(0);
+  await close.click();
+  await expect(box).toContainText("This request is answered and closed.");
+  expect(await pileCalls(page, "finish-records-request")).toHaveLength(1);
+});
+
+test("messages that cannot be read stop the close; a request without the website asks for none", async ({ page }) => {
+  await boot(page);
+  await setSite(page, IDS.R3);
+  await setPile(page, `pile.flags.fail["view"] = true;`);
+  const close = await approveSite(page, IDS.R3);
+  await expect(answerBox(page)).toContainText("Townlight could not read the messages of the requester.");
+  await close.click();
+  await expect(answerBox(page)).toContainText("The service is offline");
+  expect(await pileCalls(page, "finish-records-request")).toHaveLength(0);
+  // They can be read again: what nobody saw is new.
+  await setPile(page, `pile.flags.fail = {};`);
+  await writes(page, IDS.R3, 1, "Nobody saw this one.");
+  await close.click();
+  await expect(answerBox(page)).toContainText("Nobody saw this one.");
+  await expect(answerBox(page)).toContainText(NEW_ONE);
+  await close.click();
+  await expect(answerBox(page)).toContainText("This request is answered and closed.");
+  const before = (await pileCalls(page, "view")).length;
+  await openRequest(page, IDS.R1);
+  await expect(letterBox(page)).toHaveValue(/Avery/);
+  expect(await pileCalls(page, "view")).toHaveLength(before);
+});
+
 test("direction marks in outside text never turn the words of Townlight around", async ({ page }) => {
   const RLO = "\u202E";
   const turn = `Ari${RLO}fdp.exe`;
@@ -7560,8 +7632,9 @@ test("website boxes: names, 200 percent, a narrow window, no side scroll, and pi
     await answerBox(page).locator('[data-answer-action="save"]').click();
     await expect(answerBox(page).getByRole("button", { name: "Mark answered and close" })).toBeEnabled();
     await setPile(page, `pile.db.lateWhy = "The requester sent a message after the letter was approved. Read it before you close the request.";`);
+    await writes(page, IDS.R3, 1, "One more thing: only the signed plan. ".repeat(8));
     await answerBox(page).getByRole("button", { name: "Mark answered and close" }).click();
-    await expect(answerBox(page)).toContainText("The request is not closed.");
+    await expect(answerBox(page)).toContainText(NEW_ONE);
     await check("16-late-message", '[data-answer-action="copy-letter"]');
     await context.close();
   }

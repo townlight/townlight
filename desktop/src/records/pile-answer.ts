@@ -213,7 +213,7 @@ export function createAnswerDesk(host: AnswerHost) {
     host.more().mount();
     const box = q("[data-pile-answer]");
     if (box && letter) {
-      box.innerHTML = renderAnswerBox({ ...letter, approved: approved(), answered: host.isAnswered(letter.id), matches: matches(letter), other: otherApproved(), changing: letter.reopened && matches(letter), unread: unread() });
+      box.innerHTML = renderAnswerBox({ ...letter, approved: approved(), answered: host.isAnswered(letter.id), matches: matches(letter), other: otherApproved(), changing: letter.reopened && matches(letter), unread: unread(), website: host.more().fromWebsite(letter.id) });
       setValue("#pile-answer-text", letter.text);
       setValue("#pile-answer-kept", letter.kept);
       watchShown(letter);
@@ -438,6 +438,10 @@ export function createAnswerDesk(host: AnswerHost) {
       shown: false,
       version: 0,
       load: 0,
+      /** What the requester of a website request wrote. Null when nobody could read it. */
+      messages: null,
+      /** The ids of the messages that came while the clerk had the letter. */
+      fresh: [],
       kind: earlier?.kind || "",
       /** "I read the whole request. It asks for nothing else." Never ticked in advance. */
       whole: false,
@@ -475,7 +479,10 @@ export function createAnswerDesk(host: AnswerHost) {
       own.problem = problem;
       if (data?.request_id !== own.id) throw new Error("");
       const hash = await textHash(String(data.text ?? ""));
+      const messages = host.more().fromWebsite(own.id) ? await readMessages(own.id).catch(() => null) : null;
       if (letter !== own || own.load !== load) return;
+      own.messages = messages;
+      own.fresh = [];
       own.loading = false;
       adopt(own, data, hash, mine);
       if (notice) {
@@ -776,21 +783,43 @@ export function createAnswerDesk(host: AnswerHost) {
     host.listChanged();
   }
 
+  /** The messages of the requester, oldest first. Never a note of staff. */
+  async function readMessages(id: string): Promise<any[]> {
+    const view = await client.getRequestView(id);
+    if (view?.request_id !== id || !Array.isArray(view.messages)) throw { outcome_unknown: true };
+    return view.messages
+      .filter((item: any) => item?.author_role === "requester" && item.visibility !== "internal")
+      .map((item: any) => ({ id: String(item.id), text: String(item.body ?? ""), at: Number(item.created_at_unix_seconds) || 0 }));
+  }
+
   /** A requester can write on the website at any time. Then the clerk reads it before the close. */
   async function somethingNew(own: any, hash: string, mine: object): Promise<boolean> {
-    const data = await client.getRequestAnswer(own.id, null, own.pileId, false);
+    const [data, messages] = await Promise.all([
+      client.getRequestAnswer(own.id, null, own.pileId, false),
+      readMessages(own.id),
+    ]);
     if (session !== mine) return true;
     if (data?.request_id !== own.id || data.approved_response_sha256 !== hash) throw { outcome_unknown: true };
-    if (!data.why || data.why === own.data.why) return false;
+    const seen = new Set((own.messages || []).map((item: any) => item.id));
+    const fresh = messages.filter((item) => !seen.has(item.id)).map((item) => item.id);
+    if (!fresh.length && (!data.why || data.why === own.data.why)) {
+      own.messages = messages;
+      return false;
+    }
     own.busy = "";
-    const said = "The request is not closed. Something changed after you opened it. Read “Why” above the button.";
+    const said = fresh.length
+      ? `The request is not closed. The requester wrote ${fresh.length === 1 ? "a new message. Read it" : "new messages. Read them"} above the button.`
+      : "The request is not closed. Something changed after you opened it. Read “Why” above the button.";
     if (letter !== own) {
       tellAway(own, "warn", `Look at ${own.number} again. ${said}`);
       return true;
     }
     own.data = { ...own.data, why: data.why };
+    own.messages = messages;
+    own.fresh = fresh;
     own.notice = { kind: "warn", message: said };
-    moveOn(own, '[data-answer-action="finish"]');
+    // On the message and not on the button: a second Enter must not close the request unread.
+    moveOn(own, fresh.length ? "#pile-answer-messages" : '[data-answer-action="finish"]');
     return true;
   }
 

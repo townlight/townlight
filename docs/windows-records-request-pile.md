@@ -482,7 +482,7 @@ To ask something, choose **Work on this request** and write the question in **Cl
 
 ### Put the answer on the private page
 
-First answer the request as always: read, approve, and close it. If the requester wrote again after you approved, the first press on **Mark answered and close** does not close the request. Read the message, then press again. Then:
+First answer the request as always: read, approve, and close it. For a website request, the last message of the requester stands above the button. If a new message came, the press on **Mark answered and close** does not close the request, and the new message shows. Read it, then press again. Then:
 
 1. Tick each thing that this requester may have: the answer, and each released copy. Nothing is ticked for you. Look at each file first. A file that cannot go on the page has the reason and no tick box. A line can also say "This is the same file as the original." It stops nothing.
 2. Choose how long the requester can get these things, the answer and the files: 7, 14, 30, 60 or 90 days.
@@ -614,7 +614,9 @@ The screen can show a short sentence from the Townlight Records service. Read it
 | "1 message on the website could not be read. ..." | Ask your IT person to look at the key file of the website. The message can be a records request. |
 | "2 messages from the website failed for more than an hour. ..." | Ask your IT person to look at the log of the PC. The messages stay on the website and come again. |
 | For your IT person: "This version of Townlight Records has no website part." | Update Townlight. Until then this PC tells the website that requests are closed. |
-| For your IT person: "The website part of Townlight Records did not start. ..." | Look in the log of this PC for "Records website". Until it is repaired, this PC tells the website that requests are closed. |
+| For your IT person: "The website part of Townlight Records did not start. ..." | Restart Townlight. If this stays, look in the log of this PC for "Records website". Until it is repaired, this PC tells the website that requests are closed. |
+| "The request is not closed. The requester wrote a new message. Read it above the button." | Read the message. Change the letter if you need to, or close the request. |
+| "Townlight could not read the messages of the requester. ..." | Close the request again later. Townlight closes it only after it read the messages. |
 | "The request is not closed. Something changed after you opened it. Read “Why” above the button." | Read the text next to **Why**. Choose **Work on this request** to read the message of the requester. Then close the request. |
 | "Something changed, so a tick is cleared. Look again, then tick again." | Look at the files and the answer again. Then tick what the requester may have. |
 | "Someone else changed this request. Look at it again." | Choose **Look again**. Every tick is empty again. |

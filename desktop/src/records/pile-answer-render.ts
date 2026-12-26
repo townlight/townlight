@@ -1,6 +1,6 @@
 /** Pure HTML builders for the answer boxes of the request pile. Every value is escaped.
  *  Letter boxes come out empty: the view sets their text as a value, never as HTML. */
-import { escapeHtml, renderNotice, outside } from "./pile-render.ts";
+import { escapeHtml, formatMoment, outside, renderNotice } from "./pile-render.ts";
 
 const KINDS = [
   { value: "copies", label: "Released copies" },
@@ -262,6 +262,7 @@ export function renderAnswerBox(letter: any): string {
     const before = beforeList(letter);
     actions = `<div class="pile-answer-actions">${copying}</div>
       ${whyText}
+      ${messagesPart(letter)}
       ${before}
       <div class="pile-answer-actions">${button(
         "finish",
@@ -312,6 +313,24 @@ export function renderAnswerBox(letter: any): string {
     ${actions}
     ${help ? `<p class="pile-help pile-answer-help" id="pile-answer-help">${help}</p>` : ""}
     ${keptText("pile-answer-kept", letter.kept, working, !locked && Boolean(data.kind))}`;
+}
+
+/** What the requester of a website request wrote: the last message, or each one that is new. */
+function messagesPart(letter: any): string {
+  if (!letter.website) return "";
+  if (!letter.messages) {
+    return `<p class="pile-note">Townlight could not read the messages of the requester. It tries again before it closes the request.</p>`;
+  }
+  if (!letter.messages.length) return "";
+  const fresh = letter.messages.filter((item: any) => letter.fresh.includes(item.id));
+  const shown = fresh.length ? fresh : letter.messages.slice(-1);
+  const title = fresh.length ? `New message${fresh.length === 1 ? "" : "s"} of the requester` : "Last message of the requester";
+  return `<div class="pile-answer-messages"><h4 id="pile-answer-messages" tabindex="-1">${title}</h4>${shown
+    .map(
+      (item: any) =>
+        `<p class="pile-help">${escapeHtml(formatMoment(new Date(item.at * 1000).toISOString()))}</p><div class="pile-fulltext">${escapeHtml(item.text)}</div>`,
+    )
+    .join("")}</div>`;
 }
 
 /** The bar above a letter while the clerk goes through a pile, one request at a time. */
