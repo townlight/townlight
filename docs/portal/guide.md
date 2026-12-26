@@ -152,11 +152,21 @@ server {
 
     # Without these, nginx refuses all that is larger than 1 MB.
     client_max_body_size 16m;
+    location /townlight/v1/ {
+        # Only the city's computer. Put its public address here.
+        allow 203.0.113.10;
+        deny all;
+        proxy_pass http://127.0.0.1:8000;
+    }
     location /townlight/v1/publications/ {
+        allow 203.0.113.10;
+        deny all;
         client_max_body_size 8194m;
         proxy_pass http://127.0.0.1:8000;
     }
     location /townlight/v1/resident/ {
+        allow 203.0.113.10;
+        deny all;
         client_max_body_size 64m;
         proxy_pass http://127.0.0.1:8000;
     }
@@ -167,7 +177,17 @@ server {
 }
 ```
 
-The sizes in the sample fit the limits of the website. A 311 photo can have 10 MB, and the form around it needs a little more. The city's computer sends recordings to `/townlight/v1/publications/`: at most 8 GB and 2 MB around it. If you set `TOWNLIGHT_PORTAL_MAX_BYTES` to another number, change that size too. nginx keeps a large upload in its temporary directory, so that disk needs the room.
+The sizes in the sample fit the limits of the website. A 311 photo can have 10 MB, and the form around it needs a little more. The city's computer sends recordings to `/townlight/v1/publications/`: at most 8 GB and 2 MB around it. If you set `TOWNLIGHT_PORTAL_MAX_BYTES` to another number, change that size too. nginx and the website each keep a large upload in a temporary directory, so those disks need the room.
+
+**Let only the city's computer use `/townlight/v1/`.** nginx and the website take a whole upload before the website looks at the token. Without `allow` and `deny`, a stranger can fill the disk with large uploads and never needs the token. In the sample, replace `203.0.113.10` in all three places with the address that the city's computer has on the internet. Add a second `allow` line if it also uses IPv6. If a load balancer or a content network stands in front of nginx, nginx sees only the address of that one: set the rule there. The other pages still take up to 16 MB from anybody.
+
+If the address of the city's computer changes, ask the internet provider for a fixed one. If that is not possible, limit the uploads that run at the same time from one address. Put this in the `http` block:
+
+```nginx
+limit_conn_zone $binary_remote_addr zone=uploads:10m;
+```
+
+Then put `limit_conn uploads 4;` in the three locations in place of `allow` and `deny`. This is weaker. It does not stop a stranger with many addresses, and one address can still send 4 uploads of 8 GB at the same time. So also set the 8194m to a little more than your largest recording, and keep the temporary directories on another disk than the database. Set the nginx one with `client_body_temp_path`, and the one of the website with the environment variable `TMPDIR`.
 
 Keep the release directory outside every public static or media alias. Test the deployed HTTPS origin, admin, archive, range playback and explicit withdrawal using an approved synthetic record before use.
 
@@ -240,11 +260,21 @@ server {
     # Without these, nginx refuses all that is larger than 1 MB: photos in the
     # 311 forms, file parts, and what the city's computer publishes.
     client_max_body_size 16m;
+    location /townlight/v1/ {
+        # Only the city's computer. Put its public address here.
+        allow 203.0.113.10;
+        deny all;
+        proxy_pass http://127.0.0.1:8000;
+    }
     location /townlight/v1/publications/ {
+        allow 203.0.113.10;
+        deny all;
         client_max_body_size 8194m;
         proxy_pass http://127.0.0.1:8000;
     }
     location /townlight/v1/resident/ {
+        allow 203.0.113.10;
+        deny all;
         client_max_body_size 64m;
         proxy_pass http://127.0.0.1:8000;
     }
@@ -268,7 +298,7 @@ One link can send 20 answers in one hour and 200 in all. The rate limit of nginx
 | The parts of a file | 15 minutes after the last part arrived |
 | A replaced link, only its SHA-256 | 60 days |
 
-On a shared computer, a person can choose **Close this request on this computer**. That browser then forgets the link. The link itself still works.
+On a shared computer, a person can choose **Close this request on this computer**. That browser then forgets the link, and forms that it loaded before stop working. The link itself still works.
 
 The website checks the time at each reading, and removes old rows a few at a time while it runs. During a download, one file passes through an unnamed temporary file of the operating system without encryption. Use an encrypted disk.
 

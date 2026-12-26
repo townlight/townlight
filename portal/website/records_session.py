@@ -71,6 +71,7 @@ def remember(session, token, sent=False):
 
 def forget(session, link_id):
     """Take one link out of this browser. The link itself still works."""
+    session.get(VAULT_KEY)  # loading takes the key from a session that has ended
     if session.session_key:
         _change(session, lambda vault: vault["links"].pop(str(link_id), None))
 
@@ -82,7 +83,8 @@ def _change(session, change):
     under a lock.
     """
     with transaction.atomic():
-        row = Session.objects.select_for_update().filter(pk=session.session_key).first()
+        row = Session.objects.select_for_update().filter(
+            pk=session.session_key, expire_date__gt=timezone.now()).first()
         stored = row.get_decoded() if row else {}
         if row is not None and not session.modified:
             # Saving writes the whole session, so take what another tab has

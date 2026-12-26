@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from importlib import import_module
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from cryptography.fernet import Fernet
 from django.conf import settings
@@ -33,7 +33,7 @@ from website.models import (
     ResidentCommand,
 )
 from website.records_state import digest_of
-from website.resident_inbox import enqueue
+from website.resident_inbox import ResidentInboxTooLarge, enqueue
 from website.test_parks_accessibility import Fields
 
 PUBLISHER = "Z" * 43
@@ -383,6 +383,34 @@ class SendingTests(RecordsCase):
         self.city.work()
         self.assertEqual(list(self.city.requests), [sha(token)])
 
+    def test_a_sure_refusal_says_so(self):
+        form = self.person.get(START)
+        data = {"command_id": hidden(form), "text": TEXT}
+        self.city.state(is_on=False)
+        with patch("website.records_store.request_was_saved", side_effect=RuntimeError):
+            page = self.person.send(START, data, form)
+            self.assertWords(page, "We did NOT get your request.", TEXT)
+            with patch("website.records_store.create_request", side_effect=ResidentInboxTooLarge):
+                page = self.person.send(START, data, form)
+            self.assertEqual(page.status_code, 413)
+            self.assertWords(page, "We did NOT get your request.", "too long")
+        self.city.state()
+        self.person.send(START, data, form)
+        self.city.work()
+        ResidentCommand.objects.all().delete()  # the copy is past its time
+        self.city.state(is_on=False)
+        self.assertWords(self.person.send(START, data, form), "We did NOT get your request.")
+
+    def test_a_refusal_is_not_sure_when_the_first_one_cannot_be_read(self):
+        form = self.person.get(START)
+        data = {"command_id": hidden(form), "text": TEXT}
+        self.person.send(START, data, form)
+        self.key_file.write_bytes(Fernet.generate_key())
+        self.city.state(is_on=False)
+        page = self.person.send(START, data, form)
+        self.assertWords(page, "We do not know if we got your request.", TEXT)
+        self.assertNotWords(page, "We did NOT")
+
     def test_when_it_is_not_known_the_contact_is_there(self):
         self.person.get(START)
         with patch("website.records_store.request_was_saved", side_effect=RuntimeError), \
@@ -641,15 +669,52 @@ class PrivatePageTests(RecordsCase):
                 CaptureQueriesContext(connection) as queries:
             records_store.look(self.token)
         self.assertLessEqual(decrypt.call_count, 3)
-        for query in queries.captured_queries:
-            if 'encrypted_result" FROM' in query["sql"].replace(
-                    '", "website_residentcommand"."payload_sha256"', '" FROM'):
-                self.assertIn("LIMIT 1", query["sql"])
-        with later(minutes=1), CaptureQueriesContext(connection) as queries:
-            records_store.ask(self.token)
-        for query in queries.captured_queries:
-            if query["sql"].startswith("SELECT"):
-                self.assertNotIn('"encrypted_result",', query["sql"])
+        read = self.reads_a_result(queries)
+        self.assertEqual(len(read), 1)
+        self.assertIn("LIMIT 1", read[0])
+        with later(minutes=3), CaptureQueriesContext(connection) as queries:
+            self.assertEqual(records_store.ask(self.token), "asked")
+        self.assertEqual(self.reads_a_result(queries), [])
+
+    def reads_a_result(self, queries):
+        return [query["sql"] for query in queries.captured_queries
+                if query["sql"].startswith("SELECT")
+                and '"encrypted_result"' in query["sql"].split(" FROM ")[0]]
+
+    def test_a_result_that_is_replaced_while_the_page_reads_it(self):
+        self.look()
+        first = ResidentCommand.objects.get(operation="records_read")
+        real = records_store._results
+        calls = []
+
+        def results(owner, now):
+            calls.append(1)
+            rows = real(owner, now)
+            if len(calls) > 1:
+                return rows
+            names = rows.values_list("pk", flat=True)
+            listed = list(names)
+            # Now the city's computer brings a newer one, and the listed one goes.
+            ResidentCommand.objects.create(
+                owner_session_digest64=first.owner_session_digest64, operation="records_read",
+                encrypted_payload="", encrypted_result=first.encrypted_result,
+                payload_sha256="0" * 64, state="completed")
+            first.delete()
+            stale = MagicMock()
+            stale.values_list.return_value = listed
+            stale.filter.side_effect = rows.filter
+            return stale
+
+        with patch("website.records_store._results", side_effect=results):
+            self.assertEqual(records_store.look(self.token)["state"], "fresh")
+
+    def test_a_failure_that_goes_while_it_is_read(self):
+        self.look()
+        ResidentCommand.objects.filter(operation="records_read").update(
+            state="failed", updated_at=timezone.now() - timedelta(minutes=2))
+        row = ResidentCommand.objects.defer("encrypted_result").get(operation="records_read")
+        ResidentCommand.objects.filter(pk=row.pk).delete()
+        self.assertIsNone(records_store._failure_code(row))
 
     def test_not_too_many_answers(self):
         page = self.look()
@@ -716,6 +781,30 @@ class PrivatePageTests(RecordsCase):
         self.assertEqual(self.person.get(other_path).status_code, 200)
         self.assertEqual(other.get(elsewhere).status_code, 200)
         self.assertWords(self.person.get(self.person.open(self.token)), "Request REQ-0412")
+
+    def test_an_old_form_does_not_open_a_closed_request_again(self):
+        form = self.person.get(START)
+        data = {"command_id": hidden(form), "text": "The same words"}
+        page = self.person.send(START, data, form)
+        path = page["Location"]
+        self.person.follow()
+        self.person.send(path + "close/")
+        self.assertEqual(self.person.send(START, data, form).status_code, 403)
+        self.assertEqual(self.person.get(path).status_code, 404)
+        # A form that is loaded now works, and it is a new request.
+        self.person.ask("The same words")
+        self.assertEqual(RecordsLink.objects.count(), 3)
+
+    def test_closing_with_an_expired_session_copies_nothing(self):
+        page = self.person.get(self.path)
+        session = Session.objects.get()
+        stored = session.get_decoded()
+        Session.objects.update(expire_date=timezone.now() - timedelta(minutes=1))
+        with patch("website.records_store.clean"):
+            self.person.send(self.path + "close/", page=page)
+        for row in Session.objects.exclude(pk=session.pk):
+            self.assertNotIn("records_requests_vault", row.get_decoded())
+        self.assertIn("records_requests_vault", stored)
 
     def test_an_answer_that_is_refused_keeps_its_text(self):
         page = self.look()
@@ -1091,6 +1180,17 @@ class TwoAtOnceTests(TransactionTestCase):
         records_session.forget(engine.SessionStore(key), link_id)
         stale.save()
         self.assertIsNone(records_session.token_of(engine.SessionStore(key), link_id))
+        # Nor a sign-in, which moves the session to a new key.
+        link_id = records_session.remember(engine.SessionStore(key), "B" * 43)
+        stale = engine.SessionStore(key)
+        self.assertEqual(records_session.token_of(stale, link_id), "B" * 43)
+        records_session.forget(engine.SessionStore(key), link_id)
+        stale.cycle_key()
+        stale.save()
+        self.assertNotEqual(stale.session_key, key)
+        moved = engine.SessionStore(stale.session_key)
+        self.assertIsNone(records_session.token_of(moved, link_id))
+        self.assertEqual(moved["resident_311_vault"], "again")
 
     def test_a_sign_in_of_staff_keeps_the_link(self):
         path, _ = self.person.ask("First")

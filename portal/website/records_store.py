@@ -21,7 +21,7 @@ from datetime import date, timedelta
 from django.contrib.sessions.models import Session
 from django.core.cache import cache
 from django.db import connection, transaction
-from django.db.models import Exists, F, Func, IntegerField, OuterRef, Q, Sum, Window
+from django.db.models import BigIntegerField, Exists, F, Func, OuterRef, Q, Sum, Window
 from django.db.models.functions import RowNumber
 from django.utils import timezone
 
@@ -87,6 +87,10 @@ _ASK_LOCK = 0x7265636F  # one number for all transactions that count reads or an
 
 class RecordsRefused(Exception):
     """This command was not saved."""
+
+
+class FirstOneUnreadable(Exception):
+    """Not saved now, but the same form was saved before: no sure refusal."""
 
 
 class IntakeClosed(RecordsRefused):
@@ -222,6 +226,7 @@ def create_request(form, *, text, name, contact, new_token, remember):
         state = RecordsIntakeState.objects.select_for_update().filter(pk=1).first()
         now = timezone.now()
         link = RecordsLink.objects.filter(form_sha256=form, closed=False).first()
+        unreadable = False
         if link is not None:
             earlier = _rows(link.token_sha256, CREATE).first()
             try:
@@ -229,11 +234,11 @@ def create_request(form, *, text, name, contact, new_token, remember):
                     return remember(_decrypt(cipher, earlier.encrypted_payload)["token"], False)
             except ResidentInboxUnavailable:
                 # The city has a new key file. Nobody can read the first one.
-                pass
+                unreadable = True
         if not is_open(state, now):
-            raise IntakeClosed
+            raise FirstOneUnreadable if unreadable else IntakeClosed
         if ResidentCommand.objects.filter(_WAITS, operation=CREATE).count() >= MAX_WAITING:
-            raise TooBusy
+            raise FirstOneUnreadable if unreadable else TooBusy
         token = new_token()
         owner = token_hash(token)
         RecordsLink.objects.filter(form_sha256=form).update(form_sha256=None)
@@ -341,9 +346,16 @@ def _answers(owner, now):
     cipher = _fernet()
     newest = None
     rows = _results(owner, now)
-    for name in list(rows.values_list("pk", flat=True)):
-        row = rows.filter(pk=name).first()
+    names = list(rows.values_list("pk", flat=True))
+    listed_again = False
+    while names:
+        row = rows.filter(pk=names.pop(0)).first()
         if row is None:
+            # A newer answer replaced it after the list was read.
+            if not listed_again:
+                listed_again, newest = True, None
+                rows = _results(owner, now)
+                names = list(rows.values_list("pk", flat=True))
             continue
         try:
             value = _decrypt(cipher, row.encrypted_result)
@@ -361,7 +373,7 @@ def _answers(owner, now):
 def _failure_code(row):
     try:
         return _decrypt(_fernet(), row.encrypted_result).get("code")
-    except ResidentInboxUnavailable:
+    except (ResidentInboxUnavailable, ResidentCommand.DoesNotExist):
         return None
 
 
@@ -902,8 +914,10 @@ def _delete(rows, limit=CLEAN_ROWS):
 def _above_limits(rows, column):
     """The oldest rows above MAX_COPIES or MAX_COPY_BYTES. It does not read the texts."""
     newest_first = F("updated_at").desc(), F("id").asc()
-    size = Func(F(column), function="OCTET_LENGTH", output_field=IntegerField())
-    return list(rows.annotate(
+    # An IntegerField ends below 2 GB, and Django then drops the comparison.
+    size = Func(F(column), function="OCTET_LENGTH", output_field=BigIntegerField())
+    # A row without a text takes no room, and must not take a place in the list.
+    return list(rows.exclude(**{column: ""}).annotate(
         place=Window(RowNumber(), order_by=newest_first),
         total=Window(Sum(size), order_by=newest_first),
     ).filter(Q(place__gt=MAX_COPIES) | Q(total__gt=MAX_COPY_BYTES)).order_by(

@@ -18,12 +18,22 @@ class SessionStore(DatabaseSession):
         if must_create or self.session_key is None or self.changes_records:
             return super().save(must_create)
         with transaction.atomic():
-            row = self.model.objects.select_for_update().filter(pk=self.session_key).first()
-            if row is not None:
-                stored = self.decode(row.session_data).get(RECORDS_VAULT)
-                mine = self._get_session()
-                if stored is None:
-                    mine.pop(RECORDS_VAULT, None)
-                else:
-                    mine[RECORDS_VAULT] = stored
+            self._take_stored_links()
             return super().save(must_create)
+
+    def cycle_key(self):
+        """A sign-in copies the session to a new key: copy the links of now."""
+        with transaction.atomic():
+            self._take_stored_links()
+            super().cycle_key()
+
+    def _take_stored_links(self):
+        mine = self._get_session()
+        row = self.model.objects.select_for_update().filter(pk=self.session_key).first()
+        if row is None:
+            return
+        stored = self.decode(row.session_data).get(RECORDS_VAULT)
+        if stored is None:
+            mine.pop(RECORDS_VAULT, None)
+        else:
+            mine[RECORDS_VAULT] = stored

@@ -12,7 +12,7 @@ import uuid
 from functools import wraps
 
 from django.http import FileResponse, HttpResponseRedirect
-from django.middleware.csrf import get_token
+from django.middleware.csrf import get_token, rotate_token
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
@@ -162,6 +162,15 @@ def home(request):
             remember=lambda token, new: records_session.remember(request.session, token, new))
     except Exception as error:  # noqa: BLE001 - every way out must say if the request is here
         records_session.put_back(request.session, before)
+        # These say for sure that nothing was saved.
+        if isinstance(error, records_store.IntakeClosed):
+            return refused(503, CLOSED)
+        if isinstance(error, records_store.TooBusy):
+            return refused(503, BUSY)
+        if isinstance(error, records_store.TooManyHere):
+            return refused(429, TOO_MANY_HERE)
+        if isinstance(error, ResidentInboxTooLarge):
+            return refused(413, "The text is too long.")
         try:
             saved = records_store.request_was_saved(sent_form)
         except Exception:  # noqa: BLE001 - the database does not answer
@@ -171,14 +180,6 @@ def home(request):
             return _start(request, 503, form=form, problem=UNSURE, problem_why=(
                 "Send it once more. The same text counts only once. If you see this again, "
                 "contact the town%s" % (": " + who if who else ".")), problem_kept="")
-        if isinstance(error, records_store.IntakeClosed):
-            return refused(503, CLOSED)
-        if isinstance(error, records_store.TooBusy):
-            return refused(503, BUSY)
-        if isinstance(error, records_store.TooManyHere):
-            return refused(429, TOO_MANY_HERE)
-        if isinstance(error, ResidentInboxTooLarge):
-            return refused(413, "The text is too long.")
         return refused(503, BROKEN)
     return _see_other(_mine_url(link_id))
 
@@ -303,6 +304,9 @@ def mine(request, link_id):
 def close(request, link_id):
     """For a shared computer: this browser forgets the link."""
     records_session.forget(request.session, link_id)
+    # An old form in the browser's history finds its request by this secret. With
+    # a new one it cannot open the request for the next person.
+    rotate_token(request)
     return _see_other(reverse("records-requests") + "?closed=1")
 
 

@@ -44,7 +44,7 @@
 - City website: the operator guide says how to get, check and send a captions file for a meeting recording.
 - City website: a meeting recording can have captions and a transcript page, both from one WebVTT file that belongs to that exact recording. A recording without them says so. Run `migrate` for this version.
 - City website: a person can send a public records request without an account, gets a private link at once, and sees status, date, questions and released files on that one private page. It is not in a released version yet, and it needs an update of the city's computer that is not released yet. Run `migrate` for this version (0014). City IT must keep the private address out of the logs of its web server: see the portal guide.
-- City website: the nginx samples in the portal guide let through what the website takes. With the older sample, nginx refused photos, files and publications larger than 1 MB. City IT must add the `client_max_body_size` lines to an nginx that uses that sample.
+- City website: the nginx samples in the portal guide let through what the website takes. With the older sample, nginx refused photos, files and publications larger than 1 MB. City IT must add the `client_max_body_size` lines to an nginx that uses that sample, together with the `allow` and `deny` lines: only the city's computer may send to `/townlight/v1/`.
 - City website: one stored 311, Parks or email command that cannot be decrypted no longer stops all the others.
 - City website: `requeue_records_requests --since` offers records requests again after the city's computer was restored from a backup.
 - City website: when it refuses an item because its number is taken, it tells the city host which number and item it has. The host needs this after a lost reply.

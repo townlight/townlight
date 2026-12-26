@@ -14,6 +14,7 @@ from django.conf import settings
 from django.contrib.sessions.models import Session
 from django.core.cache import cache
 from django.core.management import CommandError, call_command
+from django.db import connection
 from django.db.models import QuerySet
 from django.test import Client, SimpleTestCase
 from django.utils import timezone
@@ -445,6 +446,52 @@ class KeepingTests(RecordsCase):
         person, path = paths[0]
         self.assertWords(person.get(path), "Request REQ-0413")
 
+    def pretend_sizes(self, size):
+        """Let the database say that each text that is not empty has this size."""
+        with connection.cursor() as cursor:
+            cursor.execute("CREATE SCHEMA pretend")
+            cursor.execute(
+                "CREATE FUNCTION pretend.octet_length(text) RETURNS integer LANGUAGE sql "
+                "AS $$ SELECT CASE WHEN $1 = '' THEN 0 ELSE %d END $$" % size)
+            cursor.execute("SET LOCAL search_path = pretend, public, pg_catalog")
+
+    def rows_of_age(self, operation, minutes, **values):
+        rows = ResidentCommand.objects.bulk_create([ResidentCommand(
+            owner_session_digest64="%064x" % number, operation=operation, state="completed",
+            payload_sha256="0" * 64, **{"encrypted_payload": "x", "encrypted_result": "", **values},
+        ) for number in range(len(minutes))])
+        now = timezone.now()
+        for row, age in zip(rows, minutes, strict=True):
+            row.updated_at = now - timedelta(minutes=age)
+        ResidentCommand.objects.bulk_update(rows, ["updated_at"], batch_size=2000)
+        return [row.pk for row in rows]
+
+    def test_the_real_limit_in_bytes(self):
+        ResidentCommand.objects.all().delete()
+        copies = self.rows_of_age("records_create", [1, 2, 3])
+        lists = self.rows_of_age("records_read", [1, 2, 3], encrypted_result="x")
+        self.pretend_sizes(1_200_000_000)
+        records_store.shrink()
+        self.assertEqual([row.pk for row in self.rows("records_create")], copies[:1])
+        self.assertEqual(
+            [row.pk for row in self.rows("records_read").exclude(encrypted_result="")], lists[:1])
+
+    def test_the_real_limit_in_number(self):
+        ResidentCommand.objects.all().delete()
+        names = self.rows_of_age(
+            "records_create", [number / 100 for number in range(records_store.MAX_COPIES + 3)])
+        records_store.shrink()
+        kept = set(self.rows("records_create").values_list("pk", flat=True))
+        self.assertEqual(kept, set(names[:-3]))
+
+    def test_empty_results_do_not_hold_up_the_trimming(self):
+        lists = self.rows_of_age("records_read", [1, 2, 3], encrypted_result="x")
+        self.rows_of_age("records_reply", [10] * records_store.SHRINK_ROWS)
+        self.pretend_sizes(1_200_000_000)
+        records_store.shrink()
+        self.assertEqual([row.pk for row in ResidentCommand.objects.filter(
+            operation="records_read").exclude(encrypted_result="")], lists[:1])
+
     def read(self, row):
         return json.loads(Fernet(self.key_file.read_bytes()).decrypt(
             row.encrypted_payload.encode()))
@@ -665,7 +712,10 @@ class GuideTests(SimpleTestCase):
     def test_the_nginx_samples_let_through_what_the_website_takes(self):
         guide = (Path(settings.BASE_DIR).parent / "docs/portal/guide.md").read_text("utf-8")
         samples = re.findall(r"```nginx\n(.*?)```", guide, re.DOTALL)
-        self.assertEqual(len(samples), 2)
+        changing = [sample for sample in samples if "server {" not in sample]
+        samples = [sample for sample in samples if "server {" in sample]
+        self.assertEqual((len(samples), len(changing)), (2, 1))
+        self.assertIn("limit_conn_zone $binary_remote_addr", changing[0])
         with patch.dict(os.environ):
             os.environ.pop("TOWNLIGHT_PORTAL_MAX_BYTES", None)
             release = max_release() + 2 * MAX_MANIFEST
@@ -682,6 +732,9 @@ class GuideTests(SimpleTestCase):
             self.assertGreater(other, parks_catalog.MAX_REQUEST_BYTES)
             self.assertGreaterEqual(allowed["/townlight/v1/resident/"], MAX_RECORDS_ACK_BYTES)
             self.assertGreaterEqual(allowed["/townlight/v1/publications/"], release)
+            for place in ("", "resident/", "publications/"):
+                self.assertRegex(
+                    sizes["/townlight/v1/" + place], r"allow [0-9.]+;[^\n]*\n +deny all;")
 
 
 class RepairTests(RecordsCase):
