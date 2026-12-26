@@ -241,6 +241,27 @@ jobs:
           ref: 3ad0b7dbb3675b2fd83d5aeff6e3fab9da66d6b8
           path: comms
 
+      - name: Check out Townlight Parks source
+        uses: actions/checkout@v7
+        with:
+          repository: townlight/parks
+          ref: 2dd53169965901f6e33c09e705ac31e7e2b99cc4
+          path: parks
+
+      - name: Check out Townlight Notice source
+        uses: actions/checkout@v7
+        with:
+          repository: townlight/notice
+          ref: c6e9231c0d085f3efbd821decb7b2db312d3140c
+          path: notice
+
+      - name: Check out Townlight Access source
+        uses: actions/checkout@v7
+        with:
+          repository: townlight/access
+          ref: 006349e2139868fa4ab878d0fb17b4cd3575afa2
+          path: access
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
@@ -259,7 +280,7 @@ jobs:
 
       - name: Run the Phase 2 runtime tests
         env:
-          PYTHONPATH: ${{ github.workspace }}/desktop/runtime/python-services:${{ github.workspace }}/portal:${{ github.workspace }}/townlight_records/backend:${{ github.workspace }}/utility:${{ github.workspace }}/library:${{ github.workspace }}/elections:${{ github.workspace }}/safety:${{ github.workspace }}/311:${{ github.workspace }}/comms
+          PYTHONPATH: ${{ github.workspace }}/desktop/runtime/python-services:${{ github.workspace }}/portal:${{ github.workspace }}/townlight_records/backend:${{ github.workspace }}/utility:${{ github.workspace }}/library:${{ github.workspace }}/elections:${{ github.workspace }}/safety:${{ github.workspace }}/311:${{ github.workspace }}/comms:${{ github.workspace }}/parks:${{ github.workspace }}/notice:${{ github.workspace }}/access
         run: |
           python -m pytest -q \
             desktop/runtime/python-services/tests/test_staff_roles_registry.py \
@@ -275,6 +296,8 @@ jobs:
             desktop/runtime/python-services/tests/test_spine_status.py \
             desktop/runtime/python-services/tests/test_publication_signing.py \
             desktop/runtime/python-services/tests/test_records_cutover_phase2.py \
+            desktop/runtime/python-services/tests/test_resident_command_pump.py \
+            desktop/runtime/python-services/tests/test_records_website_pump.py \
             tests/test_windows_shared_staff.py \
             tests/test_workstation_routes.py \
             tests/test_workstation_routes_departments.py \
