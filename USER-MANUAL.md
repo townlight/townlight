@@ -138,6 +138,8 @@ Coming in the next Windows release. Not in 1.13.0.2.
 
 Townlight Records adds a **Request pile** tab. It puts many records requests in one list, counts due dates, and suggests repeats and marks for a person to decide. It uses no AI unless an administrator turns on the local AI that finds more repeats. Read the [request pile guide](docs/windows-records-request-pile.md) for the buttons, due dates, and limits.
 
+After you restore an older backup, check the private pages of website requests before using them again. Townlight does not turn the connection to the town website off by itself, so an old private link that was replaced after the backup can open again and an answer or file that was taken back after the backup can return until the city PC sends a fresh records state. Read each private page, take back anything that came back, and make a new private link for each old link that opened again. Ask city IT to run `python manage.py requeue_records_requests --since <day>` on the town website server and wait for the next records state. The [request pile guide](docs/windows-records-request-pile.md) has the details.
+
 ## Connected workflows
 
 ### Utilities replies to the original 311 case

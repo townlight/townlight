@@ -515,6 +515,24 @@ Use this when the requester lost the link. **Check first that you are talking to
 
 Townlight shows the link only once and saves it nowhere. It is gone when you open another request, another page, or sign out. A copied link stays on the clipboard until you copy something else. If you lost it, make another one.
 
+### After a restore from a backup
+
+Townlight does not turn the connection to the town website off when you restore an older backup. The restored backup does not know what people did after it was made:
+
+- an old private link that was replaced after the backup can open again;
+- an answer or a file that a person took back after the backup can show on the private page again;
+- a released copy that was stopped after the backup can be offered again.
+
+After a restore, check each request that has a private page before you use the website pages again. Read the private page, take back each answer or file that came back, and make a new private link for each old link that opened again. **Turn off** in **Settings**, **Town website** closes new requests only. It does not stop the connection to the town website and does not close old links.
+
+After the city PC is restored, the website administrator runs this command on the town website server, using the day of the backup or a day before it:
+
+```text
+python manage.py requeue_records_requests --since 2026-12-20
+```
+
+The command offers the requests that the website got since that day to the city PC again and prints counts only. A request that the city PC still has stays one request. If a new private link was made after the backup, make a new link again: the restored city PC has forgotten the new one, and the old link stays closed on the website. Wait for the next records state from the city PC before you rely on what **Settings**, **Town website** shows: Townlight sends it when it starts, when something changes, and at least once every ten minutes. The portal guide, [Public records requests: what city IT must set](portal/guide.md#public-records-requests-what-city-it-must-set), has the same steps for city IT.
+
 ## Two clerks at the same time
 
 Two clerks can use the pile at the same time. If someone else saved a change first, the screen keeps your typing or choices and asks you to reload. It does not overwrite the other person's work.

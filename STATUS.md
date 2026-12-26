@@ -14,6 +14,8 @@ Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh
 
 The Request pile tab for Townlight Records is in development. It is not in Windows 1.13.0.2. See the [request pile guide](docs/windows-records-request-pile.md).
 
+Also in development, and not in Windows 1.13.0.2: records requests from the town website and the matching portal pages (`0014` portal migration); the fix that keeps a held-back original or a stopped copy out of a release package; loading Records lists and search in bounded pages; and Townlight Safety 0.1.1 (`civicsafety`) D20 workpapers as an unpublished `inspections-preview` candidate (installed acceptance pending). The next Windows build bumps the desktop identity to 1.13.0-3 / MSI 1.13.0.3; no release claim is made until it is signed and tested.
+
 ## Windows 1.11.0.1 · Previous Utilities, Library, and Elections release
 
 Windows 1.11.0.1 was the signed public beta that introduced Townlight Utilities, Townlight Library, and Townlight Elections for staff-led public workflows. See its [release and installed acceptance](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.11.0.1).
