@@ -7,6 +7,7 @@ from .models import (
     DatasetPublication,
     HomePage,
     ParksCatalog,
+    RecordsIntakeState,
     ServicePage,
 )
 
@@ -24,6 +25,11 @@ def _news_published():
 
 def _open_data_published():
     return DatasetPublication.objects.exclude(artifact_sha256="").exists()
+
+
+def _records_requests_on():
+    # Also when the city takes no new requests: people still open the old ones.
+    return RecordsIntakeState.objects.exists()
 
 
 def _resident_forms_on():
@@ -48,5 +54,6 @@ def brand(request):
         "code_page": pages.get("code"), "planning_page": pages.get("planning"),
         "parks_published": _parks_published, "news_published": _news_published,
         "open_data_published": _open_data_published, "resident_forms_on": _resident_forms_on,
+        "records_requests_on": _records_requests_on,
         "synthetic_demo": bool(home and home.synthetic_demo),
     }

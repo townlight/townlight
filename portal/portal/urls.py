@@ -1,9 +1,9 @@
 from django.conf import settings
 from django.conf.urls.static import static
-from django.urls import include, path
+from django.urls import include, path, re_path
 from wagtail.admin import urls as admin_urls
 from wagtail import urls as wagtail_urls
-from website import communications_subscriptions, communications_views, parks_catalog, parks_command_views, parks_household, parks_views, resident_catalog, resident_inbox, resident_views, views
+from website import communications_subscriptions, communications_views, parks_catalog, parks_command_views, parks_household, parks_views, records_state, records_views, resident_catalog, resident_inbox, resident_views, views
 from website.publisher_receiver import receive
 urlpatterns = [path("admin/", include(admin_urls)), path("meetings/", views.meetings, name="meetings"), path("meetings/<int:pk>/", views.meeting, name="meeting"), path("meetings/<int:pk>/documents/<slug:kind>/", views.meeting_document, name="meeting-document"), path("meetings/<int:pk>/release/", views.release, name="meeting-release"), path("search/", views.search, name="search"), path("source/", views.source, name="source"), path("communications/subscribe/", communications_subscriptions.subscribe, name="communications-subscribe"), path("communications/confirm/", communications_subscriptions.confirm, name="communications-confirm"), path("communications/preferences/", communications_subscriptions.preferences, name="communications-preferences"), path("communications/subscription-command/<uuid:command_id>/", communications_subscriptions.command_status, name="communications-subscription-command"), path("", include(wagtail_urls))]
 if settings.DEBUG: urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
@@ -39,3 +39,12 @@ urlpatterns.insert(0, path("parks/household/new/", parks_views.create_household,
 urlpatterns.insert(0, path("parks/programs/<uuid:program_id>/", parks_views.program, name="parks-program"))
 urlpatterns.insert(0, path("parks/resources/<uuid:resource_id>/", parks_views.resource, name="parks-resource"))
 urlpatterns.insert(0, path("parks/", parks_views.home, name="parks-home"))
+urlpatterns.insert(0, path("records-requests/", records_views.home, name="records-requests"))
+urlpatterns.insert(0, path("records-requests/open/", records_views.open_request, name="records-requests-open"))
+# Everything below private/ is the same view, also a damaged link: it only redirects.
+urlpatterns.insert(0, re_path(r"^records-requests/private(?:/(?P<rest>[\s\S]*))?\Z", records_views.private, name="records-requests-private"))
+urlpatterns.insert(0, path("records-requests/mine/<uuid:link_id>/", records_views.mine, name="records-requests-mine"))
+urlpatterns.insert(0, path("records-requests/mine/<uuid:link_id>/close/", records_views.close, name="records-requests-close"))
+urlpatterns.insert(0, path("records-requests/mine/<uuid:link_id>/answer/", records_views.answer, name="records-requests-answer"))
+urlpatterns.insert(0, path("records-requests/mine/<uuid:link_id>/files/<uuid:release_id>/", records_views.file, name="records-requests-file"))
+urlpatterns.insert(0, path("townlight/v1/resident/records-state/", records_state.receive_state, name="townlight-records-state"))

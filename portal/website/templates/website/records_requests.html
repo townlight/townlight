@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% comment %}SPDX-License-Identifier: Apache-2.0{% endcomment %}
+{% block title %}{% if problem %}Not sent: {% endif %}{{ title }}{% endblock %}
+{% block description %}Ask the town for public records, or open a request that you already sent.{% endblock %}
+{% block content %}
+<section class="section"><div class="container records">
+<h1>{{ title }}</h1>
+{% if mode == "unavailable" %}
+  <div class="notice problem" role="alert"><p>{{ problem_why }} Try again later, or contact the town.</p></div>
+  {% include "website/includes/records_contact.html" %}
+{% else %}
+{% if mode == "start" %}
+  {% if closed_here %}<div class="notice" role="status"><p>The request is closed on this computer only. The town still has it. You need your private link to open it again.</p></div>{% endif %}
+  {% if problem %}
+    <div class="notice problem" role="alert">
+      <p><strong>{{ problem }}</strong> {{ problem_why }}{% if problem_kept %} {{ problem_kept }}{% endif %}{% if problem_help %} Try again later{% if contact %}, or send it to: {{ contact }}{% else %}, or contact the town.{% endif %}{% endif %}</p>
+    </div>
+  {% endif %}
+  {% if is_open or problem %}
+    <h2 id="new-request">Send a new request</h2>
+    <p>Fields marked (required) must be filled in.</p>
+    <form method="post" action="{% url 'records-requests' %}" aria-labelledby="new-request">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button class="button" type="submit">Send request</button>
+    </form>
+    <p>Your request and your name are not shown on this website. The town may have to release them under the state's records law.</p>
+  {% else %}
+    <div class="notice" role="status"><p>{{ closed_words }}</p></div>
+    {% include "website/includes/records_contact.html" %}
+  {% endif %}
+  <h2 id="open-request">Already asked?</h2>
+  <p>Open your private link, or paste the private code here.</p>
+{% endif %}
+<form method="post" action="{% url 'records-requests-open' %}">
+  {% csrf_token %}
+  {{ open_form.as_p }}
+  <button class="button outline" type="submit">Open my request</button>
+</form>
+{% if mode != "start" %}{% include "website/includes/records_contact.html" %}<p><a href="{% url 'records-requests' %}">Public records requests</a></p>{% endif %}
+{% endif %}
+</div></section>
+{% endblock %}

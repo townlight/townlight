@@ -178,6 +178,10 @@ class ResidentCommand(models.Model):
         ("parks_availability", "Check parks availability"),
         ("parks_prepare_checkout", "Prepare parks checkout"),
         ("parks_read_checkout", "Read parks checkout"),
+        ("records_create", "Send a records request"),
+        ("records_read", "Read a records request"),
+        ("records_reply", "Answer a records question"),
+        ("records_file_part", "Get a part of a released file"),
     )
     STATES = (
         ("queued", "Queued"),
@@ -203,7 +207,47 @@ class ResidentCommand(models.Model):
         indexes = [  # noqa: RUF012
             models.Index(fields=("owner_session_digest64", "state", "created_at"),
                          name="resident_owner_state_idx"),
+            models.Index(fields=("operation", "state", "created_at"),
+                         name="resident_operation_state_idx"),
         ]
+
+
+class RecordsIntakeState(models.Model):
+    """One row: does the city take records requests here, and who can help."""
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    open = models.BooleanField(default=False)
+    contact = models.CharField(max_length=500, blank=True, default="")
+    digest = models.CharField(max_length=64, blank=True, default="")
+    # The last time that the city's computer sent this state.
+    updated_at = models.DateTimeField()
+
+
+class RecordsLink(models.Model):
+    """The last status under one private link. The link itself is not stored."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    token_sha256 = models.CharField(max_length=64, unique=True)
+    # Number, status key and date only: no name, text, message or file name.
+    # The form that made this link, so that the same form sent twice is one request.
+    form_sha256 = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    encrypted_last_status = models.TextField(blank=True, default="")
+    as_of = models.DateTimeField()
+    received_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(db_index=True)
+    # The city replaced this link. The row stays for a while without a status,
+    # so that the link stays closed after the city's computer was restored.
+    closed = models.BooleanField(default=False)
+
+
+class RecordsFileJob(models.Model):
+    """The one file that is being prepared for one private link."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    token_sha256 = models.CharField(max_length=64, unique=True)
+    encrypted_file = models.TextField()
+    parts = models.PositiveSmallIntegerField()
+    arrived = models.PositiveSmallIntegerField(default=0)
+    started_at = models.DateTimeField()
+    last_part_at = models.DateTimeField(null=True, blank=True)
+    problem = models.CharField(max_length=16, blank=True, default="")
 
 
 class ServiceRequestCatalog(models.Model):
