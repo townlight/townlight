@@ -404,7 +404,7 @@ export function createPileView(invoke: PileInvoke, options: ViewOptions = {}) {
       if (state.settings && settings?.website) state.settings = { ...state.settings, website: settings.website };
     },
     listChanged: () => pilesChanged(),
-    tellAway: (request, kind, message) => desk.tellAway(request, kind, message),
+    tellAway: (request, kind, message, document) => desk.tellAway(request, kind, message, document),
     canStop: (copyId) => desk.canStop(copyId),
     openStop: (copyId) => desk.openStop(copyId),
     stopAt: (copyId) => desk.stopAt(copyId),
