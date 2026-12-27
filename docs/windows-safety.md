@@ -1,6 +1,6 @@
 # Townlight Safety D20 workflow
 
-Townlight Safety is an unpublished candidate in the `inspections-preview` build. It is not in Townlight for Windows 1.13.0.2, it has no standalone release, and its installed acceptance is pending. Do not describe it as released or city-ready.
+Townlight Safety is an unpublished candidate in the `inspections-preview` build included in Townlight for Windows 1.13.0.3. It is not in Townlight for Windows 1.13.0.2, it has no standalone release, and Safety backup and restore proof on the installed product is pending. On a separate fresh profile of the signed 1.13.0.3 MSI, a 57-case Safety answer-key run passed 55 cases, failed 1 on a documentation gap now fixed, and skipped 1 as not applicable; two earlier defects were fixed and re-verified. Do not describe it as released or city-ready.
 
 The module package is `civicsafety` 0.1.1 on Townlight Core 1.3.0.dev4. The Windows host pins `townlight/safety` at `ddd525604f1a345eeb11911f142894b25efb62fd`.
 
@@ -83,7 +83,7 @@ Backup and restore proof for Safety on the installed product is still pending.
 
 ## What is not done yet
 
-- Installed acceptance on a signed Windows build, including backup and restore proof, is pending.
+- Safety backup and restore proof on the installed product is pending.
 - Maps (D37), case management, CJI, CAD/RMS, dispatch and police records are out of scope and not built.
 - Website or email publication of a Safety snapshot is not wired.
 - CJI is not detected or stripped from public information fields, and the CJI-like content refusal rule is a conservative keyword-and-pattern check on D20 training records and aggregate statistics only, not a full CJI classifier. The fixed flags and boundary text remain scope statements, and testers must enter made-up, non-CJI data only.

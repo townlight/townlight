@@ -1,12 +1,12 @@
 # Townlight Portal guide
 
-## Windows 1.13.0.2 current release
+## Windows 1.13.0.3 current release
 
-Townlight for Windows 1.13.0.2 is the current signed public beta. See the [release notes](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2) and [acceptance record](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md).
+Townlight for Windows 1.13.0.3 is the current signed public beta. See the [release notes](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.3) and [acceptance record](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.3/ACCEPTANCE-Windows-1.13.0.3.md).
 
-The shared-host publisher and its integration with the separately deployed Townlight Portal ship in Townlight for Windows 1.13.0.2. The MSI installs the Windows desktop only; the Wagtail portal server remains a separate deployment.
+The shared-host publisher and its integration with the separately deployed Townlight Portal ship in Townlight for Windows 1.13.0.3. The MSI installs the Windows desktop only; the Wagtail portal server remains a separate deployment.
 
-Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1, 1.12.0.1 and 1.13.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.
+Townlight for Windows 1.13.0.3 was tested on the exact signed installer: a fresh installation and an upgrade from 1.13.0.2 passed in strict mode, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data.
 
 ## Windows shared-host publication
 
@@ -73,7 +73,7 @@ On a native Townlight meeting, open **Agenda**, **Meeting packet** or **Approved
 
 ### Public records requests
 
-*Not in a released version yet. It also needs an update of Townlight on the city's computer that is not released yet.*
+*Available in Townlight for Windows 1.13.0.3 and the matching portal at the 1.13.0.3 tag. It also needs the matching Townlight update on the city's computer.*
 
 A person can ask for public records at `/records-requests/` without an account and without a puzzle. It works without JavaScript, so an AI agent can fill in the form too.
 
@@ -195,7 +195,7 @@ Keep the release directory outside every public static or media alias. Test the 
 
 ### Public records requests: what city IT must set
 
-*Not in a released version yet.*
+*Available in Townlight for Windows 1.13.0.3 and the matching portal at the 1.13.0.3 tag.*
 
 The page shows only after the city's computer has sent its first records state. Before that, there is no link to it and it takes no request. The website stops taking new requests when the town turns them off, or when the city's computer has not been in contact for 14 days. Links that people already have still open.
 
@@ -334,10 +334,10 @@ The export also includes city branding fields, all published service guidance, d
 | `GET /meetings/<pk>/release/` | Existing integrity-checked approved release route with byte ranges; publication status is checked on every request |
 | `GET /search/?q=records` | Live/public service title and published meeting title search; no private or external search |
 | `GET /<service-slug>/` | Wagtail-published guidance and any configured service handoff |
-| `/records-requests/` | Send a records request, or open one with its private link or code. Not in a released version yet |
-| `GET /records-requests/private/<code>/` | Keeps the code in the encrypted session and redirects; it shows no page. Not in a released version yet |
-| `/records-requests/mine/<id>/` | One request. The ID means something only in the browser that opened the link. Not in a released version yet |
-| `POST /townlight/v1/resident/records-state/` | For the city's computer only: intake on or off, the contact line and the replaced links. Not in a released version yet |
+| `/records-requests/` | Send a records request, or open one with its private link or code. Available in Windows 1.13.0.3 and the matching portal at the 1.13.0.3 tag |
+| `GET /records-requests/private/<code>/` | Keeps the code in the encrypted session and redirects; it shows no page. Available in Windows 1.13.0.3 and the matching portal at the 1.13.0.3 tag |
+| `/records-requests/mine/<id>/` | One request. The ID means something only in the browser that opened the link. Available in Windows 1.13.0.3 and the matching portal at the 1.13.0.3 tag |
+| `POST /townlight/v1/resident/records-state/` | For the city's computer only: intake on or off, the contact line and the replaced links. Available in Windows 1.13.0.3 and the matching portal at the 1.13.0.3 tag |
 | `GET /source/` | Allowlisted corresponding portal source, including deployed CSS, JavaScript, SVG illustrations, templates and native bridge source when present |
 
 These resident routes create no records or accounts. The private native API and explicit publication approval contract below are unchanged.

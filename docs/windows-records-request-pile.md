@@ -1,8 +1,8 @@
 # Townlight Records request pile
 
-**In the `inspections-preview` candidate, Windows desktop build 1.13.0-3. Not in Windows 1.13.0.2.**
+**In Windows 1.13.0.3, desktop build 1.13.0-3. Not in Windows 1.13.0.2.**
 
-The Microsoft 365 and Google mailbox sign-in screens are in this candidate; no real Microsoft 365 or Google mailbox has been tried yet. Townlight does not turn the website connection off by itself after a restore (see [After a restore from a backup](#after-a-restore-from-a-backup)).
+The Microsoft 365 and Google mailbox sign-in screens are in Windows 1.13.0.3; no real Microsoft 365 or Google mailbox has been tried yet. Townlight does not turn the website connection off by itself after a restore (see [After a restore from a backup](#after-a-restore-from-a-backup)).
 
 The request pile puts many open-records requests in one list. It shows what is due first, what repeats, and what needs a person to look at. Many requests arrive at once. Some come from people. Some come from automated tools. The pile handles both.
 

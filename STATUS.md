@@ -1,20 +1,22 @@
 # Townlight Windows beta status
 
-## Windows 1.13.0.2 signed public beta
+## Windows 1.13.0.3 signed public beta
 
-Townlight for Windows 1.13.0.2 is a signed public beta, desktop build 1.13.0-2 on Townlight Core 1.3.0.dev4.
+Townlight for Windows 1.13.0.3 is a signed public beta, desktop build 1.13.0-3 on Townlight Core 1.3.0.dev4.
 
-Townlight for Windows 1.13.0.2 is a repair release. If the PostgreSQL database cannot be opened for Utilities, Library or Elections, that department now says that it is unavailable and does not open its older local file, so new records are not split between two places. A slow page load in Library or Elections no longer replaces the draft or item that you selected. It includes Townlight Core 1.3.0.dev4, Townlight Records 1.8.3, Townlight Meetings 1.0.9 and Townlight Code 1.0.11. No module version changed from 1.13.0.1.
+Townlight for Windows 1.13.0.3 is a feature update. It adds the Request pile and draft answers to Townlight Records on Windows: a clerk can bring in public records requests from email files, lists, or a read-only mailbox, count due dates under the Colorado and Massachusetts records laws, and draft, approve, and send answers one request at a time. It adds released-before copies, a requester's private page for requests sent from the town website, and optional local-AI help to find repeat requests (off until an administrator turns it on). Townlight Safety 0.1.1 is included as an unpublished `inspections-preview` candidate: it stores approved public information, training records, and aggregate statistics, excludes criminal-justice information, and is not police records. The city website gets fixes for Parks, 311, email preferences, meeting captions, and public records requests. Security fixes stop the Resident/Public walk-up screen from showing other people's records requests and clear staff data when switching to Resident/Public. Townlight Core is 1.3.0.dev4, Townlight Records 1.8.3, Townlight Meetings 1.0.9, and Townlight Code 1.0.11. No module version changed from 1.13.0.2.
 
-Townlight for Windows 1.13.0.2 was tested on the exact signed installer: a fresh installation and upgrades from 1.10.0.1, 1.11.0.1, 1.12.0.1 and 1.13.0.1 passed, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. Station needs a fast PC: it records 1080p at 30 frames per second on the processor only (no graphics-card encoder). Make a test recording of a few minutes before relying on it.
+Townlight for Windows 1.13.0.3 was tested on the exact signed installer: a fresh installation and an upgrade from 1.13.0.2 passed in strict mode, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. Station needs a fast PC: it records 1080p at 30 frames per second on the processor only (no graphics-card encoder). Make a test recording of a few minutes before relying on it.
 
-[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/Townlight-Windows-x64-1.13.0.2.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.2/ACCEPTANCE-Windows-1.13.0.2.md) · [Department workflow guide](docs/windows-utilities-library-elections.md)
+[Signed Windows installer](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.3/Townlight-Windows-x64-1.13.0.3.msi) · [Release and checksums](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.3) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.3/ACCEPTANCE-Windows-1.13.0.3.md) · [Department workflow guide](docs/windows-utilities-library-elections.md)
 
-## In development
+## What is in Windows 1.13.0.3
 
-The Request pile tab for Townlight Records is in development. It is not in Windows 1.13.0.2. See the [request pile guide](docs/windows-records-request-pile.md).
+The [request pile guide](docs/windows-records-request-pile.md) covers the Records **Request pile** tab and draft answers, released-before copies, the requester's private page for town website requests, and the optional local-AI repeat finding (off until an administrator turns it on; needs a 7.2 GB download and runs only on the city computer). The city website adds public records requests and the matching portal pages (`0014` portal migration); city IT must run `migrate` and update the city computer to 1.13.0.3. Records lists and search load in bounded pages, and a held-back original or a stopped copy stays out of a release package.
 
-Also in development, and not in Windows 1.13.0.2: records requests from the town website and the matching portal pages (`0014` portal migration); the fix that keeps a held-back original or a stopped copy out of a release package; loading Records lists and search in bounded pages; and Townlight Safety 0.1.1 (`civicsafety`) D20 workpapers as an unpublished `inspections-preview` candidate (installed acceptance pending). The next Windows build bumps the desktop identity to 1.13.0-3 / MSI 1.13.0.3; no release claim is made until it is signed and tested.
+Townlight Safety 0.1.1 (`civicsafety`) is included as an unpublished `inspections-preview` candidate (not in Windows 1.13.0.2; no standalone release; Safety backup and restore proof on the installed product is pending). See the [Safety D20 candidate guide](docs/windows-safety.md) and the [portal guide](docs/portal/guide.md).
+
+Live Microsoft 365 or Google mailbox sign-in has not been tried against a real tenant. There is no in-app switch to turn off the town website connection; after restoring an older backup, check the requester private pages, take back what came back or make a new private link where needed, and ask city IT to run `python manage.py requeue_records_requests --since <day>` on the town website server. After **Restore Latest Backup**, the previous Data and config folders are kept beside the profile as `.townlight-restore-old-*` folders; Townlight does not remove them.
 
 ## Windows 1.11.0.1 · Previous Utilities, Library, and Elections release
 
@@ -36,7 +38,7 @@ The prior release included Open Hall branding, Records setup checks, Station 0.4
 
 ## Shared meeting imports · Windows 1.8.1.1
 
-Shared meeting imports were introduced in 1.8.1.1 and remain available in 1.13.0.2; earlier test scope is version-specific.
+Shared meeting imports were introduced in 1.8.1.1 and remain available in 1.13.0.3; earlier test scope is version-specific.
 
 Windows 1.8.1.1 added shared meeting imports for 31 source families, with 34 supported source/format pairs. Installed Windows Sandbox checks exercised preview, save and durable readback using public captures and fixtures, plus the documented Townlight handoffs. These checks do not establish automatic discovery on every live portal or a complete retest of every module.
 
@@ -64,9 +66,9 @@ Status labels below are the suite's shared status set, generated from
 | Module | Version | Status | Released | Note |
 |---|---|---|---|---|
 | Townlight Core | 1.3.0.dev4 | Shared platform | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |
-| Townlight Records | 1.8.3 | Published beta capability | 2026-12-20 | Included in Townlight for Windows 1.13.0.2. See the release for installed acceptance. |
-| Townlight Meetings | 1.0.9 | Published beta capability | 2026-12-20 | Included in Townlight for Windows 1.13.0.2. See the release for installed acceptance. |
-| Townlight Code | 1.0.11 | Published beta capability | 2026-12-20 | Included in Townlight for Windows 1.13.0.2. See the release for installed acceptance. |
+| Townlight Records | 1.8.3 | Published beta capability | 2026-12-20 | Included in Townlight for Windows 1.13.0.3. See the release for installed acceptance. |
+| Townlight Meetings | 1.0.9 | Published beta capability | 2026-12-20 | Included in Townlight for Windows 1.13.0.3. See the release for installed acceptance. |
+| Townlight Code | 1.0.11 | Published beta capability | 2026-12-20 | Included in Townlight for Windows 1.13.0.3. See the release for installed acceptance. |
 | Townlight Access | 0.5.0 | Published beta capability | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |
 | Townlight Zoning | 0.2.3 | Published beta capability | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |
 | Townlight Planning | 0.4.0.dev2 | Published beta capability | 2026-11-09 | Included in Windows 1.9.2.1. See the signed release for current installed checks and limits; this does not create a standalone release of the module. |
@@ -86,10 +88,10 @@ Status labels below are the suite's shared status set, generated from
 | Townlight Utilities | — | Published beta capability | 2026-11-28 | Version 0.2.0 in the Windows 1.11.0.1 beta. Hosted checks covered cited 311 replies and replay. |
 | Townlight Library | — | Published beta capability | 2026-11-28 | Version 0.2.0 in the Windows 1.11.0.1 beta. Hosted workflows and post-exit portal, mail, and archive verified. |
 | Townlight Elections | — | Published beta capability | 2026-11-28 | Version 0.2.0 in the Windows 1.11.0.1 beta. Hosted fresh publication and correction verified. |
-| Townlight Safety | — | Candidate â€” installed acceptance pending | — | Unpublished candidate in the inspections-preview build; installed acceptance pending. D20 approved public information, non-sensitive training records and reviewed aggregate statistics only; no police records, CJI, CAD/RMS, dispatch, case management, Maps or live AI. No standalone release. |
+| Townlight Safety | — | Candidate â€” installed acceptance pending | — | Unpublished candidate in the inspections-preview build included in Windows 1.13.0.3; Safety backup and restore proof on the installed product is pending. D20 approved public information, non-sensitive training records and reviewed aggregate statistics only; no police records, CJI, CAD/RMS, dispatch, case management, Maps or live AI. No standalone release. |
 
 <!-- END GENERATED MODULE STATUS -->
 
 ## Resident portal
 
-The portal that matches Windows 1.13.0.2 is the [`portal/` source at the 1.13.0.2 tag](https://github.com/townlight/townlight/tree/townlight-windows-v1.13.0.2/portal), which is also inside the release's `Townlight-Windows-1.13.0.2-Corresponding-Source.zip`. The signed Windows MSI does not install the portal; deploy it separately with the [portal guide](https://townlight.github.io/manuals/portal.html). The portal guide and [synthetic acceptance](docs/portal/acceptance.md) describe the Meetings, Station and Records publication workflow and its limits. The [November 2026 portal prerelease](https://github.com/townlight/townlight/releases/tag/townlight-beta-1-resident-portal) is an older portal kept for history.
+The portal that matches Windows 1.13.0.3 is the [`portal/` source at the 1.13.0.3 tag](https://github.com/townlight/townlight/tree/townlight-windows-v1.13.0.3/portal), which is also inside the release's `Townlight-Windows-1.13.0.3-Corresponding-Source.zip`. The signed Windows MSI does not install the portal; deploy it separately with the [portal guide](https://townlight.github.io/manuals/portal.html). The portal guide and [synthetic acceptance](docs/portal/acceptance.md) describe the Meetings, Station and Records publication workflow and its limits. The [November 2026 portal prerelease](https://github.com/townlight/townlight/releases/tag/townlight-beta-1-resident-portal) is an older portal kept for history.

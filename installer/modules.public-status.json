@@ -67,8 +67,8 @@
         "grade": "released",
         "released_date": "2026-12-20",
         "release_url_state": "released",
-        "release_url": "https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2",
-        "note": "Included in Townlight for Windows 1.13.0.2. See the release for installed acceptance."
+        "release_url": "https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.3",
+        "note": "Included in Townlight for Windows 1.13.0.3. See the release for installed acceptance."
       }
     },
     {
@@ -81,8 +81,8 @@
         "grade": "released",
         "released_date": "2026-12-20",
         "release_url_state": "released",
-        "release_url": "https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2",
-        "note": "Included in Townlight for Windows 1.13.0.2. See the release for installed acceptance."
+        "release_url": "https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.3",
+        "note": "Included in Townlight for Windows 1.13.0.3. See the release for installed acceptance."
       }
     },
     {
@@ -95,8 +95,8 @@
         "grade": "released",
         "released_date": "2026-12-20",
         "release_url_state": "released",
-        "release_url": "https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.2",
-        "note": "Included in Townlight for Windows 1.13.0.2. See the release for installed acceptance."
+        "release_url": "https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.3",
+        "note": "Included in Townlight for Windows 1.13.0.3. See the release for installed acceptance."
       }
     },
     {
@@ -376,7 +376,7 @@
         "released_date": null,
         "release_url_state": "unpublished",
         "release_url": null,
-        "note": "Unpublished candidate in the inspections-preview build; installed acceptance pending. D20 approved public information, non-sensitive training records and reviewed aggregate statistics only; no police records, CJI, CAD/RMS, dispatch, case management, Maps or live AI. No standalone release."
+        "note": "Unpublished candidate in the inspections-preview build included in Windows 1.13.0.3; Safety backup and restore proof on the installed product is pending. D20 approved public information, non-sensitive training records and reviewed aggregate statistics only; no police records, CJI, CAD/RMS, dispatch, case management, Maps or live AI. No standalone release."
       }
     }
   ]
