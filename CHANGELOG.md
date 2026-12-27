@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Clarify in the Safety guide that Safety requires **Prepare Records** in System Health first: on a fresh profile before that, Safety shows "Records is not ready or migration is not activated. Refresh after service readiness is restored." and creates no `safety.sqlite3`.
 - Fix the Safety screen **Show audit trail** button for read-only auditors: it now sends the entered item ID to the audit trail instead of doing nothing, and a blank item ID shows "Choose an item or enter an item ID". Staff still use the entered item ID first, otherwise the selected item.
 - Fit the Safety screen to its content on desktop and narrow windows: controls stack instead of overflowing, buttons wrap, and preview and audit output stay in bounded boxes with wrapping and internal scrolling.
 - Wire Townlight Safety 0.1.1 (`civicsafety`) D20 workpapers into the Windows staff host as an unpublished `inspections-preview` candidate. It is not in Windows 1.13.0.2, has no standalone release, and installed acceptance is pending.
