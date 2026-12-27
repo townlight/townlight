@@ -557,6 +557,8 @@ python manage.py requeue_records_requests --since 2026-12-20
 
 The command offers the requests that the website got since that day to the city PC again and prints counts only. A request that the city PC still has stays one request. If a new private link was made after the backup, make a new link again: the restored city PC has forgotten the new one, and the old link stays closed on the website. Wait for the next records state from the city PC before you rely on what **Settings**, **Town website** shows: Townlight sends it when it starts, when something changes, and at least once every ten minutes. The portal guide, [Public records requests: what city IT must set](portal/guide.md#public-records-requests-what-city-it-must-set), has the same steps for city IT.
 
+After a restore, Townlight keeps the previous Data and config folders beside the profile as `.townlight-restore-old-...` folders, and the result names the pending cleanup path. Townlight does not remove those folders by itself. Once you confirm the restore worked, an administrator may remove them, because they hold a copy of the data from before the restore.
+
 ## Two clerks at the same time
 
 Two clerks can use the pile at the same time. If someone else saved a change first, the screen keeps your typing or choices and asks you to reload. It does not overwrite the other person's work.
