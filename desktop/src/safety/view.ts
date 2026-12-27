@@ -1,3 +1,23 @@
+import { auditLookupId } from './audit-id.ts';
+import { SAFETY_STYLES } from './safety-styles.ts';
+
+let safetyStylesInstalled = false;
+
+const ensureSafetyStyles = () => {
+  if (safetyStylesInstalled) return;
+  if (typeof document === 'undefined' || !document.head) return;
+  if (document.querySelector('style[data-townlight-safety-styles]')) {
+    safetyStylesInstalled = true;
+    return;
+  }
+  const style = document.createElement('style');
+  if (!style || typeof style.setAttribute !== 'function' || typeof document.head.appendChild !== 'function') return;
+  style.setAttribute('data-townlight-safety-styles', '');
+  style.textContent = SAFETY_STYLES;
+  document.head.appendChild(style);
+  safetyStylesInstalled = true;
+};
+
 export function createSafetyView(invoke: any, options: any = {}) {
   let current: any = null;
   let latestRevision = 0;
@@ -347,13 +367,8 @@ export function createSafetyView(invoke: any, options: any = {}) {
   };
 
   const auditCurrent = async () => {
-    if (!current) return;
     const entered = root?.querySelector('[data-safety-audit-id]') as HTMLInputElement | null;
-    if (entered?.value.trim()) {
-      await showAudit(entered.value.trim());
-      return;
-    }
-    await showAudit(String(current.id));
+    await showAudit(auditLookupId(entered?.value, current?.id));
   };
 
   const verifyAudit = async () => {
@@ -450,6 +465,7 @@ export function createSafetyView(invoke: any, options: any = {}) {
   };
 
   const render = () => {
+    ensureSafetyStyles();
     const status = '<p role="status" data-safety-status></p>';
     if (!canWrite()) {
       return (
@@ -505,6 +521,7 @@ export function createSafetyView(invoke: any, options: any = {}) {
   };
 
   const bind = async (parent: ParentNode | HTMLElement = document) => {
+    ensureSafetyStyles();
     ac?.abort();
     ac = new AbortController();
     const { signal } = ac;
