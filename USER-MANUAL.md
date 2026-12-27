@@ -132,9 +132,9 @@ Keep originals and derivatives separate. Review the intended audience before exp
 
 Drafting, review, approval, attachment, export, fulfillment and publication are separate operations. A Townlight workpaper does not itself adopt law, issue a permit, impose a fine or release a records response. The responsible staff member records the applicable decision.
 
-### Request pile (next Windows release)
+### Request pile (Windows 1.13.0-3 candidate)
 
-Coming in the next Windows release. Not in 1.13.0.2.
+In the `inspections-preview` candidate, Windows 1.13.0-3. Not in Windows 1.13.0.2. No real Microsoft 365 or Google mailbox has been tried for mailbox sign-in yet.
 
 Townlight Records adds a **Request pile** tab. It puts many records requests in one list, counts due dates, and suggests repeats and marks for a person to decide. It uses no AI unless an administrator turns on the local AI that finds more repeats. Read the [request pile guide](docs/windows-records-request-pile.md) for the buttons, due dates, and limits.
 
