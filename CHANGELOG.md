@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Add the suite-level Agent-Ready Standard v1.0 surface: `install-manifest.json` (Level 1 released / Level 3 unreleased main), `docs/AGENT-API.md`, static `docs/llms.txt`, and the `agent-manifest` CI contract check against the pinned ForkCommons checker and schema.
+- Document the shared `townlight_core.agent_ready` contract on unreleased `main` (Townlight Core 1.3.0.dev6): per-module `/robots.txt`, `/llms.txt`, `/api/v1/public/openapi.json`, operator policy/token/audit controls, default-off delegated MCP at `POST /api/v1/agent/mcp`, and human-only gates.
+
+### Changed
+
+- Point current-facing documentation links from `townlight.github.io` to `townlight.org`.
+- Clarify in the suite manual, README, STATUS, ARCHITECTURE and FAQ that the signed Windows 1.13.0.3 beta ships Townlight Core 1.3.0.dev4 (Level 1 only) and that the Level 3 runtime helpers are on unreleased `main`.
+
 ## Windows 1.13.0.3 public beta
 
 - Feature update. Townlight for Windows 1.13.0.3 adds the Request pile and draft answers to Townlight Records on Windows: a clerk can bring in public records requests from email files, lists, or a read-only mailbox, count due dates under the Colorado and Massachusetts records laws, and draft, approve, and send answers one request at a time. It adds released-before copies, a requester's private page for requests sent from the town website, and optional local-AI help to find repeat requests (off until an administrator turns it on). Townlight Safety 0.1.1 is included as an unpublished `inspections-preview` candidate: it stores approved public information, training records, and aggregate statistics, excludes criminal-justice information, and is not police records. The city website gets fixes for Parks, 311, email preferences, meeting captions, and public records requests. Security fixes stop the Resident/Public walk-up screen from showing other people's records requests and clear staff data when switching to Resident/Public. Includes Townlight Core 1.3.0.dev4, Townlight Records 1.8.3, Townlight Meetings 1.0.9 and Townlight Code 1.0.11. No module version changed from 1.13.0.2.

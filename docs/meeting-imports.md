@@ -94,7 +94,7 @@ application owns persistence, staff authorization and its own data.
 The installed native HTTP bridge exposes `GET /desktop/v1/meetings/imports/sources`,
 `POST /desktop/v1/meetings/imports/preview`, `POST /desktop/v1/meetings/imports/fetch`,
 `POST /desktop/v1/meetings/imports/commit`, and meeting/link/document handoff
-operations in the [native API schema](https://townlight.github.io/api/suite-openapi.json).
+operations in the [native API schema](https://townlight.org/api/suite-openapi.json).
 Use the existing `X-Townlight-Session` authentication, mapped staff roles and
 configured local PostgreSQL service. This is a native application interface;
 there is no independent anonymous importer HTTP service or importer MCP server.

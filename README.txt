@@ -25,32 +25,33 @@ Named staff permissions, a configured HTTPS portal, SMTP, Records, and host serv
   </picture>
 </p>
 
-[Download Windows beta 1.13.0.3](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.3/Townlight-Windows-x64-1.13.0.3.msi) · [Public announcement](https://townlight.github.io/announcement.html) · [Support and feedback](https://townlight.github.io/support.html) · [Maintainer handoff](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.3/HANDOFF-Windows-1.13.0.3.md)
+[Download Windows beta 1.13.0.3](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.3/Townlight-Windows-x64-1.13.0.3.msi) · [Public announcement](https://townlight.org/announcement.html) · [Support and feedback](https://townlight.org/support.html) · [Maintainer handoff](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.3/HANDOFF-Windows-1.13.0.3.md)
 
 Townlight for Windows 1.13.0.3 (signed public beta)
 
-- <a href="https://townlight.github.io/manuals/suite.html#townlight-suite-manual" id="toc-townlight-suite-manual">Townlight Suite Manual</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#using-this-manual" id="toc-using-this-manual">Using this manual</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#beta-identity" id="toc-beta-identity">Beta identity</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#first-run" id="toc-first-run">First run</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#daily-workflow" id="toc-daily-workflow">Daily workflow</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#connected-workflows" id="toc-connected-workflows">Connected workflows</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#architecture" id="toc-architecture">Architecture</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#existing-product-operating-guides" id="toc-existing-product-operating-guides">Existing product operating guides</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#technical-specifications" id="toc-technical-specifications">Technical specifications</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#configuration-and-administration" id="toc-configuration-and-administration">Configuration and administration</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#api-and-integration-examples" id="toc-api-and-integration-examples">API and integration examples</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#mcp-and-automation-boundary" id="toc-mcp-and-automation-boundary">MCP and automation boundary</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#security-and-permissions" id="toc-security-and-permissions">Security and permissions</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#backup-recovery-and-maintenance" id="toc-backup-recovery-and-maintenance">Backup recovery and maintenance</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#troubleshooting" id="toc-troubleshooting">Troubleshooting</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#verified-workflows-and-limits" id="toc-verified-workflows-and-limits">Verified workflows and limits</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#terms-of-service-and-license" id="toc-terms-of-service-and-license">Terms of service and license</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#glossary" id="toc-glossary">Glossary</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#alphabetical-subject-index" id="toc-alphabetical-subject-index">Alphabetical subject index</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#source-and-document-control" id="toc-source-and-document-control">Source and document control</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#station-live-and-recorded-delivery" id="toc-station-live-and-recorded-delivery">Station live and recorded delivery</a>
-  - <a href="https://townlight.github.io/manuals/suite.html#delivery-subject-index" id="toc-delivery-subject-index">Delivery subject index</a>
+- <a href="https://townlight.org/manuals/suite.html#townlight-suite-manual" id="toc-townlight-suite-manual">Townlight Suite Manual</a>
+  - <a href="https://townlight.org/manuals/suite.html#using-this-manual" id="toc-using-this-manual">Using this manual</a>
+  - <a href="https://townlight.org/manuals/suite.html#beta-identity" id="toc-beta-identity">Beta identity</a>
+  - <a href="https://townlight.org/manuals/suite.html#first-run" id="toc-first-run">First run</a>
+  - <a href="https://townlight.org/manuals/suite.html#daily-workflow" id="toc-daily-workflow">Daily workflow</a>
+  - <a href="https://townlight.org/manuals/suite.html#connected-workflows" id="toc-connected-workflows">Connected workflows</a>
+  - <a href="https://townlight.org/manuals/suite.html#architecture" id="toc-architecture">Architecture</a>
+  - <a href="https://townlight.org/manuals/suite.html#existing-product-operating-guides" id="toc-existing-product-operating-guides">Existing product operating guides</a>
+  - <a href="https://townlight.org/manuals/suite.html#technical-specifications" id="toc-technical-specifications">Technical specifications</a>
+  - <a href="https://townlight.org/manuals/suite.html#configuration-and-administration" id="toc-configuration-and-administration">Configuration and administration</a>
+  - <a href="https://townlight.org/manuals/suite.html#api-and-integration-examples" id="toc-api-and-integration-examples">API and integration examples</a>
+  - <a href="https://townlight.org/manuals/suite.html#mcp-and-automation-boundary" id="toc-mcp-and-automation-boundary">MCP and automation boundary</a>
+  - <a href="https://townlight.org/manuals/suite.html#agent-ready-standard-v1.0-unreleased-main" id="toc-agent-ready-standard-v1.0-unreleased-main">Agent-Ready Standard v1.0 (unreleased main)</a>
+  - <a href="https://townlight.org/manuals/suite.html#security-and-permissions" id="toc-security-and-permissions">Security and permissions</a>
+  - <a href="https://townlight.org/manuals/suite.html#backup-recovery-and-maintenance" id="toc-backup-recovery-and-maintenance">Backup recovery and maintenance</a>
+  - <a href="https://townlight.org/manuals/suite.html#troubleshooting" id="toc-troubleshooting">Troubleshooting</a>
+  - <a href="https://townlight.org/manuals/suite.html#verified-workflows-and-limits" id="toc-verified-workflows-and-limits">Verified workflows and limits</a>
+  - <a href="https://townlight.org/manuals/suite.html#terms-of-service-and-license" id="toc-terms-of-service-and-license">Terms of service and license</a>
+  - <a href="https://townlight.org/manuals/suite.html#glossary" id="toc-glossary">Glossary</a>
+  - <a href="https://townlight.org/manuals/suite.html#alphabetical-subject-index" id="toc-alphabetical-subject-index">Alphabetical subject index</a>
+  - <a href="https://townlight.org/manuals/suite.html#source-and-document-control" id="toc-source-and-document-control">Source and document control</a>
+  - <a href="https://townlight.org/manuals/suite.html#station-live-and-recorded-delivery" id="toc-station-live-and-recorded-delivery">Station live and recorded delivery</a>
+  - <a href="https://townlight.org/manuals/suite.html#delivery-subject-index" id="toc-delivery-subject-index">Delivery subject index</a>
 
 # Townlight Suite Manual
 
@@ -133,7 +134,7 @@ Station needs a fast PC: it records 1080p at 30 frames per second on the process
 
 ## Daily workflow
 
-[Windows staff workflow guide](https://townlight.github.io/manuals/windows-staff-workflows.html) covers Boards & Commissions, Contracts, Procurement, staff roles and linked records.
+[Windows staff workflow guide](https://townlight.org/manuals/windows-staff-workflows.html) covers Boards & Commissions, Contracts, Procurement, staff roles and linked records.
 
 Sign in with your own named account. Confirm the selected workspace, open a saved record and check its source/version before editing. Save the work, record the intended review and inspect its audience. Use an explicit export or cross-product selection when a copy is required. Sign out when finished. Use the product manual for its field-level procedure.
 
@@ -194,19 +195,19 @@ Core provides shared contracts, named account/session support, ingestion/task he
 
 | Product | Purpose | Manual |
 |----|----|----|
-| Core | A shared foundation for accountable municipal work. | [Core](https://townlight.github.io/manuals/core.html) |
-| Records | From request intake to a deliberate release. | [Records](https://townlight.github.io/manuals/records.html) |
-| Meetings | Keep the agenda, decisions and evidence connected. | [Meetings](https://townlight.github.io/manuals/meetings.html) |
-| Code | Trace every section to its source and history. | [Code](https://townlight.github.io/manuals/code.html) |
-| Zoning | Bring parcel context and cited rules into one review. | [Zoning](https://townlight.github.io/manuals/zoning.html) |
-| Planning | Connect policy, analysis and municipal progress. | [Planning](https://townlight.github.io/manuals/planning.html) |
-| Permitting | Prepare a complete, cited intake for staff review. | [Permitting](https://townlight.github.io/manuals/permitting.html) |
-| Inspections | Preserve evidence and review every draft finding. | [Inspections](https://townlight.github.io/manuals/inspections.html) |
-| Station | Capture the meeting and preserve its evidence. | [Station](https://townlight.github.io/manuals/station.html) |
+| Core | A shared foundation for accountable municipal work. | [Core](https://townlight.org/manuals/core.html) |
+| Records | From request intake to a deliberate release. | [Records](https://townlight.org/manuals/records.html) |
+| Meetings | Keep the agenda, decisions and evidence connected. | [Meetings](https://townlight.org/manuals/meetings.html) |
+| Code | Trace every section to its source and history. | [Code](https://townlight.org/manuals/code.html) |
+| Zoning | Bring parcel context and cited rules into one review. | [Zoning](https://townlight.org/manuals/zoning.html) |
+| Planning | Connect policy, analysis and municipal progress. | [Planning](https://townlight.org/manuals/planning.html) |
+| Permitting | Prepare a complete, cited intake for staff review. | [Permitting](https://townlight.org/manuals/permitting.html) |
+| Inspections | Preserve evidence and review every draft finding. | [Inspections](https://townlight.org/manuals/inspections.html) |
+| Station | Capture the meeting and preserve its evidence. | [Station](https://townlight.org/manuals/station.html) |
 
 ## Architecture
 
-<img src="https://townlight.github.io/assets/suite-architecture.svg" class="flow" alt="Townlight Suite architecture and evidence flow" />
+<img src="https://townlight.org/assets/suite-architecture.svg" class="flow" alt="Townlight Suite architecture and evidence flow" />
 
 The drawing shows the principal staff/evidence path. Native commands carry trusted identity to Python business services; PostgreSQL and retained original files hold durable state. A downstream copy does not silently transfer decision authority. Station has its own configured authority/media boundary, database and mutable files. The connected-workflow text supplies the drawing’s reading order and accessibility alternative.
 
@@ -214,15 +215,15 @@ The drawing shows the principal staff/evidence path. Native commands carry trust
 
 Use each product’s operating chapter for its actual controls, inputs, readback and refusal states. The suite coordinates evidence and authority; it does not replace those product decisions. Station requires an explicitly configured paired runtime and its separate operating procedure. The Code importer submits directly; Planning’s source library has its own preview/confirmation flow.
 
-- [Core operating procedure](https://townlight.github.io/manuals/core.html#shared-catalog-rules-and-scaffolding).
-- [Records operating procedure](https://townlight.github.io/manuals/records.html#fees-messages-notifications-and-local-intake).
-- [Meetings operating procedure](https://townlight.github.io/manuals/meetings.html#transcript-corrections-and-action-items).
-- [Code operating procedure](https://townlight.github.io/manuals/code.html#cited-questions-summaries-and-local-synchronization).
-- [Zoning operating procedure](https://townlight.github.io/manuals/zoning.html#discretionary-processes-and-staff-review).
-- [Planning operating procedure](https://townlight.github.io/manuals/planning.html#exploration-initiatives-and-amendments).
-- [Permitting operating procedure](https://townlight.github.io/manuals/permitting.html#describe-a-project-and-read-source-grounded-guidance).
-- [Inspections operating procedure](https://townlight.github.io/manuals/inspections.html#evidence-limits-outlines-and-previous-cases).
-- [Station operating procedure](https://townlight.github.io/manuals/station.html#scheduling-playout-and-recovery).
+- [Core operating procedure](https://townlight.org/manuals/core.html#shared-catalog-rules-and-scaffolding).
+- [Records operating procedure](https://townlight.org/manuals/records.html#fees-messages-notifications-and-local-intake).
+- [Meetings operating procedure](https://townlight.org/manuals/meetings.html#transcript-corrections-and-action-items).
+- [Code operating procedure](https://townlight.org/manuals/code.html#cited-questions-summaries-and-local-synchronization).
+- [Zoning operating procedure](https://townlight.org/manuals/zoning.html#discretionary-processes-and-staff-review).
+- [Planning operating procedure](https://townlight.org/manuals/planning.html#exploration-initiatives-and-amendments).
+- [Permitting operating procedure](https://townlight.org/manuals/permitting.html#describe-a-project-and-read-source-grounded-guidance).
+- [Inspections operating procedure](https://townlight.org/manuals/inspections.html#evidence-limits-outlines-and-previous-cases).
+- [Station operating procedure](https://townlight.org/manuals/station.html#scheduling-playout-and-recovery).
 
 ## Technical specifications
 
@@ -244,7 +245,7 @@ Versioned saves use expected prior revision identifiers where defined. Reopen an
 
 This beta has synthetic single-profile workflow evidence. It does not have a published benchmark for concurrent staff capacity, minimum RAM/CPU, large-source limits or a field SLA. Do not turn a developer machine’s specification into a supported minimum. The release download lists the exact MSI size; allow additional disk for extracted runtime, database, originals, exports, media and backups. Select equipment/storage after sizing those actual workloads.
 
-The exact [runtime payload lock](https://townlight.github.io/reference/runtime-payload-lock.json) records pinned files, sizes and hashes. The [component metadata](https://townlight.github.io/reference/component-metadata.json) records shipped dependency declarations. These references are more precise than a manually copied dependency list. Third-party and historical license notices must accompany their matching payloads.
+The exact [runtime payload lock](https://townlight.org/reference/runtime-payload-lock.json) records pinned files, sizes and hashes. The [component metadata](https://townlight.org/reference/component-metadata.json) records shipped dependency declarations. These references are more precise than a manually copied dependency list. Third-party and historical license notices must accompany their matching payloads.
 
 ### Station operator and media components
 
@@ -315,7 +316,7 @@ This write requires Meetings to be enabled and the signed-in staff role to permi
 
 ### Complete technical contract
 
-The [Suite API catalogue](https://townlight.github.io/api/suite.html) and [Suite API JSON](https://townlight.github.io/api/suite-openapi.json) describe the historical Windows 1.8.2.1 schema. For the current department workflows, use the [Windows 1.13.0.3 operator guide](docs/windows-utilities-library-elections.md), the [Safety D20 candidate guide](docs/windows-safety.md), the [shared staff guide](docs/installer/windows-shared-staff.md), and the [reference directory](https://townlight.github.io/reference/index.html). Station has a separate service API documented in its [product manual](https://townlight.github.io/manuals/station.html).
+The [Suite API catalogue](https://townlight.org/api/suite.html) and [Suite API JSON](https://townlight.org/api/suite-openapi.json) describe the historical Windows 1.8.2.1 schema. For the current department workflows, use the [Windows 1.13.0.3 operator guide](docs/windows-utilities-library-elections.md), the [Safety D20 candidate guide](docs/windows-safety.md), the [shared staff guide](docs/installer/windows-shared-staff.md), and the [reference directory](https://townlight.org/reference/index.html). Station has a separate service API documented in its [product manual](https://townlight.org/manuals/station.html).
 
 ### Windows Suite workflows
 
@@ -323,7 +324,7 @@ The signed Windows 1.13.0.3 Suite retains Data, Budget, and Grants, which were f
 
 ## MCP and automation boundary
 
-No direct product MCP server is exposed by the accepted Townlight desktop or Station boundary. Do not configure an invented `townlight mcp` command or assume an AI client has staff permissions. The integration surfaces for this beta are native IPC, the documented HTTP APIs, source bundle imports, exact exports and the existing Station CLI.
+The accepted Windows 1.13.0.3 desktop and Station boundary expose no direct product MCP server. Do not configure an invented `townlight mcp` command or assume an AI client has staff permissions. The integration surfaces for this beta are native IPC, the documented HTTP APIs, source bundle imports, exact exports and the existing Station CLI. On unreleased `main`, each module service adds an operator-controlled, default-off delegated MCP endpoint at `POST /api/v1/agent/mcp`; see [Agent-Ready Standard v1.0 (unreleased main)](#agent-ready-standard-v1.0-unreleased-main) and [docs/AGENT-API.md](docs/AGENT-API.md).
 
 The bundled transcription code includes a **optional transcription adapter** as a separate source capability. It offers job-based `transcribe_media`, `get_transcript`, `list_jobs`, `get_job_status` and `export_transcript`, and additional tools declared in that adapter. It uses stdio first and optional Streamable HTTP, with the MCP SDK as an optional extra. It is not automatically launched, authenticated as Townlight staff or accepted as a Townlight product MCP deployment. This documentation does not add such a service.
 
@@ -333,7 +334,46 @@ For a transcription client already provisioned separately, an illustrative tool 
 {"name":"get_job_status","arguments":{"job_id":"synthetic-existing-job-id"}}
 ```
 
-Use a job ID returned by that transcription service. This example does not create a Townlight record or bypass its review/Records handoff. The exact optional adapter tool signatures are supplied in the [MCP source reference](https://townlight.github.io/reference/mcp.html). This optional transcription adapter does not turn Station meeting capture into live speech recognition.
+Use a job ID returned by that transcription service. This example does not create a Townlight record or bypass its review/Records handoff. The exact optional adapter tool signatures are supplied in the [MCP source reference](https://townlight.org/reference/mcp.html). This optional transcription adapter does not turn Station meeting capture into live speech recognition.
+
+## Agent-Ready Standard v1.0 (unreleased main)
+
+### What this means for staff and residents
+
+Townlight follows the [ForkCommons Agent-Ready Standard v1.0](https://github.com/forkcommons/.github/blob/main/docs/AGENT-READY-STANDARD.md). The signed Windows 1.13.0.3 installer ships Townlight Core 1.3.0.dev4, which provides Level 1 (the install manifest and documentation) only. It does not turn on any agent endpoint or change how staff sign in. On unreleased `main`, each module service adds the Level 3 discovery and operator-controlled delegated-agent surface described below. Staff decisions, approvals, releases and publication remain human actions; a delegated agent token is refused on those routes.
+
+### Technical contract
+
+On unreleased `main` (Townlight Core 1.3.0.dev6), each running module service mounts the shared `townlight_core.agent_ready` helpers and publishes:
+
+- `GET /health` — JSON liveness probe (exempt from the public-agents OFF switch and public rate limit).
+- `GET /robots.txt` — crawler rules with `Content-Signal: search=yes, ai-input=yes, ai-train=no` and `Allow` before `Disallow`.
+- `GET /llms.txt` — plain-Markdown overview of public routes, operator controls and human-only gates.
+- `GET /api/v1/public/openapi.json` — filtered public OpenAPI 3.1 schema with security schemes and private prefixes removed.
+- Operator controls: `GET/PUT /api/v1/agent/policy`, `GET/POST /api/v1/agent/tokens`, `DELETE /api/v1/agent/tokens/{token_id}`, `GET /api/v1/agent/audit` — human operator session only (staff-key contract per module).
+- `POST /api/v1/agent/mcp` — JSON-RPC 2.0 MCP endpoint authenticated with scoped `tl_agent_<id>.<secret>` Bearer tokens; delegated access is off by default and must be enabled by an operator.
+
+Default operator policy: public live-agent read access (`ai-input`) is on; AI model training crawlers (`ai-train`) are off; delegated operator agents are off; the public rate limit defaults to 60 requests per minute per client. Turning public agent access off returns `403 public_agents_disabled` on shared public routes until it is turned back on; exceeding the rate limit returns `429 public_rate_limited` with `Retry-After`.
+
+The suite umbrella repository has no runtime FastAPI app of its own. It publishes the suite-level [install-manifest.json](install-manifest.json), [docs/AGENT-API.md](docs/AGENT-API.md) and static [docs/llms.txt](docs/llms.txt); each module repository publishes its own manifest, API guide and live discovery endpoints. The public website publishes suite-level [robots.txt](https://townlight.org/robots.txt), [llms.txt](https://townlight.org/llms.txt) and the [Agent-Ready overview](https://townlight.org/agent-ready.html).
+
+### Architecture
+
+```mermaid
+flowchart LR
+    Client[Public visitor or delegated agent] --> Discovery[Per-module /robots.txt, /llms.txt, /api/v1/public/openapi.json]
+    Client --> Public[Per-module public read routes]
+    Client -->|Scoped Bearer token, operator opt-in| MCP[POST /api/v1/agent/mcp]
+    Operator[Human operator with staff key] --> Controls[Per-module /api/v1/agent/policy, tokens, audit]
+    Discovery --> Policy[Shared public policy and rate limit]
+    Public --> Policy
+    MCP --> Audit[Persisted agent audit log]
+    Policy --> Services[Module domain services]
+    MCP --> Services
+    Services --> Human[Human-only staff, approval and publication gates]
+```
+
+The diagram shows the shared boundary: discovery and public reads pass through the operator policy and rate limit; delegated MCP calls require an operator-enabled scoped token and are recorded in the audit log; staff, approval and publication routes stay behind human-only gates. See [docs/AGENT-API.md](docs/AGENT-API.md) for the full route and environment-variable reference.
 
 ## Security and permissions
 
@@ -380,7 +420,7 @@ Shared meeting imports were introduced in 1.8.1.1 and remain available in 1.13.0
 
 Windows 1.8.1.1 added shared meeting imports for 31 source families, with 34 supported source/format pairs. Installed Windows Sandbox checks exercised preview, save and durable readback using public captures and fixtures, plus the documented Townlight handoffs. These checks do not establish automatic discovery on every live portal or a complete retest of every module.
 
-[All 31 sources, formats and handoffs](https://townlight.github.io/manuals/meeting-imports.html) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.1.1/ACCEPTANCE-Windows-1.8.1.1.md).
+[All 31 sources, formats and handoffs](https://townlight.org/manuals/meeting-imports.html) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.1.1/ACCEPTANCE-Windows-1.8.1.1.md).
 
 See the Windows 1.9.2.1 release acceptance for the exact installed checks, artifact identity and limits.
 
@@ -413,7 +453,7 @@ Acceptance used synthetic data and a test portal on the physical Windows host wi
 
 [Release and downloads](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.9.2.1) · [Signed Windows MSI](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/Townlight-Windows-x64-1.9.2.1.msi) · [Acceptance and limits](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/ACCEPTANCE-Windows-1.9.2.1.md) · [Maintainer handoff](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.2.1/HANDOFF-Windows-1.9.2.1.md)
 
-[Windows staff workflow guide](https://townlight.github.io/manuals/windows-staff-workflows.html) · [Shared staff source guide](https://github.com/townlight/townlight/blob/main/docs/installer/windows-shared-staff.md) · [Portal guide](https://github.com/townlight/townlight/blob/main/docs/portal/guide.md)
+[Windows staff workflow guide](https://townlight.org/manuals/windows-staff-workflows.html) · [Shared staff source guide](https://github.com/townlight/townlight/blob/main/docs/installer/windows-shared-staff.md) · [Portal guide](https://github.com/townlight/townlight/blob/main/docs/portal/guide.md)
 
 Earlier release: Windows 1.6.0.1 Beta 1
 
@@ -485,7 +525,7 @@ When an organization ends testing, it controls retention/export and removes acce
 | Hash / SHA256 | A fingerprint of exact bytes. It detects change; it does not establish legal authority. |
 | Idempotency | Repeating the same identified request has the same intended effect; changing its payload can be refused. |
 | IPC | The native desktop command boundary between its browser interface and Rust host. |
-| MCP | Model Context Protocol; no direct Townlight product server is enabled by this beta. |
+| MCP | Model Context Protocol; the Windows 1.13.0.3 beta exposes no direct product server, while unreleased main adds an operator-controlled, default-off delegated endpoint per module. |
 | Original | Retained source bytes. A reviewed derivative does not replace them. |
 | Provenance | Source, version, date, actor and relationship information retained with evidence. |
 | Revision | An immutable saved version. Later edits do not inherit an earlier review automatically. |
@@ -494,62 +534,63 @@ When an organization ends testing, it controls retention/export and removes acce
 
 ## Alphabetical subject index
 
-- **Accounts and authentication** — [Security and permissions](https://townlight.github.io/manuals/suite.html#security-and-permissions).
-- **License and source** — [Terms of service and license](https://townlight.github.io/manuals/suite.html#terms-of-service-and-license).
-- **API contracts** — [API and integration examples](https://townlight.github.io/manuals/suite.html#api-and-integration-examples).
-- **Architecture** — [Architecture](https://townlight.github.io/manuals/suite.html#architecture).
-- **Backup** — [Backup recovery and maintenance](https://townlight.github.io/manuals/suite.html#backup-recovery-and-maintenance).
-- **Beta version** — [Beta identity](https://townlight.github.io/manuals/suite.html#beta-identity).
-- **Configuration** — [Configuration and administration](https://townlight.github.io/manuals/suite.html#configuration-and-administration).
-- **Evidence and acceptance** — [Verified workflows and limits](https://townlight.github.io/manuals/suite.html#verified-workflows-and-limits).
-- **Fees and official decisions** — [Terms of service and license](https://townlight.github.io/manuals/suite.html#terms-of-service-and-license).
-- **First run** — [First run](https://townlight.github.io/manuals/suite.html#first-run).
-- **Handoffs and audience** — [Connected workflows](https://townlight.github.io/manuals/suite.html#connected-workflows).
-- **MCP** — [MCP and automation boundary](https://townlight.github.io/manuals/suite.html#mcp-and-automation-boundary).
-- **Originals and provenance** — [Security and permissions](https://townlight.github.io/manuals/suite.html#security-and-permissions).
-- **Recovery** — [Backup recovery and maintenance](https://townlight.github.io/manuals/suite.html#backup-recovery-and-maintenance).
-- **Staff procedures** — [Daily workflow](https://townlight.github.io/manuals/suite.html#daily-workflow).
-- **Station configuration** — [Configuration and administration](https://townlight.github.io/manuals/suite.html#configuration-and-administration).
-- **Technical stack** — [Technical specifications](https://townlight.github.io/manuals/suite.html#technical-specifications).
-- **Troubleshooting** — [Troubleshooting](https://townlight.github.io/manuals/suite.html#troubleshooting).
+- **Accounts and authentication** — [Security and permissions](https://townlight.org/manuals/suite.html#security-and-permissions).
+- **Agent-Ready Standard** — [Agent-Ready Standard v1.0 (unreleased main)](https://townlight.org/manuals/suite.html#agent-ready-standard-v1.0-unreleased-main).
+- **License and source** — [Terms of service and license](https://townlight.org/manuals/suite.html#terms-of-service-and-license).
+- **API contracts** — [API and integration examples](https://townlight.org/manuals/suite.html#api-and-integration-examples).
+- **Architecture** — [Architecture](https://townlight.org/manuals/suite.html#architecture).
+- **Backup** — [Backup recovery and maintenance](https://townlight.org/manuals/suite.html#backup-recovery-and-maintenance).
+- **Beta version** — [Beta identity](https://townlight.org/manuals/suite.html#beta-identity).
+- **Configuration** — [Configuration and administration](https://townlight.org/manuals/suite.html#configuration-and-administration).
+- **Evidence and acceptance** — [Verified workflows and limits](https://townlight.org/manuals/suite.html#verified-workflows-and-limits).
+- **Fees and official decisions** — [Terms of service and license](https://townlight.org/manuals/suite.html#terms-of-service-and-license).
+- **First run** — [First run](https://townlight.org/manuals/suite.html#first-run).
+- **Handoffs and audience** — [Connected workflows](https://townlight.org/manuals/suite.html#connected-workflows).
+- **MCP** — [MCP and automation boundary](https://townlight.org/manuals/suite.html#mcp-and-automation-boundary).
+- **Originals and provenance** — [Security and permissions](https://townlight.org/manuals/suite.html#security-and-permissions).
+- **Recovery** — [Backup recovery and maintenance](https://townlight.org/manuals/suite.html#backup-recovery-and-maintenance).
+- **Staff procedures** — [Daily workflow](https://townlight.org/manuals/suite.html#daily-workflow).
+- **Station configuration** — [Configuration and administration](https://townlight.org/manuals/suite.html#configuration-and-administration).
+- **Technical stack** — [Technical specifications](https://townlight.org/manuals/suite.html#technical-specifications).
+- **Troubleshooting** — [Troubleshooting](https://townlight.org/manuals/suite.html#troubleshooting).
 
 ### Operating subject links
 
-- **Existing product operating guides** — [Existing product operating guides](https://townlight.github.io/manuals/suite.html#existing-product-operating-guides).
+- **Existing product operating guides** — [Existing product operating guides](https://townlight.org/manuals/suite.html#existing-product-operating-guides).
 
 ## Source and document control
 
 This edition is authored from the immutable corresponding-source companion, the generated installed-domain schema and the retained workflow receipts. Component version numbers are retained. The published MSI has its own new hash and signing receipt. Historical release tags and their artifacts remain unchanged.
 
-- [Source inventory and file hashes](https://townlight.github.io/reference/source-inventory.json)
-- [All component metadata](https://townlight.github.io/reference/component-metadata.json)
-- [Installed domain OpenAPI](https://townlight.github.io/reference/desktop-domain-openapi.json)
-- [Workflow matrix](https://townlight.github.io/reference/workflow-matrix.json)
+- [Source inventory and file hashes](https://townlight.org/reference/source-inventory.json)
+- [All component metadata](https://townlight.org/reference/component-metadata.json)
+- [Installed domain OpenAPI](https://townlight.org/reference/desktop-domain-openapi.json)
+- [Workflow matrix](https://townlight.org/reference/workflow-matrix.json)
 - [Full Apache-2.0 text](https://www.apache.org/licenses/LICENSE-2.0.txt)
 
 ## Station live and recorded delivery
 
 Station now offers two explicit delivery paths. During a live recording, staff may select an administrator-configured encrypted SRT feed to the separate CivicCast product. The public, educational and government (PEG) operator controls local cable take-to-air. After completion, staff may approve an upload copy to the Station-configured YouTube account, select its title and visibility, and inspect the durable receipt. The private canonical recording and existing Meetings → Station → Records handoff remain independent.
 
-<img src="https://townlight.github.io/assets/station-delivery-architecture.svg" class="flow" alt="Station live delivery and completed video uploads" />
+<img src="https://townlight.org/assets/station-delivery-architecture.svg" class="flow" alt="Station live delivery and completed video uploads" />
 
 These paths reuse the pinned CivicCast media and YouTube client code. A separate sender isolates network backpressure from capture, and a separate upload worker prevents long uploads from blocking recording. YouTube starts no live broadcast here. Standalone CivicCast has separate installation, identity, storage and operator control.
 
 Administrators run the explicit Station database schema update and provision Station-only OAuth and SRT pairing credentials. Existing component versions are retained. Preparation failures can be explicitly retried; uncertain external uploads require manual reconciliation and are never silently duplicated. No real credentials or external video publication are used in synthetic development acceptance.
 
-See [the Station manual delivery section](https://townlight.github.io/manuals/station.html#completed-recordings-on-youtube-and-live-civiccast-coverage) for full staff steps, architecture, configuration, API request examples, permissions and recovery. Existing eight-product workflows are unchanged; their accepted evidence is retained rather than presented as a new run.
+See [the Station manual delivery section](https://townlight.org/manuals/station.html#completed-recordings-on-youtube-and-live-civiccast-coverage) for full staff steps, architecture, configuration, API request examples, permissions and recovery. Existing eight-product workflows are unchanged; their accepted evidence is retained rather than presented as a new run.
 
 ## Delivery subject index
 
-- [CivicCast live feed](https://townlight.github.io/manuals/station.html#completed-recordings-on-youtube-and-live-civiccast-coverage)
+- [CivicCast live feed](https://townlight.org/manuals/station.html#completed-recordings-on-youtube-and-live-civiccast-coverage)
 - YouTube: explicit completed recording upload; visibility; receipt and reconciliation.
 - Database schema update: durable upload intent; existing evidence retained.
 
 <div class="section" aria-label="Resident portal">
 
-The resident portal is deployed separately. See the [Townlight Portal Guide](https://townlight.github.io/manuals/portal.html) for its workflow and acceptance limits.
+The resident portal is deployed separately. See the [Townlight Portal Guide](https://townlight.org/manuals/portal.html) for its workflow and acceptance limits.
 
 </div>
 
 
-[Open Hall brand package and usage guide](https://townlight.github.io/brand/).
+[Open Hall brand package and usage guide](https://townlight.org/brand/).

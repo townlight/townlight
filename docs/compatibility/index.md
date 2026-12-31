@@ -1,6 +1,6 @@
 # Townlight current component compatibility
 
-These versions are bundled with [Windows x64 beta 1.8.0.1](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.8.0.1). The [installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.0.1/ACCEPTANCE-Windows-1.8.0.1.md) identifies the tested MSI and workflows. The [source pins](https://townlight.github.io/reference/windows-1.8.0.1-source-pins.json) and [installed package metadata](https://townlight.github.io/reference/component-metadata.json) record the matching build inputs and dependency requirements.
+These versions are bundled with [Windows x64 beta 1.8.0.1](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.8.0.1). The [installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.0.1/ACCEPTANCE-Windows-1.8.0.1.md) identifies the tested MSI and workflows. The [source pins](https://townlight.org/reference/windows-1.8.0.1-source-pins.json) and [installed package metadata](https://townlight.org/reference/component-metadata.json) record the matching build inputs and dependency requirements.
 
 | Distribution | Repository | Bundled version |
 | --- | --- | --- |

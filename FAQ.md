@@ -10,11 +10,13 @@
 
 **What did the installed checks cover?** Townlight for Windows 1.13.0.3 was tested on the exact signed installer: a fresh installation and an upgrade from 1.13.0.2 passed in strict mode, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. See the [acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.3/ACCEPTANCE-Windows-1.13.0.3.md).
 
+**Does Townlight expose an agent or MCP interface?** Townlight follows the [ForkCommons Agent-Ready Standard v1.0](https://github.com/forkcommons/.github/blob/main/docs/AGENT-READY-STANDARD.md). The signed Windows 1.13.0.3 beta ships Townlight Core 1.3.0.dev4, which provides Level 1 (install manifest and documentation) only and exposes no direct product MCP server. On unreleased `main` (Townlight Core 1.3.0.dev6), each module service adds `/robots.txt`, `/llms.txt`, `/api/v1/public/openapi.json`, operator-controlled policy and token routes, an audit log, and a default-off delegated MCP endpoint at `POST /api/v1/agent/mcp`. Staff decisions, approvals, releases and publication remain human-only. See [docs/AGENT-API.md](docs/AGENT-API.md).
+
 ## Shared meeting imports · Windows 1.8.1.1
 
 Windows 1.8.1.1 added shared meeting imports for 31 source families, with 34 supported source/format pairs. Installed Windows Sandbox checks exercised preview, save and durable readback using public captures and fixtures, plus the documented Townlight handoffs. These checks do not establish automatic discovery on every live portal or a complete retest of every module.
 
-[All 31 sources, formats and handoffs](https://townlight.github.io/manuals/meeting-imports.html) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.1.1/ACCEPTANCE-Windows-1.8.1.1.md).
+[All 31 sources, formats and handoffs](https://townlight.org/manuals/meeting-imports.html) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.1.1/ACCEPTANCE-Windows-1.8.1.1.md).
 
 Windows 1.8.1.1 had fresh-install acceptance. An in-place upgrade to 1.8.1.1 was not exercised. The previous Windows 1.8.0.1 release tested upgrade from 1.7.2.1; that result applies to 1.8.0.1. Before an existing-city evaluation, back up city data and settings, close Townlight, keep the existing %LOCALAPPDATA%\CivicSuite profile, and use the same Windows account. Keep the prior installer and a restore path. Station continues to use its separately configured service.
 
@@ -23,11 +25,11 @@ The accepted MSI contains Townlight Runtime 0.3.1 and Meetings 1.0.6 distributio
 
 **Where can I get the historical release?** Get [Windows x64 beta 1.8.1.1](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.1.1/Townlight-Windows-x64-1.8.1.1.msi) and the matching checksum from the [GitHub release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.8.1.1). Follow the [suite manual](USER-MANUAL.md).
 
-**How do I get Boards & Commissions, Contracts and Procurement?** Choose **Townlight Inspections candidate** during Windows setup. This profile installs all 23 modules. Use the existing clerk, city-staff and local administrator roles described in the [staff guide](https://townlight.github.io/manuals/windows-staff-workflows.html).
+**How do I get Boards & Commissions, Contracts and Procurement?** Choose **Townlight Inspections candidate** during Windows setup. This profile installs all 23 modules. Use the existing clerk, city-staff and local administrator roles described in the [staff guide](https://townlight.org/manuals/windows-staff-workflows.html).
 
 **Can I upgrade?** Back up the city profile and data, close Townlight and run the MSI. Open Townlight under the same Windows account. The supported upgrade tested here starts with 1.7.2.1. See the [exact signed MSI acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.1.1/ACCEPTANCE-Windows-1.8.1.1.md) for the observed results and older-version limits.
 
-**How does Station start?** Configure its separate local service as described in the [Station manual](https://townlight.github.io/manuals/station.html).
+**How does Station start?** Configure its separate local service as described in the [Station manual](https://townlight.org/manuals/station.html).
 
 **Which workflows were checked on this release?** The [acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.1.1/ACCEPTANCE-Windows-1.8.1.1.md) lists new Windows installation, upgrade, authorization, staff workflow and restart evidence. The [suite status](STATUS.md) lists the shipped modules. Software capabilities and their boundaries are documented in the suite and product manuals.
 

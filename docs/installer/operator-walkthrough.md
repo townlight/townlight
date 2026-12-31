@@ -5,7 +5,7 @@
 1. Download the [signed Windows x64 MSI](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.1.1/Townlight-Windows-x64-1.9.1.1.msi) and verify its published SHA-256 and timestamped Authenticode signature. Use a Windows x64 machine with Microsoft WebView2.
 2. For an upgrade from 1.9.0.1, back up city data and settings, close Townlight, and run the MSI under the same Windows account with the existing profile. Keep `%LOCALAPPDATA%\CivicSuite`. The [release acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.1.1/ACCEPTANCE-Windows-1.9.1.1.md) identifies the build used for each check. Direct upgrades from 1.8.2.1 and older were untested for 1.9.1.1.
 3. On a new machine, create the city profile and named administrator, choose backup storage, and complete health verification. Finish the Records setup if prompted. Local AI setup can be deferred.
-4. For recording, enable the bundled Station service in setup, then choose and preview your camera and microphone. See the [Station manual](https://townlight.github.io/manuals/station.html) and [Windows staff guide](https://townlight.github.io/manuals/windows-staff-workflows.html).
+4. For recording, enable the bundled Station service in setup, then choose and preview your camera and microphone. See the [Station manual](https://townlight.org/manuals/station.html) and [Windows staff guide](https://townlight.org/manuals/windows-staff-workflows.html).
 
 ## Windows 1.9.2.1 candidate shared staff setup
 

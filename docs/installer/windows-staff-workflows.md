@@ -52,7 +52,7 @@ Authorized Records staff signed into the shared Windows workstation should open 
 
 ## Shared meeting imports
 
-Meeting imports are available in Townlight for Windows 1.13.0.3: use **Meetings → Import meeting records**. The [shared meeting imports guide](https://townlight.github.io/manuals/meeting-imports.html) lists the supported sources and formats and the earlier Windows 1.8.1.1 acceptance.
+Meeting imports are available in Townlight for Windows 1.13.0.3: use **Meetings → Import meeting records**. The [shared meeting imports guide](https://townlight.org/manuals/meeting-imports.html) lists the supported sources and formats and the earlier Windows 1.8.1.1 acceptance.
 
 ## Release and support
 
