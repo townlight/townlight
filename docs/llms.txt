@@ -1,0 +1,65 @@
+# Townlight Suite
+
+> Connected municipal products help staff prepare, review and retain municipal work.
+
+Version: 1.13.0.3 (Townlight Core 1.3.0.dev4)
+Standard: ForkCommons Agent-Ready Standard v1.0
+- Public agent read access (ai-input): on
+- AI model training crawlers (ai-train): off
+
+## Release and Main Status
+- Released Windows 1.13.0.3 signed public beta: Level 1 (install manifest and documentation only). The signed MSI and desktop runtime expose `GET /health` on loopback (`http://127.0.0.1:15480/health`); they do not expose `/robots.txt`, `/llms.txt`, `/api/v1/public/openapi.json` or `/api/v1/agent/mcp`.
+- Unreleased main (Townlight Core 1.3.0.dev6): Level 3 runtime helpers delivered by each module service. The umbrella repository has no runtime FastAPI app; its live discovery endpoints are served per module.
+- Suite website: https://townlight.org/ (robots.txt: https://townlight.org/robots.txt, llms.txt: https://townlight.org/llms.txt, overview: https://townlight.org/agent-ready.html)
+
+## Public Read-Only & Discovery (per module on unreleased main)
+- OpenAPI (public routes only): `/api/v1/public/openapi.json`
+- Crawler policy: `/robots.txt`
+- `/health`
+- Public read and compute routes documented in each module's `docs/AGENT-API.md`
+
+## Delegated Agent Access (Operator-Controlled, Default Off)
+- MCP JSON-RPC endpoint: `POST /api/v1/agent/mcp` per module (requires scoped `Authorization: Bearer tl_agent_...` token and operator opt-in; operator controls are API-only on unreleased `main`, dedicated UI/CLI pending).
+- Operator controls (human operator session only; API-only on unreleased `main`, dedicated UI/CLI pending): `/api/v1/agent/policy`, `/api/v1/agent/tokens`, `DELETE /api/v1/agent/tokens/{id}`, `/api/v1/agent/audit` per module.
+
+## Human-Only Gates
+- Suite release publication, code signing, installer composition and Windows profile administration remain human-operated; agent Bearer tokens are blocked.
+- Agent Access policy, token and audit administration require an authenticated human operator session per module and are blocked for agent Bearer tokens.
+- Module staff, operator, persisted-workpaper and official publication routes remain human-only; see each module's docs/AGENT-API.md.
+- API docs (`/openapi.json`, `/docs`, `/redoc`, `/favicon.ico`, `/docs/oauth2-redirect`) are blocked for agent Bearer tokens.
+
+## Modules
+- Core: https://github.com/townlight/core (Agent API: https://github.com/townlight/core/blob/main/docs/AGENT-API.md)
+- Records: https://github.com/townlight/sunshine (Agent API: https://github.com/townlight/sunshine/blob/master/docs/AGENT-API.md)
+- Meetings: https://github.com/townlight/meetings (Agent API: https://github.com/townlight/meetings/blob/main/docs/AGENT-API.md)
+- Code: https://github.com/townlight/ordinances (Agent API: https://github.com/townlight/ordinances/blob/main/docs/AGENT-API.md)
+- Access: https://github.com/townlight/access (Agent API: https://github.com/townlight/access/blob/main/docs/AGENT-API.md)
+- Notice: https://github.com/townlight/notice (Agent API: https://github.com/townlight/notice/blob/main/docs/AGENT-API.md)
+- Zoning: https://github.com/townlight/zone (Agent API: https://github.com/townlight/zone/blob/main/docs/AGENT-API.md)
+- Planning: https://github.com/townlight/plan (Agent API: https://github.com/townlight/plan/blob/main/docs/AGENT-API.md)
+- Permitting: https://github.com/townlight/permit (Agent API: https://github.com/townlight/permit/blob/main/docs/AGENT-API.md)
+- Inspections: https://github.com/townlight/inspect (Agent API: https://github.com/townlight/inspect/blob/main/docs/AGENT-API.md)
+- Station: https://github.com/townlight/station (Agent API: https://github.com/townlight/station/blob/main/docs/AGENT-API.md)
+- Boards & Commissions: https://github.com/townlight/boards (Agent API: https://github.com/townlight/boards/blob/main/docs/AGENT-API.md)
+- Contracts: https://github.com/townlight/contracts (Agent API: https://github.com/townlight/contracts/blob/main/docs/AGENT-API.md)
+- Procurement: https://github.com/townlight/procure (Agent API: https://github.com/townlight/procure/blob/main/docs/AGENT-API.md)
+- Data: https://github.com/townlight/data (Agent API: https://github.com/townlight/data/blob/main/docs/AGENT-API.md)
+- Budget: https://github.com/townlight/budget (Agent API: https://github.com/townlight/budget/blob/main/docs/AGENT-API.md)
+- Grants: https://github.com/townlight/grants (Agent API: https://github.com/townlight/grants/blob/main/docs/AGENT-API.md)
+- 311: https://github.com/townlight/311 (Agent API: https://github.com/townlight/311/blob/main/docs/AGENT-API.md)
+- Communications: https://github.com/townlight/comms (Agent API: https://github.com/townlight/comms/blob/main/docs/AGENT-API.md)
+- Parks: https://github.com/townlight/parks (Agent API: https://github.com/townlight/parks/blob/main/docs/AGENT-API.md)
+- Utilities: https://github.com/townlight/utility (Agent API: https://github.com/townlight/utility/blob/main/docs/AGENT-API.md)
+- Library: https://github.com/townlight/library (Agent API: https://github.com/townlight/library/blob/main/docs/AGENT-API.md)
+- Elections: https://github.com/townlight/elections (Agent API: https://github.com/townlight/elections/blob/main/docs/AGENT-API.md)
+- QuorumRelay (preview): https://github.com/townlight/quorumrelay (Agent API: https://github.com/townlight/quorumrelay/blob/main/docs/AGENT-API.md)
+- Courts (parked): https://github.com/townlight/court (Agent API: https://github.com/townlight/court/blob/main/docs/AGENT-API.md)
+- HR (parked): https://github.com/townlight/hr (Agent API: https://github.com/townlight/hr/blob/main/docs/AGENT-API.md)
+- Legal (parked): https://github.com/townlight/legal (Agent API: https://github.com/townlight/legal/blob/main/docs/AGENT-API.md)
+- Safety (unpublished candidate): https://github.com/townlight/safety (Agent API: https://github.com/townlight/safety/blob/main/docs/AGENT-API.md)
+
+## References
+- Repository: https://github.com/townlight/townlight
+- Suite manual: https://github.com/townlight/townlight/blob/main/USER-MANUAL.md
+- Agent API guide: https://github.com/townlight/townlight/blob/main/docs/AGENT-API.md
+- Website: https://townlight.org/

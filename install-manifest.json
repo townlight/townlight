@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.0",
+  "product": "Townlight Suite",
+  "summary": "Townlight municipal software suite: umbrella documentation, installer composition and shared Agent-Ready Standard v1.0 discovery surface for the Windows desktop and per-module services.",
+  "version": "1.13.0.3",
+  "license": "Apache-2.0",
+  "homepage": "https://townlight.org/",
+  "repository": "https://github.com/townlight/townlight",
+  "agent_readiness_level": 1,
+  "unreleased_main_level": 3,
+  "platforms": [
+    {
+      "os": "windows",
+      "arch": "x64",
+      "install_kind": "msi",
+      "download_url": "https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.3/Townlight-Windows-x64-1.13.0.3.msi",
+      "checksums_url": "https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.3/SHA256SUMS-Windows-1.13.0.3.txt",
+      "signature_note": "Signed Windows 1.13.0.3 MSI ships Townlight Core 1.3.0.dev4, which provides Level 1 install manifest and documentation only. The Level 3 runtime helpers are on unreleased main with Townlight Core 1.3.0.dev6 and are delivered by each module service, not by the 1.13.0.3 MSI.",
+      "silent_install": "msiexec /i Townlight-Windows-x64-1.13.0.3.msi /qn /norestart",
+      "headless_bootstrap": "Install the signed Windows 1.13.0.3 MSI silently, run first-run setup with an isolated profile, then probe GET /health on the loopback runtime (default http://127.0.0.1:15480/health)."
+    }
+  ],
+  "health_endpoints": [
+    "/health"
+  ],
+  "doctor_command": null,
+  "public_endpoints": {
+    "robots_txt": "/robots.txt",
+    "llms_txt": "/llms.txt",
+    "openapi_public": "/api/v1/public/openapi.json",
+    "api_base": "/api/v1/public",
+    "mcp_public": null,
+    "mcp_agent": "/api/v1/agent/mcp"
+  },
+  "operator_controls": {
+    "public_agents_default": true,
+    "ai_training_default": false,
+    "delegated_agents_default": false,
+    "token_auth": "scoped-bearer",
+    "policy_endpoints": [
+      "/api/v1/agent/policy"
+    ],
+    "audit_endpoint": "/api/v1/agent/audit"
+  },
+  "human_only_gates": [
+    "Suite release publication, code signing, installer composition and Windows profile administration remain human-operated; delegated agent tokens are blocked from staff, operator and publication actions",
+    "Each module service exposes Agent Access policy, token and audit administration (/api/v1/agent/policy, /api/v1/agent/tokens, /api/v1/agent/audit) only to a human staff-key or operator session; agent tokens are blocked",
+    "Module staff, operator, persisted-workpaper and official publication routes remain human-only; agent tokens are blocked and each module's docs/AGENT-API.md lists the exact route gates",
+    "API docs (/openapi.json, /docs, /redoc, /favicon.ico, /docs/oauth2-redirect) are blocked for delegated agent tokens"
+  ]
+}

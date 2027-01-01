@@ -26,19 +26,19 @@ For install and recovery issues, back up city data and settings before changing 
 
 ## Installation and recovery
 
-**Fresh installation.** Run the signed Windows 1.13.0.3 MSI, then follow first-run setup with an empty database and a new Townlight profile. Follow the [first-run instructions](https://townlight.github.io/manuals/suite.html#first-run).
+**Fresh installation.** Run the signed Windows 1.13.0.3 MSI, then follow first-run setup with an empty database and a new Townlight profile. Follow the [first-run instructions](https://townlight.org/manuals/suite.html#first-run).
 
-**Upgrading an existing installation.** Back up city data and settings before changing an existing profile. Townlight for Windows 1.13.0.3 was tested on the exact signed installer: a fresh installation and an upgrade from 1.13.0.2 passed in strict mode, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. Follow the [backup, recovery and maintenance guidance](https://townlight.github.io/manuals/suite.html#backup-recovery-and-maintenance). Preserve existing data and backups. Do not rename or delete the compatibility profile directory `%LOCALAPPDATA%\CivicSuite` to work around a setup problem.
+**Upgrading an existing installation.** Back up city data and settings before changing an existing profile. Townlight for Windows 1.13.0.3 was tested on the exact signed installer: a fresh installation and an upgrade from 1.13.0.2 passed in strict mode, and uninstall kept every city data file unchanged. These tests use synthetic data and a test portal, not real city data. Follow the [backup, recovery and maintenance guidance](https://townlight.org/manuals/suite.html#backup-recovery-and-maintenance). Preserve existing data and backups. Do not rename or delete the compatibility profile directory `%LOCALAPPDATA%\CivicSuite` to work around a setup problem.
 
 Verify the downloaded MSI against the [Windows 1.13.0.3 release checksums](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.3/SHA256SUMS-Windows-1.13.0.3.txt) and check its Authenticode signature is `Valid`, with signer Scott Converse. Use the exact [release link](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.13.0.3); GitHub's Latest download resolves to this public beta. See the [acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.13.0.3/ACCEPTANCE-Windows-1.13.0.3.md) for the installed checks and limits.
 
-For setup problems, consult [troubleshooting](https://townlight.github.io/manuals/suite.html#troubleshooting) before filing an installer issue. Do not remove a database or existing profile as a troubleshooting shortcut. See the [Windows staff workflow guide](https://townlight.github.io/manuals/windows-staff-workflows.html) for roles and cross-module staff workflows.
+For setup problems, consult [troubleshooting](https://townlight.org/manuals/suite.html#troubleshooting) before filing an installer issue. Do not remove a database or existing profile as a troubleshooting shortcut. See the [Windows staff workflow guide](https://townlight.org/manuals/windows-staff-workflows.html) for roles and cross-module staff workflows.
 
 ### Earlier release context
 
 Windows 1.9.1.1 added Open Hall branding, clerk workflow improvements, Records setup checks and Station 0.4.4. Its C920 camera and microphone result applies only to that release; it does not establish the 1.9.2.1 hardware limits stated above. The [1.9.1.1 release](https://github.com/townlight/townlight/releases/tag/townlight-windows-v1.9.1.1) and [acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.9.1.1/ACCEPTANCE-Windows-1.9.1.1.md) retain their original identities.
 
-Windows 1.8.1.1 added shared meeting imports for 31 source families, with 34 supported source/format pairs. Its installed checks used public captures and fixtures; they do not establish automatic discovery on every live portal or a complete retest of every module. See [all 31 sources and formats](https://townlight.github.io/manuals/meeting-imports.html) and the [1.8.1.1 acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.1.1/ACCEPTANCE-Windows-1.8.1.1.md).
+Windows 1.8.1.1 added shared meeting imports for 31 source families, with 34 supported source/format pairs. Its installed checks used public captures and fixtures; they do not establish automatic discovery on every live portal or a complete retest of every module. See [all 31 sources and formats](https://townlight.org/manuals/meeting-imports.html) and the [1.8.1.1 acceptance summary](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.1.1/ACCEPTANCE-Windows-1.8.1.1.md).
 
 ## Where to report a problem
 
@@ -75,7 +75,7 @@ and report privately to the affected repository.
 
 ## Separate deployments and evidence
 
-The [resident portal](https://townlight.github.io/manuals/portal.html) requires
+The [resident portal](https://townlight.org/manuals/portal.html) requires
 separate deployment. The Windows installer does not provision a public website.
 Standalone CivicCast remains a separate product. The current Windows acceptance
 uses synthetic data and does not establish a live city deployment or physical

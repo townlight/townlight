@@ -21,3 +21,12 @@ Check every test twice before you run it, dispatch it, or build on it. Every tim
 - Only then run it. In your report, say what each check covered.
 - Why: bad tests cost Scott time, usage, effort and money (Dec 10 2026: two rounds of hour-long CI exit runs failed only because of test mistakes a careful trace would have caught).
 - Put this rule in every brief, handoff and prompt that you give to another agent.
+
+## Agent-Ready Standard v1.0 wiring
+
+Townlight follows the [ForkCommons Agent-Ready Standard v1.0](https://github.com/forkcommons/.github/blob/main/docs/AGENT-READY-STANDARD.md).
+
+- The umbrella repository has no runtime FastAPI app. It publishes the suite-level `install-manifest.json`, `docs/AGENT-API.md` and static `docs/llms.txt`, and validates them in the `agent-manifest` CI job against the pinned ForkCommons checker and schema.
+- Each module repository publishes its own `install-manifest.json`, `docs/AGENT-API.md`, `docs/llms.txt` and `AGENTS.md`, and mounts the shared `townlight_core.agent_ready` helpers on unreleased `main` (Townlight Core 1.3.0.dev6).
+- The signed Windows 1.13.0.3 installer ships Townlight Core 1.3.0.dev4, which provides Level 1 install manifest and documentation only. Do not describe the 1.13.0.3 MSI as exposing live discovery or MCP endpoints.
+- Licensing findings are flag-only: never edit `LICENSE`, `LICENSE-CODE`, `LICENSE-DOCS`, `NOTICE`, `THIRD-PARTY-NOTICES`, `OFL.txt`, `docs/licensing/*`, `packaging/`, or `installer/` files to resolve an audit finding.

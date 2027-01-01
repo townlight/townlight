@@ -164,6 +164,37 @@ jobs:
           GH_TOKEN: ${{ secrets.TOWNLIGHT_GITHUB_TOKEN || secrets.TOWNLIGHT_GH_TOKEN || secrets.GH_TOKEN || github.token }}
         run: python scripts/design/check_tokens_vendored.py
 
+  agent-manifest:
+    name: agent-manifest
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Check out ForkCommons Agent-Ready checker and schema
+        uses: actions/checkout@v7
+        with:
+          repository: forkcommons/.github
+          ref: d19712e080be0fdafe169c5abd9ee7ce59a8fe7a
+          path: .forkcommons-standard
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install schema validator
+        run: python -m pip install "jsonschema>=4.23,<5"
+
+      - name: Verify suite install manifest and Agent-Ready docs
+        run: |
+          python .forkcommons-standard/tools/forkcommons-agent-check/agent_check.py verify-manifest install-manifest.json
+          python -c "import json, jsonschema; jsonschema.validate(json.load(open('install-manifest.json', encoding='utf-8')), json.load(open('.forkcommons-standard/schemas/install-manifest.v1.schema.json', encoding='utf-8')))"
+          test -s docs/AGENT-API.md
+          test -s docs/llms.txt
+
   phase2-runtime-tests:
     name: Phase 2 runtime tests
     needs: detect-verify-relevant-changes

@@ -42,3 +42,7 @@ Townlight for Windows 1.13.0.3 was tested on the exact signed installer: a fresh
 | Townlight Safety | civicsafety | 0.1.1 |
 
 Townlight Safety 0.1.1 is on Townlight Core 1.3.0.dev4 in the `inspections-preview` candidate build included in Windows 1.13.0.3 (not in Windows 1.13.0.2). It has no standalone release, and Safety backup and restore proof on the installed product is pending. See the [Safety D20 candidate guide](windows-safety.md).
+
+## Unreleased main
+
+Unreleased `main` pins Townlight Core 1.3.0.dev6 and adds the shared Agent-Ready Standard v1.0 runtime helpers per module. The signed Windows 1.13.0.3 MSI remains on Townlight Core 1.3.0.dev4 and provides Level 1 install manifest and documentation only.

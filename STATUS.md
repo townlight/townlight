@@ -42,7 +42,7 @@ Shared meeting imports were introduced in 1.8.1.1 and remain available in 1.13.0
 
 Windows 1.8.1.1 added shared meeting imports for 31 source families, with 34 supported source/format pairs. Installed Windows Sandbox checks exercised preview, save and durable readback using public captures and fixtures, plus the documented Townlight handoffs. These checks do not establish automatic discovery on every live portal or a complete retest of every module.
 
-[All 31 sources, formats and handoffs](https://townlight.github.io/manuals/meeting-imports.html) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.1.1/ACCEPTANCE-Windows-1.8.1.1.md).
+[All 31 sources, formats and handoffs](https://townlight.org/manuals/meeting-imports.html) · [Installed acceptance](https://github.com/townlight/townlight/releases/download/townlight-windows-v1.8.1.1/ACCEPTANCE-Windows-1.8.1.1.md).
 
 Windows 1.8.1.1 had fresh-install acceptance. An in-place upgrade to 1.8.1.1 was not exercised. The previous Windows 1.8.0.1 release tested upgrade from 1.7.2.1; that result applies to 1.8.0.1. Before an existing-city evaluation, back up city data and settings, close Townlight, keep the existing %LOCALAPPDATA%\CivicSuite profile, and use the same Windows account. Keep the prior installer and a restore path. Station continues to use its separately configured service.
 
@@ -92,6 +92,10 @@ Status labels below are the suite's shared status set, generated from
 
 <!-- END GENERATED MODULE STATUS -->
 
+## Agent-Ready Standard v1.0 (unreleased main)
+
+Townlight follows the [ForkCommons Agent-Ready Standard v1.0](https://github.com/forkcommons/.github/blob/main/docs/AGENT-READY-STANDARD.md). The signed Windows 1.13.0.3 beta ships Townlight Core 1.3.0.dev4, which provides Level 1 (install manifest and documentation) only. On unreleased `main` (Townlight Core 1.3.0.dev6), each module service adds the shared Level 3 discovery, operator policy, scoped delegated token, audit and human-only gate surface. The umbrella repository publishes the suite-level [install-manifest.json](install-manifest.json), [docs/AGENT-API.md](docs/AGENT-API.md) and static [docs/llms.txt](docs/llms.txt).
+
 ## Resident portal
 
-The portal that matches Windows 1.13.0.3 is the [`portal/` source at the 1.13.0.3 tag](https://github.com/townlight/townlight/tree/townlight-windows-v1.13.0.3/portal), which is also inside the release's `Townlight-Windows-1.13.0.3-Corresponding-Source.zip`. The signed Windows MSI does not install the portal; deploy it separately with the [portal guide](https://townlight.github.io/manuals/portal.html). The portal guide and [synthetic acceptance](docs/portal/acceptance.md) describe the Meetings, Station and Records publication workflow and its limits. The [November 2026 portal prerelease](https://github.com/townlight/townlight/releases/tag/townlight-beta-1-resident-portal) is an older portal kept for history.
+The portal that matches Windows 1.13.0.3 is the [`portal/` source at the 1.13.0.3 tag](https://github.com/townlight/townlight/tree/townlight-windows-v1.13.0.3/portal), which is also inside the release's `Townlight-Windows-1.13.0.3-Corresponding-Source.zip`. The signed Windows MSI does not install the portal; deploy it separately with the [portal guide](https://townlight.org/manuals/portal.html). The portal guide and [synthetic acceptance](docs/portal/acceptance.md) describe the Meetings, Station and Records publication workflow and its limits. The [November 2026 portal prerelease](https://github.com/townlight/townlight/releases/tag/townlight-beta-1-resident-portal) is an older portal kept for history.

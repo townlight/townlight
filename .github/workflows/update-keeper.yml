@@ -30,6 +30,6 @@ jobs:
       statuses: write
     uses: townlight/.github/.github/workflows/update-keeper.yml@main
     with:
-      required: 'verify, build Windows Local MSI, Windows MSI install/first-run/backup-restore/uninstall lifecycle, desktop<->TownlightCore real-runtime integration test, Phase 2 runtime tests, analyze'
+      required: 'verify, build Windows Local MSI, Windows MSI install/first-run/backup-restore/uninstall lifecycle, desktop<->TownlightCore real-runtime integration test, Phase 2 runtime tests, analyze, agent-manifest'
       dispatch: 'verify.yml, desktop-windows-msi.yml, codeql.yml, portal-verify.yml'
       dry_run: ${{ inputs.dry_run || false }}

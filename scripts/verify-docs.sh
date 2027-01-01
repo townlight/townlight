@@ -21,6 +21,9 @@ REQUIRED=(
   CODE_OF_CONDUCT.md
   SUPPORT.md
   .gitignore
+  install-manifest.json
+  docs/AGENT-API.md
+  docs/llms.txt
   docs/index.html
   docs/troubleshooting.md
   docs/release-recovery-status.md
