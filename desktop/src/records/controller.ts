@@ -11,7 +11,7 @@ type State = RecordsState & {
   demo_fixture?: object | null;
   records_paging?: Partial<Record<RecordsPageKind, Paging>>;
 };
-type Result = { accepted?: boolean; status?: string; message?: string; state?: State; search_results?: unknown[];
+type Result = { accepted?: boolean; status?: string; message?: string; next_action?: string; state?: State; search_results?: unknown[];
   search_page?: { q: string; next_cursor: string | null; total: number };
   next_steps?: string[]; disclaimer?: string; path?: string; size_bytes?: number; sha256?: string;
   request?: { id?: string; request_id?: string } };
@@ -77,6 +77,23 @@ function accessSnapshot(value: unknown): AccessSnapshot | null {
     drafts: Array.isArray(state.drafts) ? state.drafts : [],
     audit_events: Array.isArray(state.audit_events) ? state.audit_events : [],
   };
+}
+
+/** A visitor reads these words. They must not speak about saved staff work. */
+function publicWords(action: string, accepted: boolean): Pick<Result, "status" | "next_action"> {
+  if (action === "submit-public-records-request") {
+    return accepted
+      ? {status: "Request sent", next_action: "Write down your request number. You need it to check your request."}
+      : {status: "Request not sent", next_action: "Check what you typed, then send the request again."};
+  }
+  if (action === "add-public-records-message") {
+    return accepted
+      ? {status: "Message sent", next_action: "City staff will read your message."}
+      : {status: "Message not sent", next_action: "Check the request number and the contact, then try again."};
+  }
+  return accepted
+    ? {status: "Request found", next_action: "Your request is below."}
+    : {status: "Request not found", next_action: "Check the request number and the contact, then try again."};
 }
 
 export function createRecordsController(invoke: Invoke) {
@@ -196,7 +213,8 @@ export function createRecordsController(invoke: Invoke) {
         result = await records.publicAction(action, payload);
         const accepted = result.accepted === true;
         const number = action === "submit-public-records-request" ? /\bREQ-\d+\b/.exec(result.message ?? "")?.[0] : payload.trackingNumber;
-        result = {accepted, message: result.message, state: publicWork(result.state, accepted ? number : "")};
+        result = {accepted, message: result.message, ...publicWords(action, accepted),
+          state: publicWork(result.state, accepted ? number : "")};
       } else if (isRecordsAction(action)) {
         result = await records.action(action, payload, current, sharedStaff) as Result;
         const selected = current.records_requests?.find(item => item.id === payload.recordsRequestId);
@@ -238,7 +256,7 @@ export function createRecordsController(invoke: Invoke) {
       return {accepted: result.accepted ?? true, action,
         status: result.status ?? (result.accepted === false ? "Needs attention" : "Saved"),
         message: result.message ?? "Records work saved.",
-        next_action: "Review the current saved work.", next_steps: result.next_steps ?? [], disclaimer: result.disclaimer ?? "",
+        next_action: isPublicRecordsAction(action) ? result.next_action : "Review the current saved work.", next_steps: result.next_steps ?? [], disclaimer: result.disclaimer ?? "",
         search_results: result.search_results ?? [], state,
         ...(result.search_page ? {search_page: result.search_page} : {})};
     },

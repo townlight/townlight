@@ -475,3 +475,19 @@ test("the browser does not offer earlier visitors' entries", async ({ page }) =>
     await expect(page.getByLabel(label, { exact: true })).toHaveAttribute("autocomplete", "off");
   }
 });
+
+test("a visitor reads words for a visitor, not for staff", async ({ page }) => {
+  await openWalkUp(page);
+  const answer = page.locator("main .action-result");
+  await page.getByLabel("Your name").fill(VISITOR.name);
+  await page.getByLabel("Email or phone").fill(VISITOR.contact);
+  await page.getByLabel("Records requested").fill(VISITOR.words);
+  await page.getByRole("button", { name: "Submit Records Request" }).click();
+  await expect(answer).toContainText("Request sent");
+  await expect(answer).toContainText("Write down your request number.");
+  await lookUp(page, VISITOR.number, VISITOR.contact);
+  await expect(answer).toContainText("Request found");
+  await lookUp(page, VISITOR.number, "wrong@example.invalid");
+  await expect(answer).toContainText("Request not found");
+  await expect(answer).not.toContainText("Review the current saved work");
+});

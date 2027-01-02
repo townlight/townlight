@@ -1080,14 +1080,50 @@ const ATTACHED_DRAFT_FIELDS = {
   "attach-station-recording": ["stationRecordingId", "stationRecordingSha256"],
   "add-records-release-copy": ["releaseCopyPath", "releaseCopyStatus", "releaseCopyNote", "releaseCopyAddedBy"]
 };
+// The form for a new request uses these fields too. They belong to the new request when it is made.
+const NEW_REQUEST_FIELDS = [
+  "deadline", "recordsDeadlineBasis", "deadlineReceivedDate", "deadlineRuleName", "deadlineDayCount", "deadlineDayType"
+];
+// What a clerk typed for each request. It comes back with that request, and only with that request.
+let requestDrafts = new Map();
+// The text that somebody typed and did not save yet, as "request id|field".
+let unsavedWork = new Set();
+const unsavedKey = (field, requestId = state.workSelection.recordsRequestId) =>
+  `${REQUEST_DRAFT_FIELDS.includes(field) ? requestId : ""}|${field}`;
+function noteTyping(field, value) {
+  if (PUBLIC_RECORDS_FIELDS.includes(field) || ["searchQuery", "codeQuestion"].includes(field)) return;
+  if (value === initialWorkDraft[field]) unsavedWork.delete(unsavedKey(field));
+  else unsavedWork.add(unsavedKey(field));
+}
+// An accepted change saved what it sent. Text that somebody typed later stays unsaved.
+function noteSaved(payload, requestId) {
+  const sent = new Set(Object.values(payload));
+  for (const key of [...unsavedWork]) {
+    const [id, field] = key.split("|");
+    if (id && id !== requestId) continue;
+    const draft = id && id !== state.workSelection.recordsRequestId ? requestDrafts.get(id) : state.workDraft;
+    if (sent.has(draft?.[field])) unsavedWork.delete(key);
+  }
+}
+function canLeaveWork() {
+  return !unsavedWork.size || window.confirm(
+    "You have typed text that is not saved. The Resident/Public view removes it. Do you want to continue?");
+}
 // The only place that changes the request of "Work on one request". Another request starts with
-// empty fields and without an open review, so a file for one request never goes to the next one.
+// its own fields and without an open review, so a file for one request never goes to the next one.
 function selectRecordsRequest(request) {
   const id = request?.id || "";
-  if (id === state.workSelection.recordsRequestId) return;
+  const previousId = state.workSelection.recordsRequestId;
+  if (id === previousId) return;
+  if (previousId) {
+    requestDrafts.set(previousId, Object.fromEntries(REQUEST_DRAFT_FIELDS.map((field) => [field, state.workDraft[field]])));
+  }
   state.workSelection.recordsRequestId = id;
-  for (const field of REQUEST_DRAFT_FIELDS) state.workDraft[field] = initialWorkDraft[field];
-  state.workDraft.releaseDocumentId = request?.documents?.[0]?.id || "";
+  const kept = requestDrafts.get(id);
+  for (const field of REQUEST_DRAFT_FIELDS) state.workDraft[field] = kept ? kept[field] : initialWorkDraft[field];
+  if (!kept || !recordById(request?.documents || [], kept.releaseDocumentId)) {
+    state.workDraft.releaseDocumentId = request?.documents?.[0]?.id || "";
+  }
   state.pendingWorkReviewAction = null;
   state.workActionResult = null;
 }
@@ -1098,6 +1134,8 @@ function clearAccountWork() {
   state.actionResult = state.modelActionResult = state.supervisorActionResult = null;
   state.workDraft = structuredClone(initialWorkDraft);
   state.workSelection = structuredClone(initialWorkSelection);
+  requestDrafts = new Map();
+  unsavedWork = new Set();
   state.searchResults = [];
   state.recordsSearchPage = null;
   state.pendingWorkReviewAction = null;
@@ -5739,6 +5777,7 @@ function render() {
         || state.activeArea === "boards" && access.role === "clerk");
     byId("app").innerHTML = `
       ${renderTopbar()}
+      ${isPublicSurface() && access.signed_in ? `<p class="staff-signed-in-note" role="note"><strong>Staff are signed in on this computer.</strong> Choose Sign Out before a visitor uses it. Until then, a visitor can open the staff view.</p>` : ""}
       <div class="layout">
         ${renderNav()}
         <main id="main-content" tabindex="-1">${renderActiveArea()}${importLinksAvailable ? renderImportLinks(state.activeArea) : ""}</main>
@@ -5878,7 +5917,8 @@ function bindEvents() {
   if (state.activeArea === 'planning' && !planningView.canLeave()) return;
       // A records letter that is not saved also waits while another area is open.
       // Only the public surface throws it away.
-      if (button.dataset.surface === "Resident/Public" && !pileView.canLeave()) return;
+      if (button.dataset.surface === "Resident/Public" && !isPublicSurface()
+        && !(canLeaveWork() && pileView.canLeave())) return;
       // Leaving the public surface reads the staff data again, also after an error.
       if (isPublicSurface() && button.dataset.surface !== "Resident/Public") state.domainLoadError = null;
       state.activeSurface = button.dataset.surface;
@@ -6041,6 +6081,7 @@ function bindEvents() {
   document.querySelectorAll("[data-work-field]").forEach((input) => {
     const syncWorkField = () => {
       state.workDraft[input.dataset.workField] = input.type === "checkbox" ? input.checked : input.value;
+      if (input.tagName !== "SELECT" && input.type !== "checkbox") noteTyping(input.dataset.workField, input.value);
       if (["searchQuery", "codeQuestion"].includes(input.dataset.workField)) {
         state.searchResults = [];
         state.recordsSearchPage = null;
@@ -7316,7 +7357,13 @@ function syncWorkSelectionAfterAction(action, work, previousWork = {}) {
   }
   if (["create-records-request", "submit-public-records-request"].includes(action) && latestRequest) {
     // Without a new request the clerk stays on the one that is open.
-    if (!recordById(previousWork.records_requests, latestRequest.id)) selectRecordsRequest(latestRequest);
+    if (!recordById(previousWork.records_requests, latestRequest.id)) {
+      for (const field of NEW_REQUEST_FIELDS) {
+        state.workDraft[field] = initialWorkDraft[field];
+        unsavedWork.delete(unsavedKey(field));
+      }
+      selectRecordsRequest(latestRequest);
+    }
     if (latestRequest.public_tracking_number) {
       state.workDraft.publicRequestLookup = latestRequest.public_tracking_number;
       state.workDraft.publicRequestContact =
@@ -7553,6 +7600,7 @@ async function handleCityWorkAction(action, { confirmed = false, overridePayload
     if (result.state) state.app.city_work = result.state;
     if (result.state && !isPublicRecordsAction(action)) {
       const sameRequest = forRequest === state.workSelection.recordsRequestId;
+      if (result.accepted !== false) noteSaved(payload, forRequest);
       // The file is attached. What somebody typed after the press stays.
       if (sameRequest && result.accepted !== false) {
         for (const field of ATTACHED_DRAFT_FIELDS[action] || []) {

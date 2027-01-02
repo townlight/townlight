@@ -1138,3 +1138,10 @@ main {
   text-align: left;
   vertical-align: top;
 }
+
+.staff-signed-in-note {
+  margin: 0;
+  padding: 0.6rem 1.25rem;
+  background: #fff3d6;
+  color: #5c3b00;
+}
