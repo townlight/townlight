@@ -23,7 +23,7 @@ from townlight_records.desktop_bridge.station import station_url
 from townlight_records.audit.logger import write_audit_log
 from townlight_records.models.document import Document
 from townlight_records.models.request import RecordsRequest, RequestDocument
-from townlight_records.models.records_files import RequestReleaseCopy, RequestFileEvidence
+from townlight_records.models.records_files import ReleaseCopyReuse, RequestReleaseCopy, RequestFileEvidence
 from townlight_records.models.records_artifacts import RequestArtifact, RequestPublication
 from townlight_records.requests.artifacts import require_current_approval, verify_export, text_hash
 from townlight_records.requests.files import verify_managed_file
@@ -132,6 +132,11 @@ async def build_manifest(data, request, session, proof):
         RequestReleaseCopy.position.desc(), RequestReleaseCopy.created_at.desc()).limit(1))
     if latest != copy.id or copy.status not in ('release-ready copy', 'redacted copy'):
         raise ValueError('Release copy superseded or not releasable')
+    # "Withdrawn" is about the file, so the same file of another request counts too.
+    if await session.scalar(select(ReleaseCopyReuse.copy_id)
+            .join(RequestReleaseCopy, RequestReleaseCopy.id == ReleaseCopyReuse.copy_id)
+            .where(RequestReleaseCopy.sha256 == copy.sha256, ReleaseCopyReuse.audience == 'withdrawn').limit(1)):
+        raise ValueError('Release copy was withdrawn')
     provenance = (document.metadata_ or {}).get('station_source', {}) if document else {}
     if (provenance.get('recording_id') != str(data.recording_id)
             or provenance.get('meeting_id') != str(data.meeting_id)):

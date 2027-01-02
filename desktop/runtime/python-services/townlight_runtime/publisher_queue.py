@@ -78,7 +78,8 @@ class PublisherQueue:
         )""")
         return db
 
-    def enqueue(self, manifest, actor, approval=None, artifact=None):
+    def enqueue(self, manifest, actor, approval=None, artifact=None, *, after=None):
+        """Queue one item. With ``after``, only if that number is still the newest; else None."""
         meeting_id, kind = manifest["meeting_id"], manifest["kind"]
         self.root.mkdir(parents=True, exist_ok=True)
         name = f"{uuid4().hex}.zip"
@@ -98,6 +99,8 @@ class PublisherQueue:
                     require_shown_recording(db, meeting_id, manifest["release_sha256"])
                 prior = db.execute("""SELECT * FROM jobs WHERE meeting_id=? AND kind=?
                     ORDER BY sequence DESC LIMIT 1""", (meeting_id, kind)).fetchone()
+                if after is not None and (prior is None or prior["sequence"] != after):
+                    return None
                 # Only a file that still waits is not queued twice.  Everything
                 # else goes to the website again: after a restore of the host or
                 # the website, this queue cannot know what residents see.
@@ -154,6 +157,17 @@ class PublisherQueue:
                 SELECT 1 FROM jobs newer WHERE newer.meeting_id=j.meeting_id AND newer.kind=j.kind
                 AND newer.sequence>j.sequence) ORDER BY j.kind""", (str(meeting_id),)).fetchall()
         return [job_status(row) for row in rows]
+
+    def recordings(self):
+        """The newest recording job of each meeting, and the file that the website has."""
+        with closing(self.connect()) as db:
+            rows = db.execute("""SELECT j.*, (SELECT sent.artifact FROM publication_sent sent
+                JOIN publication_sequence last ON last.meeting_id=sent.meeting_id AND last.kind=sent.kind
+                AND last.sequence=sent.sequence WHERE sent.meeting_id=j.meeting_id AND sent.kind=j.kind) AS shown
+                FROM jobs j WHERE j.kind='recording' AND NOT EXISTS (SELECT 1 FROM jobs newer
+                WHERE newer.meeting_id=j.meeting_id AND newer.kind=j.kind AND newer.sequence>j.sequence)
+                ORDER BY j.created_at""").fetchall()
+        return [dict(row) for row in rows]
 
     def next_job(self):
         with closing(self.connect()) as db:

@@ -626,6 +626,17 @@ def create_runtime_app(*, domain_enabled: bool = False):
             worker = Thread(target=PublisherQueue(_profile_root()).run, args=(stop,),
                             name="townlight-publisher", daemon=True)
             worker.start()
+            if "townlight_records" in modules:
+                from sqlalchemy import create_engine
+
+                from townlight_runtime.website_takeback import WebsiteTakeBack
+                takeback = WebsiteTakeBack(
+                    PublisherQueue(_profile_root()),
+                    create_engine(_sync_database_url(os.environ["DATABASE_URL"]), pool_size=1, max_overflow=0))
+                takeback_worker = Thread(target=takeback.run, args=(stop,),
+                                         name="townlight-website-takeback", daemon=True)
+                takeback_worker.start()
+                product_threads.append(takeback_worker)
         repo = getattr(domain_app.state, "desktop_service_requests", None)
         emailstore = getattr(domain_app.state, "desktop_notification_email", None)
         if repo is not None and emailstore is not None and os.getenv("TOWNLIGHT_SHARED_STAFF_HOST") == "1":
