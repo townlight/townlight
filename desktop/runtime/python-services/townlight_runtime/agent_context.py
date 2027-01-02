@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (c) The CivicSuite Authors
 """Says whether an outside agent makes the current in-process request.
 
 Only ``agent_gateway`` sets this value. Routes read it when a saved record must

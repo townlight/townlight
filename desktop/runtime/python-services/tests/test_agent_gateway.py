@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (c) The CivicSuite Authors
 """The agent endpoint: keys, permissions, fixed fields and the one door."""
 
 import hashlib

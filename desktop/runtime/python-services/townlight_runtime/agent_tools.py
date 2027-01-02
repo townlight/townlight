@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (c) The CivicSuite Authors
 """The one list of actions an outside agent may take in the Windows app.
 
 Each tool names one existing staff route. The gateway builds the tool's input

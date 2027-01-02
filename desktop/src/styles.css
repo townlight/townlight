@@ -1121,3 +1121,20 @@ main {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
 }
+
+.agent-history {
+  max-height: 24rem;
+  overflow: auto;
+}
+
+.agent-history table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.agent-history th,
+.agent-history td {
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}

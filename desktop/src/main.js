@@ -10,6 +10,7 @@ import { createParksView } from "./parks/view.ts";
 import { createUtilitiesView } from "./utilities/view.ts";
 import { createLibraryView } from "./library/view.ts";
 import { createElectionsView } from "./elections/view.ts";
+import { createAgentAccessView } from "./agents/view.ts";
 import { createSafetyView } from "./safety/view.ts";
 import { createRecordsRenderer } from "./records/view.js";
 import { createRecordsController } from "./records/controller.ts";
@@ -90,6 +91,7 @@ const electionsView = createElectionsView(invoke, {
   get isAdmin() { return accessState().role === "local-admin"; },
   openCommunications: openDepartmentCommunications
 });
+const agentAccessView = createAgentAccessView(invoke);
 const safetyView = createSafetyView(invoke, {
   get isAdmin() { return accessState().role === "local-admin"; },
   get canApprove() { return ["local-admin", "police-records-clerk"].includes(accessState().role); },
@@ -5323,6 +5325,11 @@ function renderProfileRow(profile) {
   `;
 }
 
+function showsAgentAccess() {
+  const access = accessState();
+  return access.signed_in && access.role === "local-admin" && !isPublicSurface();
+}
+
 function renderModules() {
   const installed = state.app.modules.filter((module) => module.installed || module.required);
   const catalog = state.app.modules.filter((module) => !module.installed && !module.required);
@@ -5377,6 +5384,7 @@ function renderModules() {
         <button type="button" class="secondary-action" data-first-run-action="choose-location" data-step-id="locations">Save Local Folders</button>
       </div>
     </section>
+    ${showsAgentAccess() ? agentAccessView.render() : ""}
     ${renderActionResult()}
     ${renderGuidedModuleReview()}
     <section class="page-heading compact-heading">
@@ -5701,6 +5709,7 @@ function render() {
     publicMeetingsView.reset(); publicCodeView.reset();
     noticeView.reset(); planningView.reset(); publicPlanningView.reset(); permittingView.reset(); inspectionsView.reset();
     utilitiesView.reset(); libraryView.reset(); electionsView.reset(); safetyView.reset(); communicationsView.reset();
+    agentAccessView.reset();
     pileView.reset();
     planningAccount = account;
   }
@@ -5808,6 +5817,7 @@ function bindEvents() {
   } else if (municipalAreas.includes(state.activeArea) && municipalAccess(state.activeArea)) {
     void municipalView.bind(state.activeArea, accessState().role === "local-admin", municipalRecord);
   }
+  if (state.activeArea === "settings" && showsAgentAccess()) void agentAccessView.bind(document);
   if (state.activeArea === "notice" && !isPublicSurface()) noticeView.bind();
   bindMeetingsSources(invoke, async () => { await loadAppState(); render(); });
   bindCodeSources(invoke, async () => { await loadAppState(); render(); });

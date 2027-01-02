@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (c) The CivicSuite Authors
 """One door for outside agents into the whole Windows app.
 
 An agent connects to ``POST /api/v1/agent/mcp`` with a key that the local

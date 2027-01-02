@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (c) The CivicSuite Authors
 """Every agent tool against the whole app and a real, disposable PostgreSQL.
 
 Run this file alone. Set ``TOWNLIGHT_AGENT_TEST_DATABASE`` to an empty database

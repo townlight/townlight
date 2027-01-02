@@ -1,3 +1,4 @@
+mod agent_access_client;
 mod atomic_io;
 mod auth;
 mod backup_crypto;
@@ -1543,6 +1544,24 @@ async fn parks_request(
 }
 
 #[tauri::command]
+async fn agent_access_request(
+    request: agent_access_client::AgentAccessRequest,
+) -> Result<Value, domain_client::DomainError> {
+    use domain_client::DomainError;
+    // A staff workstation cannot manage agents. Only the city host can.
+    if shared_staff::configured() {
+        return Err(DomainError::denied());
+    }
+    let _guard = profile_gate::operation().map_err(|_| DomainError::maintenance())?;
+    let access = auth::require_signed_in_session().map_err(|_| DomainError::denied())?;
+    if !access_is_local_admin(&access) {
+        return Err(DomainError::denied());
+    }
+    let proof = auth::domain_session_proof().map_err(|_| DomainError::denied())?;
+    agent_access_client::execute(request, &proof).await
+}
+
+#[tauri::command]
 async fn utilities_request(
     request: department_workpapers_client::UtilitiesRequest,
 ) -> Result<Value, domain_client::DomainError> {
@@ -1870,6 +1889,7 @@ pub fn run() {
         municipal_staff_request,
         service_requests_request,
         communications_request,
+        agent_access_request,
         utilities_request,
         library_request,
         elections_request,
