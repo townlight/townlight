@@ -1612,6 +1612,8 @@ fn default_pile_view() -> String {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Intake {
     requester: String,
+    #[serde(default)]
+    requester_contact: String,
     summary: String,
     deadline: String,
     #[serde(default)]

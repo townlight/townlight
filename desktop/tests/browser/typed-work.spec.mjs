@@ -43,6 +43,7 @@ async function open(page) {
             return structuredClone(requests.find((item) => [item.id, item.request_id].includes(args.request.request_id)));
           }
           if (operation === "create") {
+            window.__created = args.request.payload;
             requests.unshift(request(3));
             return { action: "create-records-request", message: "Created", request: structuredClone(requests[0]) };
           }
@@ -117,6 +118,17 @@ test("the public view says that staff are signed in until they sign out", async 
   await expect(note).toBeVisible();
   await page.getByRole("button", { name: "Sign Out" }).click();
   await expect(note).toHaveCount(0);
+});
+
+test("a new request keeps the contact, and the next request does not get it", async ({ page }) => {
+  await open(page);
+  const contact = page.getByLabel("Email, phone or address of the requester");
+  await page.getByLabel("Requester", { exact: true }).fill("Fictional person 3");
+  await contact.fill("person3@example.org");
+  await page.getByLabel("Request summary").fill("The pool plan");
+  await page.locator('button[data-work-action="create-records-request"]').click();
+  await expect.poll(() => page.evaluate(() => window.__created?.requesterContact)).toBe("person3@example.org");
+  await expect(contact).toHaveValue("");
 });
 
 test("saved text causes no question", async ({ page }) => {

@@ -225,6 +225,8 @@ function renderRecordsWorkflow() {
       <div class="workflow-form">
         <h3>Request Intake</h3>
         <label>Requester <input type="text" data-work-field="requester" value="${escapeHtml(state.workDraft.requester)}" /></label>
+        <label>Email, phone or address of the requester <input type="text" maxlength="500" data-work-field="requesterContact" aria-describedby="records-contact-help" value="${escapeHtml(state.workDraft.requesterContact)}" /></label>
+        <p class="form-help" id="records-contact-help">You can leave this empty. With it, the requester can look up this request on the Resident/Public screen.</p>
         <label>Deadline <input type="date" data-work-field="deadline" value="${escapeHtml(state.workDraft.deadline)}" /></label>
         <label>Deadline basis <input type="text" data-work-field="recordsDeadlineBasis" value="${escapeHtml(state.workDraft.recordsDeadlineBasis)}" placeholder="State records law or city policy basis" /></label>
         <label>Received date <input type="date" data-work-field="deadlineReceivedDate" value="${escapeHtml(state.workDraft.deadlineReceivedDate)}" /></label>

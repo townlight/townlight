@@ -98,7 +98,7 @@ export function createRecordsClient(invoke: Invoke) {
         return invoke("records_domain_request", {request: {operation: "mark-notification", notification_id: notification.notification_id}});
       }
       if (action === "create-records-request") {
-        return invoke("records_domain_request", {request: {operation: "create", payload: pick(payload, ["requester", "summary", "deadline", "deadlineBasis"])}});
+        return invoke("records_domain_request", {request: {operation: "create", payload: pick(payload, ["requester", "requesterContact", "summary", "deadline", "deadlineBasis"])}});
       }
       // Never use a display/legacy ID as an API UUID, or silently choose a
       // different request if selection disappeared after refresh.

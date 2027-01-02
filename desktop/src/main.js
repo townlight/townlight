@@ -974,6 +974,7 @@ const state = {
     publicCommentRedactedBody: "",
     publicCommentRedactionBasis: "",
     requester: "",
+    requesterContact: "",
     publicRequester: "",
     publicRequesterContact: "",
     publicRecordsSummary: "",
@@ -1062,7 +1063,7 @@ const state = {
 const initialWorkDraft = structuredClone(state.workDraft);
 const initialWorkSelection = structuredClone(state.workSelection);
 // What a clerk types on "Work on one request" for the request that is open there.
-// "requester" and "recordsSummary" are not here: they belong to the form for a new request.
+// "requester", "requesterContact" and "recordsSummary" are not here: they belong to the form for a new request.
 const REQUEST_DRAFT_FIELDS = [
   "deadline", "recordsDeadlineBasis", "deadlineReceivedDate", "deadlineRuleName", "deadlineDayCount", "deadlineDayType",
   "assignedTo", "clarificationNote", "requestMessageBody",
@@ -7050,6 +7051,7 @@ function workPayloadForAction(action) {
     "archive-meeting": selected,
     "create-records-request": {
       requester: draft.requester,
+      requesterContact: draft.requesterContact,
       summary: draft.recordsSummary,
       deadline: draft.deadline,
       deadlineBasis: draft.recordsDeadlineBasis
@@ -7368,6 +7370,8 @@ function syncWorkSelectionAfterAction(action, work, previousWork = {}) {
         state.workDraft[field] = initialWorkDraft[field];
         unsavedWork.delete(unsavedKey(field));
       }
+      // The next request must not get the contact of this person.
+      if (action === "create-records-request") state.workDraft.requesterContact = "";
       selectRecordsRequest(latestRequest);
     }
     if (latestRequest.public_tracking_number) {
