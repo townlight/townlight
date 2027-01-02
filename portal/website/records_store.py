@@ -64,6 +64,11 @@ INTAKE_CONTACT = timedelta(days=14)
 AWAY_AFTER = timedelta(minutes=10)
 KEEP_REQUEST = timedelta(days=30)
 KEEP_WAITING_TOKEN = timedelta(hours=24)
+# 311, Parks and the news by email. The city's computer holds the records; these are copies.
+KEEP_OTHER = timedelta(days=30)
+KEEP_OTHER_LOOK = timedelta(hours=24)  # a page that shows personal data, and saves nothing
+OTHER_LOOKS = ("read_request", "download_attachment", "parks_read_household",
+               "parks_availability", "parks_read_checkout")
 KEEP_RESULT = timedelta(minutes=15)
 KEEP_ANSWER_TIME = timedelta(hours=1)  # only when it came, to count the answers
 KEEP_STATUS = timedelta(days=14)
@@ -950,6 +955,14 @@ def clean(now=None):
                 drop_files(job.token_sha256, now)
         _delete(commands.filter(_DONE, operation=PART).exclude(Exists(
             RecordsFileJob.objects.filter(token_sha256=OuterRef("owner_session_digest64")))))
+        others = commands.exclude(operation__in=(CREATE, READ, REPLY, PART))
+        _delete(others.filter(_DONE, updated_at__lte=now - KEEP_OTHER))
+        _delete(others.filter(
+            _DONE, operation__in=OTHER_LOOKS, updated_at__lte=now - KEEP_OTHER_LOOK))
+        # Nobody waits for such an answer any more. A new request or a change stays.
+        _delete(others.filter(
+            operation__in=OTHER_LOOKS, state__in=("queued", "claimed"),
+            created_at__lte=now - KEEP_OTHER_LOOK).exclude(_leased(now)))
         _delete(RecordsLink.objects.filter(expires_at__lte=now).exclude(Exists(
             ResidentCommand.objects.filter(
                 owner_session_digest64=OuterRef("token_sha256"), operation=CREATE,

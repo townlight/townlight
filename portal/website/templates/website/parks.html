@@ -1,56 +1,10 @@
-{% load plain_words %}<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ title|default:"Parks" }} · Townlight</title>
-  <style>
-    body { font-family: system-ui, sans-serif; line-height: 1.5; margin: 0; color: #111; }
-    header, main, footer { max-width: 46rem; margin: 0 auto; padding: 1rem; }
-    header { border-bottom: 1px solid #ccc; }
-    footer { border-top: 1px solid #ccc; margin-top: 2rem; }
-    nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 1rem; }
-    h1, h2, h3 { line-height: 1.2; }
-    label { display: block; font-weight: 600; margin-top: .75rem; }
-    input[type="text"], input[type="email"], input[type="number"],
-    input[type="date"], input[type="datetime-local"], textarea, select {
-      width: 100%;
-      max-width: 32rem;
-      padding: .4rem;
-      box-sizing: border-box;
-    }
-    textarea { min-height: 5rem; }
-    button { margin-top: 1rem; padding: .5rem .8rem; }
-    .errorlist { color: #8b0000; }
-    .error { color: #8b0000; font-weight: 600; }
-    .note { color: #444; }
-    .meta { color: #555; display: block; }
-    [role="status"] { border-left: .25rem solid #555; padding-left: .75rem; }
-    dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
-    dt { font-weight: 600; }
-    dd { margin: 0; }
-    /* A date field has parts, so the ring goes around the whole field. */
-    input[type="date"]:focus-within, input[type="datetime-local"]:focus-within { outline: 3px solid #a86d10; outline-offset: 2px; }
-    .table-scroll { overflow-x: auto; }
-    dd ul { margin: 0; padding-left: 1.2rem; }
-    a, dd, h1, h2, h3, h4, li, p { overflow-wrap: anywhere; }
-    .helptext { display: block; color: #444; }
-    article { border: 1px solid #ccc; padding: 1rem; margin: 1rem 0; }
-    section { margin-top: 2rem; }
-  </style>
-</head>
-<body>
-  <header>
-    <nav aria-label="Townlight sections">
-      <ul>
-        <li><a href="/parks/">Parks</a></li>
-        <li><a href="/service-requests/">Service requests</a></li>
-        <li><a href="/communications/">Communications</a></li>
-      </ul>
-    </nav>
-  </header>
-
-  <main>
+{% extends "base.html" %}{% load plain_words %}
+{% comment %}SPDX-License-Identifier: Apache-2.0{% endcomment %}
+{% block title %}{{ title|default:"Parks and recreation" }}{% endblock %}
+{% block description %}Parks, places to book and programs of {{ site_brand }}.{% endblock %}
+{% block content %}
+<div class="container plain-page">
+  <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a>{% include "website/includes/icon.html" with name="chevron" %}<a href="{% url 'parks-home' %}">Parks &amp; recreation</a></nav>
     <h1>{{ title|default:"Parks and recreation" }}</h1>
 
     {% if mode == "home" %}
@@ -204,6 +158,8 @@
             <dd>{{ session.starts_at|when:program.timezone|default:"Not listed" }}</dd>
             <dt>Ends</dt>
             <dd>{{ session.ends_at|when:program.timezone|default:"Not listed" }}</dd>
+            <dt>Fee</dt>
+            <dd>{{ session.fee_cents|money:session.currency|default:"Not listed" }}</dd>
             <dt>Capacity</dt>
             <dd>
               {% if session.capacity != None and session.capacity != "" %}
@@ -379,16 +335,5 @@
       <p role="status">{{ message|default:"We could not complete that request. Please try again." }}</p>
       <p><a href="{{ household_url|default:'/parks/household/' }}">Refresh household</a></p>
     {% endif %}
-  </main>
-
-  <footer>
-    <nav aria-label="Townlight sections">
-      <ul>
-        <li><a href="/parks/">Parks</a></li>
-        <li><a href="/service-requests/">Service requests</a></li>
-        <li><a href="/communications/">Communications</a></li>
-      </ul>
-    </nav>
-  </footer>
-</body>
-</html>
+</div>
+{% endblock %}

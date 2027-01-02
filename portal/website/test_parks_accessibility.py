@@ -141,6 +141,27 @@ class ParksPagesTests(TestCase):
 
     # Names, required fields, purpose, page structure
 
+    def test_each_parks_page_has_the_frame_of_the_city_website(self):
+        for path in ("/parks/", RESOURCE_PATH, "/parks/programs/%s/" % PROGRAM, "/parks/household/new/"):
+            with self.subTest(path=path):
+                page = self.client.get(path)
+                self.assertContains(page, '<a class="skip" href="#main">', 1)
+                self.assertContains(page, '<main id="main">', 1)
+                self.assertContains(page, 'aria-label="Main navigation"', 1)
+                self.assertContains(page, "<h1>", 1)
+                self.assertContains(page, "</main>", 1)
+        # The bar at the top belongs to the header, so a screen reader finds it.
+        text = self.client.get("/parks/").content.decode()
+        self.assertLess(text.index("<header>"), text.index('class="utility"'))
+        self.assertLess(text.index('class="utility"'), text.index("</header>"))
+
+    def test_a_person_sees_the_fee_before_the_registration(self):
+        page = self.client.get("/parks/programs/%s/" % PROGRAM)
+        self.assertContains(page, "<dt>Fee</dt>", 1)
+        self.assertContains(page, "<dd>$0.00</dd>", 1)
+        _, page = self.open_household()
+        self.assertContains(page, "<dt>Fee</dt>", 1)
+
     def test_every_field_has_its_own_label(self):
         _, page = self.open_household()
         self.check_names(page)
