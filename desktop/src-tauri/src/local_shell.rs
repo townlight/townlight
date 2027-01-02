@@ -110,11 +110,12 @@ mod tests {
 
     #[test]
     fn explorer_path_is_absolute_under_system_root() {
-        env::set_var("SystemRoot", "C:\\Windows");
+        // Do not change SystemRoot here. Windows networking needs it, and other
+        // tests run at the same time in this process.
+        let root = env::var("SystemRoot").expect("Windows sets SystemRoot");
         let path = explorer_path();
-        env::remove_var("SystemRoot");
         assert!(path.is_absolute());
-        assert!(path.starts_with("C:\\Windows"));
+        assert!(path.starts_with(root));
         assert!(path.ends_with("explorer.exe"));
     }
 

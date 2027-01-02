@@ -2132,11 +2132,12 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn win_system_exe_builds_absolute_path_under_system_root() {
-        env::set_var("SystemRoot", "C:\\Windows");
+        // Do not change SystemRoot here. Windows networking needs it, and other
+        // tests run at the same time in this process.
+        let root = env::var("SystemRoot").expect("Windows sets SystemRoot");
         let path = win_system_exe("System32\\curl.exe");
-        env::remove_var("SystemRoot");
         assert!(path.is_absolute());
-        assert!(path.starts_with("C:\\Windows"));
+        assert!(path.starts_with(root));
         assert!(path.ends_with("curl.exe"));
     }
 
