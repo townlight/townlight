@@ -2746,7 +2746,141 @@ fn run_python_migrations() -> Result<(), String> {
     Ok(())
 }
 
+/// The software that last changed the database, and the backup made before it.
+#[derive(Default, Deserialize, Serialize)]
+#[serde(default)]
+struct DatabaseUpdate {
+    runtime: String,
+    backup_path: String,
+    done: bool,
+}
+
+const PRE_UPDATE_BACKUP: &str = "pre-update";
+
+fn database_update_path() -> PathBuf {
+    config_dir().join("database-update.json")
+}
+
+fn read_database_update() -> DatabaseUpdate {
+    // An unreadable record only causes one more backup.
+    fs::read_to_string(database_update_path())
+        .ok()
+        .and_then(|contents| serde_json::from_str(&contents).ok())
+        .unwrap_or_default()
+}
+
+/// Identifies the installed software: a new installer brings a new payload lock.
+fn current_runtime_id() -> Result<String, String> {
+    let lock = runtime_payload_roots()
+        .into_iter()
+        .map(|root| root.join("runtime-payload-lock.json"))
+        .find(|path| path.is_file());
+    let lock_hash = match lock {
+        Some(path) => sha256_file(&path)?.1,
+        None => String::new(),
+    };
+    Ok(format!("{}:{lock_hash}", env!("CARGO_PKG_VERSION")))
+}
+
+/// Makes one backup before new software changes an existing database. Returns
+/// true when it made a backup; PostgreSQL is then stopped. A failed migration
+/// can be tried again without one more backup.
+fn backup_before_database_update(runtime: &str) -> Result<bool, String> {
+    let last = read_database_update();
+    if last.runtime == runtime
+        && (last.done
+            || Path::new(&last.backup_path)
+                .join("backup-manifest.json")
+                .is_file())
+    {
+        return Ok(false);
+    }
+    remove_unfinished_update_backups();
+    let backup = stop_data_writers_for_snapshot()
+        .and_then(|()| {
+            create_backup_with_options(
+                PRE_UPDATE_BACKUP,
+                BackupOptions {
+                    include_model_cache: false,
+                },
+            )
+        })
+        .and_then(|backup| verified_backup_manifest(&backup).map(|_| backup))
+        .map_err(|error| {
+            format!(
+                "Townlight did not change the city data, because it could not make a backup before the update. Make sure that the backup drive has free space, then start Townlight again. Details: {error}"
+            )
+        })?;
+    crate::atomic_io::atomic_write_json(
+        &database_update_path(),
+        &DatabaseUpdate {
+            runtime: runtime.to_string(),
+            backup_path: backup.display().to_string(),
+            done: false,
+        },
+    )?;
+    Ok(true)
+}
+
+/// A backup without a manifest is not complete and cannot be restored. Without
+/// this cleanup, each try on a full drive would leave one more folder there.
+fn remove_unfinished_update_backups() {
+    let Ok(entries) = fs::read_dir(backup_root()) else {
+        return;
+    };
+    let prefix = format!("townlight-{PRE_UPDATE_BACKUP}-backup-");
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if entry.file_name().to_string_lossy().starts_with(&prefix)
+            && entry.file_type().is_ok_and(|kind| kind.is_dir())
+            && !path.join("backup-manifest.json").exists()
+        {
+            let _ = fs::remove_dir_all(path);
+        }
+    }
+}
+
+fn record_database_updated(runtime: &str) -> Result<(), String> {
+    let last = read_database_update();
+    if last.runtime == runtime && last.done {
+        return Ok(());
+    }
+    crate::atomic_io::atomic_write_json(
+        &database_update_path(),
+        &DatabaseUpdate {
+            backup_path: if last.runtime == runtime {
+                last.backup_path
+            } else {
+                String::new()
+            },
+            runtime: runtime.to_string(),
+            done: true,
+        },
+    )
+}
+
 fn start_postgres_service(
+    service: &ServiceDefinition,
+    allow_repair_reset: bool,
+) -> Result<Option<String>, String> {
+    let had_data = postgres_data_dir().join("PG_VERSION").is_file();
+    let repair_note = start_postgres_server(service, allow_repair_reset)?;
+    let has_migrations = runtime_root().join("runtime/python/python.exe").is_file();
+    let runtime = current_runtime_id()?;
+    // The server has just started, so an unclean stop is repaired by now and
+    // the backup can stop it cleanly.
+    if had_data && has_migrations && backup_before_database_update(&runtime)? {
+        start_postgres_server(service, false)?;
+    }
+    ensure_postgres_database(service)?;
+    run_python_migrations()?;
+    if has_migrations {
+        record_database_updated(&runtime)?;
+    }
+    Ok(repair_note)
+}
+
+fn start_postgres_server(
     service: &ServiceDefinition,
     allow_repair_reset: bool,
 ) -> Result<Option<String>, String> {
@@ -2801,8 +2935,6 @@ fn start_postgres_service(
             return Err("Local data store did not become ready on localhost.".to_string());
         }
     }
-    ensure_postgres_database(service)?;
-    run_python_migrations()?;
     Ok(repair_note)
 }
 
@@ -6339,11 +6471,11 @@ mod tests {
 
     #[test]
     fn postgres_start_verifies_database_even_when_tcp_port_is_open() {
-        let Ok(_listener) = std::net::TcpListener::bind(("127.0.0.1", LOCAL_DB_PORT)) else {
-            return;
-        };
-
         with_temp_state_dir(|root| {
+            // Take the port only with the test lock: other tests need it free.
+            let Ok(_listener) = std::net::TcpListener::bind(("127.0.0.1", LOCAL_DB_PORT)) else {
+                return;
+            };
             let bin_dir = root
                 .join("Runtime")
                 .join("runtime")
@@ -6878,6 +7010,26 @@ mod tests {
             supervisor_action("stop", Some("task-queue")).expect("stop task queue");
             supervisor_action("stop", Some("python-services")).expect("stop python services");
             supervisor_action("stop", Some("postgres")).expect("stop postgres");
+
+            // A first start has nothing to protect. An update has.
+            assert!(update_backups().is_empty());
+            fs::remove_file(database_update_path()).expect("forget the last version");
+            let updated = supervisor_action("start", Some("postgres")).expect("updated start");
+            assert!(updated.accepted);
+            let made = update_backups();
+            assert_eq!(made.len(), 1);
+            assert_eq!(
+                verified_backup_manifest(&made[0])
+                    .expect("verified backup")
+                    .database_consistency
+                    .as_deref(),
+                Some("postgres-clean-shutdown-v1")
+            );
+            assert!(read_database_update().done);
+            supervisor_action("stop", Some("postgres")).expect("stop postgres again");
+            supervisor_action("start", Some("postgres")).expect("plain start");
+            assert_eq!(update_backups(), made, "a plain start makes no backup");
+            supervisor_action("stop", Some("postgres")).expect("final stop");
         });
     }
 
@@ -7443,6 +7595,74 @@ mod tests {
                 .expect("pre-restore safety backup")
                 .path();
             assert!(!pre_restore_backup.join("config").join("secrets").exists());
+        });
+    }
+
+    fn update_backups() -> Vec<PathBuf> {
+        let mut found: Vec<_> = fs::read_dir(backup_root())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.to_string_lossy().contains("-pre-update-backup-"))
+            .collect();
+        found.sort();
+        found
+    }
+
+    #[test]
+    fn an_update_makes_one_verified_backup_before_the_database_changes() {
+        with_temp_state_dir(|root| {
+            let city_file = root.join("Data/files/permit.txt");
+            fs::create_dir_all(city_file.parent().unwrap()).unwrap();
+            fs::create_dir_all(root.join("config")).unwrap();
+            fs::write(&city_file, "before the update").unwrap();
+
+            assert!(backup_before_database_update("new").expect("backup"));
+            let made = update_backups();
+            assert_eq!(made.len(), 1);
+            let manifest = verified_backup_manifest(&made[0]).expect("verified backup");
+            assert_eq!(manifest.kind, "pre-update");
+            assert!(manifest
+                .files
+                .iter()
+                .any(|file| file.path.ends_with("permit.txt")));
+
+            // The migration failed and is tried again: no second backup.
+            assert!(!backup_before_database_update("new").unwrap());
+            record_database_updated("new").unwrap();
+            assert!(!backup_before_database_update("new").unwrap());
+            assert_eq!(update_backups(), made);
+            assert_eq!(
+                read_database_update().backup_path,
+                made[0].display().to_string()
+            );
+
+            // The next version gets its own backup, also when the record is bad.
+            assert!(backup_before_database_update("newer").unwrap());
+            fs::write(database_update_path(), "not json").unwrap();
+            thread::sleep(Duration::from_millis(1100));
+            assert!(backup_before_database_update("newer").unwrap());
+        });
+    }
+
+    #[test]
+    fn a_failed_update_backup_stops_the_update_and_leaves_no_rubbish() {
+        with_temp_state_dir(|root| {
+            fs::create_dir_all(root.join("Data/postgres")).unwrap();
+            let manual = backup_root().join("townlight-manual-backup-1-1");
+            let broken = backup_root().join("townlight-pre-update-backup-1-1");
+            fs::create_dir_all(&manual).unwrap();
+            fs::create_dir_all(&broken).unwrap();
+            // A database that cannot prove a clean stop must not be copied.
+            fs::create_dir_all(postgres_data_dir()).unwrap();
+            fs::write(postgres_data_dir().join("PG_VERSION"), "17").unwrap();
+
+            let error = backup_before_database_update("new").expect_err("no backup");
+            assert!(error.contains("did not change the city data"), "{error}");
+            assert!(!database_update_path().exists());
+            assert!(manual.is_dir(), "other backup folders stay");
+            assert!(!broken.exists());
         });
     }
 
