@@ -14,7 +14,7 @@ export function captionsText(source) {
     const at = rows.findIndex(row => row.includes("-->"));
     if (at < 0 || at > 1) continue;
     const words = rows.slice(at + 1).join(" ")
-      .replace(/<v(?:\.[^\s>]*)?\s+([^>]+)>/g, "$1: ").replace(/<[^>]*>/g, "")
+      .replace(/<v(?:\.[^\s>]*)?\s+([^>]+)>/g, "$1: ").replace(/<[^>]*>?/g, "")  // as in the standard, a tag without an end goes to the end
       .replace(/&(amp|lt|gt|nbsp|lrm|rlm);/g, (_all, name) => ({amp: "&", lt: "<", gt: ">", nbsp: " "})[name] || "");
     lines.push(`${rows[at].split("-->")[0].trim().replace(/\.\d+$/, "")}  ${words.trim()}`);
   }

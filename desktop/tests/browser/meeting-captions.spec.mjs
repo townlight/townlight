@@ -147,11 +147,11 @@ test('a clerk reads the captions as plain text before the send', async ({page}) 
   await chooseRecording(page);
   const preview = page.getByRole('region', {name: 'Read the captions before you send them'});
   await expect(preview).toHaveCount(0);
-  const text = 'WEBVTT\r\n\r\nNOTE not shown\r\n\r\n1\r\n00:00:01.000 --> 00:00:02.000 align:start\r\n<v.loud Chair>The <i>meeting</i> &amp; order\r\nsecond row\r\n\r\n00:04.500 --> 00:05.000\r\n<img src=x onerror=alert(1)>Hi &lt;b&gt;\r\n';
+  const text = 'WEBVTT\r\n\r\nNOTE not shown\r\n\r\n1\r\n00:00:01.000 --> 00:00:02.000 align:start\r\n<v.loud Chair>The <i>meeting</i> &amp; order\r\nsecond row\r\n\r\n00:04.500 --> 00:05.000\r\n<img src=x onerror=alert(1)>Hi &lt;b&gt;\r\n\r\n00:06.000 --> 00:07.000\r\nBye <script src=x\r\n';
   await file(page).setInputFiles({name: 'council.vtt', mimeType: 'text/vtt', buffer: Buffer.from(text)});
-  await expect(page.locator('[data-publisher-preview-count]')).toHaveText('council.vtt: 2 captions.');
+  await expect(page.locator('[data-publisher-preview-count]')).toHaveText('council.vtt: 3 captions.');
   const words = page.locator('[data-publisher-preview-text]');
-  expect(await words.textContent()).toBe('00:00:01  Chair: The meeting & order second row\n00:04  Hi <b>');
+  expect(await words.textContent()).toBe('00:00:01  Chair: The meeting & order second row\n00:04  Hi <b>\n00:06  Bye');
   await expect(words.locator('*')).toHaveCount(0);
   await file(page).setInputFiles({name: 'empty.vtt', mimeType: 'text/vtt', buffer: Buffer.from('hello')});
   await expect(page.locator('[data-publisher-preview-count]')).toHaveText('empty.vtt has no captions that this screen can read.');

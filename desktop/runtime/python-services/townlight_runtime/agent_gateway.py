@@ -88,6 +88,10 @@ _SCHEMA_PREFIX = "#/components/schemas/"
 class ToolInputError(ValueError):
     """The agent's tool input is not acceptable. The text is safe to show."""
 
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
 
 class PolicyPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -660,7 +664,7 @@ def install_agent_gateway(app: FastAPI, domain_app: FastAPI, profile_root: Path,
             status, output = await gateway.call(request, bound, arguments, agent)
         except ToolInputError as error:
             await note(what, "invalid_input", 200)
-            return _tool_result(rpc_id, str(error), failed=True)
+            return _tool_result(rpc_id, error.message, failed=True)
         except Exception as error:  # noqa: BLE001 - one failed tool must not stop the host
             LOGGER.error("Agent tool %s failed: %s", bound.tool.name, type(error).__name__)
             await note(what, "tool_error", 500)
