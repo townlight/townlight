@@ -36,7 +36,7 @@ console.log("PASS: Records client uses canonical IDs, strips unrelated fields, a
 const requestWithFile = {id:"legacy-1", request_id:"a7abf8da-7c0b-47a5-b4ab-4fc1b33aab78", documents:[{
   id:"legacy-doc", attachment_id:"b7abf8da-7c0b-47a5-b4ab-4fc1b33aab78", title:"Station recording", file_name:"station-'&#39;.ts", sha256:"d".repeat(64), size_bytes:2174280536
 }]};
-const documentsHtml = createRecordsRenderer({escapeHtml:String}).renderRecordsDocuments(requestWithFile, true);
+const documentsHtml = createRecordsRenderer({escapeHtml:String, statusWords:String}).renderRecordsDocuments(requestWithFile, true);
 const encodedButtonPayload = documentsHtml.match(/data-action-payload='([^']+)'/)[1];
 const buttonPayload = JSON.parse(encodedButtonPayload.replace(/&(?:amp|#39);/g, entity => entity === "&amp;" ? "&" : "'"));
 const nativeCalls = [];

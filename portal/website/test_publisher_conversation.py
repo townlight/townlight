@@ -6,9 +6,11 @@ installed.  Only the network between the two is made up.
 """
 import json
 import os
+import re
 import shutil
 import sys
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -302,7 +304,15 @@ class UnsignedConversationTests(Conversation, TestCase):
             self.add(kind)
             if self.signed:
                 self.assertEqual(self.go(kind), "rejected")
-                self.assertIn("do not agree on the next number", self.row(kind)["last_error"])
+                number = re.search(r"do not agree on the next number of this item \(the website has number (\d+)\)",
+                                   self.row(kind)["last_error"])
+                # The step that the portal README gives to city IT.
+                with closing(self.queue.connect()) as db, db:
+                    db.execute("INSERT OR REPLACE INTO publication_sequence (meeting_id, kind, sequence) "
+                               "VALUES (?, ?, ?)", (self.meeting, kind, int(number[1])))
+                self.add(kind)
+                self.assertEqual(self.go(kind), "delivered")
+                self.assertFalse(self.public(kind))
             else:
                 self.assertEqual(self.go(kind), "delivered")
                 self.assertFalse(self.public(kind))

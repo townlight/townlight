@@ -1074,7 +1074,7 @@ main {
   .file-path-control,
   .setup-form,
   .setup-form.two-column {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .sidebar {

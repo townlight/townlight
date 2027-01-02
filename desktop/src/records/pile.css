@@ -583,6 +583,10 @@
   line-height: 1.3;
 }
 
+.pile-due-word {
+  white-space: nowrap;
+}
+
 .pile-due.is-late {
   color: var(--pile-err);
 }
@@ -1676,6 +1680,13 @@
   .pile-table th,
   .pile-table td {
     padding: 8px;
+  }
+}
+
+/* On a phone the table scrolls inside its own box. Before, words broke into single letters. */
+@media (max-width: 560px) {
+  .pile-table:not(.pile-import-table) {
+    min-width: 560px;
   }
 }
 

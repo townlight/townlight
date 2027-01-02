@@ -2301,6 +2301,25 @@ test("no page overflow at 860 and 1400, and shared staff PCs use records_domain_
   await sharedContext.close();
 });
 
+test("a late request says so on one line in a narrow window", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ viewport: { width: 400, height: 900 } });
+  const page = await context.newPage();
+  await installMock(page);
+  await page.goto(baseURL || "http://127.0.0.1:5174");
+  await openRecords(page);
+  const word = page.locator("[data-pile-list] .is-late .pile-due-word").first();
+  await expect(word).toHaveText(/^\d+ days? late$/);
+  expect(await word.evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return range.getClientRects().length;
+  })).toBe(1);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  await context.close();
+});
+
 test("save review screenshots at 1400 and 860", async ({ browser, baseURL }) => {
   test.setTimeout(180_000);
   mkdirSync(SHOTS, { recursive: true });

@@ -7,6 +7,9 @@ on:
     paths: ['portal/**', 'desktop/runtime/python-services/townlight_runtime/webvtt.py', 'desktop/runtime/python-services/townlight_runtime/publisher_queue.py', 'desktop/runtime/python-services/townlight_runtime/portal_publication.py', 'desktop/runtime/python-services/townlight_runtime/services.py', 'scripts/portal-e2e*', '.github/workflows/portal-verify.yml']
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   django:
     runs-on: ubuntu-latest
@@ -38,6 +41,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
+          cache: pip
+          cache-dependency-path: portal/requirements.lock
       - run: python -m pip install --require-hashes -r requirements.lock
         working-directory: portal
       # Test-only dependency for the actual townlight/comms producer import; production portal remains locked by requirements.lock.

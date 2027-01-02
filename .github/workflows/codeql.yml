@@ -1,4 +1,5 @@
 name: CodeQL
+# workflow-cost: windows-pr-justification - it runs only for code changes and ends in about ten minutes.
 'on':
   pull_request:
     paths:

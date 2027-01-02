@@ -527,7 +527,9 @@ def refusal(kind, response):
                 "this item, or may never have had it. Look at the item on the website. Ask city IT to update "
                 "the website, then send or withdraw the item again.")
     if response.status_code == 409 and status == "sequence_gap":
-        return ("The city website and this queue do not agree on the next number of this item. "
+        last = body.get("current_sequence")
+        number = f" (the website has number {last})" if type(last) is int and 0 <= last < 2**63 else ""
+        return (f"The city website and this queue do not agree on the next number of this item{number}. "
                 "Look at the item on the website, and ask city IT before you send it again.")
     return f"Portal rejected the publication (HTTP {response.status_code})"
 

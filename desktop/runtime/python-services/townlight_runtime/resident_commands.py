@@ -17,6 +17,7 @@ import ssl
 import threading
 import time
 import uuid
+from collections import Counter
 from urllib.parse import urlsplit
 
 import httpx
@@ -253,6 +254,8 @@ class ResidentCommandPump:
         self._records = records
         self._records_began = None
         self._sort_owed = False
+        # An older website cannot leave out the Records commands of a claim.
+        self._skips_records = False
         self._slow = {}
         self._cut = []
         self._parts = {}
@@ -285,8 +288,8 @@ class ResidentCommandPump:
             }
         )
 
-    def _claim(self, client, token):
-        content = _post_json(client, CLAIM_PATH, token, b"{}")
+    def _claimed(self, client, token, body=b"{}"):
+        content = _post_json(client, CLAIM_PATH, token, body)
         if not isinstance(content, dict) or not isinstance(
             content.get("commands"), list
         ):
@@ -300,6 +303,12 @@ class ResidentCommandPump:
             raise ResidentCommandUnavailable(
                 "resident command portal returned too many commands"
             )
+        return content
+
+    def _claim(self, client, token):
+        content = self._claimed(client, token)
+        commands = content["commands"]
+        self._skips_records = content.get("can_skip_records") is True
         if self._records is not None:
             self._records.status.claimed(content)
         # The website is there. So an upload that was cut before was cut by the line.
@@ -398,6 +407,34 @@ class ResidentCommandPump:
             else:
                 summary["unavailable"] += 1
                 break
+
+    def _keep_others_going(self, origin, token, done):
+        """Do the 311, communications and parks commands while a Records upload is slow.
+
+        The pump thread does none of them in that time, so they still run one by one.
+        """
+        while not done.wait(POLL_SECONDS):
+            try:
+                with self._client(origin) as client:
+                    commands = self._claimed(client, token, b'{"skip_records":true}')["commands"]
+                    self._run_commands(client, token, [
+                        raw for raw in commands if not (isinstance(raw, dict) and isinstance(
+                            raw.get("operation"), str) and raw["operation"] in RECORDS_OPERATIONS)], Counter())
+            except Exception:  # noqa: BLE001 - the next round of the pump tells of the fault
+                LOG.debug("The commands beside a Records upload wait for the next round")
+
+    def _run_records_beside_others(self, origin, client, token, records, claimed_at, summary):
+        if not records or not self._skips_records:
+            self._run_records(client, token, records, claimed_at, summary)
+            return
+        done = threading.Event()
+        others = threading.Thread(target=self._keep_others_going, args=(origin, token, done), daemon=True)
+        others.start()
+        try:
+            self._run_records(client, token, records, claimed_at, summary)
+        finally:
+            done.set()
+            others.join()
 
     # ---- Records
 
@@ -537,6 +574,15 @@ class ResidentCommandPump:
         if self._records is not None:
             self._records.status.lost()
 
+    def _client(self, origin):
+        return self._client_factory(
+            base_url=origin,
+            trust_env=False,
+            follow_redirects=False,
+            timeout=REQUEST_TIMEOUT_SECONDS,
+            verify=ssl.create_default_context(),
+        )
+
     def _run_round(self):
         try:
             origin, token = self._configured()
@@ -551,13 +597,7 @@ class ResidentCommandPump:
             "skipped": 0,
             "unavailable": 0,
         }
-        with self._client_factory(
-            base_url=origin,
-            trust_env=False,
-            follow_redirects=False,
-            timeout=REQUEST_TIMEOUT_SECONDS,
-            verify=ssl.create_default_context(),
-        ) as client:
+        with self._client(origin) as client:
             catalog_fault = None
             try:
                 catalog = self._catalog_body()
@@ -587,9 +627,7 @@ class ResidentCommandPump:
                 self._run_commands(client, token, commands, summary)
             finally:
                 # 311, communications and parks are done, also when one of them ended the round.
-                # Nothing below can stop them. It does put off their next claim: no Records
-                # command starts after ROUND_SECONDS, but the last one can still take its
-                # CALL_SECONDS and an upload until the end of its lease.
+                # Nothing below can stop them. New ones go on beside a slow upload.
                 if self._records is None or not self._records.takes_commands:
                     # Never refuse a request for good because this part does not run here.
                     summary["skipped"] += len(records)
@@ -597,7 +635,8 @@ class ResidentCommandPump:
                         self._tell_records_state(client, token)
                 else:
                     self._tell_records_state(client, token)
-                    self._run_records(client, token, records, claimed_at, summary)
+                    self._run_records_beside_others(
+                        origin, client, token, records, claimed_at, summary)
 
         if catalog_fault is not None:
             raise catalog_fault

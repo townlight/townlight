@@ -202,7 +202,7 @@ def read_owned(session_key, command_id):
     }
 
 
-def _claim_owner(owner=None, limit=CLAIM_LIMIT):
+def _claim_owner(owner=None, limit=CLAIM_LIMIT, skip_records=False):
     try:
         limit = max(1, min(CLAIM_LIMIT, int(limit)))
     except (TypeError, ValueError) as exc:
@@ -218,7 +218,7 @@ def _claim_owner(owner=None, limit=CLAIM_LIMIT):
         if owner is not None:
             ready = ready.filter(owner_session_digest64=owner)
         others = ready.exclude(operation__in=RECORDS_OPERATIONS).order_by("created_at", "id")
-        share = limit // 2 if others.exists() else limit
+        share = 0 if skip_records else limit // 2 if others.exists() else limit
         files = FILE_PARTS_IN_CLAIM
         for _ in range(CLAIM_ROUNDS):
             # The other parts go first: a Records command can take much longer.
@@ -411,7 +411,9 @@ def claim(request):
         if owner is None:
             records_store.contact()
         # An older city computer reads only "commands".
-        answer = {"commands": _claim_owner(owner, CLAIM_LIMIT), **records_store.claim_facts()}
+        answer = {"commands": _claim_owner(
+            owner, CLAIM_LIMIT, skip_records=data.get("skip_records") is True),
+            "can_skip_records": True, **records_store.claim_facts()}
         records_store.tidy()
     except Exception as exc:  # noqa: BLE001 - generic 503 must hide internals
         return _error(exc)

@@ -889,6 +889,45 @@ def test_a_website_that_refuses_a_part_is_no_slow_upload(repo, loop, fake):
     assert portal.acks[0]["failed"] is False
 
 
+@pytest.mark.parametrize("new_website", [True, False])
+def test_311_goes_on_beside_a_slow_upload(repo, loop, fake, monkeypatch, new_website):
+    """A resident who reports a hole in the road does not wait for a big file."""
+    monkeypatch.setattr(pump_module, "POLL_SECONDS", 0.05)
+    created, claims, threads = threading.Event(), [], set()
+    upload = _command("records_file_part", {"token": "t", "release": "r", "part": 1}, lease_id=str(uuid.uuid4()))
+    report = _command("create_request", _create_payload(_token()), lease_id=str(uuid.uuid4()))
+
+    def handler(request):
+        if request.url.path == CLAIM_PATH:
+            body = json.loads(request.content)
+            claims.append(body)
+            # Also a wrong answer with a Records command must not run beside the other one.
+            commands = [upload] if len(claims) == 1 else [report, upload] if len(claims) == 2 else []
+            return httpx.Response(200, json={"commands": commands, "can_skip_records": new_website})
+        if request.url.path == ACK_PATH:
+            name = json.loads(request.content)["id"]
+            if name == report["id"]:
+                threads.add(threading.current_thread())
+                created.set()
+            elif name == upload["id"]:
+                # The upload ends only after the report is in, or after a short time.
+                created.wait(5 if new_website else 0.5)
+        return httpx.Response(200, json={})
+
+    pump = ResidentCommandPump(
+        repo, config=lambda: ("https://portal.example", KEY), records=_records(loop, fake),
+        client_factory=lambda **kwargs: httpx.Client(transport=httpx.MockTransport(handler), base_url=kwargs["base_url"]))
+    summary = pump.run_once()
+    assert summary["acked"] == 1
+    assert created.is_set() is new_website
+    assert claims[0] == {}
+    assert all(body == {"skip_records": True} for body in claims[1:])
+    assert bool(claims[1:]) is new_website
+    assert [name for name, _ in fake.calls].count("file_part") == 1
+    assert threading.current_thread() not in threads
+    assert not [one for one in threads if one.is_alive()]
+
+
 def test_a_stop_during_the_catalog_starts_no_claim(repo, loop, fake):
     portal = RecordsPortal()
     pump = _pump(repo, portal, _records(loop, fake))

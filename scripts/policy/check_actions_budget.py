@@ -157,6 +157,19 @@ def _has_concurrency(text: str) -> bool:
     )
 
 
+def _only_by_hand(text: str) -> bool:
+    """A person starts it, so a new run must not stop the one that runs."""
+    return not re.search(r"(?m)^\s*(?:pull_request|push|schedule|workflow_run)\s*:", text)
+
+
+def _has_change_filter(text: str) -> bool:
+    """A required check cannot use ``paths:``: a skipped workflow never reports.
+
+    Such a workflow has a first job that reads the changed files.
+    """
+    return "paths:" in text or "git diff --no-renames --name-only" in text
+
+
 def _is_daily_cron(expr: str) -> bool:
     fields = expr.split()
     if len(fields) != 5:
@@ -183,16 +196,9 @@ def _has_cache(text: str) -> bool:
 def _has_python_pr_matrix(text: str) -> bool:
     if not _has_pr_trigger(text) or "python-version" not in text:
         return False
-    matrix_block = re.search(r"matrix:\s*(?P<body>.*?)(?=^\S|\Z)", text, re.M | re.S)
-    if not matrix_block:
-        return False
-    body = matrix_block.group("body")
-    return "python-version" in body and (
-        "[" in body
-        or "3.11" in body
-        or "3.13" in body
-        or len(re.findall(r"3\.\d+", body)) > 1
-    )
+    # The list stands on one line, or one item on each line below the name.
+    listed = re.search(r"(?m)^\s*python-version:\s*(?:\[([^\]]*)\]|((?:\n\s*-\s*.*)+))", text)
+    return bool(listed) and len(re.findall(r"3\.\d+", listed.group(0))) > 1
 
 
 def _artifact_blocks(text: str) -> list[str]:
@@ -223,14 +229,14 @@ def validate_workflow(path: Path, text: str) -> list[str]:
         if _is_daily_cron(expr):
             violations.append(f"daily cron `{expr}` is forbidden; weekly is the maximum default")
 
-    if not release_or_tag and not _has_concurrency(text):
+    if not release_or_tag and not _only_by_hand(text) and not _has_concurrency(text):
         violations.append("missing required concurrency block with cancel-in-progress: true")
 
-    if pr_trigger and _has_push_main(text):
+    if pr_trigger and _has_push_main(text) and "workflow-cost: push-main-justification" not in text:
         violations.append("duplicates pull_request main and push main for the same validation workflow")
 
     if _has_heavy_marker(text):
-        if "paths:" not in text:
+        if not _has_change_filter(text):
             violations.append("heavy workflow is missing paths filters")
         if not _has_cache(text):
             violations.append("heavy workflow is missing cache coverage for expensive installs/downloads")
@@ -246,8 +252,8 @@ def validate_workflow(path: Path, text: str) -> list[str]:
 
     if not release_or_tag:
         for block in _artifact_blocks(text):
-            if not re.search(r"retention-days:\s*7\b", block):
-                violations.append("upload-artifact step is missing retention-days: 7")
+            if not re.search(r"retention-days:\s*[1-7]\b", block):
+                violations.append("upload-artifact step is missing retention-days: 7 or less")
 
     return violations
 

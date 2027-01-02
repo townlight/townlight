@@ -1911,7 +1911,7 @@ function renderFirstRunStep(step, index) {
       <div>
         <div class="step-header">
           <h3>${escapeHtml(step.label)}</h3>
-          <span class="${firstRunStatusClass(step)}">${escapeHtml(step.status)}</span>
+          <span class="${firstRunStatusClass(step)}">${statusWords(step.status)}</span>
         </div>
         <p>${escapeHtml(step.summary)}</p>
         <small>${escapeHtml(step.detail)}</small>
@@ -1946,7 +1946,7 @@ function renderActionResult() {
   const result = state.actionResult;
   return `
     <div class="action-result ${result.accepted ? "saved" : "blocked"}" role="status">
-      <strong>${escapeHtml(result.status)}</strong>
+      <strong>${statusWords(result.status)}</strong>
       <span>${escapeHtml(result.message)}</span>
       <small>${escapeHtml(result.next_action)}</small>
     </div>
@@ -1958,7 +1958,7 @@ function renderModelActionResult() {
   const result = state.modelActionResult;
   return `
     <div class="action-result ${result.working ? "working" : result.accepted ? "saved" : "blocked"}" role="status">
-      <strong>${escapeHtml(result.status)}</strong>
+      <strong>${statusWords(result.status)}</strong>
       <span>${escapeHtml(result.message)}</span>
       <small>${escapeHtml(result.next_action)}</small>
     </div>
@@ -1974,7 +1974,7 @@ function renderSupervisorActionResult() {
     : "";
   return `
     <div class="action-result ${result.accepted ? "saved" : "blocked"}" role="status">
-      <strong>${escapeHtml(result.status)}</strong>
+      <strong>${statusWords(result.status)}</strong>
       <span>${escapeHtml(result.message)}</span>
       <small>${escapeHtml(result.next_action)}</small>
       ${uninstallFollowUp}
@@ -2013,7 +2013,7 @@ function renderWorkActionResult() {
   const result = state.workActionResult;
   return `
     <div class="action-result ${result.accepted ? "saved" : "blocked"}" role="status">
-      <strong>${escapeHtml(result.status)}</strong>
+      <strong>${statusWords(result.status)}</strong>
       <span>${escapeHtml(result.message)}</span>
       ${result.document ? `<span class="action-result-document">${escapeHtml(result.document)}</span>` : ""}
       <small>${escapeHtml(result.next_action)}</small>
@@ -2026,7 +2026,7 @@ function renderAuthActionResult() {
   const result = state.authActionResult;
   return `
     <div class="action-result ${result.accepted ? "saved" : "blocked"}" role="status">
-      <strong>${escapeHtml(result.status)}</strong>
+      <strong>${statusWords(result.status)}</strong>
       <span>${escapeHtml(result.message)}</span>
       <small>${escapeHtml(result.next_action)}</small>
     </div>
@@ -2151,7 +2151,7 @@ function renderModelDownloadStatus(model) {
     <div class="model-download-status" aria-label="Model download progress">
       <div>
         <span>Download progress</span>
-        <strong>${escapeHtml(downloadState.status)}</strong>
+        <strong>${statusWords(downloadState.status)}</strong>
         <small>${escapeHtml(downloadState.message)}</small>
       </div>
       <div>
@@ -2183,7 +2183,7 @@ function renderModelReadiness({ compact = false } = {}) {
       <div class="model-meta-grid">
         <div>
           <span>Status</span>
-          <strong class="${model.ready ? "status-ok" : "status-warn"}">${escapeHtml(model.status)}</strong>
+          <strong class="${model.ready ? "status-ok" : "status-warn"}">${statusWords(model.status)}</strong>
         </div>
         <div>
           <span>Download</span>
@@ -2215,7 +2215,7 @@ function renderModelReadiness({ compact = false } = {}) {
       <div class="readiness-list">
         ${checks.map((check) => `
           <article class="readiness-item">
-            <span class="${check.ok ? "status-ok" : "status-warn"}">${escapeHtml(check.status)}</span>
+            <span class="${check.ok ? "status-ok" : "status-warn"}">${statusWords(check.status)}</span>
             <div>
               <h4>${escapeHtml(check.label)}</h4>
               <p>${escapeHtml(check.message)}</p>
@@ -2420,6 +2420,12 @@ function aiEngineReady() {
 
 function escapedDraft(field) {
   return escapeHtml(state.workDraft[field]);
+}
+
+/** A status as a person writes it: "needs-review" becomes "Needs review". */
+function statusWords(value) {
+  const text = String(value ?? "").replace(/(?<=[a-z])[_-](?=[a-z])/g, " ");
+  return escapeHtml(text.charAt(0).toUpperCase() + text.slice(1));
 }
 
 function escapeHtml(value) {
@@ -3380,7 +3386,7 @@ function renderGuidedWorkReview() {
       <div class="review-grid">
         <div>
           <strong>Current status</strong>
-          <p>${escapeHtml(review.status)}</p>
+          <p>${statusWords(review.status)}</p>
         </div>
         <div>
           <strong>What will change</strong>
@@ -3546,16 +3552,16 @@ function renderPublicMeetingsWorkflow() {
     <section class="workflow-list">
       ${meetings.length === 0 ? workflowEmpty("No public meeting materials have been posted yet.") : meetings.map((meeting) => `
         <article class="workflow-record">
-          <span class="status-ok">${meeting.status === "archived public record" ? "archived public record" : escapeHtml(meeting.notice_status)}</span>
+          <span class="status-ok">${meeting.status === "archived public record" ? "Archived public record" : statusWords(meeting.notice_status)}</span>
           <h3>${escapeHtml(meeting.title)}</h3>
           <p><strong>Body:</strong> ${escapeHtml(meeting.body_name || "City Council")}</p>
           <p>${escapeHtml(meeting.summary || "No public summary recorded.")}</p>
           ${(meeting.staff_reports || []).length > 0 ? `<p><strong>Staff reports:</strong> ${(meeting.staff_reports || []).map((report) => `${escapeHtml(report.agenda_item_title)} - ${escapeHtml(report.recommendation)}`).join("; ")}</p>` : ""}
           ${(meeting.attachments || []).length > 0 ? `<p><strong>Public packet attachments:</strong> ${(meeting.attachments || []).map((attachment) => `${escapeHtml(attachment.title)} (${escapeHtml(attachment.packet_section)})`).join("; ")}</p>` : ""}
-          ${(meeting.packet_assemblies || []).length > 0 ? `<p><strong>Packet finalization:</strong> ${(meeting.packet_assemblies || []).map((packet) => `${escapeHtml(packet.packet_title)} (${escapeHtml(packet.status)}; reviewed by ${escapeHtml(packet.prepared_by)})`).join("; ")}</p>` : ""}
+          ${(meeting.packet_assemblies || []).length > 0 ? `<p><strong>Packet finalization:</strong> ${(meeting.packet_assemblies || []).map((packet) => `${escapeHtml(packet.packet_title)} (${statusWords(packet.status)}; reviewed by ${escapeHtml(packet.prepared_by)})`).join("; ")}</p>` : ""}
           ${(meeting.export_bundles || []).length > 0 ? `<p><strong>Records-ready bundles:</strong> ${(meeting.export_bundles || []).map((bundle) => `public archive bundle sha256 ${escapeHtml(String(bundle.export_hash || "").slice(0, 12))}; manifest ${escapeHtml(String(bundle.manifest_hash || "").slice(0, 12))}; ${bundle.agenda_item_count || 0} agenda items; ${bundle.notice_posting_count || 0} notice postings`).join("; ")}</p>` : ""}
-          ${(meeting.attendance_records || []).length > 0 ? `<p><strong>Attendance:</strong> ${(meeting.attendance_records || []).map((record) => `${escapeHtml(record.member_name)} ${escapeHtml(record.status)}`).join("; ")}</p>` : ""}
-          ${(meeting.quorum_checks || []).length > 0 ? `<p><strong>Quorum:</strong> ${(meeting.quorum_checks || []).map((record) => `${escapeHtml(record.status)} - ${Number(record.present_count || 0) + Number(record.remote_count || 0)} of ${escapeHtml(record.required_count || 0)} required`).join("; ")}</p>` : ""}
+          ${(meeting.attendance_records || []).length > 0 ? `<p><strong>Attendance:</strong> ${(meeting.attendance_records || []).map((record) => `${escapeHtml(record.member_name)} ${statusWords(record.status)}`).join("; ")}</p>` : ""}
+          ${(meeting.quorum_checks || []).length > 0 ? `<p><strong>Quorum:</strong> ${(meeting.quorum_checks || []).map((record) => `${statusWords(record.status)} - ${Number(record.present_count || 0) + Number(record.remote_count || 0)} of ${escapeHtml(record.required_count || 0)} required`).join("; ")}</p>` : ""}
           ${(meeting.member_votes || []).length > 0 ? `<p><strong>Roll-call votes:</strong> ${(meeting.member_votes || []).map((vote) => `${escapeHtml(vote.member_name)} ${escapeHtml(vote.vote)} on ${escapeHtml(vote.motion_text)}`).join("; ")}</p>` : ""}
           ${(meeting.minute_citations || []).length > 0 ? `<p><strong>Public minute citations:</strong> ${(meeting.minute_citations || []).map((citation) => `${escapeHtml(citation.source_type)} ${escapeHtml(citation.source_reference)}`).join("; ")}</p>` : ""}
           <small>${escapeHtml(meeting.meeting_date)} - ${escapeHtml(meeting.body_name || "City Council")} - ${(meeting.agenda_items || []).length} agenda items - ${(meeting.staff_reports || []).length} staff reports - ${(meeting.attachments || []).length} packet attachments - ${(meeting.packet_assemblies || []).length} packet finalizations - ${(meeting.export_bundles || []).length} records-ready bundles - ${(meeting.attendance_records || []).length} attendance records - ${(meeting.quorum_checks || []).length} quorum checks - ${(meeting.minute_citations || []).length} minute citations - ${(meeting.motions || []).length} motions - ${(meeting.member_votes || []).length} roll-call votes - ${(meeting.votes || []).length} outcomes - ${publicReadyCommentCount(meeting)} reviewed public comments - ${(meeting.exports || []).length} public exports</small>
@@ -3847,7 +3853,7 @@ function renderMeetingsWorkflow() {
       </div>
       <div class="workflow-form">
         <h3>Public Comment Review</h3>
-        <p class="form-help">${selectedPublicComment ? `${escapeHtml(selectedPublicComment.commenter_name)} - ${escapeHtml(selectedPublicComment.status)}` : "No submitted public comment is selected for review."}</p>
+        <p class="form-help">${selectedPublicComment ? `${escapeHtml(selectedPublicComment.commenter_name)} - ${statusWords(selectedPublicComment.status)}` : "No submitted public comment is selected for review."}</p>
         <label>Redacted public text <textarea data-work-field="publicCommentRedactedBody">${escapeHtml(state.workDraft.publicCommentRedactedBody)}</textarea></label>
         <label>Statutory redaction basis <input type="text" data-work-field="publicCommentRedactionBasis" value="${escapeHtml(state.workDraft.publicCommentRedactionBasis)}" /></label>
         <div class="workflow-actions">
@@ -3860,7 +3866,7 @@ function renderMeetingsWorkflow() {
     <section class="workflow-list">
       ${work.meetings.length === 0 ? workflowEmpty("No local meetings have been created yet.") : work.meetings.map((meeting) => `
         <article class="workflow-record">
-          <span class="status-warn">${escapeHtml(meeting.status)}</span>
+          <span class="status-warn">${statusWords(meeting.status)}</span>
           <h3>${escapeHtml(meeting.title)}</h3>
           <p><strong>Body:</strong> ${escapeHtml(meeting.body_name || "City Council")}</p>
           <p>${escapeHtml(meeting.summary || "No summary yet.")}</p>
@@ -3872,22 +3878,22 @@ function renderMeetingsWorkflow() {
           ${(meeting.notice_checklists || []).length > 0 ? `<p><strong>Notice checklist:</strong> ${(meeting.notice_checklists || []).map((entry) => `${escapeHtml(entry.meeting_type)}; ${escapeHtml(entry.statutory_basis)}; due ${escapeHtml(entry.posting_deadline)} ${escapeHtml(entry.time_zone)}`).join("; ")}</p>` : ""}
           ${(meeting.notice_postings || []).length > 0 ? `<p><strong>Notice evidence:</strong> ${(meeting.notice_postings || []).map((entry) => `${escapeHtml(entry.location)} via ${escapeHtml(entry.method)}`).join("; ")}</p>` : ""}
           ${(meeting.attachments || []).length > 0 ? `<p><strong>Packet attachments:</strong> ${(meeting.attachments || []).map((attachment) => `${escapeHtml(attachment.title)} (${escapeHtml(attachment.packet_section)}; ${escapeHtml(attachment.access_level)}; sha256 ${escapeHtml(String(attachment.sha256 || "")).slice(0, 12)})`).join("; ")}</p>` : ""}
-          ${(meeting.packet_assemblies || []).length > 0 ? `<p><strong>Packet finalization:</strong> ${(meeting.packet_assemblies || []).map((packet) => `${escapeHtml(packet.packet_title)} (${escapeHtml(packet.status)}; reviewed by ${escapeHtml(packet.prepared_by)}; ${packet.agenda_item_count} agenda items; ${packet.public_attachment_count} public attachments; ${packet.closed_session_attachment_count} closed-session addenda)`).join("; ")}</p>` : ""}
+          ${(meeting.packet_assemblies || []).length > 0 ? `<p><strong>Packet finalization:</strong> ${(meeting.packet_assemblies || []).map((packet) => `${escapeHtml(packet.packet_title)} (${statusWords(packet.status)}; reviewed by ${escapeHtml(packet.prepared_by)}; ${packet.agenda_item_count} agenda items; ${packet.public_attachment_count} public attachments; ${packet.closed_session_attachment_count} closed-session addenda)`).join("; ")}</p>` : ""}
           ${(meeting.export_bundles || []).length > 0 ? `<p><strong>Records-ready bundles:</strong> ${(meeting.export_bundles || []).map((bundle) => `${bundle.public_record ? "public archive" : "staff packet"} sha256 ${escapeHtml(String(bundle.export_hash || "").slice(0, 12))}; manifest ${escapeHtml(String(bundle.manifest_hash || "").slice(0, 12))}; ${bundle.agenda_item_count || 0} agenda items; ${bundle.public_attachment_count || 0} public attachments; ${bundle.closed_session_attachment_count || 0} closed-session addenda`).join("; ")}</p>` : ""}
           ${(meeting.closed_sessions || []).length > 0 ? `<p><strong>Closed sessions:</strong> ${(meeting.closed_sessions || []).map((session) => `${escapeHtml(session.statutory_basis)} (${escapeHtml((session.topics || []).join("; "))}; ${escapeHtml(session.entered_at)}-${escapeHtml(session.exited_at)})`).join("; ")}</p>` : ""}
-          ${(meeting.attendance_records || []).length > 0 ? `<p><strong>Attendance:</strong> ${(meeting.attendance_records || []).map((record) => `${escapeHtml(record.member_name)} ${escapeHtml(record.status)}${record.note ? ` (${escapeHtml(record.note)})` : ""}`).join("; ")}</p>` : ""}
-          ${(meeting.quorum_checks || []).length > 0 ? `<p><strong>Quorum checks:</strong> ${(meeting.quorum_checks || []).map((record) => `${escapeHtml(record.status)} - ${Number(record.present_count || 0) + Number(record.remote_count || 0)} of ${escapeHtml(record.required_count || 0)} required (${escapeHtml(record.quorum_rule || "majority of seated members")})`).join("; ")}</p>` : ""}
+          ${(meeting.attendance_records || []).length > 0 ? `<p><strong>Attendance:</strong> ${(meeting.attendance_records || []).map((record) => `${escapeHtml(record.member_name)} ${statusWords(record.status)}${record.note ? ` (${escapeHtml(record.note)})` : ""}`).join("; ")}</p>` : ""}
+          ${(meeting.quorum_checks || []).length > 0 ? `<p><strong>Quorum checks:</strong> ${(meeting.quorum_checks || []).map((record) => `${statusWords(record.status)} - ${Number(record.present_count || 0) + Number(record.remote_count || 0)} of ${escapeHtml(record.required_count || 0)} required (${escapeHtml(record.quorum_rule || "majority of seated members")})`).join("; ")}</p>` : ""}
           ${(meeting.motions || []).length > 0 ? `<p><strong>Motions:</strong> ${(meeting.motions || []).map((motion) => `${escapeHtml(motion.text)} (${escapeHtml(motion.disposition)}; moved by ${escapeHtml(motion.mover)}${motion.seconder ? `; seconded by ${escapeHtml(motion.seconder)}` : ""})`).join("; ")}</p>` : ""}
           ${(meeting.member_votes || []).length > 0 ? `<p><strong>Roll-call votes:</strong> ${(meeting.member_votes || []).map((vote) => `${escapeHtml(vote.member_name)} ${escapeHtml(vote.vote)} on ${escapeHtml(vote.motion_text)}`).join("; ")}</p>` : ""}
-          ${(meeting.adopted_legislation || []).length > 0 ? `<p><strong>Adopted legislation:</strong> ${(meeting.adopted_legislation || []).map((item) => `${escapeHtml(item.legislation_type)} ${escapeHtml(item.title)} (${escapeHtml(item.handoff_status)})`).join("; ")}</p>` : ""}
+          ${(meeting.adopted_legislation || []).length > 0 ? `<p><strong>Adopted legislation:</strong> ${(meeting.adopted_legislation || []).map((item) => `${escapeHtml(item.legislation_type)} ${escapeHtml(item.title)} (${statusWords(item.handoff_status)})`).join("; ")}</p>` : ""}
           ${(meeting.action_items || []).length > 0 ? `<p><strong>Action items:</strong> ${(meeting.action_items || []).join("; ")}</p>` : ""}
-          ${(meeting.action_records || []).length > 0 ? `<p><strong>Action details:</strong> ${(meeting.action_records || []).map((action) => `${escapeHtml(action.description)} (${escapeHtml(action.status)}${action.owner ? `; owner ${escapeHtml(action.owner)}` : ""}${action.due_date ? `; due ${escapeHtml(action.due_date)}` : ""}${action.source_reference ? `; source ${escapeHtml(action.source_reference)}` : ""})`).join("; ")}</p>` : ""}
+          ${(meeting.action_records || []).length > 0 ? `<p><strong>Action details:</strong> ${(meeting.action_records || []).map((action) => `${escapeHtml(action.description)} (${statusWords(action.status)}${action.owner ? `; owner ${escapeHtml(action.owner)}` : ""}${action.due_date ? `; due ${escapeHtml(action.due_date)}` : ""}${action.source_reference ? `; source ${escapeHtml(action.source_reference)}` : ""})`).join("; ")}</p>` : ""}
           ${(meeting.resident_comments || []).length > 0 ? `<p><strong>Resident comments:</strong> ${(meeting.resident_comments || []).length} logged</p>` : ""}
           ${(meeting.public_comments || []).length > 0 ? `<p><strong>Public comments:</strong> ${(meeting.public_comments || []).length} received for clerk review</p>` : ""}
           ${(meeting.public_comments || []).map((comment) => `
             <div class="comment-review-item">
               <strong>${escapeHtml(comment.commenter_name)}</strong>
-              <span>${escapeHtml(comment.status)}</span>
+              <span>${statusWords(comment.status)}</span>
               <p>${comment.status === "redacted for public record" && comment.redacted_body ? escapeHtml(comment.redacted_body) : escapeHtml(comment.body)}</p>
               <div class="record-actions">
                 ${selectedPublicComment?.id === comment.id ? `<span class="status-ok">Selected for review</span>` : `<button type="button" class="secondary-action" data-select-work-record="publicComment" data-record-id="${escapeHtml(comment.id)}" data-parent-meeting-id="${escapeHtml(meeting.id)}">Review This</button>`}
@@ -3897,14 +3903,14 @@ function renderMeetingsWorkflow() {
           <div class="record-actions">
             ${selectedMeeting?.id === meeting.id ? `<span class="status-ok">Selected for actions</span>` : `<button type="button" class="secondary-action" data-select-work-record="meeting" data-record-id="${escapeHtml(meeting.id)}">Work On This</button>`}
           </div>
-          <small>${escapeHtml(meeting.meeting_date)} - ${escapeHtml(meeting.body_name || "City Council")} - ${escapeHtml(meeting.notice_status)} - ${(meeting.agenda_items || []).length} agenda items - ${(meeting.staff_reports || []).length} staff reports - ${(meeting.attachments || []).length} attachments - ${(meeting.packet_assemblies || []).length} packet finalizations - ${(meeting.export_bundles || []).length} records-ready bundles - ${(meeting.attendance_records || []).length} attendance records - ${(meeting.quorum_checks || []).length} quorum checks - ${(meeting.minute_citations || []).length} minute citations - ${(meeting.motions || []).length} motions - ${(meeting.member_votes || []).length} roll-call votes - ${(meeting.votes || []).length} outcomes - ${((meeting.action_records || []).length || (meeting.action_items || []).length)} action items - ${(meeting.exports || []).length} exports</small>
+          <small>${escapeHtml(meeting.meeting_date)} - ${escapeHtml(meeting.body_name || "City Council")} - ${statusWords(meeting.notice_status)} - ${(meeting.agenda_items || []).length} agenda items - ${(meeting.staff_reports || []).length} staff reports - ${(meeting.attachments || []).length} attachments - ${(meeting.packet_assemblies || []).length} packet finalizations - ${(meeting.export_bundles || []).length} records-ready bundles - ${(meeting.attendance_records || []).length} attendance records - ${(meeting.quorum_checks || []).length} quorum checks - ${(meeting.minute_citations || []).length} minute citations - ${(meeting.motions || []).length} motions - ${(meeting.member_votes || []).length} roll-call votes - ${(meeting.votes || []).length} outcomes - ${((meeting.action_records || []).length || (meeting.action_items || []).length)} action items - ${(meeting.exports || []).length} exports</small>
         </article>
       `).join("")}
     </section>
     <section class="workflow-list" aria-label="Agenda intake queue">
       ${agendaIntakes(work).length === 0 ? workflowEmpty("No agenda intake items are waiting for clerk review.") : agendaIntakes(work).map((intake) => `
         <article class="workflow-record">
-          <span class="status-warn">${escapeHtml(intake.status)}</span>
+          <span class="status-warn">${statusWords(intake.status)}</span>
           <h3>${escapeHtml(intake.title)}</h3>
           <p>${escapeHtml(intake.summary)}</p>
           <p><strong>Source:</strong> ${escapeHtml(intake.source_reference)}</p>
@@ -3919,7 +3925,7 @@ function renderMeetingsWorkflow() {
     <section class="workflow-list" aria-label="Townlight Code handoffs">
       ${pendingCodeHandoffs.length === 0 ? workflowEmpty("No Townlight Code handoffs are waiting for the clerk.") : pendingCodeHandoffs.map((handoff) => `
         <article class="workflow-record handoff">
-          <span class="status-warn">${escapeHtml(handoff.status)}</span>
+          <span class="status-warn">${statusWords(handoff.status)}</span>
           <h3>${escapeHtml(handoff.title)}</h3>
           <p>${escapeHtml(handoff.summary)}</p>
           <small>Townlight Code handoff for agenda review</small>
@@ -4127,7 +4133,7 @@ function renderAccessDrafts() {
         <h4>${escapeHtml(draft.action)} ${escapeHtml(draft.language || "")}</h4>
         <p><strong>Source:</strong> ${escapeHtml(draft.source_text)}</p>
         <p><strong>${draft.outcome === "generated" ? "Generated advisory draft" : "Sample only"}:</strong> ${escapeHtml(draft.result_text)}</p>
-        <p>${escapeHtml(draft.review_status)} | ${escapeHtml(draft.model || "No model output")} | ${escapeHtml(draft.created_at)}</p>
+        <p>${statusWords(draft.review_status)} | ${escapeHtml(draft.model || "No model output")} | ${escapeHtml(draft.created_at)}</p>
         <button type="button" class="secondary-action" data-work-action="townlight_access-export-draft"
           data-action-payload='${jsonAttr({draftId: draft.draft_id})}'
           ${townlight_accessActionBusy("townlight_access-export-draft") ? "disabled" : ""}>Export source and draft record</button>
@@ -4162,7 +4168,7 @@ function renderAccessibilityWorkflow() {
     ${renderGuidedWorkReview()}
     ${state.app.model && !aiEngineReady() ? `
     <aside class="section-band" role="status" aria-label="Local AI engine status">
-      <strong>AI engine not ready — ${escapeHtml(state.app.model.status)}.</strong>
+      <strong>AI engine not ready — ${statusWords(state.app.model.status)}.</strong>
       Plain-Language Rewrite, Multilingual Variant, and the review's AI analysis run in
       deterministic sample mode until the local model is ready. The five WCAG checks and
       all checklist tools work normally.
@@ -4330,7 +4336,7 @@ function renderPublicRecordsWorkflow() {
     <section class="workflow-list">
       ${!request ? workflowEmpty("No request is shown. Enter the request number and the contact that you gave with it.") : `
         <article class="workflow-record">
-          <span class="${finished ? "status-ok" : "status-warn"}">${escapeHtml(request.status)}</span>
+          <span class="${finished ? "status-ok" : "status-warn"}">${statusWords(request.status)}</span>
           <h3>${escapeHtml(request.public_tracking_number || "Tracking pending")}</h3>
           <p><strong>Requester:</strong> ${escapeHtml(request.requester)}</p>
           <p>${escapeHtml(request.summary)}</p>
@@ -4346,7 +4352,7 @@ function renderPublicRecordsWorkflow() {
 }
 
 const { renderRecordsNotificationOutbox, renderRecordsTimeline, renderRecordsPublicStatusEvents, renderRecordsMessages, renderRecordsDocuments, renderRecordsSearchSessions, renderRecordsReleasePackages, renderRecordsExemptionDecisions, renderRecordsWorkflow, renderRecordsTabs } = createRecordsRenderer({
-  state, currentNotification, workflowEmpty, escapeHtml, isPublicSurface, renderPublicRecordsWorkflow, cityWork, currentRecordsRequest, accessState, renderDemoTownBanner, renderGuidedWorkReview, renderFilePathField, renderWorkActionResult, formatFeeCents
+  state, currentNotification, workflowEmpty, escapeHtml, statusWords, isPublicSurface, renderPublicRecordsWorkflow, cityWork, currentRecordsRequest, accessState, renderDemoTownBanner, renderGuidedWorkReview, renderFilePathField, renderWorkActionResult, formatFeeCents
 });
 
 function renderPublicCodeWorkflow() {
@@ -4373,14 +4379,14 @@ function renderPublicCodeWorkflow() {
           <span class="status-ok">${escapeHtml(answer.module_id)}</span>
           <h3>${escapeHtml(answer.title)}</h3>
           <p>${escapeHtml(answer.snippet)}</p>
-          <small>${escapeHtml(answer.citation)} - ${escapeHtml(answer.status)}</small>
+          <small>${escapeHtml(answer.citation)} - ${statusWords(answer.status)}</small>
         </article>
       `).join("")}
     </section>
     <section class="workflow-list">
       ${sources.length === 0 ? workflowEmpty("No published municipal code sources are available yet.") : sources.map((source) => `
         <article class="workflow-record">
-          <span class="status-ok">${escapeHtml(source.public_status)}</span>
+          <span class="status-ok">${statusWords(source.public_status)}</span>
           <h3>${escapeHtml(source.title)}</h3>
           <p>${escapeHtml(source.body)}</p>
           ${source.guidance_approved_at_unix_seconds && source.plain_language_summary ? `<p><strong>Plain-English summary:</strong> ${escapeHtml(source.plain_language_summary)}</p>` : ""}
@@ -4469,14 +4475,14 @@ function renderCodeWorkflow() {
           <span class="status-ok">${escapeHtml(answer.module_id)}</span>
           <h3>${escapeHtml(answer.title)}</h3>
           <p>${escapeHtml(answer.snippet)}</p>
-          <small>${escapeHtml(answer.citation)} - ${escapeHtml(answer.status)}</small>
+          <small>${escapeHtml(answer.citation)} - ${statusWords(answer.status)}</small>
         </article>
       `).join("")}
     </section>
     <section class="workflow-list">
       ${work.code_sources.length === 0 ? workflowEmpty("No local code sources have been imported yet.") : work.code_sources.map((source) => `
         <article class="workflow-record">
-          <span class="status-ok">${escapeHtml(source.status)}</span>
+          <span class="status-ok">${statusWords(source.status)}</span>
           <h3>${escapeHtml(source.title)}</h3>
           <p>${escapeHtml(source.body)}</p>
           ${codeSourceEvidenceSummary(source) ? `<p><strong>Source evidence:</strong> ${escapeHtml(codeSourceEvidenceSummary(source))}</p>` : ""}
@@ -4492,7 +4498,7 @@ function renderCodeWorkflow() {
       `).join("")}
       ${work.code_handoffs.map((handoff) => `
         <article class="workflow-record handoff">
-          <span class="status-warn">${escapeHtml(handoff.status)}</span>
+          <span class="status-warn">${statusWords(handoff.status)}</span>
           <h3>${escapeHtml(handoff.title)}</h3>
           <p>${escapeHtml(handoff.summary)}</p>
           <div class="record-actions">
@@ -4502,7 +4508,7 @@ function renderCodeWorkflow() {
       `).join("")}
       ${(work.adopted_legislation || []).map((item) => `
         <article class="workflow-record handoff">
-          <span class="status-warn">${escapeHtml(item.handoff_status)}</span>
+          <span class="status-warn">${statusWords(item.handoff_status)}</span>
           <h3>${escapeHtml(item.title)}</h3>
           <p>${escapeHtml(item.legislation_type)} adopted from ${escapeHtml(item.meeting_title)}.</p>
           <small>${escapeHtml(item.effective_date || "No effective date")} - ${escapeHtml(item.codification_section_hint || "No codification hint")} - Townlight Meetings adoption event</small>
@@ -4853,7 +4859,7 @@ function renderSearchWorkflow() {
           <span class="status-ok">${escapeHtml(result.module_id)}</span>
           <h3>${escapeHtml(result.title)}</h3>
           <p>${escapeHtml(result.snippet || "No snippet available.")}</p>
-          <small>${escapeHtml(result.citation)} - ${escapeHtml(result.status)}</small>
+          <small>${escapeHtml(result.citation)} - ${statusWords(result.status)}</small>
         </article>
       `).join("")}
     </section>
@@ -5142,7 +5148,7 @@ function renderGuidedModuleReview() {
           </div>
           <div>
             <dt>Status</dt>
-            <dd>${escapeHtml(review.status)}</dd>
+            <dd>${statusWords(review.status)}</dd>
           </div>
           <div>
             <dt>What will change</dt>
@@ -5316,7 +5322,7 @@ function renderGuidedSupervisorReview() {
       <div class="review-grid">
         <div>
           <strong>Current status</strong>
-          <p>${escapeHtml(review.status)}</p>
+          <p>${statusWords(review.status)}</p>
         </div>
         <div>
           <strong>What will change</strong>

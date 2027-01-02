@@ -122,6 +122,9 @@ def test_second_app_instance_lifespan_starts_no_loops(tmp_path, monkeypatch):
     monkeypatch.setenv("TOWNLIGHT_PROFILE_ROOT", str(profile))
     monkeypatch.setenv("TOWNLIGHT_PRODUCT_PROFILE", "records-beta")
     monkeypatch.setenv("TESTING", "1")
+    if not os.environ.get("DATABASE_URL"):
+        # The app reads the address when it is made. No test connects to it.
+        monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://fixture@127.0.0.1:1/fixture")
 
     from starlette.routing import Mount
 

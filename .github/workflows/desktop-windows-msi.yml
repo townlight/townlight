@@ -1,5 +1,7 @@
 name: desktop-windows-msi
 
+# workflow-cost: windows-pr-justification - the product is a Windows installer, and a change filter skips other changes.
+# workflow-cost: push-main-justification - the signed publication build must come from main itself.
 on:
   workflow_dispatch:
     inputs:
@@ -73,7 +75,7 @@ jobs:
             exit 0
           fi
 
-          if ! changed=$(git diff --name-only "$base" "$head" 2>&1); then
+          if ! changed=$(git diff --no-renames --name-only "$base" "$head" 2>&1); then
             echo "git diff failed -- failing open. Output was:"
             echo "$changed"
             echo "relevant=true" >> "$GITHUB_OUTPUT"

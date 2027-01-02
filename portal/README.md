@@ -45,6 +45,8 @@ Restrict both credential files to their service accounts. Serve `/townlight/v1/p
 
 The approved packet PDF and public agenda are available together on the resident meeting page. A corrected packet or recording replaces its own copy. Withdraw either independently. Captions are a third kind, `captions`: one WebVTT file that carries the SHA-256 of its recording. The website refuses captions for a recording that it does not show. When that recording is replaced or withdrawn, its captions go too, and they do not come back by themselves. Residents get the captions at `/meetings/<pk>/captions.vtt` and the same words at `/meetings/<pk>/transcript/`. Staff choose the file, confirm that they checked it, and send it from the same screen. A website without this version refuses the kind with HTTP 400, and the staff screen says that the website must be updated first. The same request can be retried safely, also when the reply of the website is lost, and older requests cannot overwrite a newer correction or withdrawal. No Windows share, Station service, profile file or staff session proof is exposed publicly. Preserve the host profile's `publisher` directory alongside the city backup, and the website's database and private release directory together. If restoring to an earlier host queue, reconcile its state against the website before sending further revisions.
 
+A fourth kind, `described`, is a second approved MP4 copy with a voice that tells what is on the picture. It carries the SHA-256 of the recording that it belongs to, and follows the same rules as captions. Residents get it at `/meetings/<pk>/described/`. The captions manifest can name a language, for example `es`. An older website refuses a described copy and a captions language, so update the website before the Windows host.
+
 ### An item that is stuck on its number
 
 If the reply of the website is lost, the next correction or withdrawal still goes through, when both the Windows host and the website have this version. The website then names the item that it has and the job that sent it. The host continues only if that job is its own.
@@ -55,13 +57,24 @@ To free the item:
 
 1. Look at the item on the website. Decide if it must be replaced or withdrawn.
 2. Stop the Windows host services. Copy the `publisher` folder of the host profile to a safe place.
-3. In `publisher/queue.sqlite3`, set the number from the message, with any SQLite tool. `ITEM-ID` is the ID of the meeting, dataset or article. `KIND` is `packet`, `recording`, `captions`, `dataset` or `article`. The `jobs` table in the same file lists both (`meeting_id` and `kind`) for each item with the state `rejected`.
+3. In `publisher/queue.sqlite3`, set the number from the message, with any SQLite tool. `ITEM-ID` is the ID of the meeting, dataset or article. `KIND` is `packet`, `recording`, `captions`, `described`, `dataset` or `article`. The `jobs` table in the same file lists both (`meeting_id` and `kind`) for each item with the state `rejected`.
 
 ```sql
 INSERT OR REPLACE INTO publication_sequence (meeting_id, kind, sequence) VALUES ('ITEM-ID', 'KIND', NUMBER);
 ```
 
 4. Start the services. Staff send the correction or the withdrawal again. It replaces what the website has.
+
+### After a restore of the website
+
+The website can come back older than the Windows host. It then shows old items, and an item that was withdrawn after the backup can be public again. Do this at once:
+
+1. Keep the website closed to the public until step 4 is done. Its database and its private release folder must come from the same backup.
+2. In **Meetings → City website publication**, go through each item that staff sent or withdrew after the time of the backup. Withdraw it or send it again, also when the screen says that the website confirmed it. The `jobs` table lists them: `SELECT meeting_id, kind, action, datetime(created_at, 'unixepoch') FROM jobs ORDER BY created_at DESC;`
+3. A website that takes only signed items (`TOWNLIGHT_PORTAL_TRUSTED_KEYS_FILE` is set) also checks that no number is left out. The staff screen then says that the website and the queue "do not agree on the next number of this item (the website has number 1)". Do steps 2 to 4 of "An item that is stuck on its number" with the number from that message. Use 0 if the message says 0. Do not remove the trusted keys to get past this.
+4. Look at the website as a resident would. Then open it to the public again.
+
+A website without signed items takes the later number, so step 3 is not necessary there.
 
 ### Historical manual bridge
 

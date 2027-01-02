@@ -96,6 +96,10 @@ jobs:
       - name: Verify no committed secret patterns
         run: python scripts/verify-secret-scan.py
 
+      - name: Verify the cost rules of the changed workflows
+        if: github.event_name == 'pull_request'
+        run: python scripts/policy/check_actions_budget.py --base-ref "${{ github.event.pull_request.base.sha }}"
+
       - name: Verify stage evidence
         run: python scripts/policy/check_stage_evidence.py
 
@@ -105,7 +109,7 @@ jobs:
       - name: Verify canonical Townlight suite state
         run: |
           python scripts/check-suite-state.py
-          python -m pytest tests/test_suite_state.py tests/test_module_manifest_contract.py tests/test_windows_msi_workflow_contract.py tests/test_verify_change_filter.py tests/test_installed_evidence_upload.py -q
+          python -m pytest tests/test_suite_state.py tests/test_module_manifest_contract.py tests/test_windows_msi_workflow_contract.py tests/test_verify_change_filter.py tests/test_installed_evidence_upload.py tests/test_actions_budget.py -q
 
       - name: Install desktop dependencies for security audit
         working-directory: desktop
@@ -333,3 +337,32 @@ jobs:
             tests/test_workstation_routes.py \
             tests/test_workstation_routes_departments.py \
             tests/test_workstation_routes_coverage.py
+
+      - name: Run the publisher and website tests of the city host
+        env:
+          PYTHONPATH: ${{ github.workspace }}/desktop/runtime/python-services:${{ github.workspace }}/portal:${{ github.workspace }}/townlight_records/backend:${{ github.workspace }}/311:${{ github.workspace }}/comms:${{ github.workspace }}/parks:${{ github.workspace }}/access
+        run: |
+          python -m pytest -q \
+            tests/test_portal_publisher.py \
+            desktop/runtime/python-services/tests/test_publisher_handoff.py \
+            desktop/runtime/python-services/tests/test_website_takeback.py \
+            desktop/runtime/python-services/tests/test_website_pause.py
+
+      - name: Run the agent access and single host tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}/desktop/runtime/python-services:${{ github.workspace }}/portal:${{ github.workspace }}/townlight_records/backend:${{ github.workspace }}/utility:${{ github.workspace }}/library:${{ github.workspace }}/elections:${{ github.workspace }}/safety:${{ github.workspace }}/311:${{ github.workspace }}/comms:${{ github.workspace }}/parks:${{ github.workspace }}/notice:${{ github.workspace }}/access
+        run: |
+          python -m pytest -q \
+            desktop/runtime/python-services/tests/test_agent_gateway.py \
+            desktop/runtime/python-services/tests/test_single_instance.py
+
+      - name: Run the signed conversation between the city host and the website
+        working-directory: portal
+        env:
+          PYTHONPATH: ${{ github.workspace }}/comms
+          TOWNLIGHT_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/townlight_test
+        run: python manage.py test website.test_publisher_conversation
+
+      - name: Test that installed logs hide secrets
+        shell: pwsh
+        run: ./desktop/scripts/test-installed-runtime-logs.ps1

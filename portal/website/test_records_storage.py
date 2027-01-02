@@ -28,7 +28,7 @@ from website.models import (
 from website.publisher_receiver import MAX_MANIFEST
 from website.records_state import digest_of
 from website.resident_forms import MAX_ATTACHMENT_BYTES
-from website.resident_inbox import MAX_RECORDS_ACK_BYTES, ResidentInboxRejected, enqueue
+from website.resident_inbox import MAX_RECORDS_ACK_BYTES, ResidentInboxRejected, _claim_owner, enqueue
 from website.test_records_requests import (
     CONTACT,
     START,
@@ -321,6 +321,12 @@ class ShareTests(RecordsCase):
         self.assertIn(sha(token), [i["owner_session_digest64"] for i in self.city.claim()])
         self.assertFalse(RecordsLink.objects.exclude(token_sha256=sha(token)).exists())
 
+    def test_a_claim_can_leave_out_the_records_commands(self):
+        self.crowd(12, "records_file_part")
+        self.crowd(3, "create")
+        self.assertEqual([row["operation"] for row in _claim_owner(skip_records=True)], ["create"] * 3)
+        self.assertEqual(self.operations(), ["records_file_part"] * 3)
+
     def test_at_most_three_file_parts_in_a_claim(self):
         self.crowd(12, "records_file_part")
         self.assertEqual(self.operations(), ["records_file_part"] * 3)
@@ -328,7 +334,7 @@ class ShareTests(RecordsCase):
     def test_an_older_city_computer_and_the_new_facts(self):
         self.assertEqual(self.city.claim(), [])
         self.assertEqual(self.city.last_claim, {
-            "commands": [], "records_waiting": 0, "records_oldest_at": None, "unreadable": 0})
+            "commands": [], "can_skip_records": True, "records_waiting": 0, "records_oldest_at": None, "unreadable": 0})
         self.person.ask()
         self.city.claim()
         oldest = ResidentCommand.objects.get().created_at

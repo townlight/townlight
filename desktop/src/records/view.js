@@ -3,7 +3,7 @@ import { renderCodeSources } from "./code-sources.ts";
 import { renderPlanningSources } from "./planning-sources.ts";
 import { renderZoningSources } from "./zoning-sources.ts";
 // Existing Records presentation, extracted without changing its visual behavior.
-export function createRecordsRenderer({ state, currentNotification, workflowEmpty, escapeHtml, isPublicSurface, renderPublicRecordsWorkflow, cityWork, currentRecordsRequest, accessState, renderDemoTownBanner, renderGuidedWorkReview, renderFilePathField, renderWorkActionResult, formatFeeCents }) {
+export function createRecordsRenderer({ state, currentNotification, workflowEmpty, escapeHtml, statusWords, isPublicSurface, renderPublicRecordsWorkflow, cityWork, currentRecordsRequest, accessState, renderDemoTownBanner, renderGuidedWorkReview, renderFilePathField, renderWorkActionResult, formatFeeCents }) {
 function renderRecordsNotificationOutbox(work) {
   const selectedNotification = currentNotification(work);
   const notifications = (work.notification_events || [])
@@ -17,7 +17,7 @@ function renderRecordsNotificationOutbox(work) {
       </div>
       ${notifications.length === 0 ? workflowEmpty("No local records notifications have been created yet.") : notifications.map((event) => `
         <article class="workflow-record">
-          <span class="${event.status === "sent / logged" ? "status-ok" : "status-warn"}">${escapeHtml(event.status)}</span>
+          <span class="${event.status === "sent / logged" ? "status-ok" : "status-warn"}">${statusWords(event.status)}</span>
           <h3>${escapeHtml(event.subject)}</h3>
           <p>${escapeHtml(event.body)}</p>
           <p><strong>Audience:</strong> ${escapeHtml(event.audience)} <strong>Channel:</strong> ${escapeHtml(event.channel)}</p>
@@ -64,7 +64,7 @@ function renderRecordsPublicStatusEvents(request) {
         ${events.map((event) => `
           <li>
             <strong>${escapeHtml(event.label)}</strong>
-            <span>${escapeHtml(event.status)}</span>
+            <span>${statusWords(event.status)}</span>
             ${escapeHtml(event.summary)}
             <small>${new Date(event.created_at_unix_seconds * 1000).toLocaleString()}</small>
           </li>
@@ -105,7 +105,7 @@ function renderRecordsDocuments(request, sharedStaff = false) {
           <li>
             <strong>${escapeHtml(document.title)}</strong>
             ${document.citation ? `<span>${escapeHtml(document.citation)}</span>` : ""}
-            <span>${escapeHtml(document.status)}</span>
+            <span>${statusWords(document.status)}</span>
             <small>SHA-256 ${escapeHtml(document.sha256)}</small>
             ${document.release_sha256 ? `<small>Release artifact: ${escapeHtml(document.release_status || "release copy")} ${escapeHtml(document.release_file_name || "")}; SHA-256 ${escapeHtml(document.release_sha256)}; ${escapeHtml(String(document.release_size_bytes || 0))} bytes</small>` : ""}
             ${document.release_note ? `<small>Release note: ${escapeHtml(document.release_note)}</small>` : ""}
@@ -348,7 +348,7 @@ function renderRecordsWorkflow() {
     <section class="workflow-list">
       ${work.records_requests.length === 0 ? workflowEmpty("No local records requests have been created yet.") : work.records_requests.map((request) => `
         <article class="workflow-record">
-          <span class="status-warn">${escapeHtml(request.status)}</span>
+          <span class="status-warn">${statusWords(request.status)}</span>
           <h3>${escapeHtml(request.requester)}</h3>
           <p>${escapeHtml(request.summary)}</p>
           ${request.public_tracking_number ? `<p><strong>Tracking:</strong> ${escapeHtml(request.public_tracking_number)}</p>` : ""}
