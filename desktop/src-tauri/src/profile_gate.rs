@@ -29,6 +29,23 @@ pub fn lifecycle() -> Result<Lifecycle, String> {
         })
 }
 
+/// True while an operation or profile maintenance runs.
+pub fn busy() -> bool {
+    ACTIVE.load(Ordering::Acquire) != 0
+}
+
+/// Waits for running work, then calls `try_again` until it returns false.
+pub fn wait_until_idle(mut try_again: impl FnMut() -> bool) {
+    loop {
+        while busy() {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        if !try_again() {
+            return;
+        }
+    }
+}
+
 impl Drop for Operation {
     fn drop(&mut self) {
         ACTIVE.fetch_sub(1, Ordering::Release);
@@ -54,5 +71,35 @@ mod tests {
         assert!(lifecycle().is_err());
         drop(maintenance);
         assert!(operation().is_ok());
+    }
+
+    #[test]
+    fn a_close_waits_for_running_work_and_then_stops_the_services() {
+        let _lock = crate::first_run::test_env_lock().lock().unwrap();
+        let running = operation().unwrap();
+        assert!(busy());
+        let (sent, stopped) = std::sync::mpsc::channel();
+        let waiter = std::thread::spawn(move || {
+            let mut tries = 0;
+            wait_until_idle(|| {
+                tries += 1;
+                sent.send(lifecycle().is_ok()).unwrap();
+                tries < 2
+            });
+        });
+        let wait = std::time::Duration::from_millis(500);
+        assert!(
+            stopped.recv_timeout(wait).is_err(),
+            "must wait for the work"
+        );
+        drop(running);
+        let wait = std::time::Duration::from_secs(5);
+        assert!(stopped.recv_timeout(wait).unwrap());
+        assert!(
+            stopped.recv_timeout(wait).unwrap(),
+            "tries again when asked"
+        );
+        waiter.join().unwrap();
+        assert!(!busy());
     }
 }

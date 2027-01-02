@@ -1918,12 +1918,11 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
-        .on_window_event(|_window, event| {
-            if !shared_staff::configured()
-                && !shared_staff::hosting()
-                && matches!(event, tauri::WindowEvent::CloseRequested { .. })
-            {
-                let _ = supervisor::supervisor_action("stop", None);
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if !shared_staff::configured() && !shared_staff::hosting() {
+                    close_window(window, api);
+                }
             }
         })
         .invoke_handler(move |invoke| {
@@ -1956,6 +1955,31 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("failed to run Townlight desktop");
+}
+
+/// Stops the local services before the window closes. A running operation
+/// refuses the stop, so the window then stays until that operation is done.
+/// A second close does not wait.
+fn close_window(window: &tauri::Window, api: &tauri::CloseRequestApi) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static WAITING: AtomicBool = AtomicBool::new(false);
+    if !profile_gate::busy() {
+        let _ = supervisor::supervisor_action("stop", None);
+        return;
+    }
+    if WAITING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    api.prevent_close();
+    let _ = window.set_title("Townlight - closes when the current work is done");
+    let window = window.clone();
+    std::thread::spawn(move || {
+        profile_gate::wait_until_idle(|| {
+            // Work that starts between the check and the stop is waited for too.
+            supervisor::supervisor_action("stop", None).is_err() && profile_gate::busy()
+        });
+        let _ = window.destroy();
+    });
 }
 
 fn main() {
