@@ -50,7 +50,22 @@ export function renderWebsiteLine(website: any, active: boolean): string {
 const NOT_CONNECTED =
   "This PC is not connected to a town website. Ask your IT person. Everything else in Records works without it.";
 
-function connectionLines(connection: any): string {
+const PAUSED = "The website connection is off, because a backup was restored on this PC.";
+
+function connectionLines(connection: any, busy = ""): string {
+  if (connection.paused) {
+    return `<div data-site-paused>${renderNotice({
+      kind: "warn",
+      message: `${PAUSED} Nothing goes to the website and nothing comes from it.`,
+    })}
+      <p>The backup does not know what people did after it was made. Check these things first:</p>
+      <ul>
+        <li>Look at each request with a private page. Take back each answer or file that came back.</li>
+        <li>Look at each released file that was stopped after the backup. Stop it again.</li>
+        <li>After you connect, make a new private link for each request whose link does not open.</li>
+      </ul>
+      ${actions(button("resume", busy === "resume" ? "Connecting…" : "I checked this. Connect the website again", { disabled: Boolean(busy) }))}</div>`;
+  }
   if (!connection.connected) {
     return `<p><strong>${NOT_CONNECTED}</strong></p>${
       connection.problem ? `<p class="pile-help">For your IT person: ${escapeHtml(outside(connection.problem))}</p>` : ""
@@ -121,7 +136,7 @@ export function renderWebsiteSettings(view: any): string {
       })
     : "";
   const state = `<div data-site-state>${saved ? `<p class="pile-ai-status">${stateLine(saved, connection)}</p>` : ""}
-    ${connection ? connectionLines(connection) : ""}${problem}</div>${actions(look)}`;
+    ${connection ? connectionLines(connection, busy) : ""}${problem}</div>${actions(look)}`;
   // A field that a person writes in stays, also when the connection goes away.
   const writes = typing || draft !== undefined;
   if (!saved || (!connected && !on && !saved.contact && !writes)) return `${heading}${renderNotice(notice)}${state}`;
@@ -341,7 +356,7 @@ function linkPart(site: any, view: any): string {
       ${actions(button("copy-link", "Copy"), button("print-link", "Print"), button("hide-link", "I gave it to the requester. Hide it.", { quiet: true }))}
     </div>`;
   }
-  const why = view.connection && !view.connection.connected ? NOT_CONNECTED : "";
+  const why = view.connection?.paused ? PAUSED : view.connection && !view.connection.connected ? NOT_CONNECTED : "";
   return `${heading}${changed}
     <p id="pile-site-new-help">Use this when the requester lost the link. Check first that you are talking to the requester. The old link stops working.</p>
     ${why ? `<p class="pile-note">${why}</p>` : ""}

@@ -19,7 +19,7 @@ from uuid import uuid4
 
 import httpx
 
-from townlight_runtime import publication_signing, publisher_handoff, spine_status
+from townlight_runtime import publication_signing, publisher_handoff, spine_status, website_pause
 
 LOG = logging.getLogger(__name__)
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43,128}")
@@ -286,6 +286,9 @@ class PublisherQueue:
             return
         try:
             origin, token = publisher_config()
+        except website_pause.WebsitePausedError as exc:
+            self.finish(job, "retrying", str(exc))
+            return
         except (ValueError, OSError, UnicodeError):
             self.handoff_failed(job, "Portal destination or service credential is unavailable")
             self.finish(job, "retrying", "Portal destination or service credential is unavailable")
@@ -528,4 +531,5 @@ def publisher_config():
         token = source.read(200).strip()
     if not TOKEN.fullmatch(token):
         raise ValueError("Invalid publisher credential")
+    website_pause.refuse_while_paused()
     return origin, token

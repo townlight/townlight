@@ -4859,6 +4859,26 @@ fn restore_action(services: &[&ServiceDefinition]) -> Result<SupervisorActionRes
 
 /// Restores a specific backup. `recovery_key` is the admin's recovery key file,
 /// used on a clean PC where the host has no DPAPI-protected key.
+/// A restored backup does not know what staff took back after it was made.
+/// The runtime sends nothing to the city website, and takes nothing from it,
+/// while this file is there (see `website_pause.py`). Staff remove it in
+/// Records, Settings, Town website.
+fn pause_website_after_restore() -> Result<(), String> {
+    fs::create_dir_all(config_dir())
+        .and_then(|()| {
+            fs::write(
+                config_dir().join("website-paused.json"),
+                format!(
+                    "{{\"reason\": \"restore\", \"at\": {}}}\n",
+                    now_unix_seconds()
+                ),
+            )
+        })
+        .map_err(|error| {
+            format!("Townlight could not turn the website connection off after the restore: {error}. Do not start Townlight. Restore again.")
+        })
+}
+
 fn restore_source_with_key(
     source: &Path,
     recovery_key: Option<&Path>,
@@ -4966,6 +4986,7 @@ fn restore_source_with_key(
                 ..RestoreProfileOptions::default()
             },
         )?);
+        pause_website_after_restore()?;
         // The config swap copied the source PC's backup-key.dpapi. When the
         // restore used a recovery key file, re-protect that key with this PC's
         // DPAPI so the next backup works and keeps the same key id.
@@ -4993,7 +5014,7 @@ fn restore_source_with_key(
             format!(" {}", cleanup_notes.join(" "))
         };
         let restored_message = format!(
-            "Restored Townlight local data from {}. A pre-restore safety backup was saved to {}.{}",
+            "Restored Townlight local data from {}. The connection to the city website is off until staff turn it on in Records, Settings, Town website. A pre-restore safety backup was saved to {}.{}",
             source.display(),
             safety_backup.display(),
             cleanup_message
@@ -7788,6 +7809,7 @@ mod tests {
 
             assert!(!result.accepted);
             assert_eq!(result.status, "Restore needs service start");
+            assert!(root.join("config").join("website-paused.json").is_file());
             assert!(result.message.contains("Local services were left stopped"));
             assert!(result.message.contains("Start can verify database"));
             assert!(result.message.contains("old folder cleanup is pending"));

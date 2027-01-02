@@ -869,7 +869,7 @@ async function installMock(page: Page, options: BootOptions = {}) {
       db.settings.website ||= { on: false, contact: "", version: 0 };
       db.sites = {};
       db.connection = {
-        connected: true, problem: "", origin: "https://town.example", last_connected_at: "2027-09-01T10:15:00-06:00", answers_now: true,
+        connected: true, paused: false, problem: "", origin: "https://town.example", last_connected_at: "2027-09-01T10:15:00-06:00", answers_now: true,
         waiting: 0, oldest_waiting_at: null, unreadable: 0, told_open: false, told_at: "2027-09-01T10:15:00-06:00", stuck: 0,
       };
       const AT = "2027-09-01T11:00:00-06:00";
@@ -1315,6 +1315,9 @@ async function installMock(page: Page, options: BootOptions = {}) {
             return detailOf(req.id);
           }
           case "get-records-website-connection":
+            return clone(db.connection);
+          case "resume-records-website":
+            Object.assign(db.connection, { connected: true, paused: false, problem: "", origin: "https://town.example" });
             return clone(db.connection);
           case "save-records-website": {
             conflict();
@@ -7849,6 +7852,21 @@ test("the settings say only what Townlight knows about the website", async ({ pa
   await expect(state).toHaveText("On here. Townlight does not know yet if the website takes new requests.");
   await box.getByRole("button", { name: "Turn off" }).click();
   await expect(state).toHaveText("Off here. Townlight does not know yet if the website has closed new requests.");
+});
+
+test("after a restore the website stays off until a person says that the check is done", async ({ page }) => {
+  await boot(page, { settingsOverride: { website: { on: true, contact: HELP_TEXT, version: 1 } } });
+  await setPile(page, `Object.assign(pile.db.connection, { connected: false, paused: true, origin: "", problem: "Off after a restore.", told_open: null });`);
+  await openSettings(page);
+  const box = townSite(page);
+  await expect(box).toContainText("The website connection is off, because a backup was restored on this PC.");
+  await expect(box).toContainText("Take back each answer or file that came back.");
+  await expect(box).not.toContainText("This PC is not connected to a town website.");
+  expect(await pileCalls(page, "resume-records-website")).toHaveLength(0);
+  await box.getByRole("button", { name: "I checked this. Connect the website again" }).click();
+  await expect(box).toContainText("Saved. Townlight connects to the website again.");
+  await expect(box.locator("[data-site-paused]")).toHaveCount(0);
+  expect(await pileCalls(page, "resume-records-website")).toHaveLength(1);
 });
 
 test("a connection that cannot be read: the settings say so and claim nothing about the website", async ({ page }) => {

@@ -5,6 +5,7 @@
   "last_connected_at": "string",
   "oldest_waiting_at": "null|string",
   "origin": "string",
+  "paused": "boolean",
   "problem": "string",
   "stuck": "number",
   "told_at": "string",

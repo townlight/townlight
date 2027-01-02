@@ -2,7 +2,7 @@
 
 **In Windows 1.13.0.3, desktop build 1.13.0-3. Not in Windows 1.13.0.2.**
 
-The Microsoft 365 and Google mailbox sign-in screens are in Windows 1.13.0.3; no real Microsoft 365 or Google mailbox has been tried yet. Townlight does not turn the website connection off by itself after a restore (see [After a restore from a backup](#after-a-restore-from-a-backup)).
+The Microsoft 365 and Google mailbox sign-in screens are in Windows 1.13.0.3; no real Microsoft 365 or Google mailbox has been tried yet. After a restore, Townlight keeps the website connection off until a person turns it on (see [After a restore from a backup](#after-a-restore-from-a-backup)).
 
 The request pile puts many open-records requests in one list. It shows what is due first, what repeats, and what needs a person to look at. Many requests arrive at once. Some come from people. Some come from automated tools. The pile handles both.
 
@@ -541,13 +541,13 @@ Townlight shows the link only once and saves it nowhere. It is gone when you ope
 
 ### After a restore from a backup
 
-Townlight does not turn the connection to the town website off when you restore an older backup. The restored backup does not know what people did after it was made:
+When you restore a backup, Townlight turns the connection to the town website off. Nothing goes to the website and nothing comes from it. The restored backup does not know what people did after it was made, so this can be wrong in it:
 
 - a private link made after the backup stops opening, because the restored backup does not know it; an old private link that was replaced after the backup stays closed;
 - an answer or a file that a person took back after the backup can show on the private page again;
 - a released copy that was stopped after the backup can be offered again.
 
-After a restore, check each request that has a private page before you use the website pages again. Read the private page and take back each answer or file that came back. Make a new private link for each request whose link stopped opening. **Turn off** in **Settings**, **Town website** closes new requests only. It does not stop the connection to the town website and does not close old links.
+Check each request that has a private page. Take back each answer or file that came back. Then open **Settings**, **Town website**, and choose **I checked this. Connect the website again**. Townlight writes in the activity log who did this. After that, make a new private link for each request whose link stopped opening. **Turn off** in **Settings**, **Town website** closes new requests only. It does not stop the connection to the town website and does not close old links.
 
 After the city PC is restored, the website administrator runs this command on the town website server, using the day of the backup or a day before it:
 

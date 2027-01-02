@@ -180,6 +180,7 @@ export function createPileClient(invoke: PileInvoke) {
     attachReleasedCopy: (id: string, copy: AttachCopyInput): Promise<any> =>
       call("attach-released-copy", { id, ...copy }),
     getWebsiteConnection: (): Promise<any> => call("get-records-website-connection"),
+    resumeWebsite: (): Promise<any> => call("resume-records-website"),
     saveWebsite: (on: boolean, contact: string, version: number): Promise<any> =>
       call("save-records-website", { on, contact, version }),
     putOnPrivatePage: (id: string, choice: PrivatePageInput): Promise<any> =>

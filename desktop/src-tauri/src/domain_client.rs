@@ -1476,6 +1476,8 @@ pub enum RecordsRequest {
     },
     /// Is this PC connected to the town website? The answer never holds the key.
     GetRecordsWebsiteConnection {},
+    /// A person checked the data after a restore. The website may connect again.
+    ResumeRecordsWebsite {},
     SaveRecordsWebsite {
         on: bool,
         contact: String,
@@ -2285,6 +2287,11 @@ impl RecordsRequest {
                 Method::GET,
                 "/desktop/v1/request-pile/website/connection".into(),
                 None,
+            ),
+            Self::ResumeRecordsWebsite {} => (
+                Method::POST,
+                "/desktop/v1/request-pile/website/resume".into(),
+                Some(serde_json::json!({"checked": true})),
             ),
             Self::SaveRecordsWebsite {
                 on,
@@ -3951,6 +3958,12 @@ mod tests {
                 Method::GET,
                 "/desktop/v1/request-pile/website/connection".to_string(),
                 None,
+            ),
+            (
+                serde_json::json!({"operation": "resume-records-website"}),
+                Method::POST,
+                "/desktop/v1/request-pile/website/resume".into(),
+                Some(serde_json::json!({"checked": true})),
             ),
             (
                 serde_json::json!({"operation": "save-records-website", "on": true,

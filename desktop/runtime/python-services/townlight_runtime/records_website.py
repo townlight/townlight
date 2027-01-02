@@ -23,6 +23,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
 
 from .publisher_queue import publisher_config
+from .website_pause import PAUSED, WebsitePausedError
 
 LOG = logging.getLogger(__name__)
 
@@ -147,6 +148,8 @@ def website_problem(app):
 def _config_problem(config):
     try:
         config()
+    except WebsitePausedError:
+        return PAUSED
     except (ValueError, OSError):
         return "The address of the town website or its key file is missing or not valid on this PC."
     return ""
@@ -225,6 +228,7 @@ class WebsiteStatus:
                         if last - first >= STUCK_SECONDS and now - last < FORGET_SECONDS)
         origin = "" if problem else self._config()[0]
         return {"connected": not problem, "problem": problem, "origin": origin,
+                "paused": problem == PAUSED,
                 **facts, "stuck": stuck}
 
 

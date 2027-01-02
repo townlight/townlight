@@ -498,6 +498,30 @@ export function createWebsiteDesk(host: WebsiteHost) {
     }
   }
 
+  async function resumeConnection(): Promise<void> {
+    const own = site;
+    if (own.busy) return;
+    const session = host.session();
+    own.busy = "resume";
+    own.notice = null;
+    host.draw();
+    try {
+      const connection = await client.resumeWebsite();
+      if (host.session() !== session || site !== own) return;
+      own.connection = connection;
+      own.notice = connection?.paused
+        ? { kind: "error", message: "The website connection is still off. Try again." }
+        : { kind: "success", message: "Saved. Townlight connects to the website again." };
+    } catch (error) {
+      if (host.session() !== session || site !== own) return;
+      const info = describeError(error);
+      own.notice = { kind: "error", message: info.message, document: info.document };
+    }
+    own.busy = "";
+    moveOn(own.notice.message, "#pile-site-heading", "#pile-site-heading");
+    void readConnection();
+  }
+
   async function reloadSettings(): Promise<void> {
     const own = site;
     if (own.busy) return;
@@ -533,6 +557,10 @@ export function createWebsiteDesk(host: WebsiteHost) {
     }
     if (action === "connection") {
       void readConnection(true);
+      return true;
+    }
+    if (action === "resume") {
+      void resumeConnection();
       return true;
     }
     if (action === "settings-reload") {
