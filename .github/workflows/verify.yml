@@ -93,6 +93,11 @@ jobs:
       - name: Verify visitor-facing voice standard
         run: python scripts/docs/check_voice.py
 
+      - name: Verify that the Agent Access guide names every agent tool
+        run: |
+          python -m pip install pytest
+          python -m pytest -q tests/test_agent_access_guide.py
+
       - name: Verify no committed secret patterns
         run: python scripts/verify-secret-scan.py
 
@@ -353,6 +358,7 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}/desktop/runtime/python-services:${{ github.workspace }}/portal:${{ github.workspace }}/townlight_records/backend:${{ github.workspace }}/utility:${{ github.workspace }}/library:${{ github.workspace }}/elections:${{ github.workspace }}/safety:${{ github.workspace }}/311:${{ github.workspace }}/comms:${{ github.workspace }}/parks:${{ github.workspace }}/notice:${{ github.workspace }}/access
         run: |
           python -m pytest -q \
+            tests/test_agent_access_guide.py \
             desktop/runtime/python-services/tests/test_agent_gateway.py \
             desktop/runtime/python-services/tests/test_single_instance.py
 

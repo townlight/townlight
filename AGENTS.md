@@ -26,7 +26,8 @@ Check every test twice before you run it, dispatch it, or build on it. Every tim
 
 Townlight follows the [ForkCommons Agent-Ready Standard v1.0](https://github.com/forkcommons/.github/blob/main/docs/AGENT-READY-STANDARD.md).
 
-- The umbrella repository has no runtime FastAPI app. It publishes the suite-level `install-manifest.json`, `docs/AGENT-API.md` and static `docs/llms.txt`, and validates them in the `agent-manifest` CI job against the pinned ForkCommons checker and schema.
+- The Windows app has one agent endpoint: `desktop/runtime/python-services/townlight_runtime/agent_gateway.py`. Its fixed tool list is `agent_tools.py`. Every new staff feature that an agent can use safely needs a tool there, a test, and a line in `docs/windows-agent-access.md`. No tool may approve, release, publish, send to a resident, sign, pay, delete or change a setting.
+- The umbrella repository publishes the suite-level `install-manifest.json`, `docs/AGENT-API.md` and static `docs/llms.txt`, and validates them in the `agent-manifest` CI job against the pinned ForkCommons checker and schema.
 - Each module repository publishes its own `install-manifest.json`, `docs/AGENT-API.md`, `docs/llms.txt` and `AGENTS.md`, and mounts the shared `townlight_core.agent_ready` helpers on unreleased `main` (Townlight Core 1.3.0.dev6).
 - The signed Windows 1.13.0.3 installer ships Townlight Core 1.3.0.dev4, which provides Level 1 install manifest and documentation only. Do not describe the 1.13.0.3 MSI as exposing live discovery or MCP endpoints.
 - Licensing findings are flag-only: never edit `LICENSE`, `LICENSE-CODE`, `LICENSE-DOCS`, `NOTICE`, `THIRD-PARTY-NOTICES`, `OFL.txt`, `docs/licensing/*`, `packaging/`, or `installer/` files to resolve an audit finding.

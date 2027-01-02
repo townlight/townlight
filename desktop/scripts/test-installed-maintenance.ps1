@@ -7,7 +7,7 @@ param(
   [ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedPortalCommit,
   [ValidatePattern('^[0-9a-f]{64}$')][string]$ExpectedMsiSha256,
   [switch]$SpineStrict,
-  [ValidateSet('1.10.0.1','1.11.0.1','1.12.0.1','1.13.0.1','1.13.0.2')][string]$BaselineVersion = '1.10.0.1'
+  [ValidateSet('1.10.0.1','1.11.0.1','1.12.0.1','1.13.0.1','1.13.0.2','1.13.0.3')][string]$BaselineVersion = '1.10.0.1'
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'installed-foreground-process.ps1')
@@ -408,6 +408,7 @@ try {
       '1.12.0.1' = '8ef75e7bc2293ac0f15fad8c75e057a03bd746a8e6b025aac7bc3d7a9f412e8f'
       '1.13.0.1' = '991f280645ab56e52791dec9a8da71b9c8cdc3f0e6d3fb669448d00849078441'
       '1.13.0.2' = '0ede5eb2d63bc23dee84f61b71283da2649e4f08add09361cf5dbebc5518e060'
+      '1.13.0.3' = 'fbc7740359a54c56eeccae3f1025efaff6589826e388c07e66c1a98fa47f626a'
     }
     $expectedBaselineSha = $baselineSha256[$BaselineVersion]
     if (-not $expectedBaselineSha) { throw "Unknown baseline release: $BaselineVersion" }

@@ -170,6 +170,14 @@ def test_records_draft_has_the_agent_as_author_and_waits_for_a_person(city):
         engine.dispose()
 
 
+def test_the_examples_in_the_readme_work(city):
+    """README.md and USER-MANUAL.md show these three calls."""
+    meeting = done(city, "meetings_create_meeting", title="Synthetic documentation exercise",
+                   scheduled_start="2027-11-05T18:00:00-07:00", location="Synthetic room", meeting_type="regular")
+    assert done(city, "meetings_get", meeting_id=meeting["id"])["title"] == "Synthetic documentation exercise"
+    assert "Synthetic documentation exercise" in json.dumps(done(city, "meetings_search"))
+
+
 def test_minutes_never_say_that_a_person_wrote_the_agents_draft(city):
     meeting = done(city, "meetings_create_meeting", title="Council", location="Hall",
                    scheduled_start="2027-02-01T18:00:00Z")["id"]

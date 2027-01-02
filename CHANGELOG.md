@@ -4,13 +4,29 @@
 
 ### Added
 
+- Add Agent Access to the Windows app. An AI helper can look at city work and save drafts in all 22 department parts through one MCP endpoint, `POST /api/v1/agent/mcp`, on the Townlight computer. It is off until an administrator turns it on and makes a key in **Settings**, **Agent Access**. No tool approves, releases, publishes, sends, signs, pays, deletes or changes a setting. The card shows a history of each call. See the [Agent Access guide](docs/windows-agent-access.md).
+- Make one checked backup before an update changes the city data. If the backup fails, the data stays as it was.
+- Add **Email, phone or address of the requester** to Request Intake in Records.
 - Add the suite-level Agent-Ready Standard v1.0 surface: `install-manifest.json` (Level 1 released / Level 3 unreleased main), `docs/AGENT-API.md`, static `docs/llms.txt`, and the `agent-manifest` CI contract check against the pinned ForkCommons checker and schema.
 - Document the shared `townlight_core.agent_ready` contract on unreleased `main` (Townlight Core 1.3.0.dev6): per-module `/robots.txt`, `/llms.txt`, `/api/v1/public/openapi.json`, operator policy/token/audit controls, default-off delegated MCP at `POST /api/v1/agent/mcp`, and human-only gates.
 
 ### Changed
 
+- Keep the town website connection off after a restore, until a person checks the website and turns the connection on again.
+- Delete finished 311, Parks and email news messages from the city website after 30 days, and answers that only showed personal data after one day. The city computer keeps the records.
+- Use an agent key in the script examples of the README and the manual. The examples no longer read the staff sign-in file.
 - Point current-facing documentation links from `townlight.github.io` to `townlight.org`.
 - Clarify in the suite manual, README, STATUS, ARCHITECTURE and FAQ that the signed Windows 1.13.0.3 beta ships Townlight Core 1.3.0.dev4 (Level 1 only) and that the Level 3 runtime helpers are on unreleased `main`.
+
+### Fixed
+
+- Keep typed text when the screen draws again, and take old visitor words off a shared screen.
+- Take a withdrawn records copy off the city website by itself.
+- Stop the local services when the window is closed while work runs. The window closes when the work is done.
+- Keep 311 messages moving while a large file goes up to the website.
+- Give the Parks and email news pages of the city website the same header, skip link and frame as the other pages.
+- Show the language of captions, play audio description, and keep the preview of captions correct.
+- Show plain words for states in place of code words, and fit the wide tables on a phone.
 
 ## Windows 1.13.0.3 public beta
 

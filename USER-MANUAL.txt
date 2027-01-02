@@ -278,42 +278,37 @@ console.log(result);
 
 ### Trusted local HTTP example
 
-An administrator/developer can inspect an already-configured isolated runtime from a trusted local process. This PowerShell example reads the signed-in synthetic profile’s existing proof into memory; it does not create a user, seed a session, reveal the proof in output or bypass a permission check. Do not use real city data in development examples. A read response does not prove approval or publication.
+A script on the Townlight computer can use an **agent key**. An administrator makes the key in **Settings**, **Agent Access**. Agent Access is on `main` for the next Windows release and is not in Windows 1.13.0.3. Use a practice city, not real city data. The key must permit **Look** for Meetings. The [Agent Access guide](docs/windows-agent-access.md) gives the full list of tools.
 
 ``` powershell
-$profilePath = Join-Path $env:LOCALAPPDATA 'CivicSuite'
-$sessionPath = Join-Path $profilePath 'config\local-session.json'
-$session = Get-Content -LiteralPath $sessionPath -Raw | ConvertFrom-Json
-$headers = @{ 'X-Townlight-Session' = $session.session_hash }
-Invoke-RestMethod -Uri 'http://127.0.0.1:15480/desktop/v1/meetings/station/catalog' -Headers $headers
-Remove-Variable session, headers
+$key = Read-Host 'Agent key' -MaskInput
+$call = @{ jsonrpc = '2.0'; id = 1; method = 'tools/call'; params = @{ name = 'meetings_search'; arguments = @{} } }
+Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:15480/api/v1/agent/mcp' `
+  -Headers @{ Authorization = "Bearer $key" } -ContentType 'application/json' -Body ($call | ConvertTo-Json -Depth 6)
+Remove-Variable key
 ```
 
 ### A synthetic write with subsequent readback
 
-This example demonstrates the existing Meetings HTTP contract in an isolated exercise. It is intentionally fictional. It does not start a service. Its authentication setup is included so it can be run independently under the signed-in synthetic account. If a write times out, inspect current records before repeating it.
+This example saves one made-up meeting and reads it back. The key must permit **Look and save drafts** for Meetings. If the write gives no answer, look at the saved meetings before you try again. A person must check the meeting. The script cannot publish it.
 
 ``` powershell
-$profilePath = Join-Path $env:LOCALAPPDATA 'CivicSuite'
-$sessionPath = Join-Path $profilePath 'config/local-session.json'
-$session = Get-Content -LiteralPath $sessionPath -Raw | ConvertFrom-Json
-$headers = @{ 'X-Townlight-Session' = $session.session_hash }
-$body = @{
-  title = 'Synthetic documentation exercise'
-  scheduled_start = '2026-11-05T18:00:00-07:00'
-  location = 'Synthetic room'
-  meeting_type = 'regular'
-} | ConvertTo-Json
-$meeting = Invoke-RestMethod -Method Post `
-  -Uri 'http://127.0.0.1:15480/desktop/v1/meetings/meetings' `
-  -Headers $headers -ContentType 'application/json' -Body $body
-Invoke-RestMethod `
-  -Uri ('http://127.0.0.1:15480/desktop/v1/meetings/meetings/' + $meeting.id) `
-  -Headers $headers
-Remove-Variable session, headers
+$key = Read-Host 'Agent key' -MaskInput
+function Invoke-Townlight($tool) {
+  $call = @{ jsonrpc = '2.0'; id = 1; method = 'tools/call'; params = $tool }
+  $answer = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:15480/api/v1/agent/mcp' `
+    -Headers @{ Authorization = "Bearer $key" } -ContentType 'application/json' -Body ($call | ConvertTo-Json -Depth 6)
+  if ($answer.result.isError) { throw $answer.result.content[0].text }
+  $answer.result.content[0].text | ConvertFrom-Json
+}
+$meeting = Invoke-Townlight @{ name = 'meetings_create_meeting'; arguments = @{
+  title = 'Synthetic documentation exercise'; scheduled_start = '2027-11-05T18:00:00-07:00'
+  location = 'Synthetic room'; meeting_type = 'regular' } }
+Invoke-Townlight @{ name = 'meetings_get'; arguments = @{ meeting_id = $meeting.id } }
+Remove-Variable key
 ```
 
-This write requires Meetings to be enabled and the signed-in staff role to permit it. It is a cross-suite integration example; for this product’s request models, use the complete technical reference below.
+`-MaskInput` needs PowerShell 7.1 or later.
 
 ### Complete technical contract
 
@@ -321,7 +316,9 @@ The [Suite API catalogue](https://townlight.org/api/suite.html) and [Suite API J
 
 ## MCP and automation boundary
 
-The accepted Windows 1.13.0.3 desktop and Station boundary expose no direct product MCP server. Do not configure an invented `townlight mcp` command or assume an AI client has staff permissions. The integration surfaces for this beta are native IPC, the documented HTTP APIs, source bundle imports, exact exports and the existing Station CLI. On unreleased `main`, each module service adds an operator-controlled, default-off delegated MCP endpoint at `POST /api/v1/agent/mcp`; see [Agent-Ready Standard v1.0 (unreleased main)](#agent-ready-standard-v1.0-unreleased-main) and [docs/AGENT-API.md](docs/AGENT-API.md).
+Windows 1.13.0.3 has no agent endpoint. The next Windows release adds **Agent Access**: one MCP endpoint at `POST /api/v1/agent/mcp` on the Townlight computer, with tools for all 22 department parts. It is off until an administrator turns it on and makes a key in **Settings**. An agent can look and save drafts. People approve, release, publish, send, pay and delete. See the [Agent Access guide](docs/windows-agent-access.md). The suite has no `townlight mcp` command.
+
+Other ways to connect are the documented HTTP APIs, source bundle imports, exact exports and the Station CLI. On `main`, each separate module service has its own agent endpoint too; see [docs/AGENT-API.md](docs/AGENT-API.md).
 
 The bundled transcription code includes a **optional transcription adapter** as a separate source capability. It offers job-based `transcribe_media`, `get_transcript`, `list_jobs`, `get_job_status` and `export_transcript`, and additional tools declared in that adapter. It uses stdio first and optional Streamable HTTP, with the MCP SDK as an optional extra. It is not automatically launched, authenticated as Townlight staff or accepted as a Townlight product MCP deployment. This documentation does not add such a service.
 
@@ -337,7 +334,7 @@ Use a job ID returned by that transcription service. This example does not creat
 
 ### What this means for staff and residents
 
-Townlight follows the [ForkCommons Agent-Ready Standard v1.0](https://github.com/forkcommons/.github/blob/main/docs/AGENT-READY-STANDARD.md). The signed Windows 1.13.0.3 installer ships Townlight Core 1.3.0.dev4, which provides Level 1 (the install manifest and documentation) only. It does not turn on any agent endpoint or change how staff sign in. On unreleased `main`, each module service adds the Level 3 discovery and operator-controlled delegated-agent surface described below. Staff decisions, approvals, releases and publication remain human actions; a delegated agent token is refused on those routes.
+Townlight follows the [ForkCommons Agent-Ready Standard v1.0](https://github.com/forkcommons/.github/blob/main/docs/AGENT-READY-STANDARD.md). The signed Windows 1.13.0.3 installer ships Townlight Core 1.3.0.dev4, which provides Level 1 (the install manifest and documentation) only. It does not turn on any agent endpoint or change how staff sign in. The next Windows release adds **Agent Access**: one MCP endpoint at `POST /api/v1/agent/mcp` on the Townlight computer, with tools for all 22 department parts. It is off until an administrator turns it on and makes a key in **Settings**. An agent can look and save drafts. People approve, release, publish, send, pay and delete. See the [Agent Access guide](docs/windows-agent-access.md). On unreleased `main`, each separate module service adds the Level 3 discovery and operator-controlled delegated-agent surface described below. Staff decisions, approvals, releases and publication remain human actions; a delegated agent token is refused on those routes.
 
 ### Technical contract
 
@@ -352,7 +349,7 @@ On unreleased `main` (Townlight Core 1.3.0.dev6), each running module service mo
 
 Default operator policy: public live-agent read access (`ai-input`) is on; AI model training crawlers (`ai-train`) are off; delegated operator agents are off; the public rate limit defaults to 60 requests per minute per client. Turning public agent access off returns `403 public_agents_disabled` on shared public routes until it is turned back on; exceeding the rate limit returns `429 public_rate_limited` with `Retry-After`.
 
-The suite umbrella repository has no runtime FastAPI app of its own. It publishes the suite-level [install-manifest.json](install-manifest.json), [docs/AGENT-API.md](docs/AGENT-API.md) and static [docs/llms.txt](docs/llms.txt); each module repository publishes its own manifest, API guide and live discovery endpoints. The public website publishes suite-level [robots.txt](https://townlight.org/robots.txt), [llms.txt](https://townlight.org/llms.txt) and the [Agent-Ready overview](https://townlight.org/agent-ready.html).
+The Windows app has one agent endpoint for all the parts inside it. This repository also publishes the suite-level [install-manifest.json](install-manifest.json), [docs/AGENT-API.md](docs/AGENT-API.md) and static [docs/llms.txt](docs/llms.txt); each module repository publishes its own manifest, API guide and live discovery endpoints. The public website publishes suite-level [robots.txt](https://townlight.org/robots.txt), [llms.txt](https://townlight.org/llms.txt) and the [Agent-Ready overview](https://townlight.org/agent-ready.html).
 
 ### Architecture
 
@@ -389,6 +386,12 @@ Use protected local folders, account permissions and credential storage. Never i
 ## Backup recovery and maintenance
 
 Save work and use Core’s canonical **Backup Now** before maintenance. That operation stops writers. Preserve the coherent profile/database/document backup and its receipt, then use **Start** to resume. A source export is not a full backup.
+
+The next Windows release adds these protections:
+
+- **Update:** before an update changes the city data, Townlight makes one backup by itself. If the backup fails, Townlight does not change the data and tells you why.
+- **Close:** if you close the window while work runs, the window stays open. It closes, and the local services stop, when the work is done.
+- **Restore:** after a restore, the connection to the town website stays off. A backup does not know what staff took back after it was made. Check the website, then turn the connection on again in Records, **Settings**, **Town website**.
 
 Use **Restore Latest Backup** through the supported controls. If the result says **Restore needs service start**, use **Start**, then **Check**, and reopen a known record. Do not repeat restore merely because services need to start. The [Windows 1.6.0.1 Beta 1 fresh-install acceptance](https://github.com/townlight/townlight/releases/tag/townlight-beta-1) verified that a fulfilled request survived restore and a post-backup marker did not.
 

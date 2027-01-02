@@ -5,9 +5,10 @@ Townlight implements the [ForkCommons Agent-Ready Standard v1.0](https://github.
 ## Release and Main Status
 
 - **Released Windows 1.13.0.3 signed public beta (published 2026-12-27):** Level 1. The signed MSI ships Townlight Core 1.3.0.dev4, which provides the install manifest and documentation only. The installed Windows desktop runtime exposes `GET /health` on loopback (`http://127.0.0.1:15480/health`). It does not expose `/robots.txt`, `/llms.txt`, `/api/v1/public/openapi.json`, `/api/v1/agent/mcp` or Agent Access policy routes, and the desktop/Station boundary exposes no direct product MCP server.
-- **Unreleased `main` (Townlight Core 1.3.0.dev6):** Level 3. Each running module service mounts the shared `townlight_core.agent_ready` helpers and adds the discovery, operator policy, scoped delegated token, audit and human-only gate surface described below. The umbrella repository has no runtime FastAPI app of its own; its `docs/llms.txt` is a static suite overview and the live discovery endpoints are served per module. The public website publishes suite-level [robots.txt](https://townlight.org/robots.txt), [llms.txt](https://townlight.org/llms.txt) and the [Agent-Ready overview](https://townlight.org/agent-ready.html).
+- **Next Windows release (on `main`, not in 1.13.0.3):** the Windows app has one agent endpoint for all 22 department parts: `POST /api/v1/agent/mcp` on `http://127.0.0.1:15480`. It answers only to calls from the same computer. An administrator turns it on and makes keys in **Settings**, **Agent Access**. Keys have `look` (`records:read`) or `draft` (`records:draft`) permission for each part. The [Agent Access guide](windows-agent-access.md) has the steps, the list of tools and the limits. The app also serves `GET /llms.txt` and the policy, token and audit routes below. It does not serve `/robots.txt` or `/api/v1/public/openapi.json`, because it is a staff app and not a public site.
+- **Unreleased `main` (Townlight Core 1.3.0.dev6), separate module services:** Level 3. Each running module service mounts the shared `townlight_core.agent_ready` helpers and adds the discovery, operator policy, scoped delegated token, audit and human-only gate surface described below. The `docs/llms.txt` of this repository is a static suite overview. The public website publishes suite-level [robots.txt](https://townlight.org/robots.txt), [llms.txt](https://townlight.org/llms.txt) and the [Agent-Ready overview](https://townlight.org/agent-ready.html).
 
-> **Operator control surface status on unreleased `main`:** Each module exposes its Level 3 operator controls as authenticated API routes (`/api/v1/agent/policy`, `/api/v1/agent/tokens`, `DELETE /api/v1/agent/tokens/{id}`, `/api/v1/agent/audit`) secured by that module's staff-key contract. A dedicated Agent Access UI panel or CLI command is pending; the API routes are the complete control surface today.
+> **Where people control agents:** in the Windows app, use the **Agent Access** card in **Settings**. A separate module service has only the API routes (`/api/v1/agent/policy`, `/api/v1/agent/tokens`, `DELETE /api/v1/agent/tokens/{id}`, `/api/v1/agent/audit`), secured by that module's staff-key contract.
 
 ## Default Operator Policy (per module on unreleased `main`)
 
@@ -40,12 +41,12 @@ Turning public agent access off (`public_agents_enabled=false`) returns HTTP `40
 ## Level 3 Delegated Agent Access (Operator-Controlled, Default Off)
 
 1. An authenticated human operator enables delegated access with `PUT /api/v1/agent/policy` (`{"delegated_agents_enabled": true}`).
-2. The operator mints a scoped token with `POST /api/v1/agent/tokens` (`{"name": "...", "scopes": ["read"]}`, optional `ttl_seconds`). The plaintext `tl_agent_<id>.<secret>` token is returned once; only its SHA-256 hash is persisted.
+2. The operator mints a scoped token with `POST /api/v1/agent/tokens` (`{"name": "...", "scopes": ["read"]}`, optional `ttl_seconds`; the Windows app uses one scope for each part, such as `records:read`). The plaintext `tl_agent_<id>.<secret>` token is returned once; only its SHA-256 hash is persisted.
 3. The agent calls `POST /api/v1/agent/mcp` with `Authorization: Bearer tl_agent_...` using JSON-RPC 2.0 (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`).
 
 Every authenticated MCP call is recorded in the module's bounded persisted audit log (`GET /api/v1/agent/audit`) with `token_id`, `token_name`, `method`, `path_or_tool`, `outcome` and `status_code`. Revoking a token with `DELETE /api/v1/agent/tokens/{id}` immediately rejects further calls with `401 agent_token_revoked`.
 
-QuorumRelay is a standalone connector engine with its own Starlette-native Agent-Ready surface; it is not mounted inside the Townlight desktop runtime.
+QuorumRelay is a standalone connector engine with its own Starlette-native Agent-Ready surface; it is not mounted inside the Townlight desktop runtime. Station and QuorumRelay are not parts of the Windows app, so its agent endpoint does not reach them.
 
 ## Human-Only Gates
 

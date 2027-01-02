@@ -93,6 +93,10 @@ A person can ask for public records at `/records-requests/` without an account a
 - A file is brought from the city's computer when the person asks for it. The person chooses **Get this file**, waits, chooses **Look again**, and then **Save the file**. This works only while the city's computer is on.
 - If the website could not save a request, it says "We did NOT get your request" and the text stays in the box.
 
+### How long the website keeps messages
+
+*On `main` for the next release.* The website deletes finished 311, Parks and email news messages after 30 days. It deletes an answer that only showed personal data after one day. The city's computer keeps the records.
+
 ## City editors: branding and service content
 
 1. Open the home page in Wagtail. Set **Brand name**, **Brand prefix**, the optional city **Logo** and **Hero image**, the **Hero title**, introduction, address and hours. Uploaded imagery must be approved for public use. With no uploaded images, the original generic civic emblem and illustrations are used. The page title is the fallback brand name; `TOWNLIGHT_BRAND` remains the administrative site-name/fallback setting. Existing versions stay unchanged and the suite label is **Townlight Beta 1**.

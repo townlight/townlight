@@ -9,7 +9,8 @@ Standard: ForkCommons Agent-Ready Standard v1.0
 
 ## Release and Main Status
 - Released Windows 1.13.0.3 signed public beta: Level 1 (install manifest and documentation only). The signed MSI and desktop runtime expose `GET /health` on loopback (`http://127.0.0.1:15480/health`); they do not expose `/robots.txt`, `/llms.txt`, `/api/v1/public/openapi.json` or `/api/v1/agent/mcp`.
-- Unreleased main (Townlight Core 1.3.0.dev6): Level 3 runtime helpers delivered by each module service. The umbrella repository has no runtime FastAPI app; its live discovery endpoints are served per module.
+- Next Windows release (on main, not in 1.13.0.3): the Windows app has one MCP endpoint for all 22 department parts at `http://127.0.0.1:15480/api/v1/agent/mcp`, only for programs on the same computer. Guide: https://github.com/townlight/townlight/blob/main/docs/windows-agent-access.md
+- Unreleased main (Townlight Core 1.3.0.dev6): Level 3 runtime helpers in each separate module service, with live discovery endpoints per module.
 - Suite website: https://townlight.org/ (robots.txt: https://townlight.org/robots.txt, llms.txt: https://townlight.org/llms.txt, overview: https://townlight.org/agent-ready.html)
 
 ## Public Read-Only & Discovery (per module on unreleased main)
@@ -19,8 +20,9 @@ Standard: ForkCommons Agent-Ready Standard v1.0
 - Public read and compute routes documented in each module's `docs/AGENT-API.md`
 
 ## Delegated Agent Access (Operator-Controlled, Default Off)
-- MCP JSON-RPC endpoint: `POST /api/v1/agent/mcp` per module (requires scoped `Authorization: Bearer tl_agent_...` token and operator opt-in; operator controls are API-only on unreleased `main`, dedicated UI/CLI pending).
-- Operator controls (human operator session only; API-only on unreleased `main`, dedicated UI/CLI pending): `/api/v1/agent/policy`, `/api/v1/agent/tokens`, `DELETE /api/v1/agent/tokens/{id}`, `/api/v1/agent/audit` per module.
+- MCP JSON-RPC endpoint: `POST /api/v1/agent/mcp` in the Windows app (next release) and in each separate module service. It requires a scoped `Authorization: Bearer tl_agent_...` token and operator opt-in.
+- In the Windows app, an administrator turns access on, makes keys and reads the history in Settings, Agent Access. Agents can look and save drafts. People approve, release, publish, send, pay and delete.
+- Operator controls by API (human operator session only): `/api/v1/agent/policy`, `/api/v1/agent/tokens`, `DELETE /api/v1/agent/tokens/{id}`, `/api/v1/agent/audit` per module.
 
 ## Human-Only Gates
 - Suite release publication, code signing, installer composition and Windows profile administration remain human-operated; agent Bearer tokens are blocked.
