@@ -6701,7 +6701,7 @@ const openWork = async (page: Page, id: string) => {
 };
 const attachRelease = (page: Page) => page.locator('button[data-work-action="add-records-release-copy"]').click();
 /** Fields of the form for a new request. They belong to no request that is there already. */
-const NEW_REQUEST = ["requester", "recordsSummary"];
+const NEW_REQUEST = ["requester", "requesterContact", "recordsSummary"];
 
 for (const way of ["the request pile", "Work On This", "another part of the app"]) {
   test(`another request, by ${way}: every field for one request is empty again, and an open review is gone`, async ({ page }) => {

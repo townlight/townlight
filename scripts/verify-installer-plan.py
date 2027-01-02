@@ -966,8 +966,8 @@ def check_planner(data: dict[str, object]) -> list[str]:
         errors.append(
             fail("menu model must expose TownlightInspections as a selectable module")
         )
-    elif townlight_inspections_selector[0].get("townlight_core_requirement") != "1.3.0.dev4":
-        errors.append(fail("TownlightInspections selector must require Townlight Core 1.3.0.dev4"))
+    elif townlight_inspections_selector[0].get("townlight_core_requirement") != "1.3.0.dev7":
+        errors.append(fail("TownlightInspections selector must require Townlight Core 1.3.0.dev7"))
 
     townlight_inspections_plan = module.build_install_plan(
         manifest=data,
@@ -996,9 +996,9 @@ def check_planner(data: dict[str, object]) -> list[str]:
         )
     else:
         action = townlight_inspections_actions[0]
-        if action.get("townlight_core_requirement") != "1.3.0.dev4":
+        if action.get("townlight_core_requirement") != "1.3.0.dev7":
             errors.append(
-                fail("TownlightInspections install action must require Townlight Core 1.3.0.dev4")
+                fail("TownlightInspections install action must require Townlight Core 1.3.0.dev7")
             )
         proof_required = action.get("proof_required", [])
         for proof in (
@@ -1893,7 +1893,7 @@ def check_planner(data: dict[str, object]) -> list[str]:
         if (
             "townlight_core-1.1.0-py3-none-any.whl" not in requirements_text
             and "townlight_core-1.2.0-py3-none-any.whl" not in requirements_text
-            and "townlight_core-1.3.0.dev4-py3-none-any.whl" not in requirements_text
+            and "townlight_core-1.3.0.dev7-py3-none-any.whl" not in requirements_text
         ):
             errors.append(
                 fail("minimal install kit requirements must point to a TownlightCore wheel")

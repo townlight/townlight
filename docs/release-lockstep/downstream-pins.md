@@ -1,5 +1,44 @@
 # Downstream Pin Lockstep Record
 
+## January 2, 2027 — Core 1.3.0.dev7 and all module source-pin refresh
+
+The Townlight Core package version for the next Windows build moves to
+`1.3.0.dev7`. Every `source_commit` pin in `installer/modules.json`,
+`config/suite-state.json` and `config/inspections-preview-sources.json` moves to
+the commits below. No module package version changes. The parts now bring the
+Agent-Ready Standard helpers. The Records pin brings the repairs of the January
+2027 fault list. No part adds a database
+migration. The published Windows
+1.13.0.3 stays on Core `1.3.0.dev4`. No release, signing, tag or publication is
+performed.
+
+| Repo | Module | New source pin |
+|---|---|---|
+| townlight/core | townlight_core | `f55f4f5db382265e22aeda0d3dc0672a2af0e509` |
+| townlight/sunshine | townlight_records | `6e12f4978ccbc37fc49d5b5ec1184dfeba34c198` |
+| townlight/meetings | townlight_meetings | `c07bbcdfd3ff7aa997a1d564b003f180750e3aff` |
+| townlight/ordinances | townlight_code | `08e0dc83750a0c1762bdc4934d50c6716e638bbe` |
+| townlight/zone | townlight_zoning | `c58df8aa60124522f7079d51f7a66bae9da18c3f` |
+| townlight/plan | townlight_planning | `1e8908bd6033f28cf95ebb76589f1e867b6be186` |
+| townlight/notice | townlight_notice | `e2b06af385e53546d57fecf8a86daa7e156ee378` |
+| townlight/access | townlight_access | `dcaf9360a73fb84a9dcae7572e8c8c8497a73185` |
+| townlight/permit | townlight_permitting | `b0ab46b16c16eb6aa2c703857676ce85864948ad` |
+| townlight/inspect | townlight_inspections | `b0b567e5a9dcb8e0e8172d79be65415e869af38c` |
+| townlight/station | townlight-station | `8d3a3150ed136db22de50a6dfe3322cc0af32719` |
+| townlight/boards | townlight_boards | `07dd83d6de08fbc9d0329ac27cd0e6a396da91b0` |
+| townlight/contracts | townlight_contracts | `ec65cb9c9837f7b604d5bda90794565de6cfd324` |
+| townlight/procure | townlight_procurement | `0e53198cfd9ea3caf0dffb051513bbdbea405c27` |
+| townlight/data | townlight_data | `c739668714081c9f6ac35a66371114199010fdc1` |
+| townlight/budget | townlight_budget | `cbf302c4f0668bd43f5b91790b7829d09f5956d6` |
+| townlight/grants | townlight_grants | `597728d493bc9fd52fc7fdebfc8d61d58d6d45a7` |
+| townlight/311 | townlight_311 | `6a6763afce77a762bebc4032a84ce0117180e610` |
+| townlight/comms | townlight_comms | `0c3554cf1eb7802cc9d9f205df8d9feaccab49de` |
+| townlight/parks | townlight_parks | `ef9f29731e57e60c2d2e26f03dc40f7d455fd4b0` |
+| townlight/utility | townlight_utilities | `9dd318be19ea42819c02dab4a2d520580d4e5c05` |
+| townlight/library | townlight_library | `a993f68b0a994127ffa477178676789ed7d915bb` |
+| townlight/elections | townlight_elections | `9fc732a9201786cedb43026e00faf45b96219089` |
+| townlight/safety | townlight_safety | `63f7263fd632fb0e858a1c85039a1dea4356c926` |
+
 ## December 26, 2026 — Records mail sign-in source-pin refresh to the native account race fix
 
 The Townlight Records `source_commit` pin in `installer/modules.json`,

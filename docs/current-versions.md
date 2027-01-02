@@ -45,4 +45,4 @@ Townlight Safety 0.1.1 is on Townlight Core 1.3.0.dev4 in the `inspections-previ
 
 ## Unreleased main
 
-Unreleased `main` pins Townlight Core 1.3.0.dev6 and adds the shared Agent-Ready Standard v1.0 runtime helpers per module. The signed Windows 1.13.0.3 MSI remains on Townlight Core 1.3.0.dev4 and provides Level 1 install manifest and documentation only.
+Unreleased `main` pins Townlight Core 1.3.0.dev7 and adds the shared Agent-Ready Standard v1.0 runtime helpers per module. The signed Windows 1.13.0.3 MSI remains on Townlight Core 1.3.0.dev4 and provides Level 1 install manifest and documentation only.

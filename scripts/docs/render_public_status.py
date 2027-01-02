@@ -5,7 +5,7 @@ Source of truth: installer/modules.public-status.json — the verified public
 status for the kept modules (grades, dates, notes, badge labels). This script:
 
   1. CROSS-CHECKS the status file against installer/modules.json
-     (same module id set and Core requirement; versions match their respective canonical entries).
+     (same module id set; versions and Core requirements match their respective canonical entries).
      Note: the status file's `arch_tier` is ARCHITECTURE.md's public taxonomy;
      modules.json's `tier` is the installer's internal grouping — deliberately
      NOT compared.
@@ -56,6 +56,10 @@ def cross_check(status: dict, modules: dict) -> list[str]:
         m["legacy"]["technical_id"]: m["versions"]
         for m in canonical["modules"].values()
     }
+    core_by_id = {
+        m["legacy"]["technical_id"]: m["compatibility"]
+        for m in canonical["modules"].values()
+    }
 
     missing = set(mj_by_id) - set(st_by_id)
     extra = set(st_by_id) - set(mj_by_id)
@@ -76,8 +80,11 @@ def cross_check(status: dict, modules: dict) -> list[str]:
                               f"public-status={sv}, canonical={cv})")
         mr = mj_by_id[mid].get("townlight_core_requirement")
         sr = st_by_id[mid].get("townlight_core_requirement")
-        if mr != sr:
-            errors.append(f"{mid}: townlight_core_requirement disagrees (modules.json={mr}, public-status={sr})")
+        # The next installer can need a newer Core than the published one.
+        core = core_by_id.get(mid, {})
+        if mr != core.get("installer_core") or sr != core.get("public_status_core"):
+            errors.append(f"{mid}: townlight_core_requirement disagrees (modules.json={mr}, "
+                          f"public-status={sr}, canonical={core})")
 
     # Compat matrix rows: | moduleid | repo | version | ...
     compat = COMPAT_MD.read_text(encoding="utf-8")

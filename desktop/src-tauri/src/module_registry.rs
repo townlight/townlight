@@ -1429,7 +1429,7 @@ mod tests {
         assert_eq!(plan.current_version.as_deref(), Some("0.4.0.dev2"));
         assert_eq!(
             plan.townlight_core_requirement.as_deref(),
-            Some("1.3.0.dev4")
+            Some("1.3.0.dev7")
         );
         assert_eq!(plan.development_version.as_deref(), Some("0.4.0.dev2"));
         assert!(validate_profile(&registry, "land-use").is_err());
@@ -1726,7 +1726,7 @@ mod tests {
             assert_eq!(townlight_notice.version.as_deref(), Some("0.3.0"));
             assert_eq!(
                 townlight_notice.townlight_core_requirement.as_deref(),
-                Some("1.3.0.dev4")
+                Some("1.3.0.dev7")
             );
             assert!(townlight_notice
                 .backup_restore_hooks
@@ -1789,7 +1789,7 @@ mod tests {
             assert!(townlight_code.installed);
             assert_eq!(
                 townlight_code.townlight_core_requirement.as_deref(),
-                Some("1.3.0.dev4")
+                Some("1.3.0.dev7")
             );
             assert_eq!(
                 townlight_code.lifecycle_uninstall.as_deref(),

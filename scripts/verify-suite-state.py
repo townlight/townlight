@@ -28,6 +28,9 @@ On the same day it moves on to the mail sign-in commit
 242f1d3219346453f0f9aa6dc93a540b832c25e8 (1.8.3, no version change).
 On the same day it moves on to the native account race fix commit
 e9cddb2daac941348a9e56956a8d0d799fd11bdb (1.8.3, no version change).
+As of 2027-01-02 all 24 module pins move to their current commits, and the pinned
+Core package version is 1.3.0.dev7. The published Windows 1.13.0.3 stays on
+1.3.0.dev4.
 """
 from candidate_verifier import main
 

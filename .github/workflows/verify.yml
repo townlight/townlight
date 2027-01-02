@@ -236,70 +236,70 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: townlight/sunshine
-          ref: e9cddb2daac941348a9e56956a8d0d799fd11bdb
+          ref: 6e12f4978ccbc37fc49d5b5ec1184dfeba34c198
           path: townlight_records
 
       - name: Check out Townlight Utilities source
         uses: actions/checkout@v7
         with:
           repository: townlight/utility
-          ref: ba200b47eea594e248a9851089c3903f35652c03
+          ref: 9dd318be19ea42819c02dab4a2d520580d4e5c05
           path: utility
 
       - name: Check out Townlight Library source
         uses: actions/checkout@v7
         with:
           repository: townlight/library
-          ref: fb87eacfdb008637efa44fc338cda43b60d8dd8f
+          ref: a993f68b0a994127ffa477178676789ed7d915bb
           path: library
 
       - name: Check out Townlight Elections source
         uses: actions/checkout@v7
         with:
           repository: townlight/elections
-          ref: 0132311d95b38e0fb89fa38860d9da881956f88a
+          ref: 9fc732a9201786cedb43026e00faf45b96219089
           path: elections
 
       - name: Check out Townlight Safety source
         uses: actions/checkout@v7
         with:
           repository: townlight/safety
-          ref: ddd525604f1a345eeb11911f142894b25efb62fd
+          ref: 63f7263fd632fb0e858a1c85039a1dea4356c926
           path: safety
 
       - name: Check out Townlight 311 source
         uses: actions/checkout@v7
         with:
           repository: townlight/311
-          ref: 072af2a1722d82bcb21e40a92502632c8ea341c1
+          ref: 6a6763afce77a762bebc4032a84ce0117180e610
           path: "311"
 
       - name: Check out Townlight Communications source
         uses: actions/checkout@v7
         with:
           repository: townlight/comms
-          ref: 3ad0b7dbb3675b2fd83d5aeff6e3fab9da66d6b8
+          ref: 0c3554cf1eb7802cc9d9f205df8d9feaccab49de
           path: comms
 
       - name: Check out Townlight Parks source
         uses: actions/checkout@v7
         with:
           repository: townlight/parks
-          ref: 2dd53169965901f6e33c09e705ac31e7e2b99cc4
+          ref: ef9f29731e57e60c2d2e26f03dc40f7d455fd4b0
           path: parks
 
       - name: Check out Townlight Notice source
         uses: actions/checkout@v7
         with:
           repository: townlight/notice
-          ref: c6e9231c0d085f3efbd821decb7b2db312d3140c
+          ref: e2b06af385e53546d57fecf8a86daa7e156ee378
           path: notice
 
       - name: Check out Townlight Access source
         uses: actions/checkout@v7
         with:
           repository: townlight/access
-          ref: 006349e2139868fa4ab878d0fb17b4cd3575afa2
+          ref: dcaf9360a73fb84a9dcae7572e8c8c8497a73185
           path: access
 
       - name: Set up Python
@@ -313,7 +313,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install "pytest>=8,<9" "cryptography" "psycopg2-binary"
-          python -m pip install "git+https://github.com/townlight/core.git@c1e2bbc9d27ca725f900e447ac6ac61ac5776135"
+          python -m pip install "git+https://github.com/townlight/core.git@f55f4f5db382265e22aeda0d3dc0672a2af0e509"
           # opentelemetry-api 1.46.0 breaks fastapi telemetry (get_logger TypeError); remove when fixed upstream
           python -m pip install "sqlalchemy>=2.0" "fastapi>=0.135.0" "opentelemetry-api<1.46" "uvicorn>=0.44.0" "pdfplumber>=0.11.10,<1" "argon2-cffi>=23.1,<26" "pypdfium2>=4" "pypdf>=5,<7" "reportlab>=4"
           python -m pip install -e ./portal

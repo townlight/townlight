@@ -12,6 +12,7 @@
 
 ### Changed
 
+- All parts move to their current code, on Townlight Core 1.3.0.dev7. This brings the Records repairs.
 - Keep the town website connection off after a restore, until a person checks the website and turns the connection on again.
 - Delete finished 311, Parks and email news messages from the city website after 30 days, and answers that only showed personal data after one day. The city computer keeps the records.
 - Use an agent key in the script examples of the README and the manual. The examples no longer read the staff sign-in file.

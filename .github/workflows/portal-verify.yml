@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: townlight/comms
-          ref: 3ad0b7dbb3675b2fd83d5aeff6e3fab9da66d6b8
+          ref: 0c3554cf1eb7802cc9d9f205df8d9feaccab49de
           path: test-components/comms
       # The website and the city host run apart, so each has its own copy of the captions check.
       - run: cmp portal/website/webvtt.py desktop/runtime/python-services/townlight_runtime/webvtt.py
