@@ -232,6 +232,9 @@ try {
       await save('community-restored-readback', restoredReadback);
       await save('community-pending-after-restore', await pendingFunctions.readPendingNotification(pendingContext));
       await save('community-pending-delivered', await pendingFunctions.deliverPendingNotification(pendingContext));
+      // The unattended publication below goes to the website.
+      const { connectWebsiteAfterRestore } = await import('./website-pause.mjs');
+      await connectWebsiteAfterRestore({native, save});
     }
     await save('backup-restore',{passed:true,restore,services_restarted:true,records_read_back:true});
   }
