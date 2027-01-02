@@ -55,6 +55,10 @@ def packet_file(item):
     return stored_public_file(item.packet_path, "pdf")
 
 
+def described_file(item):
+    return stored_public_file(item.described_path, "bin")
+
+
 def captions_file(item):
     return stored_public_file(item.captions_path, "vtt")
 

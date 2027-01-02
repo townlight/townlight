@@ -13,7 +13,7 @@ from django.core.paginator import Paginator
 from wagtail.models import Site
 
 from .models import Meeting, ServicePage
-from .townlight import captions_file, packet_file, release_file
+from .townlight import captions_file, described_file, packet_file, release_file
 from .webvtt import CaptionsError, read_captions
 from .webvtt import transcript as transcript_text
 
@@ -167,15 +167,27 @@ def find_service(request):
 
 def release(request, pk):
     item = get_object_or_404(Meeting, pk=pk, published=True, vendor='townlight')
+    return stream_release(request, release_file, item, item.revision)
+
+
+def described(request, pk):
+    """The approved copy of the same recording, with a voice that tells what is on the picture."""
+    item = get_object_or_404(Meeting, pk=pk, published=True, vendor='townlight', cancelled=False)
+    if not item.has_described:
+        raise Http404('Release unavailable')
+    return stream_release(request, described_file, item, item.described_path.removesuffix('.bin'))
+
+
+def stream_release(request, open_file, item, expected):
     try:
-        stream = release_file(item).open('rb')
+        stream = open_file(item).open('rb')
         size = stream.seek(0, 2)
         stream.seek(0)
         digest = hashlib.file_digest(stream, 'sha256').hexdigest()
         stream.seek(0)
     except (OSError, ValueError):
         raise Http404('Release unavailable')
-    if not size or digest != item.revision:
+    if not size or digest != expected:
         stream.close()
         raise Http404('Release unavailable')
     start, end, status = 0, size - 1, 200

@@ -249,6 +249,10 @@ pub enum MeetingsRequest {
     PublisherCaptions {
         payload: Value,
     },
+    /// A second approved copy of the recording, with audio description.
+    PublisherDescribed {
+        payload: Value,
+    },
     PublisherWithdrawal {
         id: Uuid,
         kind: PublicationKind,
@@ -346,6 +350,7 @@ pub enum PublicationKind {
     Packet,
     Recording,
     Captions,
+    Described,
 }
 
 impl PublicationKind {
@@ -354,6 +359,7 @@ impl PublicationKind {
             Self::Packet => "packet",
             Self::Recording => "recording",
             Self::Captions => "captions",
+            Self::Described => "described",
         }
     }
 }
@@ -696,6 +702,11 @@ pub async fn execute_meetings(
         MeetingsRequest::PublisherCaptions { payload } => (
             Method::POST,
             "/desktop/v1/portal/publications/captions".to_string(),
+            Some(payload),
+        ),
+        MeetingsRequest::PublisherDescribed { payload } => (
+            Method::POST,
+            "/desktop/v1/portal/publications/described".to_string(),
             Some(payload),
         ),
         MeetingsRequest::PublisherWithdrawal { id, kind } => (
@@ -2934,6 +2945,7 @@ pub async fn download_records_attachment(
 fn request_timeout_for(path: &str) -> u64 {
     if path == "/desktop/v1/portal/publications/recording"
         || path == "/desktop/v1/portal/publications/captions"
+        || path == "/desktop/v1/portal/publications/described"
     {
         // The host verifies and seals the already-approved managed recording
         // before acknowledging that it is safe to retry after a restart. For
@@ -4238,10 +4250,17 @@ mod tests {
         for request in [
             serde_json::json!({"operation": "publisher-captions", "payload": {}}),
             serde_json::json!({"operation": "publisher-withdrawal", "id": id, "kind": "captions"}),
+            serde_json::json!({"operation": "publisher-described", "payload": {}}),
+            serde_json::json!({"operation": "publisher-withdrawal", "id": id, "kind": "described"}),
         ] {
             assert!(serde_json::from_value::<MeetingsRequest>(request).is_ok());
         }
         assert_eq!(PublicationKind::Captions.path(), "captions");
+        assert_eq!(PublicationKind::Described.path(), "described");
+        assert_eq!(
+            request_timeout_for("/desktop/v1/portal/publications/described"),
+            300
+        );
         assert_eq!(
             request_timeout_for("/desktop/v1/portal/publications/captions"),
             request_timeout_for("/desktop/v1/portal/publications/recording")

@@ -88,6 +88,22 @@ def test_the_same_file_of_another_request_leaves_too(town):
     assert town.takeback.run_once() == [meeting]
 
 
+def test_a_withdrawn_described_copy_leaves_and_the_recording_stays(town):
+    meeting, main, described = str(uuid4()), town.copy(b"main"), town.copy(b"told")
+    shown = town.publish(meeting, main, b"main")
+    town.arrive(meeting, 1, shown)
+    file = town.root / "told.bin"
+    file.write_bytes(b"told")
+    town.queue.enqueue({"version": 2, "meeting_id": meeting, "kind": "described", "action": "publish",
+                        "release_sha256": shown, "media_type": "video/mp4", "artifact_size": 4,
+                        "artifact_sha256": hashlib.sha256(b"told").hexdigest()},
+                       "clerk-1", f"{described} {shown}", file)
+    town.answer(described, "withdrawn")
+    assert town.takeback.run_once() == [meeting]
+    newest = {row["kind"]: row["action"] for row in town.queue.status(meeting)}
+    assert newest == {"described": "withdraw", "recording": "publish"}
+
+
 def test_a_copy_that_still_waits_is_never_sent(town):
     meeting, copy = str(uuid4()), town.copy(b"waiting")
     town.publish(meeting, copy, b"waiting")

@@ -31,11 +31,14 @@ DAMAGED_BUNDLE = ("The saved copy of this item is damaged. An earlier try may ha
                   "Check the website, then send or withdraw the item again.")
 UNREADABLE_BUNDLE = (zipfile.BadZipFile, zlib.error, EOFError, KeyError, ValueError, AttributeError,
                      NotImplementedError, RuntimeError)
+# These belong to one exact recording.  The website removes them when it goes.  The last
+# 64 signs of ``approval`` are the SHA-256 of that recording.
+ATTACHED = ("captions", "described")
 BUNDLE_FILES = {"packet": "packet.pdf", "captions": "captions.vtt"}
 
 
 class RecordingNotShownError(ValueError):
-    """The website has not confirmed the recording that these captions belong to."""
+    """The website has not confirmed the recording that this item belongs to."""
 
 
 class PublisherQueue:
@@ -95,7 +98,7 @@ class PublisherQueue:
                 digest = hashlib.file_digest(stream, "sha256").hexdigest()
             with closing(self.connect()) as db, db:
                 db.execute("BEGIN IMMEDIATE")
-                if kind == "captions" and manifest["action"] == "publish":
+                if kind in ATTACHED and manifest["action"] == "publish":
                     require_shown_recording(db, meeting_id, manifest["release_sha256"])
                 prior = db.execute("""SELECT * FROM jobs WHERE meeting_id=? AND kind=?
                     ORDER BY sequence DESC LIMIT 1""", (meeting_id, kind)).fetchone()
@@ -159,15 +162,24 @@ class PublisherQueue:
         return [job_status(row) for row in rows]
 
     def recordings(self):
-        """The newest recording job of each meeting, and the file that the website has."""
+        """The newest job of each recording and described copy, and the file that the website has."""
         with closing(self.connect()) as db:
             rows = db.execute("""SELECT j.*, (SELECT sent.artifact FROM publication_sent sent
                 JOIN publication_sequence last ON last.meeting_id=sent.meeting_id AND last.kind=sent.kind
                 AND last.sequence=sent.sequence WHERE sent.meeting_id=j.meeting_id AND sent.kind=j.kind) AS shown
-                FROM jobs j WHERE j.kind='recording' AND NOT EXISTS (SELECT 1 FROM jobs newer
+                FROM jobs j WHERE j.kind IN ('recording','described') AND NOT EXISTS (SELECT 1 FROM jobs newer
                 WHERE newer.meeting_id=j.meeting_id AND newer.kind=j.kind AND newer.sequence>j.sequence)
                 ORDER BY j.created_at""").fetchall()
         return [dict(row) for row in rows]
+
+    def shown_recording(self, meeting_id):
+        """The SHA-256 of the recording that residents see now."""
+        with closing(self.connect()) as db:
+            shown = db.execute(SHOWN, (str(meeting_id),)).fetchone()
+            if not shown or not shown["artifact"]:
+                raise RecordingNotShownError
+            require_shown_recording(db, str(meeting_id), shown["artifact"])
+        return shown["artifact"]
 
     def next_job(self):
         with closing(self.connect()) as db:
@@ -417,13 +429,16 @@ class PublisherQueue:
             stop.wait(2)
 
 
+SHOWN = """SELECT sent.artifact FROM publication_sent sent JOIN publication_sequence last
+    ON last.meeting_id=sent.meeting_id AND last.kind=sent.kind AND last.sequence=sent.sequence
+    WHERE sent.meeting_id=? AND sent.kind='recording'"""
+
+
 def require_shown_recording(db, meeting_id, release_sha256):
-    """Captions wait until the website has confirmed their exact recording."""
+    """Captions and a described copy wait until the website has confirmed their exact recording."""
     recording = db.execute("""SELECT action, state FROM jobs WHERE meeting_id=? AND kind='recording'
         ORDER BY sequence DESC LIMIT 1""", (meeting_id,)).fetchone()
-    shown = db.execute("""SELECT sent.artifact FROM publication_sent sent JOIN publication_sequence last
-        ON last.meeting_id=sent.meeting_id AND last.kind=sent.kind AND last.sequence=sent.sequence
-        WHERE sent.meeting_id=? AND sent.kind='recording'""", (meeting_id,)).fetchone()
+    shown = db.execute(SHOWN, (meeting_id,)).fetchone()
     # A recording from before this table has no row; the website then compares.
     if (not recording or tuple(recording) != ("publish", "delivered")
             or (shown and shown["artifact"] != release_sha256)):
@@ -438,10 +453,9 @@ def record_accepted(db, meeting_id, kind, sequence, artifact):
     db.execute("DELETE FROM publication_sent WHERE meeting_id=? AND kind=? AND sequence<?",
                (meeting_id, kind, sequence))
     if kind == "recording":
-        # The website removes the captions of a replaced or withdrawn recording
-        # by itself.  A captions job keeps its recording's SHA-256 in ``approval``.
-        db.execute("""UPDATE jobs SET state='stale' WHERE meeting_id=? AND kind='captions' AND action='publish'
-            AND state IN ('queued','retrying','delivered') AND approval<>?""", (meeting_id, artifact))
+        db.execute("""UPDATE jobs SET state='stale' WHERE meeting_id=? AND kind IN ('captions','described')
+            AND action='publish' AND state IN ('queued','retrying','delivered')
+            AND substr(approval,-64)<>?""", (meeting_id, artifact))
 
 
 def bundle_artifact(path):
@@ -487,11 +501,18 @@ def refusal(kind, response):
         # A website from before captions answers any kind that it does not know this way.
         return ("This city website cannot show captions yet. Ask city IT to update the website. "
                 "Then send the captions again.")
+    if kind == "described" and response.status_code == 400 and detail == "Invalid publication identity":
+        return ("This city website cannot show a copy with audio description yet. Ask city IT to update the "
+                "website. Then send the copy again.")
+    if kind == "captions" and response.status_code == 400 and detail == "Invalid publication bundle":
+        return ("This city website did not accept the captions. It may be too old to take their language. "
+                "Ask city IT to update the website. Then send the captions again.")
     if response.status_code == 400 and str(detail).startswith("Captions refused."):
         return "The city website did not accept this captions file. Make the file again, then send it again."
     if response.status_code == 409 and status == "recording_mismatch":
-        return ("The city website shows a different recording, or none. Send the recording for these captions "
-                "first. Then send the captions again.")
+        item = "these captions" if kind == "captions" else "this described copy"
+        return (f"The city website shows a different recording, or none. Send the recording for {item} "
+                "first. Then send this item again.")
     if response.status_code == 409 and status == "nothing_to_withdraw":
         return "The city website never had this item, so there is nothing to withdraw."
     named = named_item(response)

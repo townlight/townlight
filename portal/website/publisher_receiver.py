@@ -46,7 +46,7 @@ CHUNK = 1024**2
 
 
 class CaptionsMismatchError(Exception):
-    """The captions belong to a recording that this website does not show now."""
+    """The captions or the described copy belong to a recording that this website does not show now."""
 
 
 def service_allowed(request):
@@ -96,10 +96,15 @@ def refused_trust(exc, meeting_id, kind):
     return JsonResponse({"detail": str(exc)}, status=exc.status)
 
 
-def captions_are_gone(meeting_id):
-    """Say if this meeting shows no captions; they may have gone with their recording."""
+# These belong to one exact recording, and go when it goes.
+ATTACHED = {"captions": "captions_path", "described": "described_path"}
+LANGUAGE = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2}")
+
+
+def attached_is_gone(meeting_id, kind):
+    """Say if this meeting shows no such item; it may have gone with its recording."""
     return not Meeting.objects.filter(
-        vendor="townlight", tenant="publisher", external_id=str(meeting_id)).exclude(captions_path="").exists()
+        vendor="townlight", tenant="publisher", external_id=str(meeting_id)).exclude(**{ATTACHED[kind]: ""}).exists()
 
 
 def publication_receipt(cursor, correlation_id, state):
@@ -211,15 +216,21 @@ def stage_bundle(bundle_path, directory, meeting_id, kind, *, keep_manifest=Fals
         if kind in ("dataset", "article"):
             fields = {"title", "artifact_sha256", "artifact_size"}
         elif kind == "captions":
-            fields = {"release_sha256", "artifact_sha256", "artifact_size"}
+            # Older hosts do not say the language.
+            fields = {"release_sha256", "artifact_sha256", "artifact_size"} | ({"language"} & set(data))
+        elif kind == "described":
+            fields = {"release_sha256", "artifact_sha256", "artifact_size", "media_type"}
         else:
             fields = {"title", "scheduled_start", "artifact_sha256", "artifact_size"}
             fields |= {"agenda", "index"} if kind == "packet" else {"media_type"}
         if data.get("action") != "publish" or set(data) != base_keys | fields or names != {"manifest.json", file_name}:
             raise ValueError("Invalid publication fields")
-        if kind == "captions":
+        if kind in ATTACHED:
             if not isinstance(data["release_sha256"], str) or not SHA256.fullmatch(data["release_sha256"]):
                 raise ValueError("Invalid recording identity")
+            language = data.get("language", "en")
+            if not isinstance(language, str) or len(language) > 16 or not LANGUAGE.fullmatch(language):
+                raise ValueError("Invalid captions language")
         else:
             title_limit = 512 if kind == "article" else 400
             if not isinstance(data["title"], str) or not data["title"].strip() or len(data["title"]) > title_limit:
@@ -242,6 +253,8 @@ def stage_bundle(bundle_path, directory, meeting_id, kind, *, keep_manifest=Fals
                 raise ValueError("Invalid packet index")
         if kind == "recording" and data["media_type"] not in ("video/mp4", "application/octet-stream"):
             raise ValueError("Invalid recording type")
+        if kind == "described" and data["media_type"] != "video/mp4":
+            raise ValueError("Invalid recording type")
         sha = data["artifact_sha256"]
         size = data["artifact_size"]
         if (not isinstance(sha, str) or not SHA256.fullmatch(sha) or type(size) is not int
@@ -255,7 +268,7 @@ def stage_bundle(bundle_path, directory, meeting_id, kind, *, keep_manifest=Fals
                 if received == 0:
                     if kind == "packet" and not chunk.startswith(b"%PDF-"):
                         raise ValueError("Invalid PDF")
-                    if kind == "recording" and data["media_type"] == "video/mp4" and chunk[4:8] != b"ftyp":
+                    if kind in ("recording", "described") and data["media_type"] == "video/mp4" and chunk[4:8] != b"ftyp":
                         raise ValueError("Invalid video")
                 received += len(chunk)
                 if received > size:
@@ -292,15 +305,17 @@ def project_revision(meeting_id, kind, sequence, digest, data, staged_artifact):
         meeting_id=meeting_id, kind=kind, defaults={"sequence": 0, "digest": ""},
     )
     known = revision_state(cursor, sequence, digest)
-    if (known == "unchanged" and kind == "captions" and data["action"] == "publish"
-            and item.captions_path != data["artifact_sha256"] + ".vtt"):
-        # These captions went with their recording.  "Unchanged" would say that
-        # residents can see them; they need a new number to come back.
+    if (known == "unchanged" and kind in ATTACHED and data["action"] == "publish"
+            and Path(getattr(item, ATTACHED[kind])).stem != data["artifact_sha256"]):
+        # This item went with its recording.  "Unchanged" would say that
+        # residents can see it; it needs a new number to come back.
         return "conflict"
     if known:
         return known
     if kind == "captions":
         project_captions(item, data, staged_artifact)
+    elif kind == "described":
+        project_described(item, data, staged_artifact)
     else:
         project_document(item, kind, data, staged_artifact)
     item.save()
@@ -313,7 +328,7 @@ def project_revision(meeting_id, kind, sequence, digest, data, staged_artifact):
 def project_captions(item, data, staged_artifact):
     """Change only the captions; the recording, packet and title stay as they are."""
     if data["action"] == "withdraw":
-        item.captions_path = item.captions_release_sha256 = ""
+        drop_captions(item)
         return
     if not item.published or not item.has_video or data["release_sha256"] != item.revision:
         raise CaptionsMismatchError
@@ -321,6 +336,25 @@ def project_captions(item, data, staged_artifact):
     store_artifact(staged_artifact, release_root() / name, data["artifact_sha256"])
     item.captions_path = name
     item.captions_release_sha256 = data["release_sha256"]
+    item.captions_language = data.get("language", "")
+
+
+def drop_captions(item):
+    item.captions_path = item.captions_release_sha256 = item.captions_language = ""
+
+
+def project_described(item, data, staged_artifact):
+    """Change only the copy with audio description."""
+    if data["action"] == "withdraw":
+        item.described_path = item.described_release_sha256 = ""
+        return
+    if (not item.published or not item.has_video or data["release_sha256"] != item.revision
+            or data["artifact_sha256"] == item.revision):
+        raise CaptionsMismatchError
+    name = data["artifact_sha256"] + ".bin"
+    store_artifact(staged_artifact, release_root() / name, data["artifact_sha256"])
+    item.described_path = name
+    item.described_release_sha256 = data["release_sha256"]
 
 
 def project_document(item, kind, data, staged_artifact):
@@ -355,7 +389,9 @@ def project_document(item, kind, data, staged_artifact):
     if item.captions_release_sha256 != item.revision:
         # A new or withdrawn recording takes its captions away. They do not come
         # back with the recording; a person sends them again.
-        item.captions_path = item.captions_release_sha256 = ""
+        drop_captions(item)
+    if item.described_release_sha256 != item.revision:
+        item.described_path = item.described_release_sha256 = ""
     item.published = bool(item.packet_path or item.release_path)
     item.source_body = json.dumps(public, sort_keys=True, ensure_ascii=False)
     item.source_digest = hashlib.sha256(item.source_body.encode()).hexdigest()
@@ -375,7 +411,7 @@ def receive(request, meeting_id, kind, sequence):
     if trust is None:
         warn_if_unconfigured()
     digest = request.headers.get("X-Townlight-SHA256", "")
-    if (kind not in ("packet", "recording", "captions", "dataset", "article")
+    if (kind not in ("packet", "recording", "described", "captions", "dataset", "article")
             or not 0 < sequence < 2**63 or not SHA256.fullmatch(digest)):
         return JsonResponse({"detail": "Invalid publication identity"}, status=400)
     correlation_id = request.headers.get(CORRELATION_HEADER, "")[:200]
@@ -388,7 +424,7 @@ def receive(request, meeting_id, kind, sequence):
     if kind not in ("dataset", "article"):
         cursor = PublicationCursor.objects.filter(meeting_id=meeting_id, kind=kind).first()
         known = revision_state(cursor, sequence, digest)
-        if known == "unchanged" and kind == "captions" and captions_are_gone(meeting_id):
+        if known == "unchanged" and kind in ATTACHED and attached_is_gone(meeting_id, kind):
             known = None  # Read the bundle: a repeated withdrawal is fine, a repeated file is not.
         if known:
             if trust is not None:
@@ -456,7 +492,7 @@ def receive(request, meeting_id, kind, sequence):
     except CaptionsMismatchError:
         return JsonResponse(
             {"status": "recording_mismatch",
-             "detail": "These captions do not belong to the recording that is on the website"}, status=409)
+             "detail": "This item does not belong to the recording that is on the website"}, status=409)
     except (ValueError, UnicodeError, zipfile.BadZipFile, RuntimeError):
         return JsonResponse({"detail": "Invalid publication bundle"}, status=400)
     except (OSError, OperationalError):

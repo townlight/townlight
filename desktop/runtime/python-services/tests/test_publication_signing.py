@@ -913,6 +913,74 @@ def test_a_clerk_sends_and_withdraws_captions_for_the_shown_recording(staff):
     assert staff.client.post(staff.captions, json=captions_body(), headers={"X-Townlight-Session": "x"}).status_code == 403
 
 
+def sent_manifest(website):
+    import io
+    import json
+    import zipfile
+
+    with zipfile.ZipFile(io.BytesIO(website.sent[-1][1])) as archive:
+        return json.loads(archive.read("manifest.json"))
+
+
+def test_the_language_goes_with_the_captions(staff, website):
+    queue_recording(staff.queue, staff.path)
+    send_all(staff.queue)
+    for wrong in ("", "English", 'en"><script>', 5):
+        assert staff.client.post(staff.captions, json=captions_body(language=wrong)).status_code == 422
+    assert staff.client.post(staff.captions, json=captions_body(language="es")).status_code == 202
+    send_all(staff.queue)
+    assert sent_manifest(website)["language"] == "es"
+    assert staff.client.post(staff.captions, json=captions_body()).status_code == 202
+    send_all(staff.queue)
+    assert "language" not in sent_manifest(website)
+
+
+DESCRIBED = VIDEO + b" with a second voice"
+
+
+def test_a_clerk_sends_a_described_copy_of_the_shown_recording(staff, website, publisher_api, monkeypatch):
+    address = "/desktop/v1/portal/publications/described"
+    main = hashlib.sha256(VIDEO).hexdigest()
+    file = staff.path / "described.mp4"
+    file.write_bytes(DESCRIBED)
+    release = {"sha256": main, "size": len(VIDEO), "media_type": "video/mp4"}
+
+    async def build_manifest(data, request, session, proof):
+        return {"title": "Council", "scheduled_start": "2025-11-21T12:00:00-07:00", "release": release}, file
+
+    monkeypatch.setattr(publisher_api, "build_manifest", build_manifest)
+    body = captions_body()["selection"]
+    assert "without the description" in staff.client.post(address, json=body).json()["detail"]
+    queue_recording(staff.queue, staff.path)
+    send_all(staff.queue)
+    assert "Choose the copy with audio description" in staff.client.post(address, json=body).json()["detail"]
+    release.update(sha256=hashlib.sha256(DESCRIBED).hexdigest(), size=len(DESCRIBED))
+    assert staff.client.post(address, json=body | {"approve_publication": False}).status_code == 422
+    assert staff.client.post(address, json=body).status_code == 202
+    send_all(staff.queue)
+    assert states(staff.queue)["described"][:2] == ("publish", "delivered")
+    assert website.sent[-1][0].endswith("/described/1/")
+    assert sent_manifest(website) == {
+        "version": 2, "action": "publish", "kind": "described", "meeting_id": MEETING_ID, "release_sha256": main,
+        "artifact_sha256": release["sha256"], "artifact_size": len(DESCRIBED), "media_type": "video/mp4"}
+    # The same recording with a new title keeps it. A new recording takes it away.
+    queue_recording(staff.queue, staff.path, title="Council, new title")
+    send_all(staff.queue)
+    assert states(staff.queue)["described"][:2] == ("publish", "delivered")
+    queue_recording(staff.queue, staff.path, content=VIDEO + b"2", copy="copy-2")
+    send_all(staff.queue)
+    assert states(staff.queue)["described"][:2] == ("publish", "stale")
+    withdraw = f"/desktop/v1/portal/publications/{MEETING_ID}/described/withdraw"
+    assert staff.client.post(withdraw, json={"confirm": True}).json()["action"] == "withdraw"
+
+
+def test_an_old_website_says_that_it_needs_an_update(tmp_path):
+    for kind, detail, part in (("described", "Invalid publication identity", "audio description yet"),
+                               ("captions", "Invalid publication bundle", "too old to take their language")):
+        message = publisher_queue.refusal(kind, Reply(400, {"detail": detail}))
+        assert part in message and "Ask city IT to update the website." in message
+
+
 @pytest.mark.parametrize(("changes", "status", "part"), [
     ({"captions_checked": False}, 422, "Check the captions"),
     ({"sha256": "0" * 64}, 422, "changed on the way"),

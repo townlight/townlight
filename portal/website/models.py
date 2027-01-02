@@ -5,10 +5,15 @@ from zoneinfo import ZoneInfo
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
+from django.utils.translation import get_language_info
 from wagtail import blocks
 from wagtail.admin.panels import FieldPanel
 from wagtail.fields import StreamField
 from wagtail.models import Page
+
+
+# Languages of captions that Django has no name for.
+OTHER_LANGUAGES = {"am": "አማርኛ", "hmn": "Hmoob", "ht": "Kreyòl ayisyen", "so": "Soomaali", "tl": "Tagalog"}
 
 
 class HomePage(Page):
@@ -96,6 +101,11 @@ class Meeting(models.Model):
     captions_path = models.CharField(max_length=80, blank=True, default="", editable=False)
     # The SHA-256 of the one recording that these captions belong to.
     captions_release_sha256 = models.CharField(max_length=64, blank=True, default="", editable=False)
+    # Empty for captions that came before staff could say the language.
+    captions_language = models.CharField(max_length=16, blank=True, default="", editable=False)
+    # A second approved copy of that recording, with a voice that tells what is on the picture.
+    described_path = models.CharField(max_length=80, blank=True, default="", editable=False)
+    described_release_sha256 = models.CharField(max_length=64, blank=True, default="", editable=False)
 
     @property
     def local_start(self):
@@ -108,6 +118,20 @@ class Meeting(models.Model):
     @property
     def has_captions(self):
         return self.has_video and bool(self.captions_path) and self.captions_release_sha256 == self.revision
+
+    @property
+    def has_described(self):
+        return self.has_video and bool(self.described_path) and self.described_release_sha256 == self.revision
+
+    @property
+    def captions_label(self):
+        """The name of the language in that language, for the menu of the player."""
+        if not self.captions_language:
+            return "Captions"
+        try:
+            return get_language_info(self.captions_language)["name_local"]
+        except KeyError:
+            return OTHER_LANGUAGES.get(self.captions_language, f"Captions ({self.captions_language})")
 
     @property
     def status_label(self):

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) The CivicSuite Authors
-"""Take a recording off the city website when staff withdraw its released copy in Records.
+"""Take a recording, or its copy with audio description, off the city website when staff withdraw its released copy in Records.
 
 "Withdrawn" in Records means that nobody may have the file. The website copy has to
 go too, and not only when somebody remembers to press a second button. This reads
@@ -43,10 +43,11 @@ class WebsiteTakeBack:
         taken = []
         for job in recordings:
             # The website still shows the earlier file when it refused the newest one.
-            person = files.get(job["shown"]) if job["state"] == "rejected" else copies.get(job["approval"])
+            person = files.get(job["shown"]) if job["state"] == "rejected" else copies.get(
+                (job["approval"] or "").split(" ")[0])
             if job["action"] != "publish" or person is None:
                 continue
-            manifest = {"version": 2, "meeting_id": job["meeting_id"], "kind": "recording", "action": "withdraw"}
+            manifest = {"version": 2, "meeting_id": job["meeting_id"], "kind": job["kind"], "action": "withdraw"}
             if self.queue.enqueue(manifest, person, after=job["sequence"]):
                 taken.append(job["meeting_id"])
         return taken

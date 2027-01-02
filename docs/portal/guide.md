@@ -48,12 +48,21 @@ WEBVTT
 
 1. In **Meetings**, open the meeting and go to **City website publication**. Send the approved recording first, and select **Refresh website status and approved packets** until the status says that the website confirmed it.
 2. Choose the same request and recording again if the screen no longer shows them.
-3. Choose the captions file, tick the box that says that you checked it, and select **Send captions to website**. If the file has a problem, the screen names the line.
+3. Choose the captions file and its language. Read the captions on the screen, tick the box that says that you checked it, and select **Send captions to website**. If the file has a problem, the screen names the line.
 4. When the status says that the website confirmed the captions, open the meeting page as a resident would. Turn on the captions in the player and open the transcript.
 
-To correct captions, send a new file. To remove them, choose **Captions** under **Withdraw item**. The captions belong to one exact recording. When you replace or withdraw the recording, its captions go too, and you must send captions again for the new one. If the status says that the website cannot show captions yet, city IT must update the website first. The older **Townlight publication** page in `/admin/` cannot send captions.
+To correct captions, send a new file. To remove them, choose **Captions** under **Withdraw item**. The captions belong to one exact recording. When you replace or withdraw the recording, its captions go too, and you must send captions again for the new one. If the status says that the website cannot show captions yet, city IT must update the website first. Update the website before the Windows app: an older website does not accept the language. The older **Townlight publication** page in `/admin/` cannot send captions.
 
-Ask speakers to say aloud what a slide or map shows, because the website cannot add a spoken description either.
+### Audio description
+
+A person who cannot see the picture misses a slide or a map that nobody describes. Ask speakers to say aloud what a slide or a map shows. That is the best way, and then you need nothing more.
+
+If the recording does not do this, make a second MP4 copy with a voice that also tells what is on the picture. Townlight does not make this copy. Approve and release it in Records, as you do with the normal recording. Then:
+
+1. Send the normal recording first, and wait until the status says that the website confirmed it.
+2. In **Eligible recording copy**, choose the second copy. Select **Send as the copy with audio description**.
+
+The meeting page then shows this copy below the normal recording. The captions and the transcript belong to the normal recording. When you replace or withdraw the normal recording, the second copy goes too. To remove only the second copy, choose **Copy with audio description** under **Withdraw item**.
 
 An unsuccessful synchronization leaves the previous publication intact. Repeating a successful publication updates the same archive identity. If source records change, review and explicitly publish again; do not assume a source error withdraws a prior version.
 

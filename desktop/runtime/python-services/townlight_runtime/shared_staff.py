@@ -48,7 +48,7 @@ from townlight_runtime.workstation_routes import (
 )
 
 UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
-CAPTIONS_ROUTE = re.compile(rf"/desktop/v1/portal/publications/(?:captions|{UUID}/captions/withdraw)")
+CAPTIONS_ROUTE = re.compile(rf"/desktop/v1/portal/publications/(?:captions|described|{UUID}/(?:captions|described)/withdraw)")
 RECORDS_ACTIONS = {"draft-records-response", "approve-records-response", "fulfill-records-request"}
 MAX_BODY = 24 * 1024 * 1024
 MAX_FILE = 16 * 1024 * 1024

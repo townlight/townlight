@@ -37,3 +37,4 @@ main :is(h1,h2,h3,a,p,dd,li,code){overflow-wrap:break-word}.source-content{white
 .plain-page :is(a,dd,h1,h2,h3,h4,li,p){overflow-wrap:anywhere}
 /* A date field has parts, so the ring goes around the whole field. */
 .plain-page input:is([type=date],[type=datetime-local]):focus-within{outline:3px solid #a86d10;outline-offset:2px}
+.described{margin-top:36px}.described h2{font-size:28px}

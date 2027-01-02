@@ -118,6 +118,7 @@ class CaptionsCase:
         if content is not None:
             data.update(artifact_sha256=sha(content), artifact_size=len(content))
             data.update({"release_sha256": sha(release)} if stream == "captions" else {
+                "release_sha256": sha(release), "media_type": "video/mp4"} if stream == "described" else {
                 "title": "Council", "scheduled_start": "2025-11-21T12:00:00-07:00", "media_type": "video/mp4"})
         data.update(changes)
         buffer = io.BytesIO()
@@ -152,7 +153,70 @@ class CaptionsCase:
             (self.assertContains if shown else self.assertNotContains)(response, "<track")
 
 
+class DescribedCopyTests(CaptionsCase, TestCase):
+    """A second approved copy, with a voice that tells what is on the picture."""
+
+    def described(self, sequence, content=OTHER_VIDEO, **changes):
+        return self.post(self.bundle("described", content, **changes), "described", sequence)
+
+    def watch(self):
+        return self.client.get(f"/meetings/{Meeting.objects.get().pk}/described/")
+
+    def test_a_resident_can_watch_it_beside_the_recording(self):
+        self.publish()
+        page = self.addresses()[0]
+        self.assertNotContains(self.client.get(page), "audio description")
+        self.assertEqual(self.described(1).json()["status"], "applied")
+        self.assertContains(self.client.get(page), "The same recording with audio description", 1)
+        self.assertEqual(b"".join(self.watch().streaming_content), OTHER_VIDEO)
+        part = self.client.get(f"/meetings/{Meeting.objects.get().pk}/described/", headers={"Range": "bytes=4-7"})
+        self.assertEqual((part.status_code, b"".join(part.streaming_content)), (206, b"ftyp"))
+        self.assert_shown(True)
+        self.assertEqual(b"".join(self.client.get(f"{page}release/").streaming_content), VIDEO)
+
+    def test_it_goes_with_its_recording_and_does_not_come_back_by_itself(self):
+        self.publish()
+        sent = self.bundle("described", OTHER_VIDEO)
+        self.assertEqual(self.post(sent, "described", 1).status_code, 200)
+        self.assertEqual(self.post(sent, "described", 1).json()["status"], "unchanged")
+        self.post(self.bundle("recording"), "recording", 2)
+        self.assertEqual(self.watch().status_code, 404)
+        self.post(self.bundle("recording", VIDEO), "recording", 3)
+        self.assertEqual(self.watch().status_code, 404)
+        self.assertEqual(self.post(sent, "described", 1).status_code, 409)
+        self.assertEqual(self.post(sent, "described", 2).status_code, 200)
+        self.assertEqual(self.watch().status_code, 200)
+        self.assertEqual(self.post(self.bundle("described"), "described", 3).status_code, 200)
+        self.assertEqual(self.watch().status_code, 404)
+
+    def test_a_wrong_copy_is_refused(self):
+        self.assertEqual(self.described(1).status_code, 409)  # No recording is shown.
+        self.publish()
+        self.assertEqual(self.described(1, release_sha256="0" * 64).status_code, 409)
+        self.assertEqual(self.described(1, VIDEO).status_code, 409)  # The recording itself.
+        self.assertEqual(self.described(1, b"not a video").status_code, 400)
+        self.assertEqual(self.described(1, media_type="application/octet-stream").status_code, 400)
+        self.assertEqual(self.described(1, title="x").status_code, 400)
+        self.assertEqual(self.watch().status_code, 404)
+
+
 class CaptionsReceiverTests(CaptionsCase, TestCase):
+    def test_the_page_says_the_language_of_the_captions(self):
+        self.post(self.bundle("recording", VIDEO), "recording", 1)
+        for number, (language, label) in enumerate((("es", "espa\u00f1ol"), ("so", "Soomaali"), ("gaa", "Captions (gaa)")), 1):
+            self.assertEqual(self.post(
+                self.bundle("captions", CAPTIONS, language=language), "captions", number).status_code, 200)
+            page, _, words = self.addresses()
+            self.assertContains(self.client.get(page), f'label="{label}" srclang="{language}" src=')
+            self.assertContains(self.client.get(words), f'<p dir="auto" lang="{language}">')
+        for wrong in ("", "english", "e", 'en"', "EN", 5, None):
+            with self.subTest(wrong):
+                self.assertEqual(self.post(
+                    self.bundle("captions", CAPTIONS, language=wrong), "captions", 4).status_code, 400)
+        # An older host does not say it, and the old language does not stay.
+        self.assertEqual(self.post(self.bundle("captions", CAPTIONS), "captions", 4).status_code, 200)
+        self.assertContains(self.client.get(page), '<track kind="captions" label="Captions" src=')
+
     def test_captions_change_nothing_else_about_the_meeting(self):
         self.post(self.bundle("recording", VIDEO), "recording", 1)
         fields = ("title", "scheduled_start", "revision", "release_path", "release_media_type",

@@ -70,6 +70,8 @@ ALLOWED = [
     ("POST", f"/desktop/v1/portal/publications/{U}/recording/withdraw", "", MEETINGS, Access.WRITE),
     ("POST", "/desktop/v1/portal/publications/captions", "", MEETINGS, Access.WRITE),
     ("POST", f"/desktop/v1/portal/publications/{U}/captions/withdraw", "", MEETINGS, Access.WRITE),
+    ("POST", "/desktop/v1/portal/publications/described", "", MEETINGS, Access.WRITE),
+    ("POST", f"/desktop/v1/portal/publications/{U}/described/withdraw", "", MEETINGS, Access.WRITE),
     # COUNCIL_FILE constant.
     ("GET", f"/desktop/v1/meetings/packets/{U}/council-file/{V}/packet.pdf",
      COUNCIL_QUERY, MEETINGS, Access.READ),

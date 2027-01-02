@@ -7,7 +7,7 @@ import os
 import sqlite3
 import tempfile
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 import httpx
@@ -41,6 +41,8 @@ class CaptionsApproval(BaseModel):
     captions_checked: StrictBool
     sha256: str
     content_base64: str
+    # Older staff computers do not say it.
+    language: Annotated[str, Field(pattern="^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$", max_length=16)] | None = None
 
 
 class Withdrawal(BaseModel):
@@ -132,6 +134,38 @@ async def publish_recording(data: Selection, request: Request,
         raise HTTPException(503, "The publication queue is unavailable") from None
 
 
+@router.post("/described", status_code=202)
+async def publish_described(data: Selection, request: Request,
+                            proof: str | None = Header(default=None, alias="X-Townlight-Session"),
+                            session: AsyncSession = Depends(get_async_session)):
+    """Send a second approved copy, with a voice that tells what is on the picture."""
+    actor = await mapped_native_actor(request, session, proof, "townlight_meetings")
+    await mapped_native_actor(request, session, proof, "townlight_records")
+    require_configured()
+    if data.action != "publish" or not data.approve_publication:
+        raise HTTPException(422, "Explicit public recording approval is required")
+    try:
+        publications = queue(request)
+        shown = await run_in_threadpool(publications.shown_recording, data.meeting_id)
+        manifest, path = await build_manifest(data, request, session, proof)
+        release = manifest["release"]
+        if release["media_type"] != "video/mp4":
+            raise HTTPException(409, captions_messages.DESCRIBED_NOT_A_VIDEO)
+        if release["sha256"] == shown:
+            raise HTTPException(409, captions_messages.SAME_RECORDING)
+        described = dict(envelope(data.meeting_id, "described", "publish"), release_sha256=shown,
+                         artifact_sha256=release["sha256"], artifact_size=release["size"],
+                         media_type=release["media_type"])
+        return await run_in_threadpool(
+            publications.enqueue, described, str(actor.id), f"{data.release_copy_id} {shown}", path)
+    except RecordingNotShownError:
+        raise HTTPException(409, captions_messages.SEND_MAIN_RECORDING_FIRST) from None
+    except (ValueError, KeyError, TypeError, httpx.HTTPError):
+        raise HTTPException(409, captions_messages.RECORDING_CHANGED) from None
+    except (sqlite3.Error, OSError):
+        raise HTTPException(503, "The publication queue is unavailable") from None
+
+
 def checked_captions(data):
     """Return the exact file that the clerk checked, or say in plain words what is wrong."""
     try:
@@ -170,6 +204,8 @@ async def publish_captions(data: CaptionsApproval, request: Request,
             raise HTTPException(409, captions_messages.NOT_A_VIDEO)
         manifest = dict(envelope(selection.meeting_id, "captions", "publish"), release_sha256=release["sha256"],
                         artifact_sha256=data.sha256, artifact_size=len(contents))
+        if data.language:
+            manifest["language"] = data.language
         return await run_in_threadpool(queue_captions, queue(request), manifest, str(actor.id), contents)
     except CaptionsError as exc:
         raise HTTPException(422, str(exc)) from None
@@ -182,11 +218,11 @@ async def publish_captions(data: CaptionsApproval, request: Request,
 
 
 @router.post("/{meeting_id}/{kind}/withdraw", status_code=202)
-async def withdraw(meeting_id: UUID, kind: Literal["packet", "recording", "captions"], data: Withdrawal, request: Request,
+async def withdraw(meeting_id: UUID, kind: Literal["packet", "recording", "described", "captions"], data: Withdrawal, request: Request,
                    proof: str | None = Header(default=None, alias="X-Townlight-Session"),
                    session: AsyncSession = Depends(get_async_session)):
     actor = await mapped_native_actor(request, session, proof, "townlight_meetings")
-    if kind in ("recording", "captions"):
+    if kind != "packet":
         await mapped_native_actor(request, session, proof, "townlight_records")
     require_configured()
     if data.confirm is not True:

@@ -4,7 +4,7 @@ from pathlib import Path
 from django.core.management.base import BaseCommand, CommandError
 from wagtail.models import Site
 from website.models import Meeting
-from website.townlight import captions_file, packet_file, release_file
+from website.townlight import captions_file, described_file, packet_file, release_file
 from vendor.civiccore.manifest import ExportManifest, ManifestFile, validate_manifest
 class Command(BaseCommand):
     help = "Export published public pages and meetings into a portable JSON bundle."
@@ -47,6 +47,8 @@ class Command(BaseCommand):
                 files.append(export_artifact(root, release_file, item, 'bin', item.revision, item.release_media_type))
             if item.packet_path:
                 files.append(export_artifact(root, packet_file, item, 'pdf', Path(item.packet_path).stem, 'application/pdf'))
+            if item.has_described:
+                files.append(export_artifact(root, described_file, item, 'described.bin', Path(item.described_path).stem, 'video/mp4'))
             if item.has_captions:
                 files.append(export_artifact(root, captions_file, item, 'vtt', Path(item.captions_path).stem, 'text/vtt'))
         content=json.dumps({"pages":pages,"meetings":meetings}, default=str, ensure_ascii=False, indent=2).encode("utf-8")
