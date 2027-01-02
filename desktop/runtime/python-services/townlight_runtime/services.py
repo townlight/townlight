@@ -124,6 +124,11 @@ def _set_local_defaults() -> None:
         os.environ["TOWNLIGHT_CODE_SOURCE_REGISTRY_DB_URL"] = _sync_database_url(
             os.environ["DATABASE_URL"]
         )
+    # The app has one agent access switch. The parts that bring their own agent
+    # pages read the same file, so one click turns all of them on or off.
+    agent_access = str(_profile_root() / "agent-access" / "townlight-desktop.json")
+    for name in ("TOWNLIGHT_RECORDS_AGENT_ACCESS_PATH", "TOWNLIGHT_CODE_AGENT_ACCESS_PATH"):
+        os.environ[name] = agent_access
     if not os.environ.get("TESTING"):
         _set_local_secrets()
 
@@ -790,6 +795,9 @@ def create_runtime_app(*, domain_enabled: bool = False):
         from townlight_runtime.shared_staff import install_shared_staff
 
         install_shared_staff(app, domain_app, _profile_root())
+    from townlight_runtime.agent_gateway import install_agent_gateway
+
+    install_agent_gateway(app, domain_app, _profile_root(), version=__version__)
     app.mount("/", domain_app)
     return app
 

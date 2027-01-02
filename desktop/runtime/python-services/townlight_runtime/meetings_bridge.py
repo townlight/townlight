@@ -37,6 +37,7 @@ from townlight_runtime.meeting_imports import (
 )
 from townlight_runtime.meeting_import_fetch import fetch_meeting_document, fetch_public
 from townlight_runtime import council_packet, meeting_import_links
+from townlight_runtime.agent_context import current_agent
 from pathlib import Path
 
 router = APIRouter(prefix="/desktop/v1/meetings", tags=["native-meetings"])
@@ -878,9 +879,13 @@ def correct_vote(vote_id: UUID, data: VoteCorrection, actor_id: str = Depends(ac
 @router.post("/meetings/{meeting_id}/minutes/drafts", status_code=201)
 def create_minutes(meeting_id: UUID, data: DraftInput, actor_id: str = Depends(actor)):
     operate("meeting", lambda store: store.get(str(meeting_id)))
+    # The saved record must not say that a person wrote an agent's draft.
+    agent = current_agent()
     return legal_record(MinutesDraftRepository, lambda store: store.create_draft(
-        meeting_id=str(meeting_id), model="manual", prompt_version="minutes_draft@0.1.0",
-        human_approver=actor_id, human_authored=True, source_materials=[SourceMaterial(**item.model_dump()) for item in data.source_materials],
+        meeting_id=str(meeting_id), model=f"agent: {agent}" if agent else "manual",
+        prompt_version="minutes_draft@0.1.0",
+        human_approver=f"Waiting for a person (draft by agent {actor_id})" if agent else actor_id,
+        human_authored=agent is None, source_materials=[SourceMaterial(**item.model_dump()) for item in data.source_materials],
         sentences=[MinutesSentence(**item.model_dump()) for item in data.sentences]))
 
 
